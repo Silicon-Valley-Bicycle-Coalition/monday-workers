@@ -65,23 +65,30 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
    npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
    ```
 8. **Seed Member Emails Off** for people who opted out of renewal reminders in Salesforce. They carry
-   the Mailchimp tag `renewal-opt-out` or have Renewal Reminders unticked (about 137 on 2026-11-24).
-   That was a member-mail opt-out, so the box must be ticked before the first send. From
-   `mailchimp-sync/`, with `MAILCHIMP_API_KEY` and `MONDAY_API_TOKEN` in the shell:
+   the Mailchimp tag `renewal-opt-out` (`renewal-opt-out.mjs` tagged every one, and also unticked
+   their Renewal Reminders). The script reads the tag only: Mailchimp returns Renewal Reminders on
+   every member, unticked for nearly everyone who isn't an active member, so the interest would tick
+   thousands. That was a member-mail opt-out, so the box must be ticked before the first send.
+
+   The script reads the board and columns from the config's `stewardship` block, and
+   `config/svbc.json` has none yet. Copy `config/svbc.json` to a scratch file **outside the repo**
+   (say `~/stewardship-seed.json`), put the step 10 block in it with the real `memberEmailsOff` id,
+   and pass that. Don't edit `config/svbc.json` for this. From `mailchimp-sync/`, with
+   `MAILCHIMP_API_KEY` and `MONDAY_API_TOKEN` in the shell:
    ```sh
-   node scripts/seed-member-emails-off.mjs --config config/svbc.json            # dry run
-   node scripts/seed-member-emails-off.mjs --config config/svbc.json --apply
+   node scripts/seed-member-emails-off.mjs --config ~/stewardship-seed.json            # dry run
+   node scripts/seed-member-emails-off.mjs --config ~/stewardship-seed.json --apply
    ```
-   The dry run prints counts only. It matches by Personal Email, skips items already ticked, never
-   unticks one, and doesn't touch Mailchimp. Re-running is safe. It reads the board and columns from
-   the config's `stewardship` block, so paste in the block from step 10 (with the real
-   `memberEmailsOff` id) as a local edit first, or point `--config` at a scratch copy. Don't commit
-   or deploy it until step 9 is done.
+   The dry run prints counts only. Expect about **137** tagged addresses (the count on 2026-11-24);
+   if it is far off, stop and find out why before `--apply`. It matches by Personal Email, skips items
+   already ticked, never unticks one, and doesn't touch Mailchimp. Re-running is safe. Delete the
+   scratch file afterwards.
 9. **Felicia approves the copy** (asked 2026-11-24): the renewal date wording, photos, greeting
    ("Hi there," when First Name is blank), layout and the footer link "Unsubscribe from member emails".
 10. **Set `stewardship` in `config/svbc.json`** with the full block:
     ```json
     "stewardship": {
+      "send": true,
       "boardId": 18437909781,
       "columns": { "email": "email_mm8nx6qg", "label": "color_mm98qe1j",
         "membershipStatus": "color_mm8ng6nw", "membershipTier": "color_mm8n5hh8",
@@ -101,7 +108,8 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
       "maxSendsPerRun": 100
     }
     ```
-    Replace `REPLACE_WITH_COLUMN_ID` with the id from step 6. Every key is required: a block missing
+    Replace `REPLACE_WITH_COLUMN_ID` with the id from step 6. `send: true` sends; `false` stops the
+    emails and keeps the unsubscribe page up (see Turning it off). Every key is required: a block missing
     one fails validation, which fails the tests and would stop the whole Worker. The old
     `renewalOptOutTag`, `renewalInterest`, `welcomeInterest` and `maxWritesPerRun` keys are refused.
     Links are tagged `utm_source=membership` (it was `monday`), `utm_medium=email` and `utm_campaign=`
@@ -117,7 +125,10 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
     3. Look at all five in an inbox, on a phone as well. Check the sender name, reply-to, the links
        and UTM tags, and that **Unsubscribe from member emails** opens a confirm page. Click it in the
        sandbox only: it ticks Member Emails Off on that item.
-    4. Merge, deploy production (`npm run deploy`).
+    4. Before the production deploy, confirm `mailchimp-sync:writes` is `on` in production:
+       `node scripts/flags.mjs status --env production` (from the repo root). Under `off` the run only
+       logs what it would send; under `hold` it skips.
+    5. Merge, deploy production (`npm run deploy`).
 12. **Retire the Sequences.** In monday CRM, deactivate (they already are) and then delete the five
     Sequences and `TEST: HTML renewal (do not use)`. The five label automations were never built.
 
@@ -139,13 +150,22 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
 
 ## Turning it off
 
-Set `mailchimp-sync:writes hold` (`scripts/flags.mjs mailchimp-sync writes hold`). The daily run then
-skips, and nothing is sent. `hold` holds every other part of mailchimp-sync too. To stop only the
-stewardship emails, set `stewardship` back to `null` in `config/svbc.json` and deploy. `off` logs
-`stewardship-would-send` and sends nothing.
+- **Stop only the stewardship emails:** set `stewardship.send` to `false` in `config/svbc.json` and
+  deploy. The daily run logs `stewardship-sending-off` and does nothing else (no sends, no repairs,
+  no label clears), and the unsubscribe page keeps working.
+- **Stop everything:** `mailchimp-sync:writes hold` (`scripts/flags.mjs mailchimp-sync writes hold`).
+  The daily run skips, and every other part of mailchimp-sync holds too. `off` logs
+  `stewardship-would-send` and sends nothing.
+- **Never set `stewardship` back to `null` once emails have gone out.** The unsubscribe page is only
+  mounted while the block exists, so every link already in someone's inbox would turn into a 404 and
+  that person could no longer opt out from the email.
 
-The unsubscribe page keeps working under `off` (an opt-out is never dropped); under `hold` it answers
-503 and the mail app retries.
+The unsubscribe page's confirm page (`GET`) always shows; only the `POST` that ticks the box checks
+the write switch. Under `off` it still writes (an opt-out is never dropped). Under `hold`, or when the
+Monday write fails, it answers 503 and the opt-out is not recorded. A person clicking the page can try
+again; a mail provider's one-click POST is not obliged to retry, so that opt-out may be lost. Keep
+`hold` short, and after one, look for `stewardship-unsubscribe` lines with `outcome` `held` or
+`write-failed` and tick those items by hand.
 
 ## If something looks wrong
 

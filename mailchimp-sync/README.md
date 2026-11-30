@@ -463,7 +463,9 @@ existing row means skip. A send whose outcome is unknown (a timeout after the ca
 is never retried and is logged every run as `stewardship-stuck`. A send that succeeded but whose label
 or timeline write failed is repaired at the start of the next run from the `sent` row. A `failed` row is
 retried only while the plan still picks that stage (inside `catchUpDays`). A sender, quota or account error
-stops the run without costing anyone an attempt. At most `stewardship.maxSendsPerRun` (100) per run.
+stops the run without costing anyone an attempt. At most `stewardship.maxSendsPerRun` (100) per run,
+repairs included: they go first and take from the same budget, and the sends get what is left. Label
+clears don't count against it.
 A missed day is caught up within `plan.catchUpDays` (2); day-of is never sent after the date. A
 renewal label is cleared once the person renews, so next year's reminders start fresh; this is a
 label change only. Someone who renews between reminders gets no further one: each email is decided
@@ -477,15 +479,19 @@ footer link "Unsubscribe from member emails" and the headers `List-Unsubscribe: 
 previews with sample values to `docs/email-branding/stewardship/`; a test fails when they drift.
 
 **Write switch.** `off` plans and logs `stewardship-would-send` (no D1 row, no send, no Monday
-write); `hold`/`unknown` skip the day; `on` sends.
+write); `hold`/`unknown` skip the day; `on` sends. Separately, `stewardship.send: false` stops the
+run outright (it logs `stewardship-sending-off` and nothing else) while the unsubscribe page stays up.
 
 **Unsubscribe route** (`src/stewardship/unsubscribe.ts`, `/stewardship/unsubscribe?t=<token>`). `GET`
 shows a one-button confirm page and never changes anything, since link scanners fetch links. `POST`
 (the page's form, or a mail app's one-click) ticks Member Emails Off on the item, and the newsletter
 is untouched. The token is `<item id>.<HMAC-SHA256>` signed with `STEWARDSHIP_UNSUBSCRIBE_SECRET`,
 no expiry, no address in it. A forged token is a 400. It fails closed: with no secret every request
-is a 503. Under `hold`/`unknown` it answers 503 without writing; `on` and `off` both write, so an
-opt-out is never dropped. The route shares the request rate limit (60 a minute per IP) with the
+is a 503. Only the `POST` reads the write switch; `GET` always shows the page. Under
+`hold`/`unknown` the `POST` answers 503 without writing, and so does a failed Monday write; `on` and
+`off` both write. A 503 loses the opt-out unless it is tried again: a person can click again, but a
+mail provider's one-click POST is not obliged to retry. After a hold, look for
+`stewardship-unsubscribe` lines with `outcome` `held` or `write-failed`. The route shares the request rate limit (60 a minute per IP) with the
 webhooks, so one-click POSTs from a mail provider's shared address count against it. Workers Logs
 record request URLs, which include the `?t=` token. That is accepted: a token can only unsubscribe
 its own item.
@@ -493,18 +499,20 @@ its own item.
 **Custom domain.** The route is served at `email.bikesiliconvalley.org` (`routes` in
 `wrangler.jsonc`, a Custom Domain; `env.sandbox` restates `routes: []` so it can't take it). The
 zone's Bot Fight / SBFM skip rule must list the host or one-click POSTs are challenged. Merging to
-`main` deploys it; it serves 404 until `stewardship` is configured.
+`main` deploys it; it serves 404 until `stewardship` is configured. The route is mounted whenever
+the block is non-null, `send: false` included, so never null the block once an email has gone out:
+every delivered link would 404.
 
-**Config** (`stewardship` in `config/*.json`; `null` turns it all off; every key below is required
-except `sandboxSink`):
+**Config** (`stewardship` in `config/*.json`; `null` turns it all off, the unsubscribe page included,
+so use it only before the first send; every key below is required except `sandboxSink`):
 
-- `boardId`, `columns` (`email`, `label`, `membershipStatus`, `membershipTier`, `memberType`,
+- `send` (boolean: `false` stops the daily run and keeps the unsubscribe page), `boardId`, `columns` (`email`, `label`, `membershipStatus`, `membershipTier`, `memberType`,
   `memberSince`, `memberUntil`, `hasActiveRecurringGift`, `doNotSolicit`, `lastGiftAmount`,
   `firstName`, `memberEmailsOff`), `plan` (`labels`, `activeStatusValue`, `lifetimeTierValue`,
   `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`).
 - `email.from`, `email.fromName`, `email.replyTo`, `email.unsubscribeBaseUrl`, and
   `email.sandboxSink` (the sandbox's one allowed address; `null` in production).
-- `timelineActivityId`, `maxSendsPerRun` (1 to 100).
+- `timelineActivityId`, `maxSendsPerRun` (1 to 100; repairs and sends share it, clears don't).
 - Removed: `renewalOptOutTag`, `renewalInterest`, `welcomeInterest`, `maxWritesPerRun`. A config that
   still holds them fails validation.
 
@@ -520,13 +528,16 @@ including `skippedNoGift`), `stewardship-sent`, `stewardship-would-send`, `stewa
 `stewardship-render-failed`, `stewardship-send-rejected`, `stewardship-send-stopped`,
 `stewardship-send-unknown`, `stewardship-record-failed`, `stewardship-write-failed`,
 `stewardship-failed`, `stewardship-stuck`, `stewardship-stuck-read-failed`, `stewardship-no-secret`,
+`stewardship-sending-off`,
 and `stewardship-unsubscribe` (an `outcome` field).
 
 **Seeding Member Emails Off.** `scripts/seed-member-emails-off.mjs` ticks the box for people who opted
-out of renewal reminders in Salesforce: members tagged `mailchimp.journeyInterests.renewalOptOutTag` or with
-the `renewalReminders` interest unticked, matched to People by Personal Email
-(`stewardship.columns.email`). Run it once before the first send:
-`MAILCHIMP_API_KEY=... MONDAY_API_TOKEN=... node scripts/seed-member-emails-off.mjs --config config/svbc.json [--apply]`.
+out of renewal reminders in Salesforce: members tagged `mailchimp.journeyInterests.renewalOptOutTag`,
+matched to People by Personal Email (`stewardship.columns.email`). The tag is the only signal: Mailchimp
+returns the Renewal Reminders interest on every member, unticked for nearly everyone who isn't an
+active member. Run it once before the first send, against a scratch copy of the config outside the
+repo that holds the launch `stewardship` block (runbook step 8):
+`MAILCHIMP_API_KEY=... MONDAY_API_TOKEN=... node scripts/seed-member-emails-off.mjs --config ~/stewardship-seed.json [--apply]`.
 Dry run by default; output is counts and item ids only; it never unticks a box or writes to Mailchimp.
 
 ## Journey send log

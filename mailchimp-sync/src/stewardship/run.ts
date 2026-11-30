@@ -8,6 +8,9 @@
 // - Never twice: a claim that exists is never sent again. A send whose outcome is unknown stays
 //   `pending`, stops the run, and is reported `stewardship-stuck` on later runs, never resent.
 // - Repair: each run first finishes sends whose label or timeline write failed (state `sent`).
+//   Repairs and sends share maxSendsPerRun (repairs first); label clears are not counted.
+// - send: false: the run logs `stewardship-sending-off` and does nothing else. The unsubscribe
+//   page (mounted while the block is non-null) keeps working for emails already delivered.
 // - Write switch: `hold`/`unknown` skip the day; `off` plans and logs `stewardship-would-send`
 //   without touching D1, the binding or Monday.
 // - No unsubscribe secret: nothing is sent (an email without a working opt-out must not go out).
@@ -55,7 +58,7 @@ export interface StewardshipDeps {
 }
 
 export interface StewardshipSummary {
-  outcome: 'disabled' | 'skipped' | 'read-failed' | 'done';
+  outcome: 'disabled' | 'sending-off' | 'skipped' | 'read-failed' | 'done';
   mode: WriteMode;
   people: number;
   planned: number;
@@ -120,14 +123,22 @@ function stageInfo(stage: StageKey): { subject: string; sequence: string } {
   return info;
 }
 
-// The Monday half of a send: the label, then the timeline entry, then the row is written.
-async function writeBack(deps: StewardshipDeps, settings: StewardshipConfig, key: SendKey, sentAt: string, nowISO: string): Promise<void> {
+const writeSendLabel = (deps: StewardshipDeps, settings: StewardshipConfig, key: SendKey) =>
+  deps.monday.writeLabel(settings, { itemId: key.itemId, label: settings.plan.labels[key.stage] });
+
+// After the label: the timeline entry, then the row is written.
+async function finishWriteBack(deps: StewardshipDeps, settings: StewardshipConfig, key: SendKey, sentAt: string, nowISO: string): Promise<void> {
   const { subject, sequence } = stageInfo(key.stage);
-  await deps.monday.writeLabel(settings, { itemId: key.itemId, label: settings.plan.labels[key.stage] });
   await deps.monday.createTimelineItem({
     itemId: key.itemId, customActivityId: settings.timelineActivityId, title: subject, summary: sequence, content: '', timestamp: sentAt,
   });
   await markWritten(deps.db, key, nowISO);
+}
+
+// The Monday half of a send: the label, then the timeline entry, then the row is written.
+async function writeBack(deps: StewardshipDeps, settings: StewardshipConfig, key: SendKey, sentAt: string, nowISO: string): Promise<void> {
+  await writeSendLabel(deps, settings, key);
+  await finishWriteBack(deps, settings, key, sentAt, nowISO);
 }
 
 export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDeps): Promise<StewardshipSummary> {
@@ -141,6 +152,10 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   const logError = (event: string, extra: Record<string, unknown>) =>
     console.error(JSON.stringify({ worker: 'mailchimp-sync', event, environment: gate.environment, ...extra }));
   if (settings === null) return { ...summary, outcome: 'disabled' };
+  if (!settings.send) {
+    log('stewardship-sending-off');
+    return { ...summary, outcome: 'sending-off' };
+  }
   const disposition = runDisposition(gate.mode);
   if (disposition === 'skip') {
     console.warn(`mailchimp-sync stewardship (${gate.environment}): write mode is "${gate.mode}"; skipping today's run`);
@@ -154,7 +169,9 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   const clock = deps.now ?? (() => new Date());
   const isoNow = () => clock().toISOString();
 
-  // Repair first: sends whose label or timeline write failed on an earlier run.
+  // Repair first: sends whose label or timeline write failed on an earlier run. Each repair
+  // attempted spends one of maxSendsPerRun (its subrequests are most of a send's).
+  let sendBudget = settings.maxSendsPerRun;
   if (!summary.dryRun) {
     let owed: Awaited<ReturnType<typeof unwrittenSends>> = [];
     try {
@@ -163,22 +180,24 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
       logError('stewardship-repair-failed', { error: errName(err) });
     }
     for (const row of owed) {
+      sendBudget -= 1;
       try {
-        await writeBack(deps, settings, row, row.sentAt ?? row.createdAt, isoNow());
+        try {
+          await writeSendLabel(deps, settings, row);
+        } catch (labelErr) {
+          if (!isItemGone(labelErr)) throw labelErr;
+          // The label write found no such item: deleted, nothing left to show, so settle the row.
+          // Only the label write counts: a timeline write failing that way comes just after a
+          // label write that found the item, so it stays owed.
+          await markWritten(deps.db, row, isoNow());
+          summary.gone += 1;
+          log('stewardship-repair-gone', { itemId: row.itemId, stage: row.stage });
+          continue;
+        }
+        await finishWriteBack(deps, settings, row, row.sentAt ?? row.createdAt, isoNow());
         summary.repaired += 1;
         log('stewardship-repaired', { itemId: row.itemId, stage: row.stage });
       } catch (err) {
-        if (isItemGone(err)) {
-          // The person's item was deleted: nothing left to show, so settle the row.
-          try {
-            await markWritten(deps.db, row, isoNow());
-            summary.gone += 1;
-            log('stewardship-repair-gone', { itemId: row.itemId, stage: row.stage });
-            continue;
-          } catch (markErr) {
-            err = markErr;
-          }
-        }
         // Left `sent`: the next run tries again.
         logError('stewardship-repair-failed', { itemId: row.itemId, stage: row.stage, error: errName(err) });
         summary.failed += 1;
@@ -201,7 +220,15 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   summary.skippedNoGift = skippedNoGift;
   summary.skippedOptOut = skippedOptOut;
 
-  const work = writes.slice(0, settings.maxSendsPerRun);
+  // Clears always run (one label write each, bounded by the plan); sends get what the repairs
+  // left of maxSendsPerRun, in plan order, and the rest wait for tomorrow.
+  let sendsLeft = Math.max(sendBudget, 0);
+  const work = writes.filter((w) => {
+    if (w.kind === 'clear' || w.stage === null) return true;
+    if (sendsLeft === 0) return false;
+    sendsLeft -= 1;
+    return true;
+  });
   summary.deferred = writes.length - work.length;
   for (let i = 0; i < work.length; i += 1) {
     const write = work[i]!;

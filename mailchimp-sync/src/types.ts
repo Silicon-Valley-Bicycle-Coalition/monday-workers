@@ -186,6 +186,10 @@ export interface ProfileLinksConfig {
 // 2026-11-29-stewardship-email-from-worker-design.md): the daily run sends each email due through
 // the EMAIL binding, records it in D1 (never twice), and sets a People status label as the state.
 export interface StewardshipConfig {
+  // false stops the daily run (it logs stewardship-sending-off and does nothing else) while the
+  // unsubscribe page stays mounted, so links in emails already delivered keep working. Turn the
+  // emails off with this, never by nulling the block.
+  send: boolean;
   boardId: number;
   columns: {
     // The address the emails go to.
@@ -232,7 +236,8 @@ export interface StewardshipConfig {
     // Sandbox only: the one address every send goes to. null in production.
     sandboxSink: string | null;
   };
-  // Emails sent per run at most (1 to 100); the rest wait for tomorrow (inside catchUpDays). Each
+  // Emails sent per run at most (1 to 100), repairs of earlier sends included (they take from it
+  // first); the rest wait for tomorrow (inside catchUpDays). Label clears don't count. Each
   // send costs about 6 subrequests (3 D1 statements, the send, the label, the timeline entry), and
   // the daily cron shares its invocation, and Cloudflare's 1,000-subrequest limit, with
   // renewal-due and the campaign reconcile.

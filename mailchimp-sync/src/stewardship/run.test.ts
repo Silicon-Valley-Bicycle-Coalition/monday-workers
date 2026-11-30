@@ -14,6 +14,7 @@ import { SANDBOX_ORIGINAL_RECIPIENT_HEADER } from '../email/sandboxBinding';
 import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
 
 const settings: StewardshipConfig = {
+  send: true,
   boardId: 100,
   columns: {
     email: 'email', label: 'label', membershipStatus: 'ms', membershipTier: 'tier', memberType: 'type',
@@ -210,7 +211,7 @@ describe('runStewardship', () => {
     expect((await rows()).map((r) => r.state)).toEqual(['written', 'written']);
   });
 
-  it('leaves a repair whose label write fails as sent', async () => {
+  it('leaves a send whose timeline write failed as sent, and a repair whose label write then fails as sent too', async () => {
     const m = monday();
     m.createTimelineItem.mockRejectedValueOnce(new Error('bad'));
     await runStewardship(gate('on'), deps(m));
@@ -241,14 +242,15 @@ describe('runStewardship', () => {
       expect((await rows())[0]).toMatchObject({ item_id: '1', state: 'written' });
     }
 
-    // The same code on the timeline write settles it too.
+    // The same code on the timeline write, after the label write just succeeded, is not gone:
+    // the item existed a moment ago, so the row stays owed.
     await env.DB.prepare('DELETE FROM stewardship_sends').run();
     const t = monday();
     t.createTimelineItem.mockRejectedValueOnce(new Error('bad'));
     await runStewardship(gate('on'), deps(t));
     t.createTimelineItem.mockRejectedValueOnce(new MondayApiError('no such item', { code: 'InvalidItemIdException' }));
-    expect(await runStewardship(gate('on'), deps(t))).toMatchObject({ gone: 1 });
-    expect((await rows())[0]).toMatchObject({ item_id: '1', state: 'written' });
+    expect(await runStewardship(gate('on'), deps(t))).toMatchObject({ gone: 0, repaired: 0, failed: 1 });
+    expect((await rows())[0]).toMatchObject({ item_id: '1', state: 'sent' });
 
     // Anything else (another code, an ambiguous write, a plain error) stays sent.
     for (const err of [
@@ -329,7 +331,54 @@ describe('runStewardship', () => {
 
   it('sends at most maxSendsPerRun', async () => {
     const email = binding();
-    expect(await runStewardship(gate('on'), deps(monday(), { email, settings: { ...settings, maxSendsPerRun: 1 } }))).toMatchObject({ renewal: 1, sent: 1, deferred: 2 });
+    expect(await runStewardship(gate('on'), deps(monday(), { email, settings: { ...settings, maxSendsPerRun: 1 } }))).toMatchObject({ renewal: 1, sent: 1, cleared: 1, deferred: 1 });
+    expect(email.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing but log stewardship-sending-off when send is false', async () => {
+    const m = monday();
+    const email = binding();
+    const db = { prepare: vi.fn(() => { throw new Error('no D1 while sending is off'); }) } as unknown as D1Database;
+    const logs = captureLogs();
+    try {
+      const summary = await runStewardship(gate('on'), deps(m, { email, db, settings: { ...settings, send: false } }));
+      expect(summary).toMatchObject({ outcome: 'sending-off', sent: 0, cleared: 0, repaired: 0 });
+      expect(logs.events().map((e) => e.event)).toEqual(['stewardship-sending-off']);
+    } finally {
+      logs.restore();
+    }
+    expect(m.readPeople).not.toHaveBeenCalled();
+    expect(m.writeLabel).not.toHaveBeenCalled();
+    expect(m.createTimelineItem).not.toHaveBeenCalled();
+    expect(email.send).not.toHaveBeenCalled();
+  });
+
+  it('takes repairs out of the same maxSendsPerRun budget before sending', async () => {
+    const m = monday();
+    m.writeLabel.mockRejectedValueOnce(new Error('bad'));
+    await runStewardship(gate('on'), deps(m)); // item 1 left sent, item 4 written
+    expect((await rows()).map((r) => r.state)).toEqual(['sent', 'written']);
+
+    // One more new member on the next run: items 4 (already claimed) and 6 are planned sends.
+    const m2 = monday([...people, { ...base, itemId: '6', email: 'six@x.org', memberType: 'New', memberSince: '2026-11-30', memberUntil: '2027-11-30' }]);
+    m2.writeLabel.mockClear();
+    const email = binding();
+    // Budget 1: the repair takes it, so nothing is sent and the send waits.
+    expect(await runStewardship(gate('on'), deps(m2, { email, settings: { ...settings, maxSendsPerRun: 1 } })))
+      .toMatchObject({ repaired: 1, sent: 0, cleared: 1, deferred: 2 });
+    expect(email.send).not.toHaveBeenCalled();
+  });
+
+  it('runs every clear whatever the send cap, and caps only the sends', async () => {
+    const m = monday([
+      { ...base, itemId: '3', email: 'renewed@x.org', memberUntil: '2027-12-01', label: 'Renewal: day of' },
+      { ...base, itemId: '7', email: 'renewed2@x.org', memberUntil: '2027-12-01', label: 'Renewal: 1 week before' },
+      base,
+      { ...base, itemId: '4', email: 'new@x.org', memberType: 'New', memberSince: '2026-11-30', memberUntil: '2027-11-30' },
+    ]);
+    const email = binding();
+    expect(await runStewardship(gate('on'), deps(m, { email, settings: { ...settings, maxSendsPerRun: 1 } })))
+      .toMatchObject({ cleared: 2, sent: 1, deferred: 1 });
     expect(email.send).toHaveBeenCalledTimes(1);
   });
 

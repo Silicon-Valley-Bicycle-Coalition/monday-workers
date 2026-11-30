@@ -142,6 +142,7 @@
     }
   },
   "stewardship": {
+    "send": true,
     "boardId": 18437342592,
     "columns": {
       "email": "email_mm8h4kkb",
@@ -175,7 +176,7 @@
       "from": "membership@bikesiliconvalley.org",
       "fromName": "Silicon Valley Bicycle Coalition",
       "replyTo": "membership@bikesiliconvalley.org",
-      "unsubscribeBaseUrl": "https://email-sandbox.bikesiliconvalley.org",
+      "unsubscribeBaseUrl": "https://svbc-mailchimp-sync-sandbox.svbc-account.workers.dev",
       "sandboxSink": "sandbox@bikesiliconvalley.org"
     },
     "maxSendsPerRun": 100,

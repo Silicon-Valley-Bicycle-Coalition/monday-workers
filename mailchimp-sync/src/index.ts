@@ -40,7 +40,7 @@ import type { BatchSkipContext } from './writeSwitch';
 import { checkRequestRateLimit, isVerifiedMondayWebhook } from './rateLimit';
 import { sendAlert } from './alert';
 import { redactEmails } from './logSafe';
-import type { Env, OutboundSyncMessage, InboundSyncMessage } from './types';
+import type { Config, Env, OutboundSyncMessage, InboundSyncMessage } from './types';
 import { jwtRequired } from './mondayJwt';
 
 // One config per environment, chosen at request time from env.ENVIRONMENT and validated once
@@ -73,6 +73,24 @@ async function firstDelivery(event: ScheduledEvent, env: Env): Promise<boolean> 
   }
   console.warn(JSON.stringify({ worker: WORKER, event: 'cron-duplicate-skipped', environment: environmentOf(env), cron: event.cron, scheduledTime: new Date(event.scheduledTime).toISOString() }));
   return false;
+}
+
+// The member-emails unsubscribe page the stewardship emails link to. Mounted whenever
+// config.stewardship is non-null, send: false included, so links in emails already delivered
+// keep working after sending stops; null (404) only before any email has gone out.
+export function stewardshipUnsubscribeApp(config: Config, env: Env): Hono | null {
+  const stewardship = config.stewardship;
+  if (stewardship === null) return null;
+  return createUnsubscribeApp({
+    secret: env.STEWARDSHIP_UNSUBSCRIBE_SECRET,
+    environment: environmentOf(env),
+    writeMode: () => readWriteMode(env, WORKER),
+    setMemberEmailsOff: (itemId) => {
+      // A person is waiting on the page: two quick attempts, then the page says try again.
+      const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 2, requestTimeoutMs: 10_000 });
+      return createStewardshipMonday((query, variables) => transport.request(query, variables)).setMemberEmailsOff(stewardship, itemId);
+    },
+  });
 }
 
 export default {
@@ -110,21 +128,9 @@ export default {
         webhookSecret: env.MAILCHIMP_WEBHOOK_SECRET,
         writeMode: () => readWriteMode(env, WORKER),
       }));
-      // The member-emails unsubscribe page the stewardship emails link to; not mounted (404)
-      // while config.stewardship is null. Rate-limited above like every other route.
-      const stewardship = config.stewardship;
-      if (stewardship !== null) {
-        app.route('/', createUnsubscribeApp({
-          secret: env.STEWARDSHIP_UNSUBSCRIBE_SECRET,
-          environment: environmentOf(env),
-          writeMode: () => readWriteMode(env, WORKER),
-          setMemberEmailsOff: (itemId) => {
-            // A person is waiting on the page: two quick attempts, then the page says try again.
-            const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 2, requestTimeoutMs: 10_000 });
-            return createStewardshipMonday((query, variables) => transport.request(query, variables)).setMemberEmailsOff(stewardship, itemId);
-          },
-        }));
-      }
+      // Rate-limited above like every other route.
+      const unsubscribe = stewardshipUnsubscribeApp(config, env);
+      if (unsubscribe !== null) app.route('/', unsubscribe);
       return app.fetch(request, env, ctx);
     });
   },

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env as testEnv } from 'cloudflare:test';
-import worker from './index';
+import worker, { stewardshipUnsubscribeApp } from './index';
+import sandboxConfig from '../config/sandbox.json';
+import { validateConfig } from './config';
 import { unsubscribeToken } from './stewardship/unsubscribe';
 import type { Env, InboundSyncMessage, OutboundSyncMessage } from './types';
 
@@ -374,6 +376,18 @@ describe('fetch — stewardship unsubscribe', () => {
     const token = await unsubscribeToken(SECRET, '42');
     const res = await worker.fetch(new Request(`https://worker.example/stewardship/unsubscribe?t=${token}`), fakeEnv(), {} as ExecutionContext);
     expect(res.status).toBe(404);
+  });
+
+  it('stays mounted with stewardship.send false, so delivered links keep working', async () => {
+    const config = validateConfig(sandboxConfig);
+    const off = { ...config, stewardship: { ...config.stewardship!, send: false } };
+    const app = stewardshipUnsubscribeApp(off, fakeEnv({ ENVIRONMENT: 'sandbox' }));
+    expect(app).not.toBeNull();
+    const token = await unsubscribeToken(SECRET, '42');
+    const res = await app!.fetch(new Request(`https://worker.example/stewardship/unsubscribe?t=${token}`));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('<form method="post"');
+    expect(stewardshipUnsubscribeApp({ ...config, stewardship: null }, fakeEnv({ ENVIRONMENT: 'sandbox' }))).toBeNull();
   });
 
   it('is rate-limited by REQUEST_RATE_LIMITER', async () => {

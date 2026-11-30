@@ -101,9 +101,11 @@ Member mail has its own opt-out, separate from Mailchimp newsletters and from so
   Emails Off column, so the column name and meaning are a contract between the two Workers. Building
   the portal side is a separate change.
 - **Launch seeding** (my call): people who opted out of renewal reminders in Salesforce carry the
-  Mailchimp `renewal-opt-out` tag or an unticked Renewal Reminders box (about 137 on 2026-11-24). That
-  was a member-mail opt-out, so a one-time script ticks Member Emails Off for them before the first
-  send. It writes Monday only and reports a count; dry run first.
+  Mailchimp `renewal-opt-out` tag (about 137 on 2026-11-24; `renewal-opt-out.mjs` also unticked their
+  Renewal Reminders box). That was a member-mail opt-out, so a one-time script ticks Member Emails Off
+  for them before the first send. It seeds from the tag only: Mailchimp returns Renewal Reminders on
+  every member, unticked for nearly everyone who isn't active, so the interest would over-select
+  (final review, 2026-11-29). It writes Monday only and reports a count; dry run first.
 
 ### Data read
 
@@ -153,8 +155,13 @@ uses for Journey emails ("Mailchimp email", `8a429b81-1416-4211-b8fc-d23e0ce8775
 ### Write switch and limits
 
 `mailchimp-sync:writes`: `off` plans and logs `would-send`, writes no D1 row and sends nothing;
-`hold`/`unknown` skip the day; `on` sends. At most `stewardship.maxSendsPerRun` (default 200) per run.
-A sender, quota or account error stops the run without costing anyone an attempt.
+`hold`/`unknown` skip the day; `on` sends. At most `stewardship.maxSendsPerRun` (1 to 100) per run,
+repairs of earlier sends included (they go first); label clears don't count. A sender, quota or
+account error stops the run without costing anyone an attempt.
+
+`stewardship.send` (required boolean, added in the final review): `false` makes the daily run log
+`stewardship-sending-off` and do nothing else, while the unsubscribe page stays mounted. That is how
+the emails are turned off once any have gone out; nulling the block would 404 every delivered link.
 
 ### Production today, and the switch-over
 

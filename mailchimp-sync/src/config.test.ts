@@ -361,6 +361,7 @@ describe('validateConfig: consent', () => {
   });
 
   const stewardship = () => ({
+    send: true,
     boardId: 1,
     columns: {
       email: 'e', label: 'l', membershipStatus: 'ms', membershipTier: 't', memberType: 'mt',
@@ -409,11 +410,20 @@ describe('validateConfig: consent', () => {
       { ...s, maxSendsPerRun: 101 },
       { ...s, timelineActivityId: '' },
       { ...s, timelineActivityId: undefined },
+      { ...s, send: undefined },
+      { ...s, send: 'true' },
+      { ...s, send: 1 },
     ]) {
       const raw = validRaw() as Record<string, unknown>;
       raw.stewardship = bad;
       expect(() => validateConfig(raw)).toThrow(/stewardship/);
     }
+  });
+
+  it('keeps send: false (the unsubscribe page stays up while nothing is sent)', () => {
+    const raw = validRaw() as Record<string, unknown>;
+    raw.stewardship = { ...stewardship(), send: false };
+    expect(validateConfig(raw).stewardship).toMatchObject({ send: false });
   });
 
   it('rejects the keys the Mailchimp opt-out check used, naming the key', () => {

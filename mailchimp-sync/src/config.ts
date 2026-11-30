@@ -226,10 +226,12 @@ const STEWARDSHIP_LABELS = ['welcomeDayAfter', 'welcome3Weeks', 'renewal3Weeks',
 // About 6 subrequests a send (see StewardshipConfig.maxSendsPerRun), within Cloudflare's 1,000 an invocation.
 const MAX_STEWARDSHIP_SENDS_PER_RUN = 100;
 
-// Optional: absent or null turns the stewardship labels off.
+// Optional: absent or null turns the stewardship emails and the unsubscribe page off. Once emails
+// have gone out, stop them with send: false instead, which keeps the page up.
 function stewardshipConfig(value: unknown): StewardshipConfig | null {
   if (value === undefined || value === null) return null;
   const obj = requireObject(value, 'stewardship');
+  if (typeof obj.send !== 'boolean') throw new Error('config: "stewardship.send" must be true or false');
   if (typeof obj.boardId !== 'number') throw new Error('config: "stewardship.boardId" must be a number');
   const columns = requireObject(obj.columns, 'stewardship.columns');
   requireStringKeys(columns, STEWARDSHIP_COLUMNS, 'stewardship.columns');
@@ -268,6 +270,7 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
   }
   requireStringKeys(obj, ['timelineActivityId'], 'stewardship');
   return {
+    send: obj.send,
     boardId: obj.boardId,
     columns: columns as unknown as StewardshipConfig['columns'],
     plan: plan as unknown as StewardshipConfig['plan'],
