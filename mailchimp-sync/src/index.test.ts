@@ -372,10 +372,11 @@ describe('fetch — stewardship unsubscribe', () => {
     expect(await res.text()).toContain('<form method="post"');
   });
 
-  it('is not mounted while config.stewardship is null (production today)', async () => {
+  it('is mounted in production', async () => {
     const token = await unsubscribeToken(SECRET, '42');
     const res = await worker.fetch(new Request(`https://worker.example/stewardship/unsubscribe?t=${token}`), fakeEnv(), {} as ExecutionContext);
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('<form method="post"');
   });
 
   it('stays mounted with stewardship.send false, so delivered links keep working', async () => {
