@@ -214,3 +214,10 @@ describe('config split: the People (Historical) board', () => {
     }
   });
 });
+
+describe('config split: stewardship labels', () => {
+  it('production stewardship stays off until launch', () => {
+    // The Worker has to send the emails before production sets labels; turn this on at launch.
+    expect((production as { stewardship: unknown }).stewardship).toBeNull();
+  });
+});
