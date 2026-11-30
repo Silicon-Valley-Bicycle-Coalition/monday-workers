@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { renderStewardshipEmail, type EmailValues, type StageKey } from './emails';
+
+const STAGES: { stage: StageKey; subject: string; campaign: string }[] = [
+  { stage: 'welcomeDayAfter', subject: 'You’re Making a Difference—Welcome to SVBC!', campaign: 'new-member-welcome-1' },
+  { stage: 'welcome3Weeks', subject: 'Together, We’re Building a Community', campaign: 'new-member-welcome-2' },
+  { stage: 'renewal3Weeks', subject: 'Your Continued Support Makes Safer Streets Possible', campaign: 'membership-renewal-3wk' },
+  { stage: 'renewal1Week', subject: 'Renew Your Support. Move Our Mission Forward.', campaign: 'membership-renewal-1wk' },
+  { stage: 'renewalDayOf', subject: 'Today, Your Support Moves Us Forward', campaign: 'membership-renewal-dayof' },
+];
+
+const UNSUBSCRIBE = 'https://email.bikesiliconvalley.org/stewardship/unsubscribe?t=abc123';
+const values: EmailValues = {
+  firstName: 'Jordan',
+  lastGiftAmount: '$50.00',
+  memberUntil: 'Aug 12, 2026',
+  unsubscribeUrl: UNSUBSCRIBE,
+};
+const count = (text: string, part: string) => text.split(part).length - 1;
+
+describe.each(STAGES)('$stage', ({ stage, subject, campaign }) => {
+  const email = renderStewardshipEmail(stage, values);
+
+  it('has the agreed subject', () => {
+    expect(email.subject).toBe(subject);
+  });
+
+  it('greets by first name, or "there" when blank', () => {
+    expect(email.html).toContain('Hi Jordan,');
+    expect(email.text).toContain('Hi Jordan,');
+    const blank = renderStewardshipEmail(stage, { ...values, firstName: '' });
+    expect(blank.html).toContain('Hi there,');
+    expect(blank.text).toContain('Hi there,');
+  });
+
+  it('has one plain unsubscribe link to the given URL and no Monday leftovers', () => {
+    expect(count(email.html, '>Unsubscribe from member emails</a>')).toBe(1);
+    expect(email.html).toContain(`<a href="${UNSUBSCRIBE}" style="color:#666666;">Unsubscribe from member emails</a>`);
+    expect(email.html).not.toContain('{pulse.');
+    expect(email.html).not.toContain('data-unsubscribe');
+    expect(email.text).toContain(UNSUBSCRIBE);
+  });
+
+  it('tags every bikesiliconvalley.org link with its own campaign', () => {
+    const links = [...email.html.matchAll(/href="(https:\/\/bikesiliconvalley\.org[^"]*)"/g)].map((m) => m[1]!);
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link.endsWith(`utm_campaign=${campaign}`)).toBe(true);
+    }
+  });
+
+  it('escapes HTML in the first name', () => {
+    const hostile = renderStewardshipEmail(stage, { ...values, firstName: '<b>&' });
+    expect(hostile.html).toContain('Hi &lt;b&gt;&amp;,');
+    expect(hostile.html).not.toContain('<b>&');
+    expect(hostile.text).toContain('Hi <b>&,');
+  });
+
+  it('is a single-line HTML fragment with no <style> or <head>', () => {
+    expect(email.html).not.toContain('\n');
+    expect(email.html).not.toMatch(/<style|<head/);
+  });
+});
+
+describe('merge values', () => {
+  it('puts the last gift in the welcome-day-after email, as given', () => {
+    const email = renderStewardshipEmail('welcomeDayAfter', values);
+    expect(email.html).toContain('$50.00');
+    expect(email.html).not.toContain('$$');
+    expect(email.text).toContain('$50.00');
+  });
+
+  it.each(['renewal3Weeks', 'renewal1Week', 'renewalDayOf'] as const)('puts Member Until in %s', (stage) => {
+    const email = renderStewardshipEmail(stage, values);
+    expect(email.html).toContain('Aug 12, 2026');
+    expect(email.text).toContain('Aug 12, 2026');
+  });
+
+  it('escapes the unsubscribe URL attribute', () => {
+    const email = renderStewardshipEmail('renewalDayOf', { ...values, unsubscribeUrl: 'https://x.test/u?a=1&b="2"' });
+    expect(email.html).toContain('href="https://x.test/u?a=1&amp;b=&quot;2&quot;"');
+    expect(email.text).toContain('https://x.test/u?a=1&b="2"');
+  });
+});
+
+describe('text part', () => {
+  it('is plain text with link targets and no markup or entities', () => {
+    const email = renderStewardshipEmail('welcome3Weeks', values);
+    expect(email.text).not.toMatch(/<[a-z/]/i);
+    expect(email.text).not.toContain('&amp;');
+    expect(email.text).toContain('Development & Engagement Team');
+    expect(email.text).toContain('John F. Kennedy\n\nJoin and Support');
+    expect(email.text).toContain('https://bikesiliconvalley.org/learn-ride?utm_source=');
+  });
+});

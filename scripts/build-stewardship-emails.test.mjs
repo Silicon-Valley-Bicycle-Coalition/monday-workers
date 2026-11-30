@@ -1,46 +1,40 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { EMAILS, OUTPUT_DIR, renderEmail } from './build-stewardship-emails.mjs';
+import { OUTPUT_DIR, renderPreview, SAMPLE_VALUES, STEWARDSHIP_STAGES } from './build-stewardship-emails.mjs';
 
 const SEQUENCES = ['Welcome: day after', 'Welcome: 3 weeks', 'Renewal: 3 weeks before', 'Renewal: 1 week before', 'Renewal: day of'];
 const count = (text, part) => text.split(part).length - 1;
 
-test('covers the five Sequences, in order', () => {
-  assert.deepEqual(EMAILS.map((email) => email.sequence), SEQUENCES);
+test('covers the five emails, in order', () => {
+  assert.deepEqual(STEWARDSHIP_STAGES.map((stage) => stage.sequence), SEQUENCES);
 });
 
-for (const email of EMAILS) {
-  test(`${email.sequence}: the committed file is up to date`, () => {
-    assert.equal(readFileSync(new URL(`${email.slug}.html`, OUTPUT_DIR), 'utf8'), `${renderEmail(email)}\n`);
+for (const stage of STEWARDSHIP_STAGES) {
+  test(`${stage.sequence}: the committed preview is up to date`, () => {
+    assert.equal(readFileSync(new URL(`${stage.slug}.html`, OUTPUT_DIR), 'utf8'), renderPreview(stage));
   });
 
-  test(`${email.sequence}: one unsubscribe link, in the form Monday fills in`, () => {
-    const html = renderEmail(email);
-    assert.equal(count(html, 'data-unsubscribe="true"'), 1);
+  test(`${stage.sequence}: the preview has the sample values and one unsubscribe link`, () => {
+    const html = renderPreview(stage);
+    assert.ok(html.includes('Hi Jordan,'));
     assert.equal(count(html, '>Unsubscribe from member emails</a>'), 1);
-    assert.match(html, /<a class="crm-composer-unsubscribe-link-anchor-element" href="#"/);
+    assert.ok(html.includes(`href="${SAMPLE_VALUES.unsubscribeUrl}"`));
+    assert.ok(!html.includes('{pulse.'));
   });
 
-  test(`${email.sequence}: merges First Name, and only columns this email needs`, () => {
-    const columns = [...renderEmail(email).matchAll(/\{pulse\.(\w+)\}/g)].map((match) => match[1]);
-    const extra = { 'welcome-day-after': ['numeric_mm8pd89h'], 'welcome-3-weeks': [] }[email.slug] ?? ['date_mm8n6xgb'];
-    assert.deepEqual(columns, ['text_mm8scaqj', ...extra]);
-  });
-
-  test(`${email.sequence}: every site link carries the email's own campaign`, () => {
-    const links = [...renderEmail(email).matchAll(/href="(https:[^"]*)"/g)].map((match) => match[1]);
+  test(`${stage.sequence}: every site link carries the email's own campaign`, () => {
+    const links = [...renderPreview(stage).matchAll(/href="(https:\/\/bikesiliconvalley\.org[^"]*)"/g)].map((match) => match[1]);
     assert.ok(links.length > 0);
     for (const link of links) {
-      assert.ok(link.startsWith('https://bikesiliconvalley.org/'), link);
-      assert.ok(link.endsWith(`?utm_source=monday&amp;utm_medium=email&amp;utm_campaign=${email.campaign}`), link);
+      assert.ok(link.endsWith(`?utm_source=monday&amp;utm_medium=email&amp;utm_campaign=${stage.campaign}`), link);
     }
   });
 }
 
 test('every image has alt text', () => {
-  for (const email of EMAILS) {
-    const images = renderEmail(email).match(/<img [^>]*>/g);
+  for (const stage of STEWARDSHIP_STAGES) {
+    const images = renderPreview(stage).match(/<img [^>]*>/g);
     assert.equal(images.length, 2);
     for (const image of images) assert.match(image, / alt="[^"]+"/);
   }
