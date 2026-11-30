@@ -33,6 +33,24 @@ describe.each(STAGES)('$stage', ({ stage, subject, campaign }) => {
     expect(blank.text).toContain('Dear Friend,');
   });
 
+  it('links SVBC’s social accounts in the footer: icons in HTML, names in text', () => {
+    for (const href of [
+      'https://www.facebook.com/BikeSiliconValley',
+      'https://www.instagram.com/bikesiliconvalley/',
+      'https://www.linkedin.com/company/silicon-valley-bicycle-coalition/',
+      'https://www.youtube.com/channel/UCp3awtOgzavPIVLWfjKGA9Q',
+      'https://www.tiktok.com/@bikesiliconvalley',
+      'https://www.eventbrite.com/o/silicon-valley-bicycle-coalition-21763925459',
+    ]) {
+      expect(email.html).toContain(`href="${href}"`);
+      expect(email.text).toContain(`(${href})`);
+    }
+    for (const name of ['Facebook', 'Instagram', 'LinkedIn', 'YouTube', 'TikTok', 'Eventbrite']) {
+      expect(email.html).toMatch(new RegExp(`<img src="https://images\\.bikesiliconvalley\\.org/email/social-${name.toLowerCase()}-[0-9a-f]{16}\\.png" width="32" height="32" alt="${name}"`));
+      expect(email.text).toContain(`${name} (https://`);
+    }
+  });
+
   it('names SVBC as a 501(c)(3) with its EIN in the footer', () => {
     expect(email.html).toContain('A 501(c)(3) nonprofit organization · EIN 77-0338658');
     expect(email.text).toContain('A 501(c)(3) nonprofit organization · EIN 77-0338658');
