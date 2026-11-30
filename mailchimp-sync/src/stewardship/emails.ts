@@ -85,7 +85,7 @@ const ALONGSIDE = 'We’re grateful to have you alongside us.';
 const SUPPORT_TODAY = p(strong(link(SUPPORT, 'Your support today makes this work possible') + '.'));
 
 const renewalOpening = (what: string, memberUntil: string): string =>
-  p(`Thank you for standing with the Silicon Valley Bicycle Coalition and ${what}. Your annual support of SVBC is due for renewal. Your membership stays active through ${memberUntil}. We hope you’ll renew your generosity and continue investing in safer streets and stronger, more connected communities.`);
+  p(`Thank you for standing with the Silicon Valley Bicycle Coalition and ${what}. Your annual support of SVBC is due for renewal. Your support stays active through ${memberUntil}. We hope you’ll renew your generosity and continue investing in safer streets and stronger, more connected communities.`);
 
 const WHAT_WE_DO = ['Community. Safety. Advocacy. Education.', 'It’s what we do.'];
 const SAFER = ['You can make biking safer for them.', 'Give the gift of safety with a donation to SVBC'];
@@ -97,7 +97,7 @@ const STAGES: Stage[] = [
     sequence: 'Welcome: day after',
     subject: 'You’re Making a Difference—Welcome to SVBC!',
     campaign: 'new-member-welcome-1',
-    photo: 'group-ride-82c4bb8b6837ddff.jpg',
+    photo: 'group-ride-afa9289f5b2705bf.jpg',
     alt: 'People on bikes riding together, and a rider in a protected bike lane.',
     band: WHAT_WE_DO,
     body: (v) => [
@@ -125,7 +125,7 @@ const STAGES: Stage[] = [
     sequence: 'Welcome: 3 weeks',
     subject: 'Together, We’re Building a Community',
     campaign: 'new-member-welcome-2',
-    photo: 'booth-and-class-9368d4c283a34452.jpg',
+    photo: 'booth-and-class-ea81df0b25839377.jpg',
     alt: 'Volunteers at an SVBC booth, and an instructor teaching a rider.',
     band: WHAT_WE_DO,
     body: () => [
@@ -152,8 +152,8 @@ const STAGES: Stage[] = [
     sequence: 'Renewal: 3 weeks before',
     subject: 'Your Continued Support Makes Safer Streets Possible',
     campaign: 'membership-renewal-3wk',
-    photo: 'adult-and-toddler-d42b5006f7440b8a.jpg',
-    alt: 'An adult and a toddler in helmets, riding together on one bike.',
+    photo: 'dad-and-kids-4befeab42ac78e31.jpg',
+    alt: 'An adult riding with two kids in helmets on a bike path.',
     band: SAFER,
     body: (v) => [
       renewalOpening('helping build a stronger, safer bike community', v.memberUntil),
@@ -172,7 +172,7 @@ const STAGES: Stage[] = [
     sequence: 'Renewal: 1 week before',
     subject: 'Renew Your Support. Move Our Mission Forward.',
     campaign: 'membership-renewal-1wk',
-    photo: 'three-kids-15b85ffaf6e0d406.jpg',
+    photo: 'three-kids-ba228a1bbdab0f68.jpg',
     alt: 'Three smiling kids in bike helmets and SVBC jerseys.',
     band: SAFER,
     body: (v) => [
@@ -193,7 +193,7 @@ const STAGES: Stage[] = [
     sequence: 'Renewal: day of',
     subject: 'Today, Your Support Moves Us Forward',
     campaign: 'membership-renewal-dayof',
-    photo: 'bike-lanes-hero-a283dbe682900830.jpg',
+    photo: 'bike-lanes-hero-faa8feec436dac17.jpg',
     alt: 'A protected bike lane curving along a tree-lined street.',
     band: ['Want better bike lanes? Support SVBC!'],
     body: (v) => [
@@ -244,16 +244,16 @@ export function renderStewardshipEmail(stage: StageKey, values: EmailValues): Re
     memberUntil: escapeHtml(values.memberUntil),
     unsubscribeUrl: escapeHtml(values.unsubscribeUrl),
   };
-  const greeting = p(`Hi ${v.firstName === '' ? 'there' : v.firstName},`);
+  const greeting = p(`Dear ${v.firstName === '' ? 'Friend' : v.firstName},`);
   const content = [
     greeting,
     ...email.body(v),
-    p('With gratitude,', '0 0 4px'),
+    p('With gratitude,'),
     p(`${strong('Felicia Ward')}<br>Development Director<br>Silicon Valley Bicycle Coalition`, '0 0 24px'),
   ].join('');
   const quote = '<em>“Nothing compares to the simple pleasure of riding a bike.”</em><br><strong>— John F. Kennedy</strong>';
   const postscript = (email.postscript ?? []).join('');
-  const footer = `<p style="margin:0 0 8px;">Silicon Valley Bicycle Coalition · <a href="${SITE}/?${UTM}" style="color:#666666;">bikesiliconvalley.org</a><br>95 South Market Street, Suite 648, San Jose, CA 95113</p><p style="margin:0;"><a href="${v.unsubscribeUrl}" style="color:#666666;">Unsubscribe from member emails</a></p>`;
+  const footer = `<p style="margin:0 0 8px;">Silicon Valley Bicycle Coalition · <a href="${SITE}/?${UTM}" style="color:#666666;">bikesiliconvalley.org</a><br>95 South Market Street, Suite 648, San Jose, CA 95113<br>A 501(c)(3) nonprofit organization · EIN 77-0338658</p><p style="margin:0;"><a href="${v.unsubscribeUrl}" style="color:#666666;">Unsubscribe from member emails</a></p>`;
 
   const cell = (classes: string, style: string, inner: string): string =>
     `<tr><td class="${classes}" style="background:#FFFFFF; ${style} font-family:${FONT}; font-size:16px; line-height:1.5;">${inner}</td></tr>`;

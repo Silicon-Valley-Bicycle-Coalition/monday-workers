@@ -25,12 +25,17 @@ describe.each(STAGES)('$stage', ({ stage, subject, campaign }) => {
     expect(email.subject).toBe(subject);
   });
 
-  it('greets by first name, or "there" when blank', () => {
-    expect(email.html).toContain('Hi Jordan,');
-    expect(email.text).toContain('Hi Jordan,');
+  it('greets "Dear" by first name, or "Friend" when blank', () => {
+    expect(email.html).toContain('Dear Jordan,');
+    expect(email.text).toContain('Dear Jordan,');
     const blank = renderStewardshipEmail(stage, { ...values, firstName: '' });
-    expect(blank.html).toContain('Hi there,');
-    expect(blank.text).toContain('Hi there,');
+    expect(blank.html).toContain('Dear Friend,');
+    expect(blank.text).toContain('Dear Friend,');
+  });
+
+  it('names SVBC as a 501(c)(3) with its EIN in the footer', () => {
+    expect(email.html).toContain('A 501(c)(3) nonprofit organization · EIN 77-0338658');
+    expect(email.text).toContain('A 501(c)(3) nonprofit organization · EIN 77-0338658');
   });
 
   it('has one plain unsubscribe link to the given URL and no Monday leftovers', () => {
@@ -51,9 +56,9 @@ describe.each(STAGES)('$stage', ({ stage, subject, campaign }) => {
 
   it('escapes HTML in the first name', () => {
     const hostile = renderStewardshipEmail(stage, { ...values, firstName: '<b>&' });
-    expect(hostile.html).toContain('Hi &lt;b&gt;&amp;,');
+    expect(hostile.html).toContain('Dear &lt;b&gt;&amp;,');
     expect(hostile.html).not.toContain('<b>&');
-    expect(hostile.text).toContain('Hi <b>&,');
+    expect(hostile.text).toContain('Dear <b>&,');
   });
 
   it('is a single-line HTML fragment with no <style> or <head>', () => {

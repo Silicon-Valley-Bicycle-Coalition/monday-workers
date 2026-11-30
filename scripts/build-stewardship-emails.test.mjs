@@ -17,7 +17,7 @@ for (const stage of STEWARDSHIP_STAGES) {
 
   test(`${stage.sequence}: the preview has the sample values and one unsubscribe link`, () => {
     const html = renderPreview(stage);
-    assert.ok(html.includes('Hi Jordan,'));
+    assert.ok(html.includes('Dear Jordan,'));
     assert.equal(count(html, '>Unsubscribe from member emails</a>'), 1);
     assert.ok(html.includes(`href="${SAMPLE_VALUES.unsubscribeUrl}"`));
     assert.ok(!html.includes('{pulse.'));

@@ -12,7 +12,8 @@ Copy: Felicia's Google Doc "2026 Donor Stewardship Email Sequences" (approved 20
 lives in one place, `mailchimp-sync/src/stewardship/emails.ts`. `scripts/build-stewardship-emails.mjs`
 renders previews with sample values into `docs/email-branding/stewardship/`. Photos are cropped and hosted
 at `https://images.bikesiliconvalley.org/email/` (the R2 bucket `svbc-email-images`, `r2.dev` off). Names
-end in a hash of the file and are cached for a year, so a new photo gets a new name.
+end in a hash of the file and are cached for a year, so a new photo gets a new name. They are 1120 px wide (2x the email) and cut from the originals Felicia sent on 2026-11-30; the booth half of
+Welcome: 3 weeks is still the older, low-resolution copy.
 
 ## Why the Worker sends
 
@@ -84,7 +85,7 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
    already ticked, never unticks one, and doesn't touch Mailchimp. Re-running is safe. Delete the
    scratch file afterwards.
 9. **Felicia approves the copy** (asked 2026-11-24): the renewal date wording, photos, greeting
-   ("Hi there," when First Name is blank), layout and the footer link "Unsubscribe from member emails".
+   ("Dear Friend," when First Name is blank), layout and the footer link "Unsubscribe from member emails".
 10. **Set `stewardship` in `config/svbc.json`** with the full block:
     ```json
     "stewardship": {
@@ -195,7 +196,7 @@ Kept briefly for why things are the way they are.
   wait on no deductibility answer. Receipts for event tickets are a separate question.
 - The emails are fundraising, not receipts: they carry no gift date or goods-or-services statement.
 - The reminders go out a month before Member Until (`renewalMonthsEarly`), so they say support is
-  "due for renewal" and that the membership "stays active through" the date.
+  "due for renewal" and that their support "stays active through" the date.
 - Mailchimp Journeys for these emails were dropped. The renewal-due tag and the Welcome Drip and Renewal
   Reminders interests keep being maintained. The 🔒 Email Preferences link column (`profileLinks`) is
   still filled, but no email links to it now.

@@ -105,7 +105,7 @@ export function stewardshipEmailBinding(environment: Environment, binding: SendE
 }
 
 // The email's merge values, formatted; null when one the email names is missing (a welcome with
-// no gift, a renewal with no Member Until). A blank first name is fine ("Hi there,").
+// no gift, a renewal with no Member Until). A blank first name is fine ("Dear Friend,").
 export function emailValues(write: StewardshipWrite): Omit<EmailValues, 'unsubscribeUrl'> | null {
   const values = {
     firstName: write.firstName.trim(),
