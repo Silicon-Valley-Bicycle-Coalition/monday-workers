@@ -1,7 +1,6 @@
-// The donor stewardship emails (docs/superpowers/specs/2026-11-19-monday-stewardship-sequences-design.md):
-// two welcome emails and three renewal reminders, sent by monday CRM Sequences. Monday enrolls a
-// person when their 🔒 Stewardship Email status changes to a Sequence's label; this decides, once a
-// day, which label each person on People should now carry.
+// The donor stewardship emails (docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md):
+// two welcome emails and three renewal reminders, sent by this Worker. Once a day this decides which
+// 🔒 Stewardship Email label each person on People should now carry, and so which email is due.
 //
 // The label is also the state: it records the last email set for this person, so a stage is set
 // once and a missed day is caught up (within catchUpDays) without sending anything twice. A renewal

@@ -1,7 +1,7 @@
 // Writes the five stewardship emails as HTML previews, with sample values, to
 // docs/email-branding/stewardship/. The copy and layout live in
 // mailchimp-sync/src/stewardship/emails.ts, which the mailchimp-sync Worker renders per donor when
-// it sends (docs/runbooks/stewardship-sequences.md). Edit it there, then run
+// it sends (docs/runbooks/stewardship-emails.md). Edit it there, then run
 // `node scripts/build-stewardship-emails.mjs` to refresh these files; a test fails when they drift.
 // The module loads through Node's type stripping, so it must stay strip-only TypeScript.
 import { mkdirSync, writeFileSync } from 'node:fs';

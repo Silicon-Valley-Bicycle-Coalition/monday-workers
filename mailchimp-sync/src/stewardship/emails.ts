@@ -1,4 +1,4 @@
-// The five stewardship emails (docs/runbooks/stewardship-sequences.md), the single source of their
+// The five stewardship emails (docs/runbooks/stewardship-emails.md), the single source of their
 // copy. The daily run renders them per donor; scripts/build-stewardship-emails.mjs renders them
 // with sample values into docs/email-branding/stewardship/ as previews. They follow
 // docs/design-system (EmailLayout).
