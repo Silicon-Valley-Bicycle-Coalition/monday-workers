@@ -455,8 +455,10 @@ config-gated features:
   boxes; checked in Chrome's Save as PDF, not yet in Safari or Firefox.
   **Gift Types** (`monday.columns.donationDescription` is the board's Gift Type
   column; labels compare without case or punctuation): `taxLetter.acknowledgedGiftTypes` (Donation,
-  Membership, Foundation & Corporate Gifts) are the letter's contributions. `taxLetter.excludedGiftTypes` (Event Ticket,
-  Sponsorship, In Kind Donation / Sponsorship, Matching Donation, Grants, Contracts) are left off and
+  Membership, Foundation & Corporate Gifts, Board Donations) are the letter's contributions. `taxLetter.excludedGiftTypes` (Event Ticket,
+  Sponsorship, In Kind Donation / Sponsorship, Matching Donation, Grants, Contracts, and the QuickBooks-account types
+  Government Grant, Public Contract, Contract Income, Taxable Sales, Auction, Auction Taxable, Program Administration and
+  Bequests) are left off and
   never earn a letter or a January email on their own. `taxLetter.separateGiftTypes` (Donor Advised Fund) are listed after the total under
   `taxLetter.separateGiftsStatement`, outside the total and away from the no-goods sentence; a donor
   with only those gets a letter with no contributions table, total, statement or tax-records line.
