@@ -1,3 +1,4 @@
+// Test marker for the deploy-sandbox PR flow (docs/manual/06-ci-and-deploy.md). Do not merge.
 import type { JWTVerifyGetKey } from 'jose';
 import productionConfig from '../config/svbc.json';
 import sandboxConfig from '../config/sandbox.json';
