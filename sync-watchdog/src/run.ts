@@ -11,6 +11,9 @@ export interface RunDeps {
   flags: KVNamespace;
   state: KVNamespace;
   slackWebhookUrl: string;
+  // Where billing alerts (mailchimp:*) go, e.g. a channel the person paying the bill is in. Empty:
+  // they go to slackWebhookUrl like everything else.
+  billingWebhookUrl?: string;
   now: Date;
   environment: 'production' | 'sandbox';
   mailchimpUsage?: UsageSource;
@@ -44,7 +47,8 @@ export async function runWatchdog(deps: RunDeps): Promise<void> {
   // Sandbox never posts to the staff channel; it logs what it would have said.
   const send =
     deps.environment === 'production'
-      ? (text: string) => postToSlack(deps.slackWebhookUrl, text)
+      ? (text: string, subject?: string) =>
+          postToSlack(subject?.startsWith('mailchimp:') && deps.billingWebhookUrl ? deps.billingWebhookUrl : deps.slackWebhookUrl, text)
       : async (text: string) => {
           console.log(`sync-watchdog (sandbox, not sent): ${text}`);
           return false;
@@ -76,7 +80,7 @@ export async function runWatchdog(deps: RunDeps): Promise<void> {
     if (r.health === 'check-failed') continue; // state left as it was
     const prev = r.subject.startsWith('cron:') ? (cronStates.get(r.subject) ?? null) : await loadState(state, r.subject);
     let { post, next } = decide(r.subject, r.health, prev, now, { repostOnNewDetail: r.subject.startsWith('domains:') });
-    if (post && (await send(withMentions(cfg, r.subject, post.kind, post.text))) && post.kind !== 'recovered') next = markSent(next, now);
+    if (post && (await send(withMentions(cfg, r.subject, post.kind, post.text), r.subject)) && post.kind !== 'recovered') next = markSent(next, now);
     await state.put(key(r.subject), JSON.stringify(next));
   }
 

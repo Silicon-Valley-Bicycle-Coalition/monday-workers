@@ -20,7 +20,8 @@
   "services": [{ "binding": "MAILCHIMP_USAGE", "service": "svbc-mailchimp-sync", "entrypoint": "UsageReport" }],
   // Secrets: CLOUDFLARE_API_TOKEN (Account Analytics Read + Queues Read + Workers Scripts Read,
   // and Workers Routes Read on the zone), SLACK_WEBHOOK_URL
-  // (the private staff channel).
+  // (the private staff channel), SLACK_BILLING_WEBHOOK_URL (optional: #staff-tech-help, for the
+  // mailchimp: billing alerts).
   "limits": { "cpu_ms": 1000 },
   "triggers": {
     "crons": ["40 * * * *"]

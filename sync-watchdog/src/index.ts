@@ -18,6 +18,7 @@ export default {
       flags: env.FLAGS,
       state: env.STATE,
       slackWebhookUrl: env.SLACK_WEBHOOK_URL,
+      billingWebhookUrl: env.SLACK_BILLING_WEBHOOK_URL,
       now: new Date(controller.scheduledTime),
       environment: environmentOf(env),
       mailchimpUsage: env.MAILCHIMP_USAGE,
