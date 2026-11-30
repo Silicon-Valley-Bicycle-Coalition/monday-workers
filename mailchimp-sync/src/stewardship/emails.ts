@@ -119,8 +119,8 @@ const STAGES: Stage[] = [
     sequence: 'Welcome: day after',
     subject: 'You’re Making a Difference—Welcome to SVBC!',
     campaign: 'new-member-welcome-1',
-    photo: 'group-ride-afa9289f5b2705bf.jpg',
-    alt: 'People on bikes riding together, and a rider in a protected bike lane.',
+    photo: 'group-ride-fee632d7804e237c.jpg',
+    alt: 'A large group of people on bikes setting off together on a community ride.',
     band: WHAT_WE_DO,
     preheader: 'Thank you for your gift. Here’s how to get involved.',
     body: (v) => [
@@ -148,8 +148,8 @@ const STAGES: Stage[] = [
     sequence: 'Welcome: 3 weeks',
     subject: 'Together, We’re Building a Community',
     campaign: 'new-member-welcome-2',
-    photo: 'booth-and-class-ea81df0b25839377.jpg',
-    alt: 'Volunteers at an SVBC booth, and an instructor teaching a rider.',
+    photo: 'learn-to-ride-5da69673467fa9fc.jpg',
+    alt: 'An SVBC instructor in a safety vest coaching a young rider on a red bike.',
     band: WHAT_WE_DO,
     preheader: 'Meet the SVBC teams your support powers.',
     body: () => [
@@ -219,8 +219,8 @@ const STAGES: Stage[] = [
     sequence: 'Renewal: day of',
     subject: 'Today, Your Support Moves Us Forward',
     campaign: 'membership-renewal-dayof',
-    photo: 'bike-lanes-hero-faa8feec436dac17.jpg',
-    alt: 'A protected bike lane curving along a tree-lined street.',
+    photo: 'bike-lane-riders-9f6661495819b00b.jpg',
+    alt: 'People on bikes riding together through a green-painted bike lane.',
     band: ['Want better bike lanes? Support SVBC!'],
     preheader: 'Renew today for safer streets and better bike lanes.',
     body: (v) => [
