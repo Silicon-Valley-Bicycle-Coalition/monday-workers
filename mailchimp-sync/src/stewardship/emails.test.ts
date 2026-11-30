@@ -40,7 +40,7 @@ describe.each(STAGES)('$stage', ({ stage, subject, campaign }) => {
       'https://www.linkedin.com/company/silicon-valley-bicycle-coalition/',
       'https://www.youtube.com/channel/UCp3awtOgzavPIVLWfjKGA9Q',
       'https://www.tiktok.com/@bikesiliconvalley',
-      'https://www.eventbrite.com/o/silicon-valley-bicycle-coalition-21763925459',
+      'https://www.eventbrite.com/o/silicon-valley-bicycle-coalition-21763925459?aff=membership',
     ]) {
       expect(email.html).toContain(`href="${href}"`);
       expect(email.text).toContain(`(${href})`);

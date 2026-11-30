@@ -57,13 +57,14 @@ const PHOTOS = 'https://images.bikesiliconvalley.org/email';
 // The footer's social links, as on bikesiliconvalley.org's footer. PNG icons (few email clients
 // render SVG), white on black circles, 96 px shown at 32. Facebook to TikTok are the website's own
 // icons; the site shows a plain link icon for Eventbrite, so its mark comes from Simple Icons (CC0).
+// Eventbrite ignores UTM tags; its own `aff` code credits visits and ticket sales to these emails.
 const SOCIAL: readonly { name: string; href: string; icon: string }[] = [
   { name: 'Facebook', href: 'https://www.facebook.com/BikeSiliconValley', icon: 'social-facebook-4aa676db1f370523.png' },
   { name: 'Instagram', href: 'https://www.instagram.com/bikesiliconvalley/', icon: 'social-instagram-2b45bfe056675a37.png' },
   { name: 'LinkedIn', href: 'https://www.linkedin.com/company/silicon-valley-bicycle-coalition/', icon: 'social-linkedin-944d6efc8c79ccda.png' },
   { name: 'YouTube', href: 'https://www.youtube.com/channel/UCp3awtOgzavPIVLWfjKGA9Q', icon: 'social-youtube-28cacb5f11175702.png' },
   { name: 'TikTok', href: 'https://www.tiktok.com/@bikesiliconvalley', icon: 'social-tiktok-1cb5d1739b4ff929.png' },
-  { name: 'Eventbrite', href: 'https://www.eventbrite.com/o/silicon-valley-bicycle-coalition-21763925459', icon: 'social-eventbrite-d911f0a2b4b9f201.png' },
+  { name: 'Eventbrite', href: 'https://www.eventbrite.com/o/silicon-valley-bicycle-coalition-21763925459?aff=membership', icon: 'social-eventbrite-d911f0a2b4b9f201.png' },
 ];
 const SOCIAL_ICONS = `<p style="margin:0 0 12px; font-size:0; line-height:0;">${SOCIAL.map(
   ({ name, href, icon }) =>
