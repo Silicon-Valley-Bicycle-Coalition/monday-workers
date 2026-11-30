@@ -221,3 +221,20 @@ describe('config split: stewardship labels', () => {
     expect((production as { stewardship: unknown }).stewardship).toBeNull();
   });
 });
+
+describe('config split: the stewardship email sink', () => {
+  const SINK = 'sandbox@bikesiliconvalley.org';
+
+  it('the sandbox EMAIL binding is locked to exactly the configured sink, and production is not restricted', () => {
+    const sandboxSink = (sandbox as { stewardship: { email: { sandboxSink: string | null } } }).stewardship.email.sandboxSink;
+    expect(sandboxSink).toBe(SINK);
+    expect(sandboxEnv.send_email).toEqual([{ name: 'EMAIL', allowed_destination_addresses: [sandboxSink] }]);
+    expect(wrangler.send_email).toEqual([{ name: 'EMAIL' }]);
+    expect(JSON.stringify(wrangler.send_email)).not.toContain('allowed_destination_addresses');
+  });
+
+  it('production never names a sandbox sink', () => {
+    const prod = (production as { stewardship: { email?: { sandboxSink: string | null } } | null }).stewardship;
+    if (prod !== null) expect(prod.email?.sandboxSink).toBeNull();
+  });
+});

@@ -20,6 +20,8 @@ function fakeEnv(overrides: Partial<Env> = {}): Env {
     // Real local-simulated binding (see wrangler.jsonc's ratelimits) — never exceeded by these
     // tests' request volume.
     REQUEST_RATE_LIMITER: testEnv.REQUEST_RATE_LIMITER,
+    EMAIL: { send: vi.fn().mockResolvedValue({ messageId: 'test' }) } as unknown as SendEmail,
+    STEWARDSHIP_UNSUBSCRIBE_SECRET: 'test-unsubscribe-secret',
     FLAGS: flags('on'),
     ...overrides,
   };
