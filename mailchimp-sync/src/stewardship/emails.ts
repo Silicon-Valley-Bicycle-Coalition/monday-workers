@@ -54,6 +54,16 @@ const VOLUNTEER = `${SUPPORT}/volunteer-with-svbc`;
 // Hosted by member-portal, and the R2 bucket svbc-email-images.
 const LOGO = 'https://member.bikesiliconvalley.org/email/logo.png';
 const PHOTOS = 'https://images.bikesiliconvalley.org/email';
+// The footer's social links, as on bikesiliconvalley.org's footer. Text, not icons: few email
+// clients render SVG.
+const SOCIAL: readonly (readonly [string, string])[] = [
+  ['Facebook', 'https://www.facebook.com/BikeSiliconValley'],
+  ['Instagram', 'https://www.instagram.com/bikesiliconvalley/'],
+  ['LinkedIn', 'https://www.linkedin.com/company/silicon-valley-bicycle-coalition/'],
+  ['YouTube', 'https://www.youtube.com/channel/UCp3awtOgzavPIVLWfjKGA9Q'],
+  ['TikTok', 'https://www.tiktok.com/@bikesiliconvalley'],
+  ['Eventbrite', 'https://www.eventbrite.com/o/silicon-valley-bicycle-coalition-21763925459'],
+];
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif";
 // Replaced with the email's own tags once it's rendered.
 const UTM = '@UTM@';
@@ -253,7 +263,8 @@ export function renderStewardshipEmail(stage: StageKey, values: EmailValues): Re
   ].join('');
   const quote = '<em>“Nothing compares to the simple pleasure of riding a bike.”</em><br><strong>— John F. Kennedy</strong>';
   const postscript = (email.postscript ?? []).join('');
-  const footer = `<p style="margin:0 0 8px;">Silicon Valley Bicycle Coalition · <a href="${SITE}/?${UTM}" style="color:#666666;">bikesiliconvalley.org</a><br>95 South Market Street, Suite 648, San Jose, CA 95113<br>A 501(c)(3) nonprofit organization · EIN 77-0338658</p><p style="margin:0;"><a href="${v.unsubscribeUrl}" style="color:#666666;">Unsubscribe from member emails</a></p>`;
+  const social = SOCIAL.map(([name, href]) => `<a href="${href}" style="color:#666666;">${name}</a>`).join(' · ');
+  const footer = `<p style="margin:0 0 8px;">${social}</p><p style="margin:0 0 8px;">Silicon Valley Bicycle Coalition · <a href="${SITE}/?${UTM}" style="color:#666666;">bikesiliconvalley.org</a><br>95 South Market Street, Suite 648, San Jose, CA 95113<br>A 501(c)(3) nonprofit organization · EIN 77-0338658</p><p style="margin:0;"><a href="${v.unsubscribeUrl}" style="color:#666666;">Unsubscribe from member emails</a></p>`;
 
   const cell = (classes: string, style: string, inner: string): string =>
     `<tr><td class="${classes}" style="background:#FFFFFF; ${style} font-family:${FONT}; font-size:16px; line-height:1.5;">${inner}</td></tr>`;
