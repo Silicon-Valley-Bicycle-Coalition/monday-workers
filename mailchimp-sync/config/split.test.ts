@@ -216,9 +216,15 @@ describe('config split: the People (Historical) board', () => {
 });
 
 describe('config split: stewardship labels', () => {
-  it('production stewardship stays off until launch', () => {
-    // The Worker has to send the emails before production sets labels; turn this on at launch.
-    expect((production as { stewardship: unknown }).stewardship).toBeNull();
+  it('production stewardship sends from membership@ with no sandbox sink, unsubscribing on its own domain', () => {
+    // Launched 2026-11-30 (issue 21). Turn the emails off with send: false, never by nulling the
+    // block: that would 404 every unsubscribe link already delivered.
+    const s = (production as { stewardship: { send: boolean; columns: { memberEmailsOff: string }; email: { from: string; sandboxSink: string | null; unsubscribeBaseUrl: string } } }).stewardship;
+    expect(s.send).toBe(true);
+    expect(s.email.from).toBe('membership@bikesiliconvalley.org');
+    expect(s.email.sandboxSink).toBeNull();
+    expect(s.email.unsubscribeBaseUrl).toBe('https://email.bikesiliconvalley.org');
+    expect(s.columns.memberEmailsOff).toBe('boolean_mm9ky1vc');
   });
 });
 

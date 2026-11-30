@@ -26,9 +26,17 @@ a link that stops member emails without touching the newsletter.
 
 - [x] Worker code in `mailchimp-sync/src/stewardship`, ledger migration `0010`, the unsubscribe
       page, the sandbox lock on the `send_email` binding.
-- [x] Production `stewardship` is `null` in `config/svbc.json`. No label has been set on any
-      production item (checked 2026-11-29).
-- [ ] Everything under Setup, below.
+- [x] Setup steps 1–9, done 2026-11-30: zone backed up (`monday-migration/backup/`), apex
+      onboarded (only `cf-bounce` records added; apex MX, SPF and `_dmarc` unchanged), SBFM skip
+      rule, secret in both environments, Member Emails Off on both People boards
+      (`boolean_mm9ky1vc` on People), seed applied (278 ticked: 414 tagged, 136 with no People
+      item), Felicia approved the copy.
+- [x] Sandbox run 2026-11-30, from main at PR 172: 15 sent to the sink, all `written`. Worker mail
+      passes SPF (`bounces@cf-bounce.bikesiliconvalley.org`), DKIM (`d=bikesiliconvalley.org`,
+      selector `cf-bounce`) and DMARC at Gmail.
+- [ ] Production `stewardship` block (step 10): set by the launch PR. The first sends go out at the
+      next 15:00 UTC run after it deploys.
+- [ ] Retire the Sequences (step 12).
 
 ## Setup, in order
 

@@ -51,6 +51,7 @@
     "zone": "bikesiliconvalley.org",
     "customDomains": {
       "committees.bikesiliconvalley.org": "svbc-calendars",
+      "email.bikesiliconvalley.org": "svbc-mailchimp-sync",
       "events.bikesiliconvalley.org": "svbc-calendars",
       "lanes.bikesiliconvalley.org": "svbc-bike-lanes",
       "map.bikesiliconvalley.org": "svbc-member-map",
@@ -62,10 +63,6 @@
     },
     "routes": {},
     "pending": {
-      "email.bikesiliconvalley.org": {
-        "script": "svbc-mailchimp-sync",
-        "reason": "stewardship unsubscribe page; created by the first production deploy after PR 166"
-      },
       "nearby.sandbox.bikesiliconvalley.org": {
         "script": "svbc-nearby-search-sandbox",
         "reason": "first deploy waits on its Access application"
