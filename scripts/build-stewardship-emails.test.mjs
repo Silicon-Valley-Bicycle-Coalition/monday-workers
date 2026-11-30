@@ -27,7 +27,7 @@ for (const stage of STEWARDSHIP_STAGES) {
     const links = [...renderPreview(stage).matchAll(/href="(https:\/\/bikesiliconvalley\.org[^"]*)"/g)].map((match) => match[1]);
     assert.ok(links.length > 0);
     for (const link of links) {
-      assert.ok(link.endsWith(`?utm_source=monday&amp;utm_medium=email&amp;utm_campaign=${stage.campaign}`), link);
+      assert.ok(link.endsWith(`?utm_source=membership&amp;utm_medium=email&amp;utm_campaign=${stage.campaign}`), link);
     }
   });
 }

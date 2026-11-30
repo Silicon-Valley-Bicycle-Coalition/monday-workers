@@ -267,7 +267,7 @@ export function renderStewardshipEmail(stage: StageKey, values: EmailValues): Re
     `<tr><td class="em-card em-muted em-pad" style="background:#FFFFFF; color:#666666; padding:16px 24px 32px; border-radius:0 0 8px 8px; text-align:center; font-family:${FONT}; font-size:12px; line-height:1.5;">${footer}</td></tr>`,
   ].join('');
   const withUtm = (text: string): string =>
-    text.replaceAll(UTM, `utm_source=monday&amp;utm_medium=email&amp;utm_campaign=${email.campaign}`);
+    text.replaceAll(UTM, `utm_source=membership&amp;utm_medium=email&amp;utm_campaign=${email.campaign}`);
   const html = withUtm(
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="em-wrap" style="background:#F0EBE8;"><tr><td align="center" style="padding:24px 16px;">${table('max-width:560px;', rows)}</td></tr></table>`,
   );
