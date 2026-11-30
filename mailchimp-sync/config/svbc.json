@@ -146,7 +146,8 @@
       "memberSince": "date_mm8nemca",
       "memberUntil": "date_mm8n6xgb",
       "hasActiveRecurringGift": "boolean_mm8nmjs9",
-      "doNotSolicit": "boolean_mm8nf0wq"
+      "doNotSolicit": "boolean_mm8nf0wq",
+      "lastGiftAmount": "numeric_mm8pd89h"
     },
     "plan": {
       "labels": {
