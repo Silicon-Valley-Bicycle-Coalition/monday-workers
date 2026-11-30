@@ -52,7 +52,7 @@ describe.each(STAGES)('$stage', ({ stage, subject, campaign }) => {
   });
 
   it('names SVBC as a 501(c)(3) with its EIN in the footer', () => {
-    expect(email.html).toContain('A 501(c)(3) nonprofit organization · EIN 77-0338658');
+    expect(email.html).toContain('A 501(c)(3) nonprofit organization · <span style="white-space:nowrap;">EIN 77-0338658</span>');
     expect(email.text).toContain('A 501(c)(3) nonprofit organization · EIN 77-0338658');
   });
 
@@ -79,9 +79,32 @@ describe.each(STAGES)('$stage', ({ stage, subject, campaign }) => {
     expect(hostile.text).toContain('Dear <b>&,');
   });
 
-  it('is a single-line HTML fragment with no <style> or <head>', () => {
+  it('is a single-line English document that fits phones', () => {
     expect(email.html).not.toContain('\n');
-    expect(email.html).not.toMatch(/<style|<head/);
+    expect(email.html.startsWith('<!doctype html><html lang="en"><head>')).toBe(true);
+    expect(email.html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1">');
+    expect(email.html).toContain(`<title>${subject}</title>`);
+    expect(email.html).toContain('@media (prefers-color-scheme: dark)');
+    expect(email.html).toContain('@media (max-width: 480px)');
+    expect(email.html.endsWith('</body></html>')).toBe(true);
+  });
+
+  it('has one h1 (the band headline) and an h2 for each shaded box', () => {
+    expect(count(email.html, '<h1 ')).toBe(1);
+    expect(count(email.html, '<h2 ')).toBe(count(email.html, 'class="em-panel'));
+    expect(count(email.html, '<h2 ')).toBeGreaterThan(0);
+  });
+
+  it('has a hidden inbox preview line that stays out of the plain text', () => {
+    const preview = email.html.match(/<body[^>]*><div style="display:none;[^"]*">([^<&]+)&zwnj;/)?.[1] ?? '';
+    expect(preview.length).toBeGreaterThan(20);
+    expect(email.text.startsWith(preview)).toBe(false);
+    expect(email.text).not.toMatch(/zwnj|\u200c/);
+  });
+
+  it('keeps the ZIP and EIN from breaking across lines', () => {
+    expect(email.html).toContain('<span style="white-space:nowrap;">CA 95113</span>');
+    expect(email.text).toContain('San Jose, CA 95113');
   });
 });
 

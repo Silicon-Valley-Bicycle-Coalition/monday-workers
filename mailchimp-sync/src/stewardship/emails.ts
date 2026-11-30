@@ -5,7 +5,8 @@
 //
 // No imports and strip-only TypeScript (no enums, namespaces or parameter properties): the script
 // loads this file through Node's type stripping, which can't resolve extensionless imports.
-// One line of HTML and no <head> or <style>, so dark mode isn't styled.
+// A whole HTML document, as member-portal's email layout: lang, viewport and a <style> for dark mode
+// and narrow screens (clients that drop <style> still get the inline light styles).
 
 export type StageKey = 'welcomeDayAfter' | 'welcome3Weeks' | 'renewal3Weeks' | 'renewal1Week' | 'renewalDayOf';
 
@@ -34,6 +35,8 @@ interface Stage {
   photo: string;
   alt: string;
   band: string[];
+  // The inbox preview line shown after the subject; hidden in the email itself.
+  preheader: string;
   body: (v: EmailValues) => string[];
   postscript?: string[];
 }
@@ -83,12 +86,13 @@ const link = (url: string, text: string): string =>
 const table = (style: string, body: string): string =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${style}">${body}</table>`;
 
-// A sand box; the first paragraph is its heading.
-const panel = (...paragraphs: string[]): string => {
-  const body = paragraphs.map((text, i) => p(text, i === paragraphs.length - 1 ? '0' : '0 0 12px')).join('');
+// A sand box under an h2, so screen readers can jump between them.
+const panel = (title: string, ...paragraphs: string[]): string => {
+  const heading = `<h2 style="margin:0 0 12px; font-size:16px; line-height:1.5; font-weight:700;">${title}</h2>`;
+  const body = heading + paragraphs.map((text, i) => p(text, i === paragraphs.length - 1 ? '0' : '0 0 12px')).join('');
   return table(
     'margin:0 0 24px;',
-    `<tr><td class="em-panel em-text" style="background:#F0EBE8; border-radius:8px; padding:20px 24px; color:#303030; font-family:${FONT}; font-size:16px; line-height:1.5;">${body}</td></tr>`,
+    `<tr><td class="em-panel em-text em-pad" style="background:#F0EBE8; border-radius:8px; padding:20px 24px; color:#303030; font-family:${FONT}; font-size:16px; line-height:1.5;">${body}</td></tr>`,
   );
 };
 
@@ -118,19 +122,20 @@ const STAGES: Stage[] = [
     photo: 'group-ride-afa9289f5b2705bf.jpg',
     alt: 'People on bikes riding together, and a rider in a protected bike lane.',
     band: WHAT_WE_DO,
+    preheader: 'Thank you for your gift. Here’s how to get involved.',
     body: (v) => [
       p('Welcome to Silicon Valley Bicycle Coalition!'),
       p(`Thank you for your generous gift of ${strong(v.lastGiftAmount)} and for believing in a future where everyone can ride safely, confidently, and accessibly. By choosing to support SVBC, you’re doing more than making a donation—you’re investing in healthier communities, safer streets, and a more equitable future for all road users.`),
       p(`${strong('Your generosity makes this work possible.')} Because of supporters like you, we’re able to expand access to bicycling education, advocate for safer streets and connected communities, and create opportunities for more people to experience the freedom and wellness benefits of riding a bike.`),
       p(strong('We’re grateful to have you alongside us, and we’d love for you to be part of the community you’re helping make stronger.'), '0 0 24px'),
-      panel(strong('1. Discover the 5 Reasons Your Gift to SVBC Matters'), `Explore ${WHY}`),
+      panel('1. Discover the 5 Reasons Your Gift to SVBC Matters', `Explore ${WHY}`),
       panel(
-        strong('2. Make a Difference in Your Community'),
+        '2. Make a Difference in Your Community',
         `Whether you’re new to biking or a seasoned cyclist, explore our ${link(`${SITE}/resources/how-to-start`, 'Resource Page')} for cycling tips, commuting resources, and ideas for discovering more of Silicon Valley by bike.`,
         `Want to meet fellow cyclists, advocate for safer streets, and help shape the future of bicycling in your city? Join a ${link(`${SITE}/biketivism/local-teams`, 'Local Team')} and connect with neighbors who share your passion.`,
       ),
       panel(
-        strong('3. Be Part of the Action'),
+        '3. Be Part of the Action',
         `From community outreach and educational events to our signature rides and advocacy efforts, there are so many ways to make a difference. Explore our ${link(VOLUNTEER, 'volunteer opportunities')} and ${link(VOLUNTEER, 'sign up for our biweekly volunteer newsletter')} to stay connected.`,
       ),
       p('I’m always happy to hear from you. My specialty is connecting people with opportunities to get involved! Thank you again for believing in our mission and investing in safer, healthier, and more connected communities.'),
@@ -146,12 +151,13 @@ const STAGES: Stage[] = [
     photo: 'booth-and-class-ea81df0b25839377.jpg',
     alt: 'Volunteers at an SVBC booth, and an instructor teaching a rider.',
     band: WHAT_WE_DO,
+    preheader: 'Meet the SVBC teams your support powers.',
     body: () => [
       p('Thank you again for being part of the Silicon Valley Bicycle Coalition community! For over 30 years, SVBC has championed bike-friendly communities and safer streets.'),
       p('Your generosity helps make our work possible, from advocating for safer streets and better biking infrastructure to expanding bicycling education and creating more opportunities for people to ride. Behind every initiative, community partnership, and advocacy win is a dedicated team working to make Silicon Valley a safer, healthier, and more connected place.'),
       p('We’d love to introduce you to the teams whose work you’re helping advance. Each brings unique expertise and passion to our shared mission.', '0 0 24px'),
       panel(
-        strong('Meet the SVBC Teams Behind the Movement'),
+        'Meet the SVBC Teams Behind the Movement',
         `${strong(`${link(`${SITE}/learn-ride`, 'Programs Team')}:`)} Helps more people experience the joy and freedom of bicycling. From teaching bike safety and pedestrian skills to helping adults get started with bike commuting and organizing community rides, this team makes bicycling more accessible for people of all ages and abilities.`,
         `${strong(`${link(`${SITE}/biketivism/take-action`, 'Advocacy Team')}:`)} Works with communities, cities, and regional partners to make multimodal options, connectivity, and affordability priorities. SVBC advocates from the local to the state level to advance policies and programs that prioritize people-centered planning processes and design.`,
         `${strong(`${link(SUPPORT, 'Development &amp; Engagement Team')}:`)} Builds the relationships and resources that sustain the bike movement. From fundraising and donor stewardship to signature events and volunteer engagement, this team connects people who believe in our mission with opportunities to make a difference.`,
@@ -173,13 +179,14 @@ const STAGES: Stage[] = [
     photo: 'dad-and-kids-4befeab42ac78e31.jpg',
     alt: 'An adult riding with two kids in helmets on a bike path.',
     band: SAFER,
+    preheader: 'Your annual support of SVBC is due for renewal.',
     body: (v) => [
       renewalOpening('helping build a stronger, safer bike community', v.memberUntil),
       p('Every day, we work to make that vision a reality. From advocating for protected bike lanes and safer crossings to expanding bicycling education and creating more opportunities for people to ride, your generosity helps turn community priorities into meaningful progress. As transportation needs evolve and new challenges emerge, your continued support gives us the flexibility to respond, pursue critical opportunities, and keep this work moving forward.'),
       SUPPORT_TODAY,
       p('Today, we invite you to make your most generous gift possible. Your increased support helps accelerate advocacy campaigns, expand community programs, and advance safer streets and more accessible transportation for all.', '0 0 24px'),
       RENEW_BUTTON,
-      panel(strong('The Impact of Giving:'), `Explore ${WHY}`, `Discover ${PERKS}`),
+      panel('The Impact of Giving:', `Explore ${WHY}`, `Discover ${PERKS}`),
       p(THANKS),
       p(ALONGSIDE),
     ],
@@ -193,6 +200,7 @@ const STAGES: Stage[] = [
     photo: 'three-kids-ba228a1bbdab0f68.jpg',
     alt: 'Three smiling kids in bike helmets and SVBC jerseys.',
     band: SAFER,
+    preheader: 'Renew your support and keep our mission moving forward.',
     body: (v) => [
       renewalOpening('supporting a stronger, safer bike community', v.memberUntil),
       p('For more than 30 years, SVBC has championed bike-friendly communities, innovative programs, and improved multimodal options throughout Silicon Valley and across the state. We’ll keep fighting for streets that prioritize people and safety, while providing free bike programs that equip the next generation with the skills to ride safely.'),
@@ -200,7 +208,7 @@ const STAGES: Stage[] = [
       p('Every day, SVBC works to make our streets safer, our communities healthier, and our region more connected. But meaningful change doesn’t happen on its own—it happens because supporters like you invest in a future where everyone can move safely and confidently, whether walking, biking, or rolling.'),
       p(`Today, we invite you to make your most generous contribution possible and to explore all the ways you can ${strong(link(SUPPORT, 'join and support'))} SVBC as a donor. An increased investment can help accelerate essential advocacy campaigns, expand community programs, and build momentum for lasting change.`, '0 0 24px'),
       RENEW_BUTTON,
-      panel(strong('Your Impact &amp; Explore Donor Perks'), `Explore ${WHY}`, `Discover ${PERKS}`),
+      panel('Your Impact &amp; Explore Donor Perks', `Explore ${WHY}`, `Discover ${PERKS}`),
       p(THANKS),
       p(ALONGSIDE),
     ],
@@ -214,6 +222,7 @@ const STAGES: Stage[] = [
     photo: 'bike-lanes-hero-faa8feec436dac17.jpg',
     alt: 'A protected bike lane curving along a tree-lined street.',
     band: ['Want better bike lanes? Support SVBC!'],
+    preheader: 'Renew today for safer streets and better bike lanes.',
     body: (v) => [
       renewalOpening('helping build a stronger, safer bike community', v.memberUntil),
       p('For more than 30 years, SVBC has championed bike-friendly communities, innovative programs, and improved multimodal options throughout Silicon Valley and across the state. With your support, that work continues. We’re fighting for streets that prioritize people and safety while providing free bicycling programs that equip the next generation with the skills and confidence to ride safely.'),
@@ -222,7 +231,7 @@ const STAGES: Stage[] = [
       p('Meaningful change doesn’t happen on its own. It happens when people like you invest in a future where everyone can move safely and confidently, whether walking, biking, or rolling.'),
       p('Today, we invite you to make your most generous contribution possible. An increased investment helps accelerate critical advocacy campaigns, expand community programs, and seize opportunities to create lasting change. Every gift moves us forward.', '0 0 24px'),
       RENEW_BUTTON,
-      panel(strong('Discover the Impact of Your Gift &amp; Enjoy Exclusive Donor Benefits'), `Visit ${WHY}`, PERKS),
+      panel('Discover the Impact of Your Gift &amp; Enjoy Exclusive Donor Benefits', `Visit ${WHY}`, PERKS),
       p(`${THANKS} ${ALONGSIDE}`),
     ],
   },
@@ -238,12 +247,13 @@ function toText(html: string): string {
   return html
     .replace(/<a [^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/g, (_all, href: string, text: string) => `${text} (${href})`)
     .replace(/<br>/g, '\n')
-    .replace(/<\/(p|tr)>/g, '\n\n')
+    .replace(/<\/(p|tr|h1|h2)>/g, '\n\n')
     .replace(/<[^>]*>/g, '')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .split('\n')
     .map((line) => line.trim())
@@ -251,6 +261,21 @@ function toText(html: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+// Dark mode follows member-portal's email layout; !important beats the inline light styles. The gold
+// band, button and black header keep their colours. Narrow screens get 16px side padding.
+const STYLE = [
+  '@media (prefers-color-scheme: dark) {',
+  '.em-wrap { background: #171415 !important; }',
+  '.em-card { background: #2b2628 !important; }',
+  '.em-panel { background: #3a3436 !important; }',
+  '.em-text, .em-text a.em-link { color: #F5F5F5 !important; }',
+  '.em-muted, .em-muted a { color: #B8B8B8 !important; }',
+  '}',
+  '@media (max-width: 480px) {',
+  '.em-pad { padding-left: 16px !important; padding-right: 16px !important; }',
+  '}',
+].join(' ');
 
 export function renderStewardshipEmail(stage: StageKey, values: EmailValues): RenderedEmail {
   const email = STAGES.find((candidate) => candidate.key === stage);
@@ -271,14 +296,14 @@ export function renderStewardshipEmail(stage: StageKey, values: EmailValues): Re
   ].join('');
   const quote = '<em>“Nothing compares to the simple pleasure of riding a bike.”</em><br><strong>— John F. Kennedy</strong>';
   const postscript = (email.postscript ?? []).join('');
-  const footer = `<p style="margin:0 0 8px;">Silicon Valley Bicycle Coalition · <a href="${SITE}/?${UTM}" style="color:#666666;">bikesiliconvalley.org</a><br>95 South Market Street, Suite 648, San Jose, CA 95113<br>A 501(c)(3) nonprofit organization · EIN 77-0338658</p><p style="margin:0;"><a href="${v.unsubscribeUrl}" style="color:#666666;">Unsubscribe from member emails</a></p>`;
+  const footer = `<p style="margin:0 0 8px;">Silicon Valley Bicycle Coalition · <a href="${SITE}/?${UTM}" style="color:#666666;">bikesiliconvalley.org</a><br>95 South Market Street, Suite 648, San Jose, <span style="white-space:nowrap;">CA 95113</span><br>A 501(c)(3) nonprofit organization · <span style="white-space:nowrap;">EIN 77-0338658</span></p><p style="margin:0;"><a href="${v.unsubscribeUrl}" style="color:#666666;">Unsubscribe from member emails</a></p>`;
 
   const cell = (classes: string, style: string, inner: string): string =>
     `<tr><td class="${classes}" style="background:#FFFFFF; ${style} font-family:${FONT}; font-size:16px; line-height:1.5;">${inner}</td></tr>`;
   const rows = [
     `<tr><td style="background:#000000; padding:24px; text-align:center; border-radius:8px 8px 0 0;"><a href="${SITE}/?${UTM}"><img src="${LOGO}" width="235" height="90" alt="Silicon Valley Bicycle Coalition" style="display:block; margin:0 auto; max-width:235px; width:100%; height:auto; border:0;"></a></td></tr>`,
     `<tr><td style="background:#FFC20E; font-size:0; line-height:0;"><img src="${PHOTOS}/${email.photo}" width="560" alt="${email.alt}" style="display:block; width:100%; max-width:560px; height:auto; border:0;"></td></tr>`,
-    `<tr><td class="em-pad" style="background:#FFC20E; color:#000000; padding:16px 24px; text-align:center; font-family:${FONT}; font-size:24px; line-height:1.3; font-weight:500;">${headline}${subhead ? `<br><span style="font-size:16px; font-weight:400;">${subhead}</span>` : ''}</td></tr>`,
+    `<tr><td class="em-pad" style="background:#FFC20E; color:#000000; padding:16px 24px; text-align:center; font-family:${FONT}; font-size:24px; line-height:1.3; font-weight:500;"><h1 style="margin:0; font-size:24px; line-height:1.3; font-weight:500;">${headline}</h1>${subhead ? `<p style="margin:0; font-size:16px; font-weight:400;">${subhead}</p>` : ''}</td></tr>`,
     cell('em-card em-text em-pad', 'color:#303030; padding:32px 24px 8px;', content),
     cell('em-card em-text em-pad', 'color:#303030; padding:0 24px 32px; text-align:center;', quote),
     postscript === '' ? '' : cell('em-card em-text em-pad', 'color:#303030; padding:0 24px 24px;', postscript),
@@ -286,8 +311,10 @@ export function renderStewardshipEmail(stage: StageKey, values: EmailValues): Re
   ].join('');
   const withUtm = (text: string): string =>
     text.replaceAll(UTM, `utm_source=membership&amp;utm_medium=email&amp;utm_campaign=${email.campaign}`);
+  // Hidden preview text; the &zwnj;&nbsp; run keeps clients from padding the preview with body text.
+  const preheader = `<div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">${email.preheader}${'&zwnj;&nbsp;'.repeat(60)}</div>`;
   const html = withUtm(
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="em-wrap" style="background:#F0EBE8;"><tr><td align="center" style="padding:24px 16px;">${table('max-width:560px;', rows)}</td></tr></table>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${email.subject}</title><style>${STYLE}</style></head><body style="margin:0; padding:0;">${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="em-wrap" style="background:#F0EBE8;"><tr><td align="center" style="padding:24px 16px;">${table('max-width:560px;', rows)}</td></tr></table></body></html>`,
   );
   const text = toText(withUtm([`<p>${headline}${subhead ? ` ${subhead}` : ''}</p>`, content, `<p>${quote}</p>`, postscript, SOCIAL_TEXT, footer].join('')));
   return { subject: email.subject, html, text };
