@@ -54,16 +54,23 @@ const VOLUNTEER = `${SUPPORT}/volunteer-with-svbc`;
 // Hosted by member-portal, and the R2 bucket svbc-email-images.
 const LOGO = 'https://member.bikesiliconvalley.org/email/logo.png';
 const PHOTOS = 'https://images.bikesiliconvalley.org/email';
-// The footer's social links, as on bikesiliconvalley.org's footer. Text, not icons: few email
-// clients render SVG.
-const SOCIAL: readonly (readonly [string, string])[] = [
-  ['Facebook', 'https://www.facebook.com/BikeSiliconValley'],
-  ['Instagram', 'https://www.instagram.com/bikesiliconvalley/'],
-  ['LinkedIn', 'https://www.linkedin.com/company/silicon-valley-bicycle-coalition/'],
-  ['YouTube', 'https://www.youtube.com/channel/UCp3awtOgzavPIVLWfjKGA9Q'],
-  ['TikTok', 'https://www.tiktok.com/@bikesiliconvalley'],
-  ['Eventbrite', 'https://www.eventbrite.com/o/silicon-valley-bicycle-coalition-21763925459'],
+// The footer's social links, as on bikesiliconvalley.org's footer. PNG icons (few email clients
+// render SVG), white on black circles, 96 px shown at 32. Facebook to TikTok are the website's own
+// icons; the site shows a plain link icon for Eventbrite, so its mark comes from Simple Icons (CC0).
+const SOCIAL: readonly { name: string; href: string; icon: string }[] = [
+  { name: 'Facebook', href: 'https://www.facebook.com/BikeSiliconValley', icon: 'social-facebook-4aa676db1f370523.png' },
+  { name: 'Instagram', href: 'https://www.instagram.com/bikesiliconvalley/', icon: 'social-instagram-2b45bfe056675a37.png' },
+  { name: 'LinkedIn', href: 'https://www.linkedin.com/company/silicon-valley-bicycle-coalition/', icon: 'social-linkedin-944d6efc8c79ccda.png' },
+  { name: 'YouTube', href: 'https://www.youtube.com/channel/UCp3awtOgzavPIVLWfjKGA9Q', icon: 'social-youtube-28cacb5f11175702.png' },
+  { name: 'TikTok', href: 'https://www.tiktok.com/@bikesiliconvalley', icon: 'social-tiktok-1cb5d1739b4ff929.png' },
+  { name: 'Eventbrite', href: 'https://www.eventbrite.com/o/silicon-valley-bicycle-coalition-21763925459', icon: 'social-eventbrite-d911f0a2b4b9f201.png' },
 ];
+const SOCIAL_ICONS = `<p style="margin:0 0 12px; font-size:0; line-height:0;">${SOCIAL.map(
+  ({ name, href, icon }) =>
+    `<a href="${href}" style="display:inline-block; margin:0 6px; text-decoration:none;"><img src="${PHOTOS}/${icon}" width="32" height="32" alt="${name}" style="display:block; width:32px; height:32px; border:0;"></a>`,
+).join('')}</p>`;
+// The plain-text version names each link instead.
+const SOCIAL_TEXT = `<p>${SOCIAL.map(({ name, href }) => `<a href="${href}">${name}</a>`).join(' · ')}</p>`;
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif";
 // Replaced with the email's own tags once it's rendered.
 const UTM = '@UTM@';
@@ -263,8 +270,7 @@ export function renderStewardshipEmail(stage: StageKey, values: EmailValues): Re
   ].join('');
   const quote = '<em>“Nothing compares to the simple pleasure of riding a bike.”</em><br><strong>— John F. Kennedy</strong>';
   const postscript = (email.postscript ?? []).join('');
-  const social = SOCIAL.map(([name, href]) => `<a href="${href}" style="color:#666666;">${name}</a>`).join(' · ');
-  const footer = `<p style="margin:0 0 8px;">${social}</p><p style="margin:0 0 8px;">Silicon Valley Bicycle Coalition · <a href="${SITE}/?${UTM}" style="color:#666666;">bikesiliconvalley.org</a><br>95 South Market Street, Suite 648, San Jose, CA 95113<br>A 501(c)(3) nonprofit organization · EIN 77-0338658</p><p style="margin:0;"><a href="${v.unsubscribeUrl}" style="color:#666666;">Unsubscribe from member emails</a></p>`;
+  const footer = `<p style="margin:0 0 8px;">Silicon Valley Bicycle Coalition · <a href="${SITE}/?${UTM}" style="color:#666666;">bikesiliconvalley.org</a><br>95 South Market Street, Suite 648, San Jose, CA 95113<br>A 501(c)(3) nonprofit organization · EIN 77-0338658</p><p style="margin:0;"><a href="${v.unsubscribeUrl}" style="color:#666666;">Unsubscribe from member emails</a></p>`;
 
   const cell = (classes: string, style: string, inner: string): string =>
     `<tr><td class="${classes}" style="background:#FFFFFF; ${style} font-family:${FONT}; font-size:16px; line-height:1.5;">${inner}</td></tr>`;
@@ -275,13 +281,13 @@ export function renderStewardshipEmail(stage: StageKey, values: EmailValues): Re
     cell('em-card em-text em-pad', 'color:#303030; padding:32px 24px 8px;', content),
     cell('em-card em-text em-pad', 'color:#303030; padding:0 24px 32px; text-align:center;', quote),
     postscript === '' ? '' : cell('em-card em-text em-pad', 'color:#303030; padding:0 24px 24px;', postscript),
-    `<tr><td class="em-card em-muted em-pad" style="background:#FFFFFF; color:#666666; padding:16px 24px 32px; border-radius:0 0 8px 8px; text-align:center; font-family:${FONT}; font-size:12px; line-height:1.5;">${footer}</td></tr>`,
+    `<tr><td class="em-card em-muted em-pad" style="background:#FFFFFF; color:#666666; padding:16px 24px 32px; border-radius:0 0 8px 8px; text-align:center; font-family:${FONT}; font-size:12px; line-height:1.5;">${SOCIAL_ICONS}${footer}</td></tr>`,
   ].join('');
   const withUtm = (text: string): string =>
     text.replaceAll(UTM, `utm_source=membership&amp;utm_medium=email&amp;utm_campaign=${email.campaign}`);
   const html = withUtm(
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="em-wrap" style="background:#F0EBE8;"><tr><td align="center" style="padding:24px 16px;">${table('max-width:560px;', rows)}</td></tr></table>`,
   );
-  const text = toText(withUtm([`<p>${headline}${subhead ? ` ${subhead}` : ''}</p>`, content, `<p>${quote}</p>`, postscript, footer].join('')));
+  const text = toText(withUtm([`<p>${headline}${subhead ? ` ${subhead}` : ''}</p>`, content, `<p>${quote}</p>`, postscript, SOCIAL_TEXT, footer].join('')));
   return { subject: email.subject, html, text };
 }

@@ -33,7 +33,7 @@ describe.each(STAGES)('$stage', ({ stage, subject, campaign }) => {
     expect(blank.text).toContain('Dear Friend,');
   });
 
-  it('links SVBC’s social accounts in the footer', () => {
+  it('links SVBC’s social accounts in the footer: icons in HTML, names in text', () => {
     for (const href of [
       'https://www.facebook.com/BikeSiliconValley',
       'https://www.instagram.com/bikesiliconvalley/',
@@ -44,6 +44,10 @@ describe.each(STAGES)('$stage', ({ stage, subject, campaign }) => {
     ]) {
       expect(email.html).toContain(`href="${href}"`);
       expect(email.text).toContain(`(${href})`);
+    }
+    for (const name of ['Facebook', 'Instagram', 'LinkedIn', 'YouTube', 'TikTok', 'Eventbrite']) {
+      expect(email.html).toMatch(new RegExp(`<img src="https://images\\.bikesiliconvalley\\.org/email/social-${name.toLowerCase()}-[0-9a-f]{16}\\.png" width="32" height="32" alt="${name}"`));
+      expect(email.text).toContain(`${name} (https://`);
     }
   });
 

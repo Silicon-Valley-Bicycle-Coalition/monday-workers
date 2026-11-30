@@ -35,7 +35,7 @@ for (const stage of STEWARDSHIP_STAGES) {
 test('every image has alt text', () => {
   for (const stage of STEWARDSHIP_STAGES) {
     const images = renderPreview(stage).match(/<img [^>]*>/g);
-    assert.equal(images.length, 2);
+    assert.equal(images.length, 8); // logo, photo, six social icons
     for (const image of images) assert.match(image, / alt="[^"]+"/);
   }
 });
