@@ -151,6 +151,39 @@ describe('runWatchdog', () => {
     });
   });
 
+  it('mentions mailchimp.notify on billing alerts, not on their recovery or on other subjects', async () => {
+    const billing: WatchdogConfig = {
+      ...cfg,
+      mailchimp: {
+        plan: 'Standard 25,000',
+        basis: 'contacts',
+        limit: 25_000,
+        warnPercent: 90,
+        jumpPerRun: 1_000,
+        monthlySendLimit: null,
+        sendWarnPercent: 80,
+        notify: ['U067Q6LT8AW'],
+      },
+    };
+    const at = (contacts: number) => ({
+      usage: async () => ({ subscribed: 0, contacts, audiences: 1, sendsThisMonth: 0, monthStart: '', readAt: '' }),
+    });
+    await armAll();
+    for (const s of ['mailchimp:contacts', 'mailchimp:jump']) {
+      await env.STATE.put(`subject:${s}`, JSON.stringify({ armedAt: LONG_AGO, bad: false, lastAlertAt: null, detail: null }));
+    }
+    await env.STATE.delete('mailchimp:last-count');
+    await env.FLAGS.put('funraise-sync:writes', 'off');
+    await runWatchdog(deps({ cfg: billing, mailchimpUsage: at(23_084) }));
+    expect(slack.posts).toEqual([
+      'sync-watchdog: writes:funraise-sync: writes are off, expected on',
+      '<@U067Q6LT8AW> sync-watchdog: mailchimp:contacts: 23,084 contacts, 92% of the 25,000 on Standard 25,000 (alerts from 90%)',
+    ]);
+    slack.posts = [];
+    await runWatchdog(deps({ cfg: billing, mailchimpUsage: at(20_000), now: new Date(TUESDAY.getTime() + 3_600_000) }));
+    expect(slack.posts).toEqual(['sync-watchdog: mailchimp:contacts recovered']);
+  });
+
   it('messages start with "sync-watchdog:" and contain no @', async () => {
     await armAll();
     await env.FLAGS.put('funraise-sync:writes', 'off');

@@ -65,6 +65,10 @@ report"):
 - `mailchimp:sends`: campaign emails sent this month reach `sendWarnPercent` of
   `monthlySendLimit`. Only when `monthlySendLimit` isn't null (Legacy Monthly has no limit).
 
+These alerts @-mention the Slack users in `notify` (Slack user ids, `U…`; Deanna Chevas, who
+handles billing, as of 2026-11-30), but not when they recover. A mention only notifies someone who
+is in the channel the webhook posts to.
+
 **When the plan changes, change the block and redeploy.** On Legacy Monthly the `limit` is the
 current tier's top (it moves up a tier on its own, so the alert means "the bill is about to rise").
 For Standard at 20,001–25,000 it would be `"basis": "contacts", "limit": 25000,
