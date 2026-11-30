@@ -361,16 +361,20 @@ describe('validateConfig: consent', () => {
   });
 
   const stewardship = () => ({
+    send: true,
     boardId: 1,
     columns: {
       email: 'e', label: 'l', membershipStatus: 'ms', membershipTier: 't', memberType: 'mt',
       memberSince: 's', memberUntil: 'u', hasActiveRecurringGift: 'r', doNotSolicit: 'd', lastGiftAmount: 'g',
+      firstName: 'fn', memberEmailsOff: 'meo',
     },
     plan: {
       labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R1', renewal1Week: 'R2', renewalDayOf: 'R3' },
       activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New', catchUpDays: 2, renewalMonthsEarly: 0,
     },
-    renewalOptOutTag: 'renewal-opt-out', renewalInterest: 'r1', welcomeInterest: null, maxWritesPerRun: 200,
+    email: { from: 'membership@x.org', fromName: 'SVBC', replyTo: 'membership@x.org', unsubscribeBaseUrl: 'https://email.x.org', sandboxSink: null },
+    maxSendsPerRun: 100,
+    timelineActivityId: 'activity-1',
   });
 
   it('reads stewardship, off when absent or null', () => {
@@ -392,13 +396,41 @@ describe('validateConfig: consent', () => {
       { ...s, plan: { ...s.plan, renewalMonthsEarly: 1.5 } },
       { ...s, plan: { ...s.plan, renewalMonthsEarly: 12 } },
       { ...s, plan: { ...s.plan, newMemberTypeValue: undefined } },
-      { ...s, renewalOptOutTag: '' },
-      { ...s, renewalInterest: '' },
-      { ...s, maxWritesPerRun: 0 },
+      { ...s, columns: { ...s.columns, memberEmailsOff: undefined } },
+      { ...s, columns: { ...s.columns, firstName: undefined } },
+      { ...s, email: undefined },
+      { ...s, email: { ...s.email, from: '' } },
+      { ...s, email: { ...s.email, from: 'membership' } },
+      { ...s, email: { ...s.email, fromName: '' } },
+      { ...s, email: { ...s.email, replyTo: 'nope' } },
+      { ...s, email: { ...s.email, unsubscribeBaseUrl: 'http://email.x.org' } },
+      { ...s, email: { ...s.email, sandboxSink: '' } },
+      { ...s, email: { ...s.email, sandboxSink: 'nope' } },
+      { ...s, maxSendsPerRun: 0 },
+      { ...s, maxSendsPerRun: 101 },
+      { ...s, timelineActivityId: '' },
+      { ...s, timelineActivityId: undefined },
+      { ...s, send: undefined },
+      { ...s, send: 'true' },
+      { ...s, send: 1 },
     ]) {
       const raw = validRaw() as Record<string, unknown>;
       raw.stewardship = bad;
       expect(() => validateConfig(raw)).toThrow(/stewardship/);
+    }
+  });
+
+  it('keeps send: false (the unsubscribe page stays up while nothing is sent)', () => {
+    const raw = validRaw() as Record<string, unknown>;
+    raw.stewardship = { ...stewardship(), send: false };
+    expect(validateConfig(raw).stewardship).toMatchObject({ send: false });
+  });
+
+  it('rejects the keys the Mailchimp opt-out check used, naming the key', () => {
+    for (const [key, value] of [['renewalOptOutTag', 'renewal-opt-out'], ['renewalInterest', null], ['welcomeInterest', null], ['maxWritesPerRun', 200]] as const) {
+      const raw = validRaw() as Record<string, unknown>;
+      raw.stewardship = { ...stewardship(), [key]: value };
+      expect(() => validateConfig(raw)).toThrow(new RegExp(`stewardship.${key}`));
     }
   });
 });

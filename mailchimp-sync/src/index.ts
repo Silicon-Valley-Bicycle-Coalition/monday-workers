@@ -22,7 +22,8 @@ import { reconcileCampaigns } from './campaigns/reconcile';
 import { runScheduledReconcile } from './campaigns/scheduled';
 import { CONSENT_CRON, runConsentSync } from './consent/run';
 import { runRenewalDue } from './renewalDue/run';
-import { createMemberReader, createStewardshipMonday, runStewardship } from './stewardship/run';
+import { createStewardshipMonday, runStewardship, stewardshipEmailBinding } from './stewardship/run';
+import { createUnsubscribeApp } from './stewardship/unsubscribe';
 import { JOURNEY_LOG_CRON, runJourneyLog } from './journeyLog/run';
 import { createJourneyLogMonday } from './journeyLog/monday';
 import { listJourneyEmails, readAddress, readSendTime, readSentTo } from './journeyLog/mailchimp';
@@ -39,7 +40,7 @@ import type { BatchSkipContext } from './writeSwitch';
 import { checkRequestRateLimit, isVerifiedMondayWebhook } from './rateLimit';
 import { sendAlert } from './alert';
 import { redactEmails } from './logSafe';
-import type { Env, OutboundSyncMessage, InboundSyncMessage } from './types';
+import type { Config, Env, OutboundSyncMessage, InboundSyncMessage } from './types';
 import { jwtRequired } from './mondayJwt';
 
 // One config per environment, chosen at request time from env.ENVIRONMENT and validated once
@@ -72,6 +73,24 @@ async function firstDelivery(event: ScheduledEvent, env: Env): Promise<boolean> 
   }
   console.warn(JSON.stringify({ worker: WORKER, event: 'cron-duplicate-skipped', environment: environmentOf(env), cron: event.cron, scheduledTime: new Date(event.scheduledTime).toISOString() }));
   return false;
+}
+
+// The member-emails unsubscribe page the stewardship emails link to. Mounted whenever
+// config.stewardship is non-null, send: false included, so links in emails already delivered
+// keep working after sending stops; null (404) only before any email has gone out.
+export function stewardshipUnsubscribeApp(config: Config, env: Env): Hono | null {
+  const stewardship = config.stewardship;
+  if (stewardship === null) return null;
+  return createUnsubscribeApp({
+    secret: env.STEWARDSHIP_UNSUBSCRIBE_SECRET,
+    environment: environmentOf(env),
+    writeMode: () => readWriteMode(env, WORKER),
+    setMemberEmailsOff: (itemId) => {
+      // A person is waiting on the page: two quick attempts, then the page says try again.
+      const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 2, requestTimeoutMs: 10_000 });
+      return createStewardshipMonday((query, variables) => transport.request(query, variables)).setMemberEmailsOff(stewardship, itemId);
+    },
+  });
 }
 
 export default {
@@ -109,6 +128,9 @@ export default {
         webhookSecret: env.MAILCHIMP_WEBHOOK_SECRET,
         writeMode: () => readWriteMode(env, WORKER),
       }));
+      // Rate-limited above like every other route.
+      const unsubscribe = stewardshipUnsubscribeApp(config, env);
+      if (unsubscribe !== null) app.route('/', unsubscribe);
       return app.fetch(request, env, ctx);
     });
   },
@@ -267,13 +289,17 @@ export default {
     } catch (err) {
       console.error(`mailchimp-sync renewal-due: run failed: ${(err as Error).name}: ${redactEmails((err as Error).message)}`);
     }
-    // Then the stewardship labels that start the Monday Sequences, also on their own.
+    // Then the stewardship emails, also on their own. In the sandbox every send goes to the sink
+    // (sandboxEmailBinding), behind wrangler.jsonc's allowed_destination_addresses.
     try {
       const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 3, requestTimeoutMs: 20_000 });
+      const settings = config.stewardship;
       await runStewardship(await skipContext(env), {
-        settings: config.stewardship,
-        monday: createStewardshipMonday((query, variables) => transport.request(query, variables)),
-        readMember: createMemberReader({ fetchFn: fetch.bind(globalThis), apiBaseUrl: config.mailchimp.apiBaseUrl, apiKey: env.MAILCHIMP_API_KEY, audienceId: config.mailchimp.audienceId }),
+        settings,
+        monday: createStewardshipMonday((query, variables, options) => transport.request(query, variables, options)),
+        db: env.DB,
+        email: settings === null ? env.EMAIL : stewardshipEmailBinding(environmentOf(env), env.EMAIL, settings),
+        unsubscribeSecret: env.STEWARDSHIP_UNSUBSCRIBE_SECRET ?? '',
         isOutage: isMondayOutage,
       });
     } catch (err) {

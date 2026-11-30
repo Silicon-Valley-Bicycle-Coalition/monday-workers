@@ -416,15 +416,16 @@ went back to 500 the same day.
    plan script — it should plan nothing.
 4. `node ../scripts/mark-read-only-columns.mjs` against production with `--apply`.
 
-## Stewardship emails (Monday Sequences)
+## Stewardship emails
 
-Decided 2026-11-19 (Clarrissa): the two welcome emails and three renewal reminders are sent by
-**monday CRM Sequences**, not Mailchimp Customer Journeys. This Worker decides who gets which email;
-Monday sends it from `membership@bikesiliconvalley.org` (a connected mailbox Martha manages) and logs it on the person's timeline. Setup and
-go-live: [`docs/runbooks/stewardship-sequences.md`](../docs/runbooks/stewardship-sequences.md).
+The two welcome emails and three renewal reminders are sent by this Worker through Cloudflare Email
+Service, from `Silicon Valley Bicycle Coalition <membership@bikesiliconvalley.org>` with the same
+reply-to. They were built as monday CRM Sequences first; the Sequences are retired (design:
+[`docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md`](../docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md)).
+Setup and go-live: [`docs/runbooks/stewardship-emails.md`](../docs/runbooks/stewardship-emails.md).
 
 **How (`src/stewardship`, on the daily `0 15 * * *` cron, after the renewal-due tag).** Reads
-People and plans one label per person on the 🔒 **Stewardship Email** status column:
+People and plans one stage per person (`plan.ts` decides who and when; the label names the stage):
 
 | Label | When | Who |
 |---|---|---|
@@ -441,28 +442,107 @@ month early. The emails themselves print Member Until.
 
 Nobody without a gift: volunteering earns a membership too, and these emails thank the person for a
 gift or ask them to renew one, so a blank or zero **Last Gift Amount** (`columns.lastGiftAmount`,
-required) gets no welcome or renewal label. The label is still cleared after a renewal. On 2026-11-24,
+required) gets no welcome or renewal email. The label is still cleared after a renewal. On 2026-11-24,
 222 active members on production had no gift. The `stewardship-run` log counts the people due an email
 and left out that way as `skippedNoGift`. Felicia may later want separate copy for them.
 
-Nobody with Do Not Solicit or without a Personal Email. Before setting a send label it reads the
-person's Mailchimp member (`GET /lists/{id}/members/{hash}`): only `subscribed`, and for renewals not
-tagged `renewal-opt-out` and with the Renewal Reminders interest ticked (`stewardship.renewalInterest`;
-on 2026-11-19 every subscribed active member had it ticked except the 137 Salesforce opt-outs). A
-person not in the audience is never sent to. A Monday automation per label ("When Stewardship Email
-changes to X, enroll item in Sequence X") does the enrolling; each Sequence is one automatic email.
+Nobody with **Member Emails Off** or **Do Not Solicit** ticked, or without a Personal
+Email. Member Emails Off is the opt-out for these five emails and nothing else reads it: the member
+portal's membership-emails switch reads and writes the same column, so its name and meaning are a
+contract between the two Workers. Mailchimp is not checked: someone unsubscribed from the newsletter,
+or not in the audience, still gets member mail. Do Not Solicit stops them because the renewals ask
+for a gift. Member Emails Off is deliberately not in `MARKED_COLUMNS`, since staff and the portal set it.
 
-The label is the state. A stage is set once (re-runs are no-ops), a missed day is caught up within
-`plan.catchUpDays` (2), day-of is never sent after the date, and a renewal label is cleared once
-the reminder date moves past 21 days (a renewal), so next year's reminders start fresh. Someone who renews
-between reminders gets no further one: each email is decided on its own day. Follows the write
-switch (`hold` skips the day, `off` logs what it would set). Logs carry item ids and labels only.
-`stewardship: null` turns it off; production stays `null` until the Sequences and automations exist,
-since a label set with no automation listening would use up that person's email.
+**Sending, never twice.** For each email due, in order: insert a `pending` row in D1
+`stewardship_sends` (migration `0010`, key `(item_id, stage, cycle_key)`; `cycle_key` is Member Since
+for welcomes and Member Until for renewals, so next year's renewal is a new row), render the email
+(`src/stewardship/emails.ts`, the only copy of the words), send it through the `EMAIL` binding, mark the
+row `sent`, set the 🔒 Stewardship Email label, add a timeline entry ("Mailchimp email" custom activity,
+`stewardship.timelineActivityId`; title the subject, no body, no address), and record it written. An
+existing row means skip. A send whose outcome is unknown (a timeout after the call) stays `pending`,
+is never retried and is logged every run as `stewardship-stuck`. A send that succeeded but whose label
+or timeline write failed is repaired at the start of the next run from the `sent` row. A `failed` row is
+retried only while the plan still picks that stage (inside `catchUpDays`). A sender, quota or account error
+stops the run without costing anyone an attempt. At most `stewardship.maxSendsPerRun` (100) per run,
+repairs included: they go first and take from the same budget, and the sends get what is left. Label
+clears don't count against it.
+A missed day is caught up within `plan.catchUpDays` (2); day-of is never sent after the date. A
+renewal label is cleared once the person renews, so next year's reminders start fresh; this is a
+label change only. Someone who renews between reminders gets no further one: each email is decided
+on its own day.
+
+**The emails.** Subject lines, HTML and plain text come from `emails.ts`, with First Name ("Hi there,"
+when blank), Last Gift Amount and Member Until merged in. Links carry `utm_source=membership`,
+`utm_medium=email` and a per-email `utm_campaign`; there is no open or click tracking. Each has the
+footer link "Unsubscribe from member emails" and the headers `List-Unsubscribe: <https://...>` and
+`List-Unsubscribe-Post: List-Unsubscribe=One-Click`. `scripts/build-stewardship-emails.mjs` writes
+previews with sample values to `docs/email-branding/stewardship/`; a test fails when they drift.
+
+**Write switch.** `off` plans and logs `stewardship-would-send` (no D1 row, no send, no Monday
+write); `hold`/`unknown` skip the day; `on` sends. Separately, `stewardship.send: false` stops the
+run outright (it logs `stewardship-sending-off` and nothing else) while the unsubscribe page stays up.
+
+**Unsubscribe route** (`src/stewardship/unsubscribe.ts`, `/stewardship/unsubscribe?t=<token>`). `GET`
+shows a one-button confirm page and never changes anything, since link scanners fetch links. `POST`
+(the page's form, or a mail app's one-click) ticks Member Emails Off on the item, and the newsletter
+is untouched. The token is `<item id>.<HMAC-SHA256>` signed with `STEWARDSHIP_UNSUBSCRIBE_SECRET`,
+no expiry, no address in it. A forged token is a 400. It fails closed: with no secret every request
+is a 503. Only the `POST` reads the write switch; `GET` always shows the page. Under
+`hold`/`unknown` the `POST` answers 503 without writing, and so does a failed Monday write; `on` and
+`off` both write. A 503 loses the opt-out unless it is tried again: a person can click again, but a
+mail provider's one-click POST is not obliged to retry. After a hold, look for
+`stewardship-unsubscribe` lines with `outcome` `held` or `write-failed`. The route shares the request rate limit (60 a minute per IP) with the
+webhooks, so one-click POSTs from a mail provider's shared address count against it. Workers Logs
+record request URLs, which include the `?t=` token. That is accepted: a token can only unsubscribe
+its own item.
+
+**Custom domain.** The route is served at `email.bikesiliconvalley.org` (`routes` in
+`wrangler.jsonc`, a Custom Domain; `env.sandbox` restates `routes: []` so it can't take it). The
+zone's Bot Fight / SBFM skip rule must list the host or one-click POSTs are challenged. Merging to
+`main` deploys it; it serves 404 until `stewardship` is configured. The route is mounted whenever
+the block is non-null, `send: false` included, so never null the block once an email has gone out:
+every delivered link would 404.
+
+**Config** (`stewardship` in `config/*.json`; `null` turns it all off, the unsubscribe page included,
+so use it only before the first send; every key below is required except `sandboxSink`):
+
+- `send` (boolean: `false` stops the daily run and keeps the unsubscribe page), `boardId`, `columns` (`email`, `label`, `membershipStatus`, `membershipTier`, `memberType`,
+  `memberSince`, `memberUntil`, `hasActiveRecurringGift`, `doNotSolicit`, `lastGiftAmount`,
+  `firstName`, `memberEmailsOff`), `plan` (`labels`, `activeStatusValue`, `lifetimeTierValue`,
+  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`).
+- `email.from`, `email.fromName`, `email.replyTo`, `email.unsubscribeBaseUrl`, and
+  `email.sandboxSink` (the sandbox's one allowed address; `null` in production).
+- `timelineActivityId`, `maxSendsPerRun` (1 to 100; repairs and sends share it, clears don't).
+- Removed: `renewalOptOutTag`, `renewalInterest`, `welcomeInterest`, `maxWritesPerRun`. A config that
+  still holds them fails validation.
+
+**Secret and binding.** `STEWARDSHIP_UNSUBSCRIBE_SECRET` (`wrangler secret put`, per environment) and
+the `send_email` binding `EMAIL`. Production is unrestricted; the sandbox's `allowed_destination_addresses`
+is `["sandbox@bikesiliconvalley.org"]`, and the wrapper `sandboxEmailBinding` enforces the same.
+`config/split.test.ts` checks both.
+
+**Log lines** (JSON, item ids and stage names only, never an address): `stewardship-run` (counts,
+including `skippedNoGift`), `stewardship-sent`, `stewardship-would-send`, `stewardship-would-set`,
+`stewardship-set`, `stewardship-repaired`, `stewardship-repair-gone`, `stewardship-repair-failed`,
+`stewardship-already-claimed`, `stewardship-claim-failed`, `stewardship-missing-value`,
+`stewardship-render-failed`, `stewardship-send-rejected`, `stewardship-send-stopped`,
+`stewardship-send-unknown`, `stewardship-record-failed`, `stewardship-write-failed`,
+`stewardship-failed`, `stewardship-stuck`, `stewardship-stuck-read-failed`, `stewardship-no-secret`,
+`stewardship-sending-off`,
+and `stewardship-unsubscribe` (an `outcome` field).
+
+**Seeding Member Emails Off.** `scripts/seed-member-emails-off.mjs` ticks the box for people who opted
+out of renewal reminders in Salesforce: members tagged `mailchimp.journeyInterests.renewalOptOutTag`,
+matched to People by Personal Email (`stewardship.columns.email`). The tag is the only signal: Mailchimp
+returns the Renewal Reminders interest on every member, unticked for nearly everyone who isn't an
+active member. Run it once before the first send, against a scratch copy of the config outside the
+repo that holds the launch `stewardship` block (runbook step 8):
+`MAILCHIMP_API_KEY=... MONDAY_API_TOKEN=... node scripts/seed-member-emails-off.mjs --config ~/stewardship-seed.json [--apply]`.
+Dry run by default; output is counts and item ids only; it never unticks a box or writes to Mailchimp.
 
 ## Journey send log
 
-Superseded for the stewardship emails by the Monday Sequences above, which log their own sends; it
+The stewardship emails log their own sends on the timeline (see Stewardship emails above); this
 stays built and off (`journeyLog: null` in production) for any Journey staff may still run.
 
 Spec: [`docs/superpowers/specs/2026-11-18-mailchimp-journey-send-log-design.md`](../docs/superpowers/specs/2026-11-18-mailchimp-journey-send-log-design.md)
@@ -495,7 +575,7 @@ link is cleared when the address leaves the audience, and nothing is planned on 
 **Email Preferences (`profileLinks.preferences`, same run).** A second 🔒 link: the person's page on
 Mailchimp's hosted preferences form, `<pageUrl>&e=<unique_email_id>`, where they can unsubscribe or
 untick Renewal Reminders. It was made for the Monday stewardship Sequences
-(`docs/runbooks/stewardship-sequences.md`), which no longer link to it (2026-11-24);
+(`docs/runbooks/stewardship-emails.md`), which no longer link to it (2026-11-24);
 a change made on the page comes back to Monday's consent columns through the audience
 webhook like any other. Only non-archived members get one (an archived member has no page). `pageUrl`
 is the audience's form with no person in it, `https://<org>.<dc>.list-manage.com/profile?u=<account>&id=<audienceId>`
