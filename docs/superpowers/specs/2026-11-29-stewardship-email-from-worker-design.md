@@ -1,6 +1,6 @@
 # Stewardship emails sent by mailchimp-sync
 
-Status: design, approved approach 2026-11-29 (David). Replaces the monday CRM Sequences in
+Status: design approved 2026-11-29 (David). Replaces the monday CRM Sequences in
 `docs/runbooks/stewardship-sequences.md` as the sender. Issue #21.
 
 ## Why
@@ -96,6 +96,10 @@ Member mail has its own opt-out, separate from Mailchimp newsletters and from so
   mail; clicking this unsubscribe link doesn't touch Mailchimp.
 - **Do Not Solicit** keeps stopping them, as the plan does today, since the renewals ask for a gift
   (my call; it is the solicitation opt-out, not a member-mail one).
+- **Member portal** (David, 2026-11-29): the portal will offer two separate opt-outs, membership
+  emails and Mailchimp newsletters. Its membership-emails switch reads and writes this same Member
+  Emails Off column, so the column name and meaning are a contract between the two Workers. Building
+  the portal side is a separate change.
 - **Launch seeding** (my call): people who opted out of renewal reminders in Salesforce carry the
   Mailchimp `renewal-opt-out` tag or an unticked Renewal Reminders box (about 137 on 2026-11-24). That
   was a member-mail opt-out, so a one-time script ticks Member Emails Off for them before the first
