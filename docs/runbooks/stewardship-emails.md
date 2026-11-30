@@ -34,9 +34,11 @@ a link that stops member emails without touching the newsletter.
 - [x] Sandbox run 2026-11-30, from main at PR 172: 15 sent to the sink, all `written`. Worker mail
       passes SPF (`bounces@cf-bounce.bikesiliconvalley.org`), DKIM (`d=bikesiliconvalley.org`,
       selector `cf-bounce`) and DMARC at Gmail.
-- [ ] Production `stewardship` block (step 10): set by the launch PR. The first sends go out at the
-      next 15:00 UTC run after it deploys.
-- [ ] Retire the Sequences (step 12).
+- [x] Production `stewardship` block (step 10): PR 174, merged 2026-11-30 23:22 UTC. The first sends
+      go out at the next 15:00 UTC run.
+- [x] Sequences retired (step 12): the five stewardship Sequences and `TEST: HTML renewal (do not
+      use)` deleted 2026-11-30, all already inactive with no one enrolled. The two Smart Cycling
+      Sequences on another board are unrelated and stay.
 
 ## Setup, in order
 
