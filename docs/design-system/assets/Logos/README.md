@@ -8,5 +8,6 @@ Both the black-and-gold and the grey-and-gold logo are allowed on light grounds;
 - **svbc-wordmark.svg** — white lettering and gold bicycle bubble on transparent, cropped to its artwork (`viewBox="27 99 235 90"`). Dark grounds only (`svbc-chrome`, `svbc-black`, the member card); the website header and every Worker surface use it today. Size by CSS height with `width:auto`.
 - **svbc-wordmark-email.png** — the dark-ground wordmark rasterized at 470×180 (2× the email header's 235px), transparent, for email.
 - **svbc-icon.png** — 180×180 square bicycle icon, the portal favicon.
+- **svbc-bimi.svg** — the BIMI inbox logo: the speech bubble and bicycle cut verbatim from `svbc-logo-black.svg`, on a white square, in SVG Tiny PS. Hosted for mail providers in R2; check with `node scripts/check-bimi-svg.mjs` and see `docs/runbooks/bimi.md` before changing it.
 
 Don't redraw, outline or recolour the marks beyond these colourways; in particular, don't match the logo's gold to `svbc-gold-soft` or vice versa. Retire older rasters: grey-and-gold copies with a lemon gold (#FFD404) and logos under 300px wide. If the designer has a native file for the letterhead colourway, replace `svbc-logo.svg` with it.
