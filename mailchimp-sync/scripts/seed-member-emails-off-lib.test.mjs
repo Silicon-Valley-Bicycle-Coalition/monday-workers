@@ -1,24 +1,25 @@
 import { describe, it, expect } from 'vitest';
 import { optOutAddresses, planSeed, summarize } from './seed-member-emails-off-lib.mjs';
 
-const opts = { tag: 'renewal-opt-out', interestId: 'ri' };
+const opts = { tag: 'renewal-opt-out' };
+
+// Mailchimp returns every interest on every member, ticked or not, so fixtures carry every key.
+const interests = (ri) => ({ ri, other: false });
 
 describe('optOutAddresses', () => {
-  it('takes members tagged renewal-opt-out or with Renewal Reminders unticked, lower-cased', () => {
+  it('takes members tagged renewal-opt-out, lower-cased', () => {
     const set = optOutAddresses([
-      { email_address: 'Tag@x.org', tags: [{ name: 'renewal-opt-out' }], interests: { ri: true } },
-      { email_address: 'off@x.org', tags: [], interests: { ri: false } },
-      { email_address: 'on@x.org', tags: [{ name: 'other' }], interests: { ri: true } },
-      { email_address: 'nokey@x.org', tags: [], interests: { other: false } },
-      { email_address: 'bare@x.org' },
+      { email_address: 'Tag@x.org', tags: [{ name: 'renewal-opt-out' }], interests: interests(false) },
+      { email_address: 'on@x.org', tags: [{ name: 'other' }], interests: interests(true) },
+      { email_address: 'bare@x.org', tags: [] },
     ], opts);
-    expect([...set].sort()).toEqual(['off@x.org', 'tag@x.org']);
+    expect([...set]).toEqual(['tag@x.org']);
   });
-  it('uses only the tag when no interest id is configured', () => {
+  it('ignores an unticked Renewal Reminders interest (every non-active member has one)', () => {
     const set = optOutAddresses([
-      { email_address: 'a@x.org', tags: [], interests: { ri: false } },
-      { email_address: 'b@x.org', tags: [{ name: 'renewal-opt-out' }] },
-    ], { tag: 'renewal-opt-out', interestId: null });
+      { email_address: 'lapsed@x.org', tags: [], interests: interests(false) },
+      { email_address: 'b@x.org', tags: [{ name: 'renewal-opt-out' }], interests: interests(false) },
+    ], opts);
     expect([...set]).toEqual(['b@x.org']);
   });
 });

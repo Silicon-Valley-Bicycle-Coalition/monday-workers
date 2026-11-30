@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // One-time seed of People's Member Emails Off checkbox (stewardship.columns.memberEmailsOff) for
 // members who opted out of renewal reminders in Salesforce/Mailchimp: tagged `renewal-opt-out`
-// (mailchimp.journeyInterests.renewalOptOutTag) or with Renewal Reminders
-// (mailchimp.journeyInterests.renewalReminders) unticked. Matched to People by Personal Email
+// (mailchimp.journeyInterests.renewalOptOutTag). The Renewal Reminders interest is deliberately
+// not consulted: Mailchimp returns it on every member, false for nearly everyone who is not an
+// active member, and renewal-opt-out.mjs tagged every Salesforce opt-out. Matched to People by Personal Email
 // (stewardship.columns.email). The Worker's stewardship emails skip anyone with the box ticked
 // and never consult Mailchimp, so run this once before turning `stewardship` on.
 //
@@ -50,14 +51,14 @@ async function readPeople(transport, boardId, columnIds) {
   return items;
 }
 
-// Every non-archived member with tags and interests. A total that moves while paging means a
+// Every non-archived member with tags. A total that moves while paging means a
 // member was added or removed mid-read; stop rather than plan on a shifted page.
 async function readMembers({ apiBaseUrl, audienceId }, apiKey) {
   const auth = `Basic ${Buffer.from(`anystring:${apiKey}`).toString('base64')}`;
   const members = [];
   let total = null;
   for (let offset = 0; total === null || offset < total; offset += 1000) {
-    const url = `${apiBaseUrl}/lists/${audienceId}/members?count=1000&offset=${offset}&fields=total_items,members.email_address,members.tags,members.interests`;
+    const url = `${apiBaseUrl}/lists/${audienceId}/members?count=1000&offset=${offset}&fields=total_items,members.email_address,members.tags`;
     let res;
     for (let attempt = 1; ; attempt += 1) {
       res = await fetch(url, { headers: { Authorization: auth }, signal: AbortSignal.timeout(30_000) });
@@ -89,11 +90,12 @@ async function main() {
   const { memberEmailsOff, email } = stewardship.columns;
   if (!memberEmailsOff || memberEmailsOff.startsWith('REPLACE')) throw new Error('stewardship.columns.memberEmailsOff is not set; create the column and put its id in the config');
   if (!mailchimp.journeyInterests) throw new Error('mailchimp.journeyInterests is not configured');
-  const { renewalReminders, renewalOptOutTag } = mailchimp.journeyInterests;
+  const { renewalOptOutTag } = mailchimp.journeyInterests;
+  if (!renewalOptOutTag) throw new Error('mailchimp.journeyInterests.renewalOptOutTag is not configured');
 
   const members = await readMembers(mailchimp, process.env.MAILCHIMP_API_KEY);
-  const optOuts = optOutAddresses(members, { tag: renewalOptOutTag, interestId: renewalReminders });
-  console.log(`Mailchimp audience ${mailchimp.audienceId}: ${members.length} members, ${optOuts.size} opted out of renewal reminders`);
+  const optOuts = optOutAddresses(members, { tag: renewalOptOutTag });
+  console.log(`Mailchimp audience ${mailchimp.audienceId}: ${members.length} members, ${optOuts.size} tagged ${renewalOptOutTag}`);
 
   const transport = new MondayGraphQL(monday.apiUrl, process.env.MONDAY_API_TOKEN);
   const items = await readPeople(transport, stewardship.boardId, [email, memberEmailsOff]);

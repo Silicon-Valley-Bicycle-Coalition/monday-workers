@@ -2,16 +2,16 @@
 // without Monday or Mailchimp.
 
 /**
- * Lower-cased addresses of members who opted out of renewal reminders: tagged `tag`, or with the
- * Renewal Reminders interest present and false. A member whose interests lack the key is not an
- * opt-out (it was never set).
+ * Lower-cased addresses of members who opted out of renewal reminders: tagged `tag`. The tag is
+ * the only signal: Mailchimp returns every interest on every member, so Renewal Reminders reads
+ * false for nearly everyone who is not an active member. `renewal-opt-out.mjs` tagged (and
+ * unticked) every Salesforce opt-out, so the tag covers them all.
  */
-export function optOutAddresses(members, { tag, interestId }) {
+export function optOutAddresses(members, { tag }) {
   const out = new Set();
   for (const m of members) {
     const tagged = (m.tags ?? []).some((t) => t.name === tag);
-    const unticked = interestId ? m.interests?.[interestId] === false : false;
-    if ((tagged || unticked) && m.email_address) out.add(m.email_address.trim().toLowerCase());
+    if (tagged && m.email_address) out.add(m.email_address.trim().toLowerCase());
   }
   return out;
 }
