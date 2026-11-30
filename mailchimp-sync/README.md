@@ -267,6 +267,16 @@ here. The member portal README's "Communication preferences" has the whole flow.
 Deploy this Worker before member-portal-writer, which can't bind an entrypoint that isn't
 deployed yet. Code: `src/preferences/emailPreference.ts`, the class at the end of `src/index.ts`.
 
+## Usage report
+
+`sync-watchdog` warns staff before the Mailchimp plan's limits (its README, "Mailchimp usage").
+It reads the numbers from this Worker's **`UsageReport`** entrypoint, `usage()`, over a service
+binding, so the Mailchimp key stays here. Read-only, so not gated by the write switch. Each call
+makes about 35 GETs: the audience list, then the subscribed, unsubscribed and non-subscribed
+counts of each audience (summed, since Mailchimp bills a person once per audience), then the
+campaign reports sent since the start of the UTC month. Automation and Customer Journey emails
+aren't in those reports, so `sendsThisMonth` runs a little low. Code: `src/usage/usage.ts`.
+
 ## People (Historical)
 
 The outbound flow also runs for People (Historical) ([GL#83](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/83)), configured as `monday.historical`: its

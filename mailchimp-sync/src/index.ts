@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { setEmailPreference, type EmailPreferenceResult } from './preferences/emailPreference';
+import { readUsage, type MailchimpUsage } from './usage/usage';
 import { dryRunMailchimp } from './writeSwitch';
 import productionConfig from '../config/svbc.json';
 import sandboxConfig from '../config/sandbox.json';
@@ -332,5 +333,14 @@ export class PreferenceSync extends WorkerEntrypoint<Env> {
     const result = await setEmailPreference(email, optedOut, { mode: ctx.mode, mailchimp });
     console.log(`mailchimp-sync portal preference ${requestId}: ${optedOut ? 'opt-out' : 'opt-in'} -> ${result}${ctx.mode === 'on' ? '' : ` (${ctx.mode})`}`);
     return result;
+  }
+}
+
+// sync-watchdog reads the account's billable usage here (service binding, entrypoint
+// "UsageReport") to warn staff before a plan limit, so the Mailchimp key stays in this Worker.
+// Read-only, so not gated by the write switch. See src/usage/usage.ts and the README's "Usage report".
+export class UsageReport extends WorkerEntrypoint<Env> {
+  async usage(): Promise<MailchimpUsage> {
+    return readUsage(configFor(this.env).mailchimp.apiBaseUrl, this.env.MAILCHIMP_API_KEY, new Date());
   }
 }
