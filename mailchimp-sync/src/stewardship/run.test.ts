@@ -106,7 +106,7 @@ describe('runStewardship', () => {
     const [renewal, welcome] = email.send.mock.calls.map(([msg]) => msg);
     expect(renewal!.subject).toBe('Your Continued Support Makes Safer Streets Possible');
     expect(renewal!.from).toEqual({ email: 'membership@x.org', name: 'SVBC' });
-    expect(renewal!.text).toContain('Hi Ada,');
+    expect(renewal!.text).toContain('Dear Ada,');
     expect(renewal!.text).toContain('Dec 22, 2026');
     expect(renewal!.headers!['List-Unsubscribe']).toMatch(/^<https:\/\/email\.x\.org\/stewardship\/unsubscribe\?t=1\.[A-Za-z0-9_-]{43}>$/);
     expect(welcome!.subject).toBe('You’re Making a Difference—Welcome to SVBC!');

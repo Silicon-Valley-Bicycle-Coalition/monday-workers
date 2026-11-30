@@ -471,7 +471,7 @@ renewal label is cleared once the person renews, so next year's reminders start 
 label change only. Someone who renews between reminders gets no further one: each email is decided
 on its own day.
 
-**The emails.** Subject lines, HTML and plain text come from `emails.ts`, with First Name ("Hi there,"
+**The emails.** Subject lines, HTML and plain text come from `emails.ts`, with First Name ("Dear Friend,"
 when blank), Last Gift Amount and Member Until merged in. Links carry `utm_source=membership`,
 `utm_medium=email` and a per-email `utm_campaign`; there is no open or click tracking. Each has the
 footer link "Unsubscribe from member emails" and the headers `List-Unsubscribe: <https://...>` and

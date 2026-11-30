@@ -85,7 +85,7 @@ const ALONGSIDE = 'We’re grateful to have you alongside us.';
 const SUPPORT_TODAY = p(strong(link(SUPPORT, 'Your support today makes this work possible') + '.'));
 
 const renewalOpening = (what: string, memberUntil: string): string =>
-  p(`Thank you for standing with the Silicon Valley Bicycle Coalition and ${what}. Your annual support of SVBC is due for renewal. Your membership stays active through ${memberUntil}. We hope you’ll renew your generosity and continue investing in safer streets and stronger, more connected communities.`);
+  p(`Thank you for standing with the Silicon Valley Bicycle Coalition and ${what}. Your annual support of SVBC is due for renewal. Your support stays active through ${memberUntil}. We hope you’ll renew your generosity and continue investing in safer streets and stronger, more connected communities.`);
 
 const WHAT_WE_DO = ['Community. Safety. Advocacy. Education.', 'It’s what we do.'];
 const SAFER = ['You can make biking safer for them.', 'Give the gift of safety with a donation to SVBC'];
@@ -244,16 +244,16 @@ export function renderStewardshipEmail(stage: StageKey, values: EmailValues): Re
     memberUntil: escapeHtml(values.memberUntil),
     unsubscribeUrl: escapeHtml(values.unsubscribeUrl),
   };
-  const greeting = p(`Hi ${v.firstName === '' ? 'there' : v.firstName},`);
+  const greeting = p(`Dear ${v.firstName === '' ? 'Friend' : v.firstName},`);
   const content = [
     greeting,
     ...email.body(v),
-    p('With gratitude,', '0 0 4px'),
+    p('With gratitude,'),
     p(`${strong('Felicia Ward')}<br>Development Director<br>Silicon Valley Bicycle Coalition`, '0 0 24px'),
   ].join('');
   const quote = '<em>“Nothing compares to the simple pleasure of riding a bike.”</em><br><strong>— John F. Kennedy</strong>';
   const postscript = (email.postscript ?? []).join('');
-  const footer = `<p style="margin:0 0 8px;">Silicon Valley Bicycle Coalition · <a href="${SITE}/?${UTM}" style="color:#666666;">bikesiliconvalley.org</a><br>95 South Market Street, Suite 648, San Jose, CA 95113</p><p style="margin:0;"><a href="${v.unsubscribeUrl}" style="color:#666666;">Unsubscribe from member emails</a></p>`;
+  const footer = `<p style="margin:0 0 8px;">Silicon Valley Bicycle Coalition · <a href="${SITE}/?${UTM}" style="color:#666666;">bikesiliconvalley.org</a><br>95 South Market Street, Suite 648, San Jose, CA 95113<br>A 501(c)(3) nonprofit organization · EIN 77-0338658</p><p style="margin:0;"><a href="${v.unsubscribeUrl}" style="color:#666666;">Unsubscribe from member emails</a></p>`;
 
   const cell = (classes: string, style: string, inner: string): string =>
     `<tr><td class="${classes}" style="background:#FFFFFF; ${style} font-family:${FONT}; font-size:16px; line-height:1.5;">${inner}</td></tr>`;
