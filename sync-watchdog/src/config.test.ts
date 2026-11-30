@@ -62,6 +62,30 @@ describe('validateConfig', () => {
     expect(() => validateConfig(both)).toThrow(/both customDomains and pending/);
   });
 
+  it('rejects a mailchimp block with a bad basis, limit, percent or send limit', () => {
+    const basis = base();
+    basis.mailchimp.basis = 'cleaned';
+    expect(() => validateConfig(basis)).toThrow(/mailchimp.basis/);
+    const limit = base();
+    limit.mailchimp.limit = 0;
+    expect(() => validateConfig(limit)).toThrow(/mailchimp.limit/);
+    const percent = base();
+    percent.mailchimp.warnPercent = 120;
+    expect(() => validateConfig(percent)).toThrow(/mailchimp.warnPercent/);
+    const sends = base();
+    sends.mailchimp.monthlySendLimit = -1;
+    expect(() => validateConfig(sends)).toThrow(/monthlySendLimit/);
+    const plan = base();
+    plan.mailchimp.plan = '';
+    expect(() => validateConfig(plan)).toThrow(/mailchimp.plan/);
+  });
+
+  it('accepts a send limit for the current plans', () => {
+    const c = base();
+    Object.assign(c.mailchimp, { basis: 'contacts', limit: 25000, monthlySendLimit: 300000 });
+    expect(() => validateConfig(c)).not.toThrow();
+  });
+
   it('a config without domains is valid (the sandbox has none)', () => {
     const c = base();
     delete c.domains;

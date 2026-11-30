@@ -47,6 +47,15 @@
     { "name": "member-portal-change-requests", "maxBacklogAgeHours": 6 },
     { "name": "member-portal-letter-emails", "maxBacklogAgeHours": 6 }
   ],
+  "mailchimp": {
+    "plan": "Legacy Monthly 29,501–31,000",
+    "basis": "subscribed",
+    "limit": 31000,
+    "warnPercent": 90,
+    "jumpPerRun": 1000,
+    "monthlySendLimit": null,
+    "sendWarnPercent": 80
+  },
   "domains": {
     "zone": "bikesiliconvalley.org",
     "customDomains": {

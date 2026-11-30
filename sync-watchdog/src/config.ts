@@ -31,6 +31,19 @@ export interface DomainWatch {
   pending: Record<string, { script: string; reason: string }>;
 }
 
+// The Mailchimp plan's limits, read through mailchimp-sync's UsageReport entrypoint. Legacy Monthly
+// bills on subscribed contacts and has no send limit; the current plans bill on all contacts
+// (subscribed, unsubscribed, non-subscribed) and cap monthly sends. Update this when the plan changes.
+export interface MailchimpWatch {
+  plan: string; // for the alert text, e.g. "Legacy Monthly 29,501–31,000"
+  basis: 'subscribed' | 'contacts';
+  limit: number; // contacts the plan (or tier) covers
+  warnPercent: number; // alert when the count reaches this share of the limit
+  jumpPerRun: number; // alert when the count rises by more than this between hourly runs
+  monthlySendLimit: number | null;
+  sendWarnPercent: number;
+}
+
 export interface WatchdogConfig {
   accountId: string;
   selfScript: string; // this Worker's own script: proves Cloudflare's run data is arriving
@@ -38,6 +51,7 @@ export interface WatchdogConfig {
   notLive: Record<string, string>; // key: directory name, value: reason
   queues: QueueWatch[];
   domains?: DomainWatch;
+  mailchimp?: MailchimpWatch;
 }
 
 type Json = Record<string, unknown>;
@@ -99,6 +113,17 @@ export function validateConfig(raw: unknown): WatchdogConfig {
         fail(`domains.pending ${host}: a script and a reason are required`);
       }
     }
+  }
+  if (raw.mailchimp !== undefined) {
+    const m = raw.mailchimp;
+    if (!isObject(m)) fail('mailchimp must be an object');
+    if (typeof m.plan !== 'string' || m.plan === '') fail('mailchimp.plan is required');
+    if (m.basis !== 'subscribed' && m.basis !== 'contacts') fail('mailchimp.basis must be "subscribed" or "contacts"');
+    for (const k of ['limit', 'jumpPerRun'] as const) if (!positive(m[k])) fail(`mailchimp.${k} must be a positive number`);
+    for (const k of ['warnPercent', 'sendWarnPercent'] as const) {
+      if (!positive(m[k]) || (m[k] as number) > 100) fail(`mailchimp.${k} must be a number from 1 to 100`);
+    }
+    if (!(m.monthlySendLimit === null || positive(m.monthlySendLimit))) fail('mailchimp.monthlySendLimit must be a positive number or null');
   }
   return raw as unknown as WatchdogConfig;
 }
