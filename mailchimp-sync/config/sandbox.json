@@ -178,7 +178,7 @@
       "unsubscribeBaseUrl": "https://email-sandbox.bikesiliconvalley.org",
       "sandboxSink": "sandbox@bikesiliconvalley.org"
     },
-    "maxSendsPerRun": 200,
+    "maxSendsPerRun": 100,
     "timelineActivityId": "8a429b81-1416-4211-b8fc-d23e0ce87752"
   },
   "employerAnswers": {

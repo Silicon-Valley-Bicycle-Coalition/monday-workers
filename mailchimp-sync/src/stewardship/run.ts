@@ -20,6 +20,7 @@ import type { TimelineEntry } from '../journeyLog/monday';
 import { todayIn } from '../renewalDue/plan';
 import { classifySendError, sendErrorCode } from '../email/sendErrors';
 import { sandboxEmailBinding } from '../email/sandboxBinding';
+import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
 import { claimSend, markFailed, markSent, markWritten, releaseClaim, stuckSends, unwrittenSends, type SendKey } from '../db/stewardshipSends';
 import { planStewardship, type StewardshipPerson, type StewardshipWrite } from './plan';
 import { renderStewardshipEmail, STEWARDSHIP_STAGES, type EmailValues, type StageKey } from './emails';
@@ -74,6 +75,8 @@ export interface StewardshipSummary {
   stuck: number;
   // Earlier sends whose label and timeline entry this run wrote.
   repaired: number;
+  // Earlier sends whose People item is gone: nothing left to write, so settled as written.
+  gone: number;
   // Writes that failed: a clear, a missing merge value, a send of unknown outcome, a repair.
   failed: number;
   deferred: number;
@@ -81,6 +84,14 @@ export interface StewardshipSummary {
 }
 
 const errName = (err: unknown): string => (err instanceof Error ? err.name : 'UnknownError');
+
+// Monday's answer for an item id that doesn't exist (deleted, or never there): the codes
+// funraise-sync/src/errors.ts treats as terminal for an item. A write that may have committed
+// (AmbiguousWriteError) is never read as gone.
+const ITEM_GONE_CODES = new Set(['InvalidItemIdException', 'ResourceNotFoundException']);
+export function isItemGone(err: unknown): boolean {
+  return err instanceof MondayApiError && !(err instanceof AmbiguousWriteError) && ITEM_GONE_CODES.has(err.code ?? '');
+}
 
 // The EMAIL binding the run sends through: in the sandbox every send goes to the sink instead.
 export function stewardshipEmailBinding(environment: Environment, binding: SendEmail, settings: StewardshipConfig): SendEmail {
@@ -123,7 +134,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   const { settings } = deps;
   const summary: StewardshipSummary = {
     outcome: 'done', mode: gate.mode, people: 0, planned: 0, skippedNoGift: 0, welcome: 0, renewal: 0, cleared: 0, skippedOptOut: 0,
-    sent: 0, rejected: 0, stuck: 0, repaired: 0, failed: 0, deferred: 0, dryRun: false,
+    sent: 0, rejected: 0, stuck: 0, repaired: 0, gone: 0, failed: 0, deferred: 0, dryRun: false,
   };
   const log = (event: string, extra: Record<string, unknown> = {}) =>
     console.log(JSON.stringify({ worker: 'mailchimp-sync', event, environment: gate.environment, ...extra }));
@@ -157,6 +168,17 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
         summary.repaired += 1;
         log('stewardship-repaired', { itemId: row.itemId, stage: row.stage });
       } catch (err) {
+        if (isItemGone(err)) {
+          // The person's item was deleted: nothing left to show, so settle the row.
+          try {
+            await markWritten(deps.db, row, isoNow());
+            summary.gone += 1;
+            log('stewardship-repair-gone', { itemId: row.itemId, stage: row.stage });
+            continue;
+          } catch (markErr) {
+            err = markErr;
+          }
+        }
         // Left `sent`: the next run tries again.
         logError('stewardship-repair-failed', { itemId: row.itemId, stage: row.stage, error: errName(err) });
         summary.failed += 1;

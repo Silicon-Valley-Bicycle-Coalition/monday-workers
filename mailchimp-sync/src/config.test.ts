@@ -372,7 +372,7 @@ describe('validateConfig: consent', () => {
       activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New', catchUpDays: 2, renewalMonthsEarly: 0,
     },
     email: { from: 'membership@x.org', fromName: 'SVBC', replyTo: 'membership@x.org', unsubscribeBaseUrl: 'https://email.x.org', sandboxSink: null },
-    maxSendsPerRun: 200,
+    maxSendsPerRun: 100,
     timelineActivityId: 'activity-1',
   });
 
@@ -406,6 +406,7 @@ describe('validateConfig: consent', () => {
       { ...s, email: { ...s.email, sandboxSink: '' } },
       { ...s, email: { ...s.email, sandboxSink: 'nope' } },
       { ...s, maxSendsPerRun: 0 },
+      { ...s, maxSendsPerRun: 101 },
       { ...s, timelineActivityId: '' },
       { ...s, timelineActivityId: undefined },
     ]) {

@@ -223,6 +223,9 @@ function employerAnswersConfig(value: unknown): EmployerAnswersConfig | null {
 const STEWARDSHIP_COLUMNS = ['email', 'label', 'membershipStatus', 'membershipTier', 'memberType', 'memberSince', 'memberUntil', 'hasActiveRecurringGift', 'doNotSolicit', 'lastGiftAmount', 'firstName', 'memberEmailsOff'] as const;
 const STEWARDSHIP_LABELS = ['welcomeDayAfter', 'welcome3Weeks', 'renewal3Weeks', 'renewal1Week', 'renewalDayOf'] as const;
 
+// About 6 subrequests a send (see StewardshipConfig.maxSendsPerRun), within Cloudflare's 1,000 an invocation.
+const MAX_STEWARDSHIP_SENDS_PER_RUN = 100;
+
 // Optional: absent or null turns the stewardship labels off.
 function stewardshipConfig(value: unknown): StewardshipConfig | null {
   if (value === undefined || value === null) return null;
@@ -260,7 +263,9 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
   if (email.sandboxSink !== null && !(nonEmptyString(email.sandboxSink) && email.sandboxSink.includes('@'))) {
     throw new Error('config: "stewardship.email.sandboxSink" must be an email address or null');
   }
-  if (!positiveInt(obj.maxSendsPerRun)) throw new Error('config: "stewardship.maxSendsPerRun" must be a positive integer');
+  if (!positiveInt(obj.maxSendsPerRun) || obj.maxSendsPerRun > MAX_STEWARDSHIP_SENDS_PER_RUN) {
+    throw new Error(`config: "stewardship.maxSendsPerRun" must be an integer from 1 to ${MAX_STEWARDSHIP_SENDS_PER_RUN}`);
+  }
   requireStringKeys(obj, ['timelineActivityId'], 'stewardship');
   return {
     boardId: obj.boardId,

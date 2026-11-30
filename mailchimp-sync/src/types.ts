@@ -232,7 +232,10 @@ export interface StewardshipConfig {
     // Sandbox only: the one address every send goes to. null in production.
     sandboxSink: string | null;
   };
-  // Emails sent per run at most; the rest wait for tomorrow (inside catchUpDays).
+  // Emails sent per run at most (1 to 100); the rest wait for tomorrow (inside catchUpDays). Each
+  // send costs about 6 subrequests (3 D1 statements, the send, the label, the timeline entry), and
+  // the daily cron shares its invocation, and Cloudflare's 1,000-subrequest limit, with
+  // renewal-due and the campaign reconcile.
   maxSendsPerRun: number;
   // The Monday custom activity ("Mailchimp email") each send's timeline entry is created as.
   timelineActivityId: string;

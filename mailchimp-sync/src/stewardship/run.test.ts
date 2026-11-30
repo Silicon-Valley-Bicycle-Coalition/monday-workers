@@ -11,6 +11,7 @@ import type { WriteMode } from '../flags';
 import type { GraphQLRequest } from '../consent/sources';
 import type { TimelineEntry } from '../journeyLog/monday';
 import { SANDBOX_ORIGINAL_RECIPIENT_HEADER } from '../email/sandboxBinding';
+import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
 
 const settings: StewardshipConfig = {
   boardId: 100,
@@ -217,6 +218,52 @@ describe('runStewardship', () => {
     m.writeLabel.mockRejectedValueOnce(new Error('bad'));
     expect(await runStewardship(gate('on'), deps(m))).toMatchObject({ repaired: 0, sent: 0 });
     expect((await rows())[0]).toMatchObject({ item_id: '1', state: 'sent' });
+  });
+
+  it('settles a repair whose People item is gone, and keeps any other failure owed', async () => {
+    for (const code of ['InvalidItemIdException', 'ResourceNotFoundException']) {
+      await env.DB.prepare('DELETE FROM stewardship_sends').run();
+      const m = monday();
+      m.writeLabel.mockRejectedValueOnce(new Error('bad'));
+      await runStewardship(gate('on'), deps(m));
+      expect((await rows())[0]).toMatchObject({ item_id: '1', state: 'sent' });
+
+      m.writeLabel.mockRejectedValueOnce(new MondayApiError('no such item', { code }));
+      const logs = captureLogs();
+      try {
+        expect(await runStewardship(gate('on'), deps(m))).toMatchObject({ gone: 1, repaired: 0, failed: 0 });
+        expect(logs.events().filter((e) => e.event === 'stewardship-repair-gone')).toEqual([
+          expect.objectContaining({ itemId: '1', stage: 'renewal3Weeks' }),
+        ]);
+      } finally {
+        logs.restore();
+      }
+      expect((await rows())[0]).toMatchObject({ item_id: '1', state: 'written' });
+    }
+
+    // The same code on the timeline write settles it too.
+    await env.DB.prepare('DELETE FROM stewardship_sends').run();
+    const t = monday();
+    t.createTimelineItem.mockRejectedValueOnce(new Error('bad'));
+    await runStewardship(gate('on'), deps(t));
+    t.createTimelineItem.mockRejectedValueOnce(new MondayApiError('no such item', { code: 'InvalidItemIdException' }));
+    expect(await runStewardship(gate('on'), deps(t))).toMatchObject({ gone: 1 });
+    expect((await rows())[0]).toMatchObject({ item_id: '1', state: 'written' });
+
+    // Anything else (another code, an ambiguous write, a plain error) stays sent.
+    for (const err of [
+      new MondayApiError('denied', { code: 'UserUnauthorizedException' }),
+      new AmbiguousWriteError('maybe', { code: 'InvalidItemIdException' }),
+      Object.assign(new Error('x'), { code: 'InvalidItemIdException' }),
+    ]) {
+      await env.DB.prepare('DELETE FROM stewardship_sends').run();
+      const m = monday();
+      m.writeLabel.mockRejectedValueOnce(new Error('bad'));
+      await runStewardship(gate('on'), deps(m));
+      m.writeLabel.mockRejectedValueOnce(err);
+      expect(await runStewardship(gate('on'), deps(m))).toMatchObject({ gone: 0, repaired: 0, failed: 1 });
+      expect((await rows())[0]).toMatchObject({ item_id: '1', state: 'sent' });
+    }
   });
 
   it('stops at a Monday outage after a send, leaving it sent for the repair', async () => {
