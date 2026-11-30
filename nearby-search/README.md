@@ -12,10 +12,11 @@ Nearby dropdown column on both sandbox People boards, and the board and column i
 `config/sandbox.json` (sandbox v4 workspace 18210301). Organizations has no State column in either
 environment, so its `address` is `null` and the geocode cron skips it. **The sandbox is deployed**
 at `nearby.sandbox.bikesiliconvalley.org`: uploaded by hand 2026-11-23, then by CI on each merge
-that touches this directory since 2026-11-26. It fails closed for now: `access.aud` in
-`config/sandbox.json` is still a placeholder, so config validation rejects it and every route
-except `/health` errors. **Still to do before the sandbox serves a search:** the Access
-application, its AUD tag in `access.aud` (merging that deploys it), the write switch (`nearby-search:writes`, `off` today), and the checklist
+that touches this directory since 2026-11-26. Its Access application, "SVBC Nearby Search
+(sandbox)", was created 2026-11-29 with the reusable "SVBC Staff" policy and Google Workspace
+login, and its AUD tag is `access.aud` in `config/sandbox.json`. Until that config was deployed,
+the placeholder made every route except `/health` error. **Still to do before the sandbox serves
+a search:** the write switch (`nearby-search:writes`, `off` today), and the checklist
 under [Verify during sandbox rollout](#verify-during-sandbox-rollout).
 
 ## How a search works
