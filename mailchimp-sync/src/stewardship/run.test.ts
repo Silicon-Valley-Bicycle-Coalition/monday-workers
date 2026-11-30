@@ -43,6 +43,7 @@ const people: StewardshipPerson[] = [
 const monday = (): StewardshipMonday & { writeLabel: ReturnType<typeof vi.fn> } => ({
   readPeople: vi.fn(async () => people),
   writeLabel: vi.fn(async () => undefined),
+  setMemberEmailsOff: vi.fn(async () => undefined),
 });
 const deps = (m: StewardshipMonday, extra = {}) => ({
   settings, monday: m, isOutage: () => false, now, ...extra,
@@ -138,5 +139,16 @@ describe('createStewardshipMonday', () => {
     const vars = request.mock.calls.map((c) => (c as unknown[])[1] as { v: string });
     expect(JSON.parse(vars[0]!.v)).toEqual({ label: { label: 'Renewal: day of' } });
     expect(JSON.parse(vars[1]!.v)).toEqual({ label: '' });
+  });
+
+  it('ticks the Member Emails Off checkbox', async () => {
+    const request = vi.fn(async () => ({}));
+    await createStewardshipMonday(request as unknown as GraphQLRequest).setMemberEmailsOff(settings, '9');
+    expect(request).toHaveBeenCalledTimes(1);
+    const [query, vars] = request.mock.calls[0] as unknown as [string, { b: number; i: string; v: string }];
+    expect(query).toContain('change_multiple_column_values');
+    expect(vars.b).toBe(100);
+    expect(vars.i).toBe('9');
+    expect(JSON.parse(vars.v)).toEqual({ off: { checked: 'true' } });
   });
 });

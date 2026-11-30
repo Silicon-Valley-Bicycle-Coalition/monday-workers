@@ -16,6 +16,8 @@ const TIME_ZONE = 'America/Los_Angeles';
 export interface StewardshipMonday {
   readPeople(settings: StewardshipConfig): Promise<StewardshipPerson[]>;
   writeLabel(settings: StewardshipConfig, write: StewardshipWrite): Promise<void>;
+  // The unsubscribe page's one write (unsubscribe.ts): ticks Member Emails Off.
+  setMemberEmailsOff(settings: StewardshipConfig, itemId: string): Promise<void>;
 }
 
 export interface StewardshipDeps {
@@ -149,6 +151,12 @@ export function createStewardshipMonday(request: GraphQLRequest): StewardshipMon
       await request(
         'mutation ($b: ID!, $i: ID!, $v: JSON!) { change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id } }',
         { b: settings.boardId, i: write.itemId, v: JSON.stringify({ [settings.columns.label]: value }) },
+      );
+    },
+    async setMemberEmailsOff(settings, itemId) {
+      await request(
+        'mutation ($b: ID!, $i: ID!, $v: JSON!) { change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id } }',
+        { b: settings.boardId, i: itemId, v: JSON.stringify({ [settings.columns.memberEmailsOff]: { checked: 'true' } }) },
       );
     },
   };

@@ -4,6 +4,12 @@
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
+  // Explicit: with routes set, Wrangler turns workers.dev off unless told otherwise, and the Monday
+  // and Mailchimp webhooks are registered on the workers.dev hostname.
+  "workers_dev": true,
+  // The stewardship emails' unsubscribe page (src/stewardship/unsubscribe.ts) on its own hostname.
+  // A Custom Domain is exclusive: env.sandbox restates routes as [] so it can never take this one.
+  "routes": [{ "pattern": "email.bikesiliconvalley.org", "custom_domain": true }],
   "upload_source_maps": true,
   // Secrets (set with `wrangler secret put <NAME>`, never committed):
   //   MONDAY_API_TOKEN         — fallback only while the OAuth cutover is under way: Monday access
@@ -124,6 +130,9 @@
   "env": {
     "sandbox": {
       "preview_urls": false,
+      "workers_dev": true,
+      // Never inherit the production custom domain; the sandbox page is reached on workers.dev.
+      "routes": [],
       "vars": { "ENVIRONMENT": "sandbox" },
       // Platform-layer lock; the code-layer one is sandboxEmailBinding. Same address as
       // stewardship.email.sandboxSink in config/sandbox.json.

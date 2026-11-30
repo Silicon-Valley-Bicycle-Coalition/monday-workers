@@ -23,6 +23,7 @@ import { runScheduledReconcile } from './campaigns/scheduled';
 import { CONSENT_CRON, runConsentSync } from './consent/run';
 import { runRenewalDue } from './renewalDue/run';
 import { createStewardshipMonday, runStewardship } from './stewardship/run';
+import { createUnsubscribeApp } from './stewardship/unsubscribe';
 import { JOURNEY_LOG_CRON, runJourneyLog } from './journeyLog/run';
 import { createJourneyLogMonday } from './journeyLog/monday';
 import { listJourneyEmails, readAddress, readSendTime, readSentTo } from './journeyLog/mailchimp';
@@ -109,6 +110,21 @@ export default {
         webhookSecret: env.MAILCHIMP_WEBHOOK_SECRET,
         writeMode: () => readWriteMode(env, WORKER),
       }));
+      // The member-emails unsubscribe page the stewardship emails link to; not mounted (404)
+      // while config.stewardship is null. Rate-limited above like every other route.
+      const stewardship = config.stewardship;
+      if (stewardship !== null) {
+        app.route('/', createUnsubscribeApp({
+          secret: env.STEWARDSHIP_UNSUBSCRIBE_SECRET,
+          environment: environmentOf(env),
+          writeMode: () => readWriteMode(env, WORKER),
+          setMemberEmailsOff: (itemId) => {
+            // A person is waiting on the page: two quick attempts, then the page says try again.
+            const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 2, requestTimeoutMs: 10_000 });
+            return createStewardshipMonday((query, variables) => transport.request(query, variables)).setMemberEmailsOff(stewardship, itemId);
+          },
+        }));
+      }
       return app.fetch(request, env, ctx);
     });
   },

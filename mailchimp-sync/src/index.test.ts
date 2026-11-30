@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env as testEnv } from 'cloudflare:test';
 import worker from './index';
+import { unsubscribeToken } from './stewardship/unsubscribe';
 import type { Env, InboundSyncMessage, OutboundSyncMessage } from './types';
 
 // A stand-in FLAGS namespace: `mailchimp-sync:writes` reads as `mode`.
@@ -348,6 +349,70 @@ describe('Monday token from the monday-auth broker', () => {
       expect((init.headers as Record<string, string>).Authorization).toBe('brokered');
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('fetch — stewardship unsubscribe', () => {
+  const SECRET = 'test-unsubscribe-secret';
+  // config/sandbox.json's stewardship.columns.memberEmailsOff.
+  const MEMBER_EMAILS_OFF = 'boolean_mm9knsht';
+  const oneClick = (token: string) => new Request(`https://worker.example/stewardship/unsubscribe?t=${token}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'List-Unsubscribe=One-Click',
+  });
+
+  it('serves the confirm page in the sandbox, where stewardship is configured', async () => {
+    const token = await unsubscribeToken(SECRET, '42');
+    const res = await worker.fetch(new Request(`https://worker.example/stewardship/unsubscribe?t=${token}`), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('<form method="post"');
+  });
+
+  it('is not mounted while config.stewardship is null (production today)', async () => {
+    const token = await unsubscribeToken(SECRET, '42');
+    const res = await worker.fetch(new Request(`https://worker.example/stewardship/unsubscribe?t=${token}`), fakeEnv(), {} as ExecutionContext);
+    expect(res.status).toBe(404);
+  });
+
+  it('is rate-limited by REQUEST_RATE_LIMITER', async () => {
+    const limiter = { limit: vi.fn(async () => ({ success: false })) } as unknown as Env['REQUEST_RATE_LIMITER'];
+    const token = await unsubscribeToken(SECRET, '42');
+    const res = await worker.fetch(oneClick(token), fakeEnv({ ENVIRONMENT: 'sandbox', REQUEST_RATE_LIMITER: limiter }), {} as ExecutionContext);
+    expect(res.status).toBe(429);
+  });
+
+  it('ticks Member Emails Off on Monday for a one-click POST', async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ data: { change_multiple_column_values: { id: '42' } } }), { status: 200 })));
+    vi.stubGlobal('fetch', fetchMock);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const res = await worker.fetch(oneClick(await unsubscribeToken(SECRET, '42')), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
+      expect(res.status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      const body = JSON.parse(init.body as string) as { variables: { i: string; v: string } };
+      expect(body.variables.i).toBe('42');
+      expect(JSON.parse(body.variables.v)).toEqual({ [MEMBER_EMAILS_OFF]: { checked: 'true' } });
+    } finally {
+      vi.unstubAllGlobals();
+      log.mockRestore();
+    }
+  });
+
+  it('holds (503, no Monday call) while the write switch is on hold', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const res = await worker.fetch(oneClick(await unsubscribeToken(SECRET, '42')), fakeEnv({ ENVIRONMENT: 'sandbox', FLAGS: flags('hold') }), {} as ExecutionContext);
+      expect(res.status).toBe(503);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      warn.mockRestore();
     }
   });
 });
