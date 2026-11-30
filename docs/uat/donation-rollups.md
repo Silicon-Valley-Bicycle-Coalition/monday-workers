@@ -69,7 +69,7 @@ spot.
 
 ## Questions we need your answer on
 
-- **Membership gifts.** Today only Gift Types **Donation** and **Donor Advised Fund** grant a term; a gift typed
+- **Membership gifts.** Today only Gift Types **Donation**, **Donor Advised Fund** and **Board Donations** grant a term; a gift typed
   **Membership** counts toward totals and the Membership funding stream but does not set Member
   Until. Is that right for how membership payments arrive, or should Membership-typed gifts count
   too?

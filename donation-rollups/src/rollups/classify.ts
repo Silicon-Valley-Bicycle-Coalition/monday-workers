@@ -31,6 +31,13 @@ const STREAM_BY_TYPE = new Map<string, string>([
   ['donoradvisedfund', 'Donor Advised Funds'],
   ['eventticket', 'Event Tickets'],
   ['foundationcorporategifts', 'Foundation & Corporate Gifts'],
+  // One Gift Type per QuickBooks income account (QuickBooks is the system of record, 2026-11-29).
+  // Board Donations, Bequests and the two Auction types fall through to Individual Giving.
+  ['governmentgrant', 'Grants & Contracts'],
+  ['publiccontract', 'Grants & Contracts'],
+  ['contractincome', 'Grants & Contracts'],
+  ['taxablesales', 'Other Program Revenue'],
+  ['programadministration', 'Other Program Revenue'],
 ]);
 
 // The $200 and $1k edges are the Salesforce "Donation size" buckets staff reported on for years

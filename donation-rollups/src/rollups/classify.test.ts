@@ -23,6 +23,15 @@ describe('classifyGift — funding stream', () => {
     ['  event_ticket ', 'Event Tickets'],
     ['Foundation & Corporate Gifts', 'Foundation & Corporate Gifts'],
     [' foundation & corporate gifts ', 'Foundation & Corporate Gifts'],
+    ['Board Donations', 'Individual Giving'],
+    ['Bequests', 'Individual Giving'],
+    ['Government Grant', 'Grants & Contracts'],
+    ['Public Contract', 'Grants & Contracts'],
+    ['Contract Income', 'Grants & Contracts'],
+    ['Taxable Sales', 'Other Program Revenue'],
+    ['Program Administration', 'Other Program Revenue'],
+    ['Auction', 'Individual Giving'],
+    ['Auction Taxable', 'Individual Giving'],
     ['Donation', 'Individual Giving'],
     ['Major Gift', 'Individual Giving'],
     ['Funraise Online', 'Individual Giving'],
@@ -34,7 +43,7 @@ describe('classifyGift — funding stream', () => {
   });
 
   it('only ever returns a label from FUNDING_STREAMS', () => {
-    for (const t of ['Membership', 'x', 'Grants', 'Sponsorship', 'Donor Advised Fund', 'Event Ticket', 'Foundation & Corporate Gifts']) {
+    for (const t of ['Membership', 'x', 'Grants', 'Sponsorship', 'Donor Advised Fund', 'Event Ticket', 'Foundation & Corporate Gifts', 'Public Contract', 'Taxable Sales']) {
       expect(FUNDING_STREAMS).toContain(g({ giftType: t }).fundingStream);
     }
   });
