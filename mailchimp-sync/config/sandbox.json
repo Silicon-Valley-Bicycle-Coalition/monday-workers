@@ -153,7 +153,9 @@
       "memberUntil": "date_mm8hx0b7",
       "hasActiveRecurringGift": "boolean_mm8hzx4e",
       "doNotSolicit": "boolean_mm8h1x0b",
-      "lastGiftAmount": "numeric_mm8j2c4e"
+      "lastGiftAmount": "numeric_mm8j2c4e",
+      "firstName": "text_mm8sz56r",
+      "memberEmailsOff": "boolean_mm9knsht"
     },
     "plan": {
       "labels": {
@@ -169,10 +171,14 @@
       "catchUpDays": 2,
       "renewalMonthsEarly": 1
     },
-    "renewalOptOutTag": "renewal-opt-out",
-    "renewalInterest": null,
-    "welcomeInterest": null,
-    "maxWritesPerRun": 200
+    "email": {
+      "from": "membership@bikesiliconvalley.org",
+      "fromName": "Silicon Valley Bicycle Coalition",
+      "replyTo": "membership@bikesiliconvalley.org",
+      "unsubscribeBaseUrl": "https://email-sandbox.bikesiliconvalley.org",
+      "sandboxSink": "sandbox@bikesiliconvalley.org"
+    },
+    "maxSendsPerRun": 200
   },
   "employerAnswers": {
     "mergeField": "EMPLOYER",

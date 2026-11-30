@@ -22,7 +22,7 @@ import { reconcileCampaigns } from './campaigns/reconcile';
 import { runScheduledReconcile } from './campaigns/scheduled';
 import { CONSENT_CRON, runConsentSync } from './consent/run';
 import { runRenewalDue } from './renewalDue/run';
-import { createMemberReader, createStewardshipMonday, runStewardship } from './stewardship/run';
+import { createStewardshipMonday, runStewardship } from './stewardship/run';
 import { JOURNEY_LOG_CRON, runJourneyLog } from './journeyLog/run';
 import { createJourneyLogMonday } from './journeyLog/monday';
 import { listJourneyEmails, readAddress, readSendTime, readSentTo } from './journeyLog/mailchimp';
@@ -273,7 +273,6 @@ export default {
       await runStewardship(await skipContext(env), {
         settings: config.stewardship,
         monday: createStewardshipMonday((query, variables) => transport.request(query, variables)),
-        readMember: createMemberReader({ fetchFn: fetch.bind(globalThis), apiBaseUrl: config.mailchimp.apiBaseUrl, apiKey: env.MAILCHIMP_API_KEY, audienceId: config.mailchimp.audienceId }),
         isOutage: isMondayOutage,
       });
     } catch (err) {

@@ -201,6 +201,10 @@ export interface StewardshipConfig {
     doNotSolicit: string;
     // Blank or zero means the person never gave (a volunteer's membership): no email.
     lastGiftAmount: string;
+    // The person's first name, for the greeting.
+    firstName: string;
+    // The checkbox that stops every member email (welcome and renewal).
+    memberEmailsOff: string;
   };
   plan: {
     labels: {
@@ -218,13 +222,18 @@ export interface StewardshipConfig {
     // the last gift; 1 keeps Salesforce's 12-month timing.
     renewalMonthsEarly: number;
   };
-  // The tag scripts/renewal-opt-out.mjs gave Salesforce's Renewal Opt Out contacts.
-  renewalOptOutTag: string;
-  // Mailchimp interests a person must have ticked to get that kind of email; null = not checked.
-  renewalInterest: string | null;
-  welcomeInterest: string | null;
-  // Labels set per run at most; the rest wait for tomorrow (inside catchUpDays).
-  maxWritesPerRun: number;
+  // How the emails go out; all SVBC values, none in source.
+  email: {
+    from: string;
+    fromName: string;
+    replyTo: string;
+    // The one-click unsubscribe link is built on this origin.
+    unsubscribeBaseUrl: string;
+    // Sandbox only: the one address every send goes to. null in production.
+    sandboxSink: string | null;
+  };
+  // Emails sent per run at most; the rest wait for tomorrow (inside catchUpDays).
+  maxSendsPerRun: number;
 }
 
 export interface Env {

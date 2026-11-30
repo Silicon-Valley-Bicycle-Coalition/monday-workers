@@ -220,7 +220,7 @@ function employerAnswersConfig(value: unknown): EmployerAnswersConfig | null {
   return { mergeField: obj.mergeField, boardId: obj.boardId, emailColumns: obj.emailColumns as string[], maxAnswersPerRun: obj.maxAnswersPerRun };
 }
 
-const STEWARDSHIP_COLUMNS = ['email', 'label', 'membershipStatus', 'membershipTier', 'memberType', 'memberSince', 'memberUntil', 'hasActiveRecurringGift', 'doNotSolicit', 'lastGiftAmount'] as const;
+const STEWARDSHIP_COLUMNS = ['email', 'label', 'membershipStatus', 'membershipTier', 'memberType', 'memberSince', 'memberUntil', 'hasActiveRecurringGift', 'doNotSolicit', 'lastGiftAmount', 'firstName', 'memberEmailsOff'] as const;
 const STEWARDSHIP_LABELS = ['welcomeDayAfter', 'welcome3Weeks', 'renewal3Weeks', 'renewal1Week', 'renewalDayOf'] as const;
 
 // Optional: absent or null turns the stewardship labels off.
@@ -247,19 +247,26 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
   if (typeof early !== 'number' || !Number.isInteger(early) || early < 0 || early > 11) {
     throw new Error('config: "stewardship.plan.renewalMonthsEarly" must be an integer from 0 to 11');
   }
-  if (!nonEmptyString(obj.renewalOptOutTag)) throw new Error('config: missing required key "stewardship.renewalOptOutTag"');
-  for (const key of ['renewalInterest', 'welcomeInterest'] as const) {
-    if (obj[key] !== null && !nonEmptyString(obj[key])) throw new Error(`config: "stewardship.${key}" must be an interest id or null`);
+  // Keys of the Mailchimp opt-out check, now gone: a stale config must not look valid.
+  for (const key of ['renewalOptOutTag', 'renewalInterest', 'welcomeInterest', 'maxWritesPerRun']) {
+    if (key in obj) throw new Error(`config: "stewardship.${key}" is no longer used; remove it (opt-outs are the Member Emails Off column; maxWritesPerRun is now maxSendsPerRun)`);
   }
-  if (!positiveInt(obj.maxWritesPerRun)) throw new Error('config: "stewardship.maxWritesPerRun" must be a positive integer');
+  const email = requireObject(obj.email, 'stewardship.email');
+  requireStringKeys(email, ['from', 'fromName', 'replyTo', 'unsubscribeBaseUrl'], 'stewardship.email');
+  for (const key of ['from', 'replyTo'] as const) {
+    if (!(email[key] as string).includes('@')) throw new Error(`config: "stewardship.email.${key}" must be an email address`);
+  }
+  if (!(email.unsubscribeBaseUrl as string).startsWith('https://')) throw new Error('config: "stewardship.email.unsubscribeBaseUrl" must start with https://');
+  if (email.sandboxSink !== null && !(nonEmptyString(email.sandboxSink) && email.sandboxSink.includes('@'))) {
+    throw new Error('config: "stewardship.email.sandboxSink" must be an email address or null');
+  }
+  if (!positiveInt(obj.maxSendsPerRun)) throw new Error('config: "stewardship.maxSendsPerRun" must be a positive integer');
   return {
     boardId: obj.boardId,
     columns: columns as unknown as StewardshipConfig['columns'],
     plan: plan as unknown as StewardshipConfig['plan'],
-    renewalOptOutTag: obj.renewalOptOutTag,
-    renewalInterest: obj.renewalInterest as string | null,
-    welcomeInterest: obj.welcomeInterest as string | null,
-    maxWritesPerRun: obj.maxWritesPerRun,
+    email: email as unknown as StewardshipConfig['email'],
+    maxSendsPerRun: obj.maxSendsPerRun,
   };
 }
 
