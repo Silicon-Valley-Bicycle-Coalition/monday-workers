@@ -12,7 +12,8 @@ Copy: Felicia's Google Doc "2026 Donor Stewardship Email Sequences" (approved 20
 lives in one place, `mailchimp-sync/src/stewardship/emails.ts`. `scripts/build-stewardship-emails.mjs`
 renders previews with sample values into `docs/email-branding/stewardship/`. Photos are cropped and hosted
 at `https://images.bikesiliconvalley.org/email/` (the R2 bucket `svbc-email-images`, `r2.dev` off). Names
-end in a hash of the file and are cached for a year, so a new photo gets a new name.
+end in a hash of the file and are cached for a year, so a new photo gets a new name. They are 1120 px wide (2x the email) and cut from the originals Felicia sent on 2026-11-30; the booth half of
+Welcome: 3 weeks is still the older, low-resolution copy.
 
 ## Why the Worker sends
 

@@ -97,7 +97,7 @@ const STAGES: Stage[] = [
     sequence: 'Welcome: day after',
     subject: 'You’re Making a Difference—Welcome to SVBC!',
     campaign: 'new-member-welcome-1',
-    photo: 'group-ride-82c4bb8b6837ddff.jpg',
+    photo: 'group-ride-afa9289f5b2705bf.jpg',
     alt: 'People on bikes riding together, and a rider in a protected bike lane.',
     band: WHAT_WE_DO,
     body: (v) => [
@@ -125,7 +125,7 @@ const STAGES: Stage[] = [
     sequence: 'Welcome: 3 weeks',
     subject: 'Together, We’re Building a Community',
     campaign: 'new-member-welcome-2',
-    photo: 'booth-and-class-9368d4c283a34452.jpg',
+    photo: 'booth-and-class-ea81df0b25839377.jpg',
     alt: 'Volunteers at an SVBC booth, and an instructor teaching a rider.',
     band: WHAT_WE_DO,
     body: () => [
@@ -152,8 +152,8 @@ const STAGES: Stage[] = [
     sequence: 'Renewal: 3 weeks before',
     subject: 'Your Continued Support Makes Safer Streets Possible',
     campaign: 'membership-renewal-3wk',
-    photo: 'adult-and-toddler-d42b5006f7440b8a.jpg',
-    alt: 'An adult and a toddler in helmets, riding together on one bike.',
+    photo: 'dad-and-kids-4befeab42ac78e31.jpg',
+    alt: 'An adult riding with two kids in helmets on a bike path.',
     band: SAFER,
     body: (v) => [
       renewalOpening('helping build a stronger, safer bike community', v.memberUntil),
@@ -172,7 +172,7 @@ const STAGES: Stage[] = [
     sequence: 'Renewal: 1 week before',
     subject: 'Renew Your Support. Move Our Mission Forward.',
     campaign: 'membership-renewal-1wk',
-    photo: 'three-kids-15b85ffaf6e0d406.jpg',
+    photo: 'three-kids-ba228a1bbdab0f68.jpg',
     alt: 'Three smiling kids in bike helmets and SVBC jerseys.',
     band: SAFER,
     body: (v) => [
@@ -193,7 +193,7 @@ const STAGES: Stage[] = [
     sequence: 'Renewal: day of',
     subject: 'Today, Your Support Moves Us Forward',
     campaign: 'membership-renewal-dayof',
-    photo: 'bike-lanes-hero-a283dbe682900830.jpg',
+    photo: 'bike-lanes-hero-faa8feec436dac17.jpg',
     alt: 'A protected bike lane curving along a tree-lined street.',
     band: ['Want better bike lanes? Support SVBC!'],
     body: (v) => [
