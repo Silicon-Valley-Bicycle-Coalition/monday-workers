@@ -375,7 +375,8 @@ export const BOARD_SPECS: Record<string, BoardSpec> = {
       'Gift Type': 'Salesforce record type: Donation, Membership, Matching Donation, Click & ' +
         'Pledge (historical), Sponsorship, Grants, Contracts… For a gift from a donor-advised fund, ' +
         'pick Donor Advised Fund; for a gift from a foundation, nonprofit or company, ' +
-        'pick Foundation & Corporate Gifts (Foundation & Corporate Contributions in QuickBooks).',
+        'pick Foundation & Corporate Gifts (Foundation & Corporate Contributions in QuickBooks). ' +
+        'Pick the type that matches the QuickBooks income account: QuickBooks is the system of record.',
       'Donor': 'Who gave: a People, People (Historical), or Organizations item. Blank only when ' +
         'Anonymous Donor is checked. For a gift an organization made through an affiliated ' +
         'person, the organization is the Donor and the person is in Acting for.',
@@ -464,6 +465,8 @@ export const BOARD_SPECS: Record<string, BoardSpec> = {
           { columnTitle: 'Gift Type', operator: 'not_any_of', labelValues: [
             'Sponsorship', 'Matching Donation', 'In Kind Donation / Sponsorship', 'Grants', 'Contracts',
             'Commute Workshop', 'Driver Training', 'Event Ticket', 'Foundation & Corporate Gifts',
+            'Government Grant', 'Public Contract', 'Contract Income', 'Taxable Sales', 'Auction', 'Auction Taxable',
+            'Program Administration',
           ] },
         ] },
         sort: [{ columnTitle: 'Date', direction: 'desc' }] },

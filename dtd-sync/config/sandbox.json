@@ -55,7 +55,8 @@
   "push": {
     "giftTypes": [
       "Donation",
-      "Event Ticket"
+      "Event Ticket",
+      "Board Donations"
     ],
     "excludeGiftTypes": [
       "Matching Donation",

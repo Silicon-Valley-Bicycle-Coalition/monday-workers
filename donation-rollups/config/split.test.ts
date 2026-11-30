@@ -170,8 +170,8 @@ describe('wrangler.jsonc env.sandbox', () => {
   });
 });
 
-describe('membership: a Donor Advised Fund gift renews like a Donation', () => {
+describe('membership: Donor Advised Fund and Board Donations gifts renew like a Donation', () => {
   it.each([['production', production], ['sandbox', sandbox]])('%s lists both as eligible', (_name, config) => {
-    expect(validateConfig(config).donationRollups.membership?.eligibleGiftTypes).toEqual(['Donation', 'Donor Advised Fund']);
+    expect(validateConfig(config).donationRollups.membership?.eligibleGiftTypes).toEqual(['Donation', 'Donor Advised Fund', 'Board Donations']);
   });
 });

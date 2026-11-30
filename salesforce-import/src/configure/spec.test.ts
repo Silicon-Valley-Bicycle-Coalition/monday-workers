@@ -308,10 +308,11 @@ describe('Martha\'s reconciliation views', () => {
   });
 
   it('the individual view leaves out every other revenue stream', () => {
-    for (const t of ['Sponsorship', 'Matching Donation', 'In Kind Donation / Sponsorship', 'Grants', 'Contracts', 'Event Ticket', 'Foundation & Corporate Gifts']) {
+    for (const t of ['Sponsorship', 'Matching Donation', 'In Kind Donation / Sponsorship', 'Grants', 'Contracts', 'Event Ticket', 'Foundation & Corporate Gifts',
+      'Government Grant', 'Public Contract', 'Contract Income', 'Taxable Sales', 'Auction', 'Auction Taxable', 'Program Administration']) {
       expect(showsGiftType(views[0]!, t), t).toBe(false);
     }
-    for (const t of ['Donation', 'Membership', 'Donor Advised Fund']) expect(showsGiftType(views[0]!, t), t).toBe(true);
+    for (const t of ['Donation', 'Membership', 'Donor Advised Fund', 'Board Donations', 'Bequests']) expect(showsGiftType(views[0]!, t), t).toBe(true);
   });
 
   it('the matching view counts matching gifts only', () => {

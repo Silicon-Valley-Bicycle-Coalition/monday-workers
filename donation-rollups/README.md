@@ -413,7 +413,7 @@ never touches the giving rollups.
 
 | Kind | Source | Qualifies when | Date |
 |---|---|---|---|
-| gift | Donations (D1 `gifts`) | Status = Received, Gift Type in `eligibleGiftTypes` (`["Donation", "Donor Advised Fund"]`), amount ≥ `minAmountCents` ($1.00), a valid date — no date gate: a qualifying gift before `fromISO` counts too (as ordinary activity — Lifetime only when the gift is dated on/after `fromISO`) | Gift date |
+| gift | Donations (D1 `gifts`) | Status = Received, Gift Type in `eligibleGiftTypes` (`["Donation", "Donor Advised Fund", "Board Donations"]`), amount ≥ `minAmountCents` ($1.00), a valid date — no date gate: a qualifying gift before `fromISO` counts too (as ordinary activity — Lifetime only when the gift is dated on/after `fromISO`) | Gift date |
 | migrated term | Donations dated **before** `fromISO` | a pre-`fromISO` gift that does not itself qualify, with a migrated Term Start, counts on that Term Start — **regardless of its amount, type or status** | Term Start |
 | volunteer check-in | Event Registrations (D1 `volunteer_activity`) | Role ∈ `volunteerRoleLabels` (Volunteer) and Attendance ∈ `countedAttendanceLabels` (Attended); Hours ≥ 1, or **blank, which counts as 1**; an explicit 0 or 0.5 does not | the linked Event's Start (a registration has no date of its own) |
 | historical shift | Volunteers board, 2014–2020 (read once, by the post-cutover recompute) | Status ∈ `countedStatusLabels` (Completed) and Hours ≥ 1 | the shift's Date |
@@ -496,7 +496,7 @@ owner was fetched since, it is coalesced with no Monday call; and each webhook i
   ```json
   "membership": {
     "fromISO": "2026-10-30",
-    "eligibleGiftTypes": ["Donation", "Donor Advised Fund"],
+    "eligibleGiftTypes": ["Donation", "Donor Advised Fund", "Board Donations"],
     "minAmountCents": 100,
     "termMonths": 13,
     "lifetimeThresholdCents": 100000,
@@ -1104,7 +1104,7 @@ rows can differ from what a live run would write.
    "rollCall": {
      "boardId": 18438156633,
      "firstFiscalYear": 2026,
-     "excludedGiftTypes": ["Contracts"],
+     "excludedGiftTypes": ["Contracts", "Public Contract", "Contract Income", "Taxable Sales"],
      "writesPerRun": 500,
      "columns": { "fiscalYear": "text_mm8qzwa", "tier": "color_mm8q7wfp", "type": "color_mm8q99m",
        "listed": "color_mm8qk8ef", "total": "numeric_mm8qwz2e", "gifts": "numeric_mm8q7gh",

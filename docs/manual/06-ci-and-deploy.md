@@ -142,7 +142,7 @@ production Workers:
 
 | Policy | Permission | Why |
 |---|---|---|
-| Workers → Specified Workers | **Individual Workers Editor** on each `svbc-<worker>` Worker with a `production` entry (15 Workers, `svbc-member-portal-writer` included) | Uploads the script. |
+| Workers → Specified Workers | **Individual Workers Editor** on each Worker with a `production` entry in `.github/workers.json` (16 Workers, listed below) | Uploads the script. |
 | Entire account | **Queues: Write** | `wrangler deploy` updates queue consumers. |
 | Zone `bikesiliconvalley.org` | **Workers Routes: Write** | `wrangler deploy` re-checks custom domains. |
 | Entire account | **D1: Read** | The pending-migrations check reads each database's `d1_migrations` table. Read is enough: D1 refuses writes without Edit ([release notes, 2025-02-04 and 2025-05-02](https://developers.cloudflare.com/d1/platform/release-notes/)). |
@@ -153,6 +153,20 @@ Environments → `production`, deployment branches limited to `main`
 Never make it a repository secret. To make every production deploy wait for a person, add
 required reviewers to that environment; the workflow needs no change. Adding a Worker to
 `deploy-production` means adding it to this token too.
+
+The token's Workers policy, as of 2026-11-30 (the `name` in each Worker's production Wrangler
+file):
+
+`svbc-benevity-import`, `svbc-bp-feedback-notify`, `svbc-contact-roles`,
+`svbc-donation-rollups`, `svbc-eventbrite-sync`, `svbc-funraise-sync`,
+`svbc-impact-attribution`, `svbc-mailchimp-sync`, `svbc-member-map`, `svbc-member-portal`,
+`svbc-member-portal-writer` (from `member-portal/wrangler.writer.jsonc`), `svbc-monday-auth`,
+`svbc-people-reclassification`, `svbc-report-digests`, `svbc-status-page`,
+`svbc-sync-watchdog`.
+
+A Worker missing from the policy fails its `deploy-production` job at `wrangler deploy` with
+*"A request to the Cloudflare API (/accounts/…/workers/services/svbc-<worker>) failed. No access
+to the specified service."* Add it to the token, then re-run that run's failed jobs.
 
 ## Deploying a pull request to the sandbox
 
