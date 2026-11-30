@@ -373,6 +373,7 @@ describe('validateConfig: consent', () => {
     },
     email: { from: 'membership@x.org', fromName: 'SVBC', replyTo: 'membership@x.org', unsubscribeBaseUrl: 'https://email.x.org', sandboxSink: null },
     maxSendsPerRun: 200,
+    timelineActivityId: 'activity-1',
   });
 
   it('reads stewardship, off when absent or null', () => {
@@ -405,6 +406,8 @@ describe('validateConfig: consent', () => {
       { ...s, email: { ...s.email, sandboxSink: '' } },
       { ...s, email: { ...s.email, sandboxSink: 'nope' } },
       { ...s, maxSendsPerRun: 0 },
+      { ...s, timelineActivityId: '' },
+      { ...s, timelineActivityId: undefined },
     ]) {
       const raw = validRaw() as Record<string, unknown>;
       raw.stewardship = bad;

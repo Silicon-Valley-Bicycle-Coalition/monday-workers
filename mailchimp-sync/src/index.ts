@@ -22,7 +22,7 @@ import { reconcileCampaigns } from './campaigns/reconcile';
 import { runScheduledReconcile } from './campaigns/scheduled';
 import { CONSENT_CRON, runConsentSync } from './consent/run';
 import { runRenewalDue } from './renewalDue/run';
-import { createStewardshipMonday, runStewardship } from './stewardship/run';
+import { createStewardshipMonday, runStewardship, stewardshipEmailBinding } from './stewardship/run';
 import { createUnsubscribeApp } from './stewardship/unsubscribe';
 import { JOURNEY_LOG_CRON, runJourneyLog } from './journeyLog/run';
 import { createJourneyLogMonday } from './journeyLog/monday';
@@ -283,12 +283,17 @@ export default {
     } catch (err) {
       console.error(`mailchimp-sync renewal-due: run failed: ${(err as Error).name}: ${redactEmails((err as Error).message)}`);
     }
-    // Then the stewardship labels that start the Monday Sequences, also on their own.
+    // Then the stewardship emails, also on their own. In the sandbox every send goes to the sink
+    // (sandboxEmailBinding), behind wrangler.jsonc's allowed_destination_addresses.
     try {
       const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 3, requestTimeoutMs: 20_000 });
+      const settings = config.stewardship;
       await runStewardship(await skipContext(env), {
-        settings: config.stewardship,
-        monday: createStewardshipMonday((query, variables) => transport.request(query, variables)),
+        settings,
+        monday: createStewardshipMonday((query, variables, options) => transport.request(query, variables, options)),
+        db: env.DB,
+        email: settings === null ? env.EMAIL : stewardshipEmailBinding(environmentOf(env), env.EMAIL, settings),
+        unsubscribeSecret: env.STEWARDSHIP_UNSUBSCRIBE_SECRET ?? '',
         isOutage: isMondayOutage,
       });
     } catch (err) {

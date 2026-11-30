@@ -182,13 +182,13 @@ export interface ProfileLinksConfig {
   preferences: { column: string; pageUrl: string } | null;
 }
 
-// The donor stewardship emails sent by monday CRM Sequences (src/stewardship; spec
-// 2026-11-19-monday-stewardship-sequences-design.md): the daily run sets a People status label and
-// a Monday automation per label enrolls the person in the Sequence of the same name.
+// The donor stewardship emails (src/stewardship; spec
+// 2026-11-29-stewardship-email-from-worker-design.md): the daily run sends each email due through
+// the EMAIL binding, records it in D1 (never twice), and sets a People status label as the state.
 export interface StewardshipConfig {
   boardId: number;
   columns: {
-    // The address the Sequences send to, and the one checked in Mailchimp.
+    // The address the emails go to.
     email: string;
     // The 🔒 Stewardship Email status column the automations watch.
     label: string;
@@ -234,6 +234,8 @@ export interface StewardshipConfig {
   };
   // Emails sent per run at most; the rest wait for tomorrow (inside catchUpDays).
   maxSendsPerRun: number;
+  // The Monday custom activity ("Mailchimp email") each send's timeline entry is created as.
+  timelineActivityId: string;
 }
 
 export interface Env {

@@ -261,12 +261,14 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
     throw new Error('config: "stewardship.email.sandboxSink" must be an email address or null');
   }
   if (!positiveInt(obj.maxSendsPerRun)) throw new Error('config: "stewardship.maxSendsPerRun" must be a positive integer');
+  requireStringKeys(obj, ['timelineActivityId'], 'stewardship');
   return {
     boardId: obj.boardId,
     columns: columns as unknown as StewardshipConfig['columns'],
     plan: plan as unknown as StewardshipConfig['plan'],
     email: email as unknown as StewardshipConfig['email'],
     maxSendsPerRun: obj.maxSendsPerRun,
+    timelineActivityId: obj.timelineActivityId as string,
   };
 }
 
