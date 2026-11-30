@@ -67,7 +67,7 @@ and forbids force-pushes.
 | `svbc-bike-lanes` | **Automatically**, by its own workflow (`svbc-bike-lanes.yml`) | n/a |
 | `monday-auth`, `sync-watchdog` | **Automatically**, by `deploy-production` | **By hand**: `npm run deploy:sandbox` |
 | Every Worker with a `production` entry in `.github/workers.json` (`benevity-import`, `bp-feedback-notify`, `contact-roles`, `donation-rollups`, `eventbrite-sync`, `funraise-sync`, `impact-attribution`, `mailchimp-sync`, `member-map`, `member-portal` and its writer, `people-reclassification`, `report-digests`, `status-page`) | **Automatically**, by `deploy-production` on merges that touch it | **Automatically**, by `deploy-sandbox` |
-| `nearby-search` | **By hand**: `npm run deploy` | **By hand**, until the deploy token covers it ([below](#the-sandbox-deploy-token)) |
+| `nearby-search` | **By hand**: `npm run deploy` (not deployed yet) | **Automatically**, by `deploy-sandbox` |
 | Not live yet (`dtd-sync`, `quickbooks-sync`, `zoom-phone-sync`) | **By hand**: `npm run deploy` | **By hand**: `npm run deploy:sandbox` |
 
 So merging a pull request deploys what it touched, sandbox first, then production. Before
@@ -88,7 +88,7 @@ Scripts: Edit* token could overwrite production. The sandbox token is an **accou
 
 | Policy | Permission | Why |
 |---|---|---|
-| Workers → Specified Workers | **Individual Workers Editor** on each `svbc-<worker>-sandbox` Worker in the `deploy-sandbox` roster, except `nearby-search` (15 Workers) | Uploads the script. Bindings (D1, KV, queues, services) need no permission of their own. |
+| Workers → Specified Workers | **Individual Workers Editor** on each `svbc-<worker>-sandbox` Worker in the `deploy-sandbox` roster (16 Workers) | Uploads the script. Bindings (D1, KV, queues, services) need no permission of their own. |
 | Entire account | **Queues: Write** | `wrangler deploy` updates queue consumers. There is no per-queue scope, so this reaches production queues too. |
 | Zone `bikesiliconvalley.org` | **Workers Routes: Write** | `wrangler deploy` re-checks the sandbox custom domains. This reaches production routes too. |
 
@@ -123,12 +123,9 @@ it runs a pull request's own code, so it gets a reviewer (step 3 of
 
 - **Adding a Worker to the roster:** the token can't create a Worker or cover one that doesn't
   exist yet. Deploy the new sandbox Worker by hand once, then add it to the token's Workers policy.
-- **`nearby-search` is left out on purpose.** A deploy would publish its sandbox hostname, and its
-  Access application doesn't exist yet. Until it does, a merge touching `nearby-search` shows a
-  failed `deploy-sandbox` entry. Afterwards, do its first deploy by hand and add it.
-- **Verified:** all 15 Workers, `monday-backup` and its Workflow included, deployed with this token
-  on 2026-11-24.
-- **Renewing:** it expires a year after creation (November 2026). Create or roll it in Manage
+- **Verified:** 15 Workers, `monday-backup` and its Workflow included, deployed with this token on
+  2026-11-24. `nearby-search` was added to it later and deployed on 2026-11-26.
+- **Renewing:** it expires a year after creation (November 2027). Create or roll it in Manage
   account → Account API tokens, then `gh secret set CLOUDFLARE_API_TOKEN --env sandbox`, which
   prompts for the value.
 - **Re-running a failed deploy uses that run's commit and workflow**, not the tip of `main`. Runs

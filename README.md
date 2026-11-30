@@ -545,10 +545,10 @@ on 2026-11-17), branch `main` only, non-production branch builds off, deploy com
 | `svbc-calendars` | `/svbc-calendars` | `*` |
 | `svbc-monday-backup` | `/monday-backup` | `monday-backup/*` |
 
-Every other production Worker is deployed by hand, except `svbc-bike-lanes`, which its own workflow
-deploys. **Sandbox Workers deploy on merge since 2026-11-24**, when the `deploy-sandbox` token was
-set. The exceptions are `nearby-search`, which the token leaves out until its Access application
-exists, and Workers with no `sandbox` entry in `.github/workers.json`. CI never applies D1
+Most other production Workers deploy on merge through the `deploy-production` job, and
+`svbc-bike-lanes` through its own workflow; [manual chapter 6](docs/manual/06-ci-and-deploy.md#what-deploys-when)
+lists which Worker deploys how. **Sandbox Workers deploy on merge since 2026-11-24**, when the
+`deploy-sandbox` token was set, except Workers with no `sandbox` entry in `.github/workers.json`. CI never applies D1
 migrations, so apply a new one to the sandbox **before merging** the code that reads it. To deploy
 by hand, from an up-to-date `main` checkout: `cd <worker> && npm ci && npm run deploy:sandbox`.
 Design: [`docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`](docs/superpowers/specs/2026-09-18-sandbox-environment-design.md)
