@@ -146,7 +146,8 @@ describe('letterView', () => {
   it('has print CSS and a print button hidden from print', () => {
     const html = letterView(letter, taxLetter, 'August 24, 2026', 'en');
     expect(html).toContain('@media print');
-    expect(html).toContain('window.print()');
+    expect(html).toContain('<button type="button" data-print>');
+    expect(html).not.toMatch(/\son[a-z]+=/);
     expect(html).toContain('class="no-print"');
   });
 

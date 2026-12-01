@@ -29,7 +29,7 @@ import { detectLocale } from '../i18n/detectLocale';
 import { isLocale, type Locale } from '../i18n/locales';
 import { t } from '../i18n/t';
 import type { AppDeps } from '../routes';
-import { DEFAULT_CSP } from '../securityHeaders';
+import { scriptHashCsp } from '../securityHeaders';
 import { errorView, page } from '../views';
 import type { WriteMode } from '../flags';
 import { changeRequestsEnabled, configuredPrefFields } from '../config';
@@ -80,7 +80,7 @@ export function mountEmailSettings(app: Hono, deps: AppDeps, helpers: EmailSetti
     const token = c.req.query('t');
     // Not token-shaped: can't be valid, and nothing of it goes into a page.
     if (!isTokenShaped(token)) return linkError(c, locale, 'emailLink.invalid', 400);
-    c.header('Content-Security-Policy', `${DEFAULT_CSP}; script-src '${await emailLinkScriptHash()}'`);
+    c.header('Content-Security-Policy', scriptHashCsp(await emailLinkScriptHash()));
     // No footer language picker: this page's CSP blocks its inline handler (as on /auth/callback).
     return c.html(page(title(locale), emailLinkView(token, stageSlug(c.req.query('e')), lang, locale), locale, { languagePicker: false }));
   });

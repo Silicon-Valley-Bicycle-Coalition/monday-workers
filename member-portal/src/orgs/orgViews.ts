@@ -169,7 +169,7 @@ export function orgStatementView(s: OrgStatement, taxLetter: TaxLetterConfig, op
     <style>${letterheadStyles(taxLetter)}</style>
     <nav class="no-print">
       <a href="/${locale}/portal/org/${encodeURIComponent(s.org.id)}">${e(t(locale, 'orgs.back', { name: s.org.name }))}</a>
-      <button type="button" onclick="window.print()">${e(t(locale, 'orgs.print'))}</button>
+      <button type="button" data-print>${e(t(locale, 'orgs.print'))}</button>
     </nav>
     <article class="letter" lang="en">
       ${letterhead(taxLetter)}

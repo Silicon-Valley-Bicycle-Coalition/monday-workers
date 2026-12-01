@@ -78,7 +78,7 @@ import { t } from './i18n/t';
 import { decodeFavicon } from './assets/favicon';
 import { IMMUTABLE_CACHE_CONTROL, staticAssetFor } from './assets/static';
 import { decodeEmailLogoPng } from './assets/emailLogo';
-import { DEFAULT_CSP, securityHeaders } from './securityHeaders';
+import { scriptHashCsp, securityHeaders } from './securityHeaders';
 import { errorText } from './logSafe';
 import { logSkip } from './flags';
 import { stampedQueue, type BatchSkipContext } from './writeSwitch';
@@ -571,7 +571,7 @@ export function createApp(deps: AppDeps) {
     // CSRF check requires (older Safari sends no Sec-Fetch-Site to fall back on).
     c.header('Referrer-Policy', 'same-origin');
     // The page holds a live token in its DOM, so the one script that may run on it is ours.
-    c.header('Content-Security-Policy', `${DEFAULT_CSP}; script-src '${await confirmLoginScriptHash()}'`);
+    c.header('Content-Security-Policy', scriptHashCsp(await confirmLoginScriptHash()));
     // No footer language picker here: this page's CSP blocks its inline handler, and switching
     // language would reload the page without the fragment's token. The page already renders in the
     // link's own `lang`.

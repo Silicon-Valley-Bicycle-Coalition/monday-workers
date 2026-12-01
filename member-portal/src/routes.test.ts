@@ -17,7 +17,7 @@ import { t } from './i18n/t';
 import type { WriteMode } from './flags';
 import type { BatchSkipContext } from './writeSwitch';
 import { CONFIRM_LOGIN_SCRIPT, escapeHtml } from './views';
-import { DEFAULT_CSP } from './securityHeaders';
+import { DEFAULT_CSP, scriptHashCsp } from './securityHeaders';
 import { sha256Base64, sha256Hex } from './crypto/hash';
 import type { MemberEmailsBinding } from './emailSettings/memberEmails';
 import { EMAIL_LINK_SCRIPT } from './emailSettings/views';
@@ -672,7 +672,7 @@ describe('GET /auth/callback with the token in the fragment', () => {
     const { res } = await fragmentPage();
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(CONFIRM_LOGIN_SCRIPT));
     const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
-    expect(res.headers.get('content-security-policy')).toBe(`${DEFAULT_CSP}; script-src 'sha256-${hash}'`);
+    expect(res.headers.get('content-security-policy')).toBe(scriptHashCsp(`sha256-${hash}`));
   });
 
   it('sends no-store, noindex and a same-origin Referrer-Policy', async () => {
@@ -3411,9 +3411,15 @@ describe('security headers', () => {
     expect(hsts).not.toMatch(/includeSubDomains|preload/i);
   });
 
-  it('keeps the baseline CSP compatible with the inline <style> and inline handlers pages rely on', async () => {
-    const csp = (await createApp(makeDeps()).request('/')).headers.get('content-security-policy') ?? '';
-    expect(csp).not.toMatch(/(default|script|style)-src/);
+  it('allows only same-origin script files, and keeps the inline <style> pages rely on working', async () => {
+    const res = await createApp(makeDeps()).request('/');
+    const csp = res.headers.get('content-security-policy') ?? '';
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).not.toMatch(/(default|style)-src|unsafe-inline/);
+    // Nothing on the page needs an inline script under it.
+    const html = await res.text();
+    expect(html).not.toMatch(/<script(?![^>]*\ssrc=)/);
+    expect(html).not.toMatch(/\son[a-z]+=/);
   });
 
   it('frame-protects the authenticated dashboard (card regenerate lives here)', async () => {
@@ -4720,7 +4726,7 @@ describe('GET /email-settings (the email link lands here)', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     expect(res.headers.get('referrer-policy')).toBe('same-origin');
-    expect(res.headers.get('content-security-policy')).toBe(`${DEFAULT_CSP}; script-src 'sha256-${await sha256Base64(EMAIL_LINK_SCRIPT)}'`);
+    expect(res.headers.get('content-security-policy')).toBe(scriptHashCsp(`sha256-${await sha256Base64(EMAIL_LINK_SCRIPT)}`));
     expect(res.headers.get('set-cookie')).toBeNull();
     expect(memberEmails.verify).not.toHaveBeenCalled();
     expect(createSession).not.toHaveBeenCalled();

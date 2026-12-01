@@ -288,7 +288,7 @@ export function letterView(data: LetterData, taxLetter: TaxLetterConfig, generat
     <style>${letterheadStyles(taxLetter)}</style>
     <nav class="no-print">
       <a href="/${locale}/portal/giving#tax-letters">${escapeHtml(t(locale, 'letters.backToLetters'))}</a>
-      <button type="button" onclick="window.print()">${escapeHtml(t(locale, 'letters.print'))}</button>
+      <button type="button" data-print>${escapeHtml(t(locale, 'letters.print'))}</button>
     </nav>
     <p class="no-print"><small>${escapeHtml(t(locale, 'letters.englishOnlyNote'))}</small></p>
     <article class="letter" lang="en">
