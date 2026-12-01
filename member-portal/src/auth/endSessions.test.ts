@@ -50,6 +50,20 @@ describe('endSessionsSql', () => {
     expect(await run(endSessionsSql({ kind: 'person', personItemId: '300' }))).toEqual({ sessions: 0, links: 0 });
   });
 
+  it('by person: also ends a rep session that lists the person only in its org grants', async () => {
+    const grant = (personItemId: string | null) =>
+      JSON.stringify([{ orgItemId: '9', affiliationItemId: '8', via: 'workEmail', personItemId }]);
+    const session = env.DB.prepare('INSERT INTO sessions (session_hash, donor_item_ids, expires_at, org_grants) VALUES (?1, ?2, ?3, ?4)');
+    await session.bind('end-g-s1', '[]', '2030-01-01T00:00:00.000Z', grant('4001')).run();
+    await session.bind('end-g-s2', '[]', '2030-01-01T00:00:00.000Z', grant(null)).run();
+    await env.DB.prepare('INSERT INTO magic_link_tokens (token_hash, donor_item_ids, expires_at, org_grants) VALUES (?1, ?2, ?3, ?4)')
+      .bind('end-g-t1', '[]', '2030-01-01T00:00:00.000Z', grant('4001'))
+      .run();
+
+    expect(await run(endSessionsSql({ kind: 'person', personItemId: '4001' }))).toEqual({ sessions: 1, links: 1 });
+    expect(await remaining('end-g')).toEqual({ sessions: ['end-g-s2'], tokens: [] });
+  });
+
   it.each([
     { kind: 'email' as const, emailHash: "x' OR 1=1 --" },
     { kind: 'email' as const, emailHash: 'A'.repeat(64) },

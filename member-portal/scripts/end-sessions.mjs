@@ -13,7 +13,8 @@
 //
 // --email ends sessions opened by signing in with that address. --person ends every session and
 // unused link that lists that People item id, whichever address opened it (a household's shared
-// sign-in included, and letter links, which carry no address).
+// sign-in included, letter links, which carry no address, and an organization rep's work-email
+// sign-in, which names the person only in its org grants).
 // The SQL is src/auth/endSessions.ts (tested against D1); the address is hashed here and never
 // sent or printed.
 

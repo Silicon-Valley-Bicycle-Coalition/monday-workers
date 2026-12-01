@@ -25,8 +25,14 @@ function where(target: EndSessionsTarget, table: 'sessions' | 'magic_link_tokens
     return `${table}.email_hash = '${target.emailHash}'`;
   }
   if (!ITEM_ID.test(target.personItemId)) throw new Error('endSessions: person item id must be digits');
-  // donor_item_ids is a JSON array of item id strings.
-  return `EXISTS (SELECT 1 FROM json_each(${table}.donor_item_ids) WHERE json_each.value = '${target.personItemId}')`;
+  // donor_item_ids is a JSON array of item id strings. An organization rep who signed in with a
+  // work email may have none; their person is the personItemId of an org_grants entry instead
+  // (src/orgs/grants.ts), so match that too.
+  const id = target.personItemId;
+  return (
+    `(EXISTS (SELECT 1 FROM json_each(${table}.donor_item_ids) WHERE json_each.value = '${id}')` +
+    ` OR (${table}.org_grants IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(${table}.org_grants) WHERE json_extract(json_each.value, '$.personItemId') = '${id}')))`
+  );
 }
 
 export function endSessionsSql(target: EndSessionsTarget): EndSessionsSql {

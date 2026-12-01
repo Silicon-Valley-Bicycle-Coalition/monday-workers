@@ -427,7 +427,7 @@ can open the portal instead of a one-purpose page. Design:
   even after staff correct or remove an email in Monday or merge the contact. To end it sooner,
   run `node scripts/end-sessions.mjs --env production --email <address>` (sessions opened with
   that address) or `--person <People item id>` (every session and unused letter or sign-in link
-  that lists the item). It counts first and deletes only with `--apply`; it uses wrangler's login.
+  that lists the item, an organization rep's work-email sign-in included). It counts first and deletes only with `--apply`; it uses wrangler's login.
   The member can sign in again with any address still on their People item.
 * Sign-in alert: wrong codes are capped per address (`rateLimit.codeFailuresPerAddressDaily`);
   a guess spread across many addresses is caught by a global count instead. When wrong codes
