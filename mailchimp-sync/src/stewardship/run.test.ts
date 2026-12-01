@@ -3,6 +3,7 @@ import { env } from 'cloudflare:test';
 import {
   createStewardshipMonday, emailValues, runStewardship, stewardshipEmailBinding,
   type StewardshipDeps, type StewardshipRunMonday,
+  unsubscribeEntry,
 } from './run';
 import { stewardshipCopy } from './copy';
 import { recordUnsubscribe } from '../db/stewardshipUnsubscribes';
@@ -962,5 +963,26 @@ describe('createStewardshipMonday', () => {
     expect(vars.b).toBe(100);
     expect(vars.i).toBe('9');
     expect(JSON.parse(vars.v)).toEqual({ off: { checked: 'true' } });
+  });
+});
+
+describe('unsubscribeEntry', () => {
+  const row = { itemId: '5', stage: null, requestedAt: '2026-12-01T10:00:00.000Z', appliedAt: null, loggedAt: null };
+
+  it('says a link opt-out came from an unsubscribe link, with how to undo it', () => {
+    const entry = unsubscribeEntry(settings, { ...row, source: 'link' });
+    expect(entry).toMatchObject({ itemId: '5', customActivityId: 'activity-1', title: 'Unsubscribed from member emails', summary: 'From an unsubscribe link', timestamp: row.requestedAt });
+    expect(entry.content).toContain('To undo, untick Member Emails Off.');
+  });
+
+  it('says a portal opt-out was made in the member portal', () => {
+    const entry = unsubscribeEntry(settings, { ...row, source: 'portal' });
+    expect(entry.summary).toBe('Turned member emails off in the member portal');
+    expect(entry.content).toContain('in the member portal');
+    expect(entry.content).not.toContain('unsubscribe link');
+  });
+
+  it('leaves out the undo line when asked (the person has already turned them back on)', () => {
+    expect(unsubscribeEntry(settings, { ...row, source: 'link' }, { undoHint: false }).content).not.toContain('To undo');
   });
 });

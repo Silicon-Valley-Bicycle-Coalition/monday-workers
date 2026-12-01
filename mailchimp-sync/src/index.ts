@@ -88,7 +88,7 @@ export function stewardshipUnsubscribeApp(config: Config, env: Env): Hono | null
     secret: env.STEWARDSHIP_UNSUBSCRIBE_SECRET,
     environment: environmentOf(env),
     writeMode: () => readWriteMode(env, WORKER),
-    recordUnsubscribe: (itemId, stage) => recordUnsubscribe(env.DB, itemId, stage, new Date().toISOString()),
+    recordUnsubscribe: (itemId, stage, source) => recordUnsubscribe(env.DB, itemId, stage, new Date().toISOString(), source),
     markApplied: (itemId) => markUnsubscribeApplied(env.DB, itemId, new Date().toISOString()),
     setMemberEmailsOff: (itemId) => {
       // A person is waiting on the page: two quick attempts, then the page says try again.

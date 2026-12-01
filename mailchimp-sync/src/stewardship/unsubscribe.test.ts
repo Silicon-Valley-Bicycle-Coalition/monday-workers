@@ -161,7 +161,7 @@ describe('POST /stewardship/unsubscribe', () => {
     const res = await a.request(oneClick(await unsubscribeToken(SECRET, '42')));
     expect(res.status).toBe(200);
     expect(await res.text()).toContain(SUCCESS);
-    expect(recordUnsubscribe).toHaveBeenCalledWith('42', null);
+    expect(recordUnsubscribe).toHaveBeenCalledWith('42', null, 'link');
     expect(setMemberEmailsOff).toHaveBeenCalledTimes(1);
     // Left unapplied: the daily run ticks the box.
     expect(markApplied).not.toHaveBeenCalled();
@@ -201,9 +201,9 @@ describe('POST /stewardship/unsubscribe', () => {
     const { app: a, recordUnsubscribe } = app();
     const token = await unsubscribeToken(SECRET, '42');
     await a.request(new Request(unsubscribeUrl('https://email.example.org', token, 'renewal1Week'), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' }));
-    expect(recordUnsubscribe).toHaveBeenLastCalledWith('42', 'renewal1Week');
+    expect(recordUnsubscribe).toHaveBeenLastCalledWith('42', 'renewal1Week', 'link');
     await a.request(new Request(`${url(token)}&e=bogus`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' }));
-    expect(recordUnsubscribe).toHaveBeenLastCalledWith('42', null);
+    expect(recordUnsubscribe).toHaveBeenLastCalledWith('42', null, 'link');
   });
 });
 

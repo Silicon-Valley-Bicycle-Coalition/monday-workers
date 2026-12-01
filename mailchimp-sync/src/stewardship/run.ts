@@ -240,13 +240,18 @@ function suppressedEntry(settings: StewardshipConfig, itemId: string, stage: Sta
   };
 }
 
-// An opt-out's timeline entry names the email whose link it came from, when known.
-function unsubscribeEntry(settings: StewardshipConfig, row: UnsubscribeRow): TimelineEntry {
+// An opt-out's timeline entry names the email whose link it came from, when known; one made by a
+// signed-in member on the portal's Profile tab says so. `undoHint: false` drops the "To undo" line,
+// for an entry written when the person has already turned the emails back on (memberEmails.ts).
+export function unsubscribeEntry(settings: StewardshipConfig, row: UnsubscribeRow, options: { undoHint: boolean } = { undoHint: true }): TimelineEntry {
   const from = row.stage === null ? 'an unsubscribe link' : `the “${stewardshipCopy(row.stage).sequence}” email`;
+  const portal = row.source === 'portal';
+  const how = portal ? 'turned member emails off in the member portal' : `used ${from}`;
+  const undo = options.undoHint ? ' To undo, untick Member Emails Off.' : '';
   return {
     itemId: row.itemId, customActivityId: settings.timelineActivityId, title: 'Unsubscribed from member emails',
-    summary: `From ${from}`.slice(0, MAX_TIMELINE_TEXT),
-    content: `<p>${escapeHtml(`The person used ${from} to stop SVBC's welcome and renewal emails, so Member Emails Off was ticked. The newsletter isn't affected. To undo, untick Member Emails Off.`)}</p>`,
+    summary: (portal ? 'Turned member emails off in the member portal' : `From ${from}`).slice(0, MAX_TIMELINE_TEXT),
+    content: `<p>${escapeHtml(`The person ${how} to stop SVBC's welcome and renewal emails, so Member Emails Off was ticked. The newsletter isn't affected.${undo}`)}</p>`,
     timestamp: row.requestedAt,
   };
 }
