@@ -28,10 +28,35 @@ The **pre-commit hook** (`.githooks/pre-commit`) does two things:
    toward a worktree per topic (below). Bypass it for a genuine one-line fix with
    `git commit --no-verify`.
 
-If you'll run operator scripts, create the gitignored env files at the repo root: `.env`,
-`.env.sandbox` and `.env.production`, each holding your **own** Monday token
-(`MONDAY_API_TOKEN=…`) for that environment, plus whatever a script's runbook asks for. Load the
-one that matches the `--env` you pass:
+### Secrets on your laptop
+
+Operator scripts read their secrets from environment variables, one set per environment: your
+**own** Monday token (`MONDAY_API_TOKEN=…`), plus whatever a script's runbook asks for.
+`.env.example` lists them. On a Mac, keep them in a keychain of their own with
+`scripts/keychain-env.mjs`, not in plaintext files:
+
+```sh
+node scripts/keychain-env.mjs setup                          # once: creates the keychain, asks for its password
+node scripts/keychain-env.mjs import .env.sandbox --env sandbox
+node scripts/keychain-env.mjs names --env sandbox            # check, then delete .env.sandbox
+node scripts/keychain-env.mjs run --env sandbox -- node scripts/check-monday-token-scope.mjs --workspace <id>
+node scripts/keychain-env.mjs edit --env sandbox             # add or change a value
+```
+
+The keychain stays locked. Each `import`, `run`, `names` or `edit` asks for its password in the
+terminal and locks it again straight after, and refuses outright when there is no terminal to ask
+in. That prompt is the point: an item in your login keychain, or a plaintext `.env` file, can be
+read by any process running as you, an AI agent included, without you seeing it. Anything that
+goes around the script and reads the locked keychain directly gets a macOS dialog asking for the
+password instead; if one appears for `svbc-monday-workers` when you didn't run a command, click
+Cancel. Keep the
+keychain's password with your others, not in a file. Without it the values are gone, and each has
+to be fetched again from where `.env.example` says it comes from.
+Use the names `production`, `sandbox` and `dev`, matching the `--env` you pass to scripts. A
+variable already set in your shell wins over the stored one, as with `node --env-file`.
+
+Elsewhere, use the gitignored files at the repo root (`.env`, `.env.sandbox`, `.env.production`)
+and load the one that matches the `--env` you pass:
 
 ```sh
 set -a; source .env.sandbox; set +a
