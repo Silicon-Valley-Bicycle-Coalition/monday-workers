@@ -4,6 +4,7 @@ import type { DonationRollupsConfig, RecomputeQueueMessage } from '../types';
 import type { QueueMessageLike } from './processBatch';
 import { isD1QuotaError, secondsUntilMidnightUTC } from './quota';
 import { retryDelaySeconds } from '../flags';
+import { errorText } from '../logSafe';
 
 // Consumer for donation-rollups-recompute-dlq (README "operational findings, 2026-09-17",
 // fix 5). Until this existed the DLQ had no consumer: the 09-03/09-09 messages that exhausted
@@ -54,7 +55,7 @@ export async function processDeadLetters(
       dead.push(donationItemId);
       message.ack();
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
+      const errMsg = errorText(err);
       console.error(`donation-rollups dlq: could not mark donation "${donationItemId}" failed: ${errMsg}`);
       // Same rule as the main consumer (fix 4): a D1 daily-quota error is only worth retrying
       // after midnight UTC, and the rest of the batch would hit it too.
@@ -82,6 +83,6 @@ async function alert(deps: DeadLetterDeps, dead: string[]): Promise<void> {
   try {
     await deps.mondayClient.createUpdate(alertItemId, message);
   } catch (err) {
-    console.error(`donation-rollups dlq: posting alert to Monday item ${alertItemId} failed: ${String(err)}`);
+    console.error(`donation-rollups dlq: posting alert to Monday item ${alertItemId} failed: ${errorText(err)}`);
   }
 }

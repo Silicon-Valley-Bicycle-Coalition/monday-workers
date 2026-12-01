@@ -399,6 +399,19 @@ describe('terminal failures', () => {
     expect(message.retry).not.toHaveBeenCalled();
   });
 
+  it('scrubs an address quoted in a Monday error from the ledger row and the log line', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const orderStore = fakeStore(orderRow());
+    const mondayClient = fakeMonday({ createItem: vi.fn().mockRejectedValue(new MondayApiError('monday API: invalid value "pat@example.org"', { httpStatus: 200, code: 'ColumnValueException' })) });
+    try {
+      await processOrderQueueBatch([fakeMessage('442719216', 1)], { employerAnswers: null, orderStore, eventStore: fakeEventStore(), attendeeStore: fakeAttendeeStore(), queue: { send: vi.fn(), sendBatch: vi.fn() }, eventbriteClient: fakeEventbrite(testOrder()), mondayClient, config });
+      expect(orderStore.updateStatus).toHaveBeenCalledWith('442719216', 'failed', { error: `${TERMINAL_PREFIX}monday API: invalid value "<email redacted>"` });
+      expect(errorSpy.mock.calls.flat().join('\n')).not.toContain('pat@example.org');
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   it('still retries a rejected token (HTTP 401) — fixing the secret heals the backlog', async () => {
     const { message } = await run(fakeMonday({ createItem: vi.fn().mockRejectedValue(new MondayApiError('monday API: HTTP 401', { httpStatus: 401 })) }));
 

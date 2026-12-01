@@ -12,6 +12,7 @@ import { stampOf } from './messages';
 import { processPledge } from './processPledge';
 import { processVolunteer } from './processVolunteer';
 import { recordEmployerAnswer } from './employerAnswer';
+import { errorMessage } from '../util/errorMessage';
 import { linkedItemId } from '../util/itemId';
 import type { EventRow } from '../types';
 
@@ -200,7 +201,6 @@ async function linkRegistrant(deps: ProcessBatchDeps, boardId: number, itemId: s
   try {
     await deps.mondayClient.changeColumnValues(boardId, itemId, { [column]: { item_ids: [linkedItemId(eventItemId)] } });
   } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    console.warn(`eventbrite-sync consumer: attendee "${attendeeId}": registrants link not written: ${reason}`);
+    console.warn(`eventbrite-sync consumer: attendee "${attendeeId}": registrants link not written: ${errorMessage(err)}`);
   }
 }

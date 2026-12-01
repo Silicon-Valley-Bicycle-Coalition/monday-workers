@@ -573,6 +573,19 @@ describe('POST result', () => {
     ]);
   });
 
+  it('escapes the subject and failure text, which go into an HTML update body', async () => {
+    const h = harness({ items: [reg('10'), reg('11')], ledger: [row('reminder', '10'), row('reminder', '11')] });
+    await post(h, 'result', sendResult('reminder', [
+      { registrationId: '10', status: 'sent' },
+      { registrationId: '11', status: 'failed', error: '<img src=x onerror=alert(1)> & "more"' },
+    ], { subject: 'Bring <b>lights</b> & "locks"' }));
+    const text = (h.client.postUpdate.mock.calls[0] as unknown as [string, string])[1];
+    expect(text.split('\n')).toEqual([
+      'Event email: Reminder, "Bring &lt;b&gt;lights&lt;/b&gt; &amp; &quot;locks&quot;". Sent by coach@svbc.org to 1 person.',
+      'Failed: p11@real.org (&lt;img src=x onerror=alert(1)&gt; &amp; &quot;more&quot;)',
+    ]);
+  });
+
   it('result posts Unconfirmed lines for claimed rows left over, even when this call recorded nothing new', async () => {
     const h = harness({ items: [reg('10'), reg('11'), reg('12')], ledger: [row('reminder', '10'), row('reminder', '11'), row('reminder', '77'), row('thank-you', '12')] });
     await post(h, 'result', sendResult('reminder', [{ registrationId: '12', status: 'sent' }]));
