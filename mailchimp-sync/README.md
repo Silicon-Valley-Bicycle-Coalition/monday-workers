@@ -476,7 +476,16 @@ retried only while the plan still picks that stage (inside `catchUpDays`). A sen
 stops the run without costing anyone an attempt. At most `stewardship.maxSendsPerRun` (100) per run,
 repairs included: they go first and take from the same budget, and the sends get what is left. Label
 clears don't count against it.
-A missed day is caught up within `plan.catchUpDays` (2); day-of is never sent after the date. A
+**Catch-up.** A run's window starts the day after the last good run (D1 `stewardship_state.last_good_day`,
+migration `0011`; `plan.catchUpFrom` before the first) and each person gets only the latest email due in
+it, never one at or before their label. A normal day still looks back `plan.catchUpDays` (2). Limits: a
+renewal only while today is on or before Member Until; welcome 1 up to `plan.welcomeMaxDaysLate` (60)
+days after Member Since; welcome 2 only on its normal window and never after a late welcome 1. The cursor
+advances only after a run with nothing deferred and no rejected or render-failed send; under `off` it
+always advances (missed emails are dropped), while `hold`/`unknown` and `send: false` leave it, so the
+next good run catches up. `node scripts/stewardship-preview.mjs --config config/<env>.json [--from
+YYYY-MM-DD]` is a read-only preview of the first run (upper bound: it can't see the ledger); run it
+before the first production run with catch-up, and never preview by running with writes `off`. A
 renewal label is cleared once the person renews, so next year's reminders start fresh; this is a
 label change only. Someone who renews between reminders gets no further one: each email is decided
 on its own day.
@@ -488,8 +497,8 @@ footer link "Unsubscribe from member emails" and the headers `List-Unsubscribe: 
 `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. `scripts/build-stewardship-emails.mjs` writes
 previews with sample values to `docs/email-branding/stewardship/`; a test fails when they drift.
 
-**Write switch.** `off` plans and logs `stewardship-would-send` (no D1 row, no send, no Monday
-write); `hold`/`unknown` skip the day; `on` sends. Separately, `stewardship.send: false` stops the
+**Write switch.** `off` plans and logs `stewardship-would-send` (no ledger row, no send, no Monday
+write; the cursor advances); `hold`/`unknown` skip the day; `on` sends. Separately, `stewardship.send: false` stops the
 run outright (it logs `stewardship-sending-off` and nothing else) while the unsubscribe page stays up.
 
 **Unsubscribe route** (`src/stewardship/unsubscribe.ts`, `/stewardship/unsubscribe?t=<token>`). `GET`
@@ -519,7 +528,7 @@ so use it only before the first send; every key below is required except `sandbo
 - `send` (boolean: `false` stops the daily run and keeps the unsubscribe page), `boardId`, `columns` (`email`, `label`, `membershipStatus`, `membershipTier`, `memberType`,
   `memberSince`, `memberUntil`, `hasActiveRecurringGift`, `doNotSolicit`, `lastGiftAmount`,
   `firstName`, `memberEmailsOff`), `plan` (`labels`, `activeStatusValue`, `lifetimeTierValue`,
-  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`).
+  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`, `welcomeMaxDaysLate`, `catchUpFrom`).
 - `email.from`, `email.fromName`, `email.replyTo`, `email.unsubscribeBaseUrl`, and
   `email.sandboxSink` (the sandbox's one allowed address; `null` in production).
 - `timelineActivityId`, `maxSendsPerRun` (1 to 100; repairs and sends share it, clears don't).
@@ -532,12 +541,12 @@ is `["sandbox@bikesiliconvalley.org"]`, and the wrapper `sandboxEmailBinding` en
 `config/split.test.ts` checks both.
 
 **Log lines** (JSON, item ids and stage names only, never an address): `stewardship-run` (counts,
-including `skippedNoGift`), `stewardship-sent`, `stewardship-would-send`, `stewardship-would-set`,
+including `skippedNoGift`, `windowFrom`, `late`, `cursorAdvanced`), `stewardship-sent`, `stewardship-would-send`, `stewardship-would-set`,
 `stewardship-set`, `stewardship-repaired`, `stewardship-repair-gone`, `stewardship-repair-failed`,
 `stewardship-already-claimed`, `stewardship-claim-failed`, `stewardship-missing-value`,
 `stewardship-render-failed`, `stewardship-send-rejected`, `stewardship-send-stopped`,
 `stewardship-send-unknown`, `stewardship-record-failed`, `stewardship-write-failed`,
-`stewardship-failed`, `stewardship-stuck`, `stewardship-stuck-read-failed`, `stewardship-no-secret`,
+`stewardship-failed`, `stewardship-stuck`, `stewardship-stuck-read-failed`, `stewardship-cursor-write-failed`, `stewardship-no-secret`,
 `stewardship-sending-off`,
 and `stewardship-unsubscribe` (an `outcome` field).
 
