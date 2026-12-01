@@ -498,7 +498,7 @@ composer can't run this repo's code.
 cross-Worker checklist around the `salesforce-import` production load.
 
 **Production deploys come from GitHub Actions too.** `workers.yml`'s `deploy-production` job runs
-`npx wrangler deploy` on pushes to `main`, after the sandbox deploy, for each changed Worker with a
+`npx wrangler deploy -c <config>` on pushes to `main`, after the sandbox deploy, for each changed Worker with a
 `production` entry in `.github/workers.json`. It stops before deploying while the Worker's D1 has
 unapplied migrations, and never changes a write switch, so a merge that needs a migration, secret
 or flag still needs that step done by hand first. `svbc-calendars` and `monday-backup` keep their
@@ -515,7 +515,7 @@ the label comes off or the PR closes unmerged
 ([setup and caveats](docs/manual/06-ci-and-deploy.md#deploying-a-pull-request-to-the-sandbox)).
 
 **Sandbox deploys come from GitHub Actions.** `.github/workflows/workers.yml`'s `deploy-sandbox`
-job runs `npx wrangler deploy --env sandbox` on pushes to `main`, for each changed Worker with a
+job runs `npx wrangler deploy -c <config> --env sandbox` on pushes to `main`, for each changed Worker with a
 `sandbox` entry in `.github/workers.json`. Cloudflare Workers Builds isn't used for the sandbox: if
 a Worker ever gets a dashboard sandbox connection, take it out of the job's roster first so the two
 don't double-deploy. The job's `CLOUDFLARE_API_TOKEN` ([GL#58](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/58)) is a secret of the GitHub `sandbox`

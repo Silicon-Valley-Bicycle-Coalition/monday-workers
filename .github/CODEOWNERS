@@ -9,3 +9,13 @@
 /scripts/                 @dwk-svbc
 /.githooks/               @dwk-svbc
 **/wrangler*.jsonc        @dwk-svbc
+# Wrangler reads wrangler.json before wrangler.jsonc, falls back to wrangler.toml, and follows a
+# redirect under .wrangler/. scripts/check-wrangler-configs.mjs refuses all of them; owning the
+# paths as well means adding one can't merge on the author's say-so.
+**/wrangler.*             @dwk-svbc
+**/.wrangler/             @dwk-svbc
+# These decide which `wrangler` binary and which dependencies run beside the deploy token, so
+# every dependency change, Dependabot's included, needs the owner's approval.
+**/package.json           @dwk-svbc
+**/package-lock.json      @dwk-svbc
+**/.npmrc                 @dwk-svbc
