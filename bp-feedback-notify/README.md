@@ -22,11 +22,21 @@ email with the feedback form link.
    `POST /webhook/bp-feedback?secret=<WEBHOOK_SECRET>` — monday's webhook action has no custom
    header field, only a URL, so the shared secret rides in the query string (the Worker also
    accepts `X-Webhook-Secret` as a header, for any future caller that can set one). The Worker
-   reads only `itemId` from the body:
+   reads only the item id from the body. monday's webhook recipe posts its standard event
+   envelope, and the id is `event.pulseId`:
    ```json
-   { "itemId": 13089808285 }
+   { "event": { "type": "update_column_value", "pulseId": 13089808285, "columnId": "color_mm8rtt99" } }
    ```
-   Whatever else the automation sends (`itemName`, `eventName`, `organizerEmail`) is ignored.
+   A flat `{ "itemId": 13089808285 }` is accepted too, for a hand-made request. Whatever else
+   the body carries is ignored. A body with neither is answered 400 and logged as
+   `bp-feedback-bad-payload` with its key names (never a value); monday shows the run as failed
+   with "bad request". Until 2026-12-01 the Worker read only the flat form, so every delivery
+   from the recipe was refused (found on the first real sandbox delivery; production had had none).
+
+   **The delivery is not signed.** Unlike a webhook an app registers through the API, this
+   recipe sends no `Authorization` header (checked on a sandbox delivery, 2026-12-01), so the
+   JWT check the other webhook Workers use can't apply here. The URL secret, the board check
+   in step 4 and the resend guard are what protect this route.
    Before [GL#66](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/66) the Worker trusted those fields, so anyone holding the URL secret could send
    SVBC-branded mail to any address with any subject.
 3. Before monday sends real traffic, it verifies the URL by POSTing `{"challenge": "<token>"}`
@@ -90,7 +100,7 @@ apply migrations; every send answers 503 until they're applied.
 
 On the target board (production: `BP Request Form`, id `18395469629`; prototyped and confirmed
 working end-to-end on an earlier sandbox mirror, since deleted. The current one, `18441421707`, has
-no automation yet). Per the project convention of never writing directly to
+had the same automation since 2026-12-01, pointed at the sandbox Worker). Per the project convention of never writing directly to
 live SVBC boards from an agent session, these steps are for a human with write access (Zachary
 Kearsley, the live board's owner, or an account admin) to apply manually — verified against the
 sandbox mirror's actual live config on 2026-09-21, not just described generically:

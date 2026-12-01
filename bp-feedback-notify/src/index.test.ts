@@ -108,8 +108,15 @@ describe('POST /webhook/bp-feedback', () => {
 
   it('rejects an invalid payload with 400 and does not send', async () => {
     const env = fakeEnv();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const res = await app.request(post({ ...VALID_BODY, itemId: 'not-a-number' }), undefined, env, fakeCtx());
     expect(res.status).toBe(400);
+    // The log names the body's keys, so a recipe that sends another shape can be diagnosed.
+    const logged = JSON.parse(warn.mock.calls[0]![0] as string);
+    expect(logged).toMatchObject({ event: 'bp-feedback-bad-payload', eventKeys: [] });
+    expect(logged.keys).toContain('itemId');
+    expect(JSON.stringify(logged)).not.toContain('not-a-number');
+    warn.mockRestore();
     expect(env.EMAIL.send).not.toHaveBeenCalled();
     expect(readFeedbackItem).not.toHaveBeenCalled();
   });
@@ -316,6 +323,16 @@ describe('POST /webhook/bp-feedback', () => {
     expect(await token()).toBe('brokered');
     expect(auth.token).toHaveBeenCalled();
     expect((writeSendStatus.mock.calls.at(-1) as unknown[])[1]).toBe(token);
+  });
+
+  it("sends when the id arrives in monday's event envelope, as its webhook recipe posts it", async () => {
+    const env = fakeEnv();
+    const body = { event: { app: 'monday', type: 'update_column_value', pulseId: VALID_BODY.itemId, columnId: 'color_mm8rtt99' } };
+    const res = await app.request(post(body), undefined, env, fakeCtx());
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sent: true, itemId: VALID_BODY.itemId });
+    expect(env.EMAIL.send).toHaveBeenCalledTimes(1);
   });
 
   it('sends the feedback email straight to the organizer in production', async () => {
