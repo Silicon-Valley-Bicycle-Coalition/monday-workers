@@ -23,6 +23,8 @@ import { verifyLogin } from './auth/verifyLogin';
 import { verifyCode } from './auth/verifyCode';
 import type { CodeFailureStore } from './db/codeFailures';
 import { clientIpKey } from './clientIp';
+import type { MemberEmailsBinding } from './emailSettings/memberEmails';
+import { mountEmailSettings } from './emailSettings/routes';
 import { CODE_LENGTH } from './crypto/code';
 import type { VerifiedEmailStore } from './db/verifiedEmails';
 import { CONFIRM_LOGIN_SCRIPT, ORG_DONATE_URL, checkEmailView, confirmLoginView, errorView, loginFormView, page, unavailableView } from './views';
@@ -104,6 +106,10 @@ export interface AppDeps {
   // Set only by the sandbox and local entrypoints, never production's; `monday` must then be
   // wrapped in withTestAccounts so the session's test ids resolve.
   testAccounts?: boolean;
+  // mailchimp-sync's MemberEmails entrypoint (Env.MEMBER_EMAILS): the Member Emails Off setting
+  // and the check of an email link's token (src/emailSettings/). Absent, /email-settings is a 404
+  // and the member-emails switch isn't shown.
+  memberEmails?: MemberEmailsBinding;
 }
 
 // __Host- makes the browser reject any copy that isn't Secure, Path=/ and Domain-less, so a sibling
@@ -1148,6 +1154,8 @@ export function createApp(deps: AppDeps) {
 
     return c.html(page(t(locale, 'title.verify') + ' — ' + t(locale, 'site.title'), verifyView(buildCardData(donor), locale), locale));
   });
+
+  mountEmailSettings(app, deps, { getEmailSession, setSessionCookie });
 
   app.post('/logout', async (c) => {
     const sessionToken = getCookie(c, SESSION_COOKIE);

@@ -478,7 +478,7 @@ export interface LetterSendQueueMessage extends WriteStamp {
 // a bare `tsc --noEmit` reads a missing or stale copy; see README "Development");
 // only secrets, the MONDAY_AUTH binding (typed as the token source the generated Service stands
 // in for) and narrowed queue message types are declared here.
-export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH'> {
+export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'MEMBER_EMAILS'> {
   // Monday access: the monday-auth broker's PortalToken entrypoint (read-only scope) for the
   // portal, SyncToken for member-portal-writer (wrangler.jsonc / wrangler.writer.jsonc services).
   // The fixed MONDAY_API_TOKEN secret is only the fallback while the OAuth cutover is under way;
@@ -489,6 +489,9 @@ export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH'> {
   // services), which sets a member's email preference in Mailchimp. Typed as the RPC it stands in
   // for, like MONDAY_AUTH.
   MAILCHIMP_PREFS?: import('./changeRequests/applyPreference').EmailPreferenceSink;
+  // The portal (reader) only: mailchimp-sync's MemberEmails entrypoint (wrangler.jsonc services),
+  // for the email-settings link and the member-emails switch. Typed as the RPC it stands in for.
+  MEMBER_EMAILS?: import('./emailSettings/memberEmails').MemberEmailsBinding;
   EMAIL: SendEmail;
   CHANGE_QUEUE: Queue<ChangeQueueMessage>;
   LETTER_SEND_QUEUE: Queue<LetterSendQueueMessage>;

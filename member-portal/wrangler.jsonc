@@ -66,7 +66,14 @@
   // Worker can read boards but never write them; change requests are written by
   // member-portal-writer with SyncToken. src/monday/graphql.ts tokenProviderFor prefers this
   // binding over a MONDAY_API_TOKEN secret. Design: docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md.
-  "services": [{ "binding": "MONDAY_AUTH", "service": "svbc-monday-auth", "entrypoint": "PortalToken" }],
+  // MEMBER_EMAILS: mailchimp-sync's MemberEmails entrypoint. It reaches one setting only: a
+  // person's Member Emails Off (the welcome and renewal emails), for the email-settings link in
+  // those emails and the switch on the Profile tab (src/emailSettings/). Deploy mailchimp-sync
+  // first: a Worker can't bind an entrypoint that isn't deployed yet.
+  "services": [
+    { "binding": "MONDAY_AUTH", "service": "svbc-monday-auth", "entrypoint": "PortalToken" },
+    { "binding": "MEMBER_EMAILS", "service": "svbc-mailchimp-sync", "entrypoint": "MemberEmails" }
+  ],
   "triggers": {
     // Daily run: change_requests/card_tokens retention purges, plus the automatic January
     // letter-email check (runLetterCron — a no-op unless the Letter Settings board arms it;
@@ -141,7 +148,10 @@
         "crons": [] /* Sandbox crons disabled to save cost; run handlers manually when testing. */
       },
       // The sandbox broker, consented as Sandbox Integration.
-      "services": [{ "binding": "MONDAY_AUTH", "service": "svbc-monday-auth-sandbox", "entrypoint": "PortalToken" }],
+      "services": [
+        { "binding": "MONDAY_AUTH", "service": "svbc-monday-auth-sandbox", "entrypoint": "PortalToken" },
+        { "binding": "MEMBER_EMAILS", "service": "svbc-mailchimp-sync-sandbox", "entrypoint": "MemberEmails" }
+      ],
       "observability": {
         "enabled": true,
         "issues": { "enabled": true }

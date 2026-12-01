@@ -291,8 +291,11 @@ describe('the portal never calls a Monday mutation', () => {
   });
 
   it('binds the broker read-only (PortalToken) in both environments', () => {
-    expect(wrangler.services).toEqual([expect.objectContaining({ binding: 'MONDAY_AUTH', entrypoint: 'PortalToken' })]);
-    expect(wrangler.env.sandbox.services).toEqual([expect.objectContaining({ binding: 'MONDAY_AUTH', entrypoint: 'PortalToken' })]);
+    // Its only other binding is mailchimp-sync's MemberEmails (src/emailSettings/), which holds its
+    // own Monday access and changes one checkbox: the portal itself still has no write token.
+    const memberEmails = expect.objectContaining({ binding: 'MEMBER_EMAILS', entrypoint: 'MemberEmails' });
+    expect(wrangler.services).toEqual([expect.objectContaining({ binding: 'MONDAY_AUTH', entrypoint: 'PortalToken' }), memberEmails]);
+    expect(wrangler.env.sandbox.services).toEqual([expect.objectContaining({ binding: 'MONDAY_AUTH', entrypoint: 'PortalToken' }), memberEmails]);
   });
 
   it('builds its Monday client from the MONDAY_AUTH binding when bound', async () => {

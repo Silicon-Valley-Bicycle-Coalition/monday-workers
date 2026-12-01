@@ -14,7 +14,11 @@ export default defineConfig(async () => {
           // wrangler.jsonc binds MONDAY_AUTH to the monday-auth Worker, which isn't running here.
           // Tests that need a token pass their own MONDAY_AUTH or MONDAY_API_TOKEN in env; this
           // stand-in only satisfies the binding so the test runner can start.
-          serviceBindings: { MONDAY_AUTH: () => new Response('monday-auth is not running in tests', { status: 503 }) },
+          serviceBindings: {
+            MONDAY_AUTH: () => new Response('monday-auth is not running in tests', { status: 503 }),
+            // Likewise mailchimp-sync's MemberEmails entrypoint: route tests pass their own fake.
+            MEMBER_EMAILS: () => new Response('mailchimp-sync is not running in tests', { status: 503 }),
+          },
         },
       }),
     ],

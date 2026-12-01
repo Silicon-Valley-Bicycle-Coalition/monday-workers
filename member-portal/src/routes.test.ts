@@ -18,7 +18,9 @@ import type { WriteMode } from './flags';
 import type { BatchSkipContext } from './writeSwitch';
 import { CONFIRM_LOGIN_SCRIPT, escapeHtml } from './views';
 import { DEFAULT_CSP } from './securityHeaders';
-import { sha256Hex } from './crypto/hash';
+import { sha256Base64, sha256Hex } from './crypto/hash';
+import type { MemberEmailsBinding } from './emailSettings/memberEmails';
+import { EMAIL_LINK_SCRIPT } from './emailSettings/views';
 import { withTestAccounts } from './testAccounts/testAccountClient';
 
 function inMemoryCardTokenStore(): CardTokenStore {
@@ -4665,5 +4667,146 @@ describe('email-scope sessions (an email link) are signed out everywhere else', 
     const res = await app.request('/logout', { method: 'POST', headers: { ...SAME_ORIGIN, Cookie: cookie } });
     expect(res.status).toBe(302);
     expect(await sessionStore.getSession(await sha256Hex('email-link-session'), '2026-08-22T00:00:00.000Z')).toBeNull();
+  });
+});
+
+// A token of the shape mailchimp-sync signs; the fake binding below decides which are valid.
+const LINK_TOKEN = `5.${'a'.repeat(43)}`;
+function fakeMemberEmails(over: Partial<MemberEmailsBinding> = {}) {
+  return {
+    verify: vi.fn(async (token: string) => (token === LINK_TOKEN ? '5' : null)),
+    state: vi.fn(async () => ({ off: false })),
+    turnOff: vi.fn(async () => 'saved' as const),
+    turnOn: vi.fn(async () => 'on' as const),
+    ...over,
+  } satisfies MemberEmailsBinding;
+}
+const postLink = (app: ReturnType<typeof createApp>, fields: Record<string, string>, headers: Record<string, string> = SAME_ORIGIN) =>
+  app.request('/email-settings', { method: 'POST', body: new URLSearchParams(fields), headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual' });
+const sessionCookieOf = (res: Response) => /__Host-session=([^;]+)/.exec(res.headers.get('set-cookie') ?? '')?.[1] ?? null;
+
+describe('GET /email-settings (the email link lands here)', () => {
+  it('shows a form carrying the token, and neither verifies nor signs in', async () => {
+    const memberEmails = fakeMemberEmails();
+    const sessionStore = inMemorySessionStore();
+    const createSession = vi.spyOn(sessionStore, 'createSession');
+    const res = await createApp(makeDeps({ memberEmails, sessionStore })).request(`/email-settings?lang=en&t=${LINK_TOKEN}&e=welcome-day-after`);
+
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<form id="email-link" action="/email-settings" method="post">');
+    expect(html).toContain(`<input type="hidden" name="t" value="${LINK_TOKEN}" />`);
+    expect(html).toContain('<input type="hidden" name="e" value="welcome-day-after" />');
+    expect(html).toContain('<input type="hidden" name="lang" value="en" />');
+    expect(html).toContain(`<script>${EMAIL_LINK_SCRIPT}</script>`);
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(res.headers.get('referrer-policy')).toBe('same-origin');
+    expect(res.headers.get('content-security-policy')).toBe(`${DEFAULT_CSP}; script-src 'sha256-${await sha256Base64(EMAIL_LINK_SCRIPT)}'`);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(memberEmails.verify).not.toHaveBeenCalled();
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it.each(['', 'nope', '5.short', `5.${'a'.repeat(43)}"><script>`, `x.${'a'.repeat(43)}`])('answers the invalid-link page for a token shaped like %j, reflecting nothing', async (token) => {
+    const res = await createApp(makeDeps({ memberEmails: fakeMemberEmails() })).request(`/email-settings?t=${encodeURIComponent(token)}`);
+    expect(res.status).toBe(400);
+    const html = await res.text();
+    expect(html).toContain(escapeHtml(t('en', 'emailLink.invalid')));
+    expect(html).not.toContain('<form id="email-link"');
+    expect(html).not.toContain('<script>');
+  });
+
+  it('drops an e that is not a slug', async () => {
+    const html = await (await createApp(makeDeps({ memberEmails: fakeMemberEmails() })).request(`/email-settings?t=${LINK_TOKEN}&e=${encodeURIComponent('"><b>')}`)).text();
+    expect(html).not.toContain('name="e"');
+    expect(html).not.toContain('<b>');
+  });
+
+  it('is a 404 where the MEMBER_EMAILS binding is absent', async () => {
+    const app = createApp(makeDeps());
+    expect((await app.request(`/email-settings?t=${LINK_TOKEN}`)).status).toBe(404);
+    expect((await postLink(app, { t: LINK_TOKEN })).status).toBe(404);
+  });
+});
+
+describe('POST /email-settings (token for a session)', () => {
+  it('opens a one-hour email-scope session for the one person and lands on email settings', async () => {
+    const sessionStore = inMemorySessionStore();
+    const createSession = vi.spyOn(sessionStore, 'createSession');
+    const res = await postLink(createApp(makeDeps({ memberEmails: fakeMemberEmails(), sessionStore })), { t: LINK_TOKEN, e: 'welcome-day-after', lang: 'es' });
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/es/portal/email-settings');
+    expect(res.headers.get('set-cookie')).toMatch(/^__Host-session=[^;]+; Max-Age=3600; Path=\/; HttpOnly; Secure; SameSite=Lax(,|$)/);
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(createSession.mock.calls[0]![0]).toEqual({
+      sessionHash: await sha256Hex(sessionCookieOf(res)!),
+      donorItemIds: ['5'], emailHash: null, orgGrants: [], scope: 'email', linkStage: 'welcome-day-after',
+      expiresAt: '2026-08-22T01:00:00.000Z',
+    });
+  });
+
+  it('keeps a full session that already covers the person, and lands on the Profile tab', async () => {
+    const sessionStore = inMemorySessionStore();
+    await sessionStore.createSession({ sessionHash: await sha256Hex('full'), donorItemIds: ['5', '6'], expiresAt: '2026-08-23T00:00:00.000Z', emailHash: 'h', orgGrants: [] });
+    const createSession = vi.spyOn(sessionStore, 'createSession');
+    const res = await postLink(createApp(makeDeps({ memberEmails: fakeMemberEmails(), sessionStore })), { t: LINK_TOKEN }, { ...SAME_ORIGIN, Cookie: '__Host-session=full' });
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/en/portal/info#email-settings');
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it("replaces someone else's full session with the limited one for the link's person, never merging", async () => {
+    const sessionStore = inMemorySessionStore();
+    await sessionStore.createSession({ sessionHash: await sha256Hex('other'), donorItemIds: ['9'], expiresAt: '2026-08-23T00:00:00.000Z', emailHash: 'h', orgGrants: [] });
+    const res = await postLink(createApp(makeDeps({ memberEmails: fakeMemberEmails(), sessionStore })), { t: LINK_TOKEN }, { ...SAME_ORIGIN, Cookie: '__Host-session=other' });
+
+    expect(res.headers.get('location')).toBe('/en/portal/email-settings');
+    const session = await sessionStore.getSession(await sha256Hex(sessionCookieOf(res)!), '2026-08-22T00:00:00.000Z');
+    expect(session).toMatchObject({ donorItemIds: ['5'], scope: 'email', emailHash: null, orgGrants: [] });
+  });
+
+  it.each([`6.${'a'.repeat(43)}`, 'junk', ''])('answers 400 and signs nobody in for the invalid token %j', async (token) => {
+    const res = await postLink(createApp(makeDeps({ memberEmails: fakeMemberEmails() })), { t: token });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain(escapeHtml(t('en', 'emailLink.invalid')));
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('is rate-limited per IP before the token is checked', async () => {
+    const memberEmails = fakeMemberEmails();
+    const ipLimiter = { limit: vi.fn(async (key: string) => ({ success: !key.startsWith('email-link:') })) };
+    const res = await postLink(createApp(makeDeps({ memberEmails, ipLimiter })), { t: LINK_TOKEN });
+    expect(res.status).toBe(429);
+    expect(ipLimiter.limit).toHaveBeenCalledWith(expect.stringMatching(/^email-link:/));
+    expect(memberEmails.verify).not.toHaveBeenCalled();
+  });
+
+  it('is refused cross-site by the CSRF check', async () => {
+    const memberEmails = fakeMemberEmails();
+    const res = await postLink(createApp(makeDeps({ memberEmails })), { t: LINK_TOKEN }, { Origin: 'https://evil.example' });
+    expect(res.status).toBe(403);
+    expect(memberEmails.verify).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 and signs nobody in when the token cannot be checked', async () => {
+    const memberEmails = fakeMemberEmails({ verify: vi.fn(async () => { throw new Error('mailchimp-sync down'); }) });
+    const res = await postLink(createApp(makeDeps({ memberEmails })), { t: LINK_TOKEN });
+    expect(res.status).toBe(503);
+    expect(await res.text()).toContain(escapeHtml(t('en', 'emailLink.failed')));
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('never logs the token', async () => {
+    const spies = (['log', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
+    await postLink(createApp(makeDeps({ memberEmails: fakeMemberEmails() })), { t: LINK_TOKEN, e: 'welcome-day-after' });
+    await postLink(createApp(makeDeps({ memberEmails: fakeMemberEmails() })), { t: `6.${'a'.repeat(43)}` });
+    const lines = spies.flatMap((spy) => spy.mock.calls.map(([line]) => String(line)));
+    spies.forEach((spy) => spy.mockRestore());
+    expect(lines.some((line) => line.includes('"event":"email-link"'))).toBe(true);
+    expect(lines.join('\n')).not.toContain('a'.repeat(43));
   });
 });
