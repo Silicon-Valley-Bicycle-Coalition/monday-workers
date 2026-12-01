@@ -113,16 +113,17 @@ node scripts/windfall-board.mjs verify --people 18437342592 --historical 1843734
    `people-reclassification:writes` is on for the sandbox.
 
    Operator calls send the sandbox Worker's `RECLASSIFY_SECRET` as a Bearer header. No copy of
-   its value is kept: `monday-migration/.env` has no `RECLASSIFY_SECRET_SANDBOX` (checked
-   2026-11-12), and Cloudflare secrets are write-only. So before this step, set a new value on
-   the sandbox Worker and save the same value as `RECLASSIFY_SECRET_SANDBOX` in
-   `monday-migration/.env`, which the commands below read. Replacing it affects only operator
-   calls; the cron and the promote webhook don't use it. From `people-reclassification/`:
+   its value was kept before 2026-12-01 (the old `monday-migration/.env` had none, and Cloudflare
+   secrets are write-only). If `node ../scripts/keychain-env.mjs names --env sandbox` doesn't list
+   `RECLASSIFY_SECRET_SANDBOX`, set a new value on the sandbox Worker first and save the same value
+   in the keychain's `sandbox` environment, which the commands below read (manual chapter 5,
+   "Secrets on your laptop"). Replacing it affects only operator calls; the cron and the promote
+   webhook don't use it. From `people-reclassification/`:
 
 ```sh
-openssl rand -hex 32   # paste this value at the prompt below and into monday-migration/.env
+openssl rand -hex 32   # paste this value at the prompt below and into the editor after it
 pnpm exec wrangler secret put RECLASSIFY_SECRET --env sandbox
-set -a; . ../../monday-migration/.env; set +a   # path from the primary checkout; loads RECLASSIFY_SECRET_SANDBOX
+node ../scripts/keychain-env.mjs edit --env sandbox   # add RECLASSIFY_SECRET_SANDBOX=<the value>
 ```
 
    1. Pick a test person on People (sandbox v4) with a row on the new board, no Funraise Profile link,
@@ -132,7 +133,7 @@ set -a; . ../../monday-migration/.env; set +a   # path from the primary checkout
    2. Preview, and check `GET /reclassify/status` shows them planned as aged out:
 
 ```sh
-curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET_SANDBOX" "https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/reclassify/run?dryRun=true"
+node ../scripts/keychain-env.mjs run --env sandbox -- sh -c 'curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET_SANDBOX" "https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/reclassify/run?dryRun=true"'
 ```
 
    3. Run the pass without `?dryRun=true`. It outlives the HTTP request, so follow it in
@@ -141,7 +142,7 @@ curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET_SANDBOX" "https://svbc
       move them back:
 
 ```sh
-curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET_SANDBOX" "https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/reclassify/move-to-people/<itemId>"
+node ../scripts/keychain-env.mjs run --env sandbox -- sh -c 'curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET_SANDBOX" "https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/reclassify/move-to-people/<itemId>"'
 ```
 
    Expect the same item id each way, with the Person link and mirrors intact on the new board.
