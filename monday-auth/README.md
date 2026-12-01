@@ -111,7 +111,7 @@ Set with `npx wrangler secret put NAME [--env sandbox]` (values come from that e
 | `MONDAY_SUBDOMAIN` | `bikesiliconvalley`; pins the account on the authorize URL. |
 | `PROBE_ENABLED` | `"true"` turns on `/oauth/probe`; anything else makes it 404. |
 | `WEBHOOKS_ENABLED` | `"true"` turns on `/oauth/webhooks`; anything else makes it 404. |
-| `WEBHOOK_URL_PREFIXES` | Comma-separated `https://host/path/` prefixes a webhook created through `/oauth/webhooks` may point at: `donation-rollups`' and `people-reclassification`'s `/webhooks/monday/` in that environment. Compared as parsed origin plus path, so the `?secret=` query is free and a lookalike host is not. Without it every create is refused: a leaked `START_KEY` must not be able to point a board's events at an outside URL. |
+| `WEBHOOK_URL_PREFIXES` | Comma-separated `https://host/path/` prefixes a webhook created through `/oauth/webhooks` may point at: `donation-rollups`', `people-reclassification`'s, `mailchimp-sync`'s and `benevity-import`'s `/webhooks/monday/` in that environment. Compared as parsed origin plus path, so the `?secret=` query is free and a lookalike host is not. Without it every create is refused: a leaked `START_KEY` must not be able to point a board's events at an outside URL. |
 | `ENVIRONMENT` | `production` or `sandbox`. |
 
 `POST /oauth/*` is limited to 10 attempts a minute per client IP (the `REQUEST_RATE_LIMITER` binding,
