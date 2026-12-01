@@ -1,6 +1,6 @@
 # Stewardship emails sent by mailchimp-sync
 
-The two welcome emails and three renewal reminders, sent by the `mailchimp-sync` Worker through
+The two welcome emails, three renewal reminders and the lapsed email, sent by the `mailchimp-sync` Worker through
 Cloudflare Email Service as **Silicon Valley Bicycle Coalition <membership@bikesiliconvalley.org>**.
 Who gets which email and when: `mailchimp-sync/README.md`, "Stewardship emails". Design:
 `docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md`.
@@ -38,6 +38,11 @@ a link that stops member emails without touching the newsletter.
       next 15:00 UTC run after it deploys.
 - [ ] Catch-up (migration `0011`, `catchUpFrom`, preview): built; apply `0011` in production and run the
       preview (step 11.4) before its first production run.
+- [ ] Lapsed email (PR 2): merge by **2026-12-24**, so the earliest November lapses (Member Until +
+      `lapsedMaxDaysAfter`) still go. The gate: Felicia approves the lapsed copy, and the
+      `Lapsed: 1 week after` label is on the 🔒 Stewardship Email column of both People and People
+      (Historical), with the same label id, in each environment (sandbox and production). Without the
+      label the run sends no lapsed email (`stewardship-label-missing`).
 - [ ] Retire the Sequences (step 12).
 
 ## Setup, in order
@@ -136,15 +141,15 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
     `renewalOptOutTag`, `renewalInterest`, `welcomeInterest` and `maxWritesPerRun` keys are refused.
     Links are tagged `utm_source=membership` (it was `monday`), `utm_medium=email` and `utm_campaign=`
     `new-member-welcome-1`, `new-member-welcome-2`, `membership-renewal-3wk`, `membership-renewal-1wk`,
-    `membership-renewal-dayof`.
+    `membership-renewal-dayof`, `membership-lapsed`.
 11. **Deploy, then test.**
     1. Set `mailchimp-sync:writes on` for the environment you're testing, **before** deploying a build
        that reads the switch (`scripts/flags.mjs mailchimp-sync writes on --env sandbox`).
     2. Deploy the sandbox (`npm run deploy:sandbox`). Its sends go only to
        `sandbox@bikesiliconvalley.org` (the binding's `allowed_destination_addresses`, and the wrapper).
-       Run it against a People item that has a gift and a Member Until, and forward the five emails
+       Run it against a People item that has a gift and a Member Until, and forward the six emails
        to staff.
-    3. Look at all five in an inbox, on a phone as well. Check the sender name, reply-to, the links
+    3. Look at all six in an inbox, on a phone as well. Check the sender name, reply-to, the links
        and UTM tags, and that **Unsubscribe from member emails** opens a confirm page. Click it in the
        sandbox only: it ticks Member Emails Off on that item.
     4. **Preview the backlog before the first production run with catch-up.** From `mailchimp-sync/`:
@@ -195,12 +200,23 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   term: the `Lapsed: 1 week after` label and the ledger's Member Until key stop a second, and a
   renewal clears the label. Before it ships, add that label to the 🔒 Stewardship Email column on
   People and People (Historical), with the same label id (`people-reclassification`'s
-  `match-people-columns.mjs` checks), or the label write fails.
+  `match-people-columns.mjs` checks). Each run reads the column's labels first; while one is
+  missing it logs `stewardship-label-missing` with the stage and holds that stage back (below).
 - **Who is skipped:** Member Emails Off, Do Not Solicit, no Personal Email, no gift on record
   (222 active members on 2026-11-24, 193 of them Member Type New), recurring donors, Lifetime, not
   Active (except `Lapsed`, for the lapsed email). Mailchimp status is not checked: someone unsubscribed from the newsletter still gets member mail.
-- **After the first morning**, read the log line `stewardship-run` (counts; `skippedNoGift` is people
-  due an email but with no gift; `windowFrom` is the window's first day, `late` counts sends whose due
+- **A missing label holds its stage back.** monday won't create a status label on write, so a send
+  whose label isn't on the Stewardship Email column would go out and then fail its label write every
+  day. Each run reads the column's labels first and, for a stage whose label is missing, logs
+  `stewardship-label-missing` (the stage key), leaves that stage's owed repairs alone and sends none
+  of it: a lapsed email is just dropped for the day (it ignores the cursor, so it goes once the label
+  exists, within its 60 days); any other stage's sends are deferred, which holds the cursor so they
+  catch up once the label is added. If the label read itself fails (`stewardship-labels-read-failed`)
+  the run goes on as if every label were there.
+- **After the first morning**, read the log line `stewardship-run` (counts: `welcome`, `renewal`
+  (the three reminders) and `lapsed` are emails sent; `skippedNoGift` is people due an email but with
+  no gift; `skippedLabelMissing` is sends held back for a missing label (non-lapsed ones are in
+  `deferred` too); `windowFrom` is the window's first day, `late` counts sends whose due
   date was before today less `catchUpDays`, never the lapsed email, `cursorAdvanced` says whether the cursor moved) and the Email Sending log in Cloudflare.
 - **Replies** go to `membership@`, which Martha manages in Gmail. The mailbox is no longer connected
   to Monday for these emails.
@@ -219,6 +235,10 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   the cursor, so what it skipped stays skipped. For a maintenance pause use `send: false` or `hold`,
   which both catch up afterwards. A run that doesn't finish its work (a failed People read, sends
   deferred by the cap or an outage, a rejected send) also leaves the cursor in place.
+- **Rolling back to a build without the lapsed stage:** first settle any lapsed sends still owed a
+  label, or that build's repair fails on them every day:
+  `npx wrangler d1 execute svbc-mailchimp-sync --remote --command "UPDATE stewardship_sends SET state = 'written', written_at = datetime('now') WHERE stage = 'lapsed' AND state = 'sent'"`
+  (the emails went; only their label and timeline entry are lost).
 - **Never set `stewardship` back to `null` once emails have gone out.** The unsubscribe page is only
   mounted while the block exists, so every link already in someone's inbox would turn into a 404 and
   that person could no longer opt out from the email.

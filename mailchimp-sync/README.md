@@ -428,7 +428,7 @@ went back to 500 the same day.
 
 ## Stewardship emails
 
-The two welcome emails and three renewal reminders are sent by this Worker through Cloudflare Email
+The two welcome emails, three renewal reminders and the lapsed email are sent by this Worker through Cloudflare Email
 Service, from `Silicon Valley Bicycle Coalition <membership@bikesiliconvalley.org>` with the same
 reply-to. They were built as monday CRM Sequences first; the Sequences are retired (design:
 [`docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md`](../docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md)).
@@ -444,6 +444,7 @@ People and plans one stage per person (`plan.ts` decides who and when; the label
 | `Renewal: 3 weeks before` | 21 days before the reminder date | Active, not Lifetime, no active recurring gift |
 | `Renewal: 1 week before` | 7 days before | same |
 | `Renewal: day of` | on the reminder date | same |
+| `Lapsed: 1 week after` | `plan.lapsedDaysAfter` (7) days after Member Until, up to `plan.lapsedMaxDaysAfter` (60), whatever the window | Membership Status `plan.lapsedStatusValue` (Lapsed), label not already `Lapsed: 1 week after` |
 
 The reminder date is Member Until less `plan.renewalMonthsEarly` months (1). Member Until is 13
 months after the last gift or volunteer shift, and Salesforce counted 12; Felicia asked on 2026-11-23
@@ -459,7 +460,7 @@ required) gets no welcome or renewal email. The label is still cleared after a r
 and left out that way as `skippedNoGift`. Felicia may later want separate copy for them.
 
 Nobody with **Member Emails Off** or **Do Not Solicit** ticked, or without a Personal
-Email. Member Emails Off is the opt-out for these five emails and nothing else reads it: the member
+Email. Member Emails Off is the opt-out for these six emails and nothing else reads it: the member
 portal's membership-emails switch reads and writes the same column, so its name and meaning are a
 contract between the two Workers. Mailchimp is not checked: someone unsubscribed from the newsletter,
 or not in the audience, still gets member mail. Do Not Solicit stops them because the renewals ask
@@ -492,6 +493,15 @@ before the first production run with catch-up, and never preview by running with
 renewal label is cleared once the person renews, so next year's reminders start fresh; this is a
 label change only. Someone who renews between reminders gets no further one: each email is decided
 on its own day.
+
+**A missing label holds its stage back.** monday's `change_multiple_column_values` won't create a
+status label, so a send whose label isn't on the Stewardship Email column would go out and then fail
+its label write, and its repair would spend the budget every day after. Each run first reads the
+column's labels (`settings_str`) and, for every configured label missing, logs
+`stewardship-label-missing` with the stage key and holds that stage back: its repairs wait, a lapsed
+send is dropped for the day (it ignores the cursor, so it goes once the label exists), and any other
+stage's sends are deferred, holding the cursor until the label is added. Both are counted in
+`skippedLabelMissing`. A failed read (`stewardship-labels-read-failed`) runs as before.
 
 **The emails.** Subject lines, HTML and plain text come from `emails.ts`, with First Name ("Dear Friend,"
 when blank), Last Gift Amount and Member Until merged in. Links carry `utm_source=membership`,
@@ -543,8 +553,10 @@ the `send_email` binding `EMAIL`. Production is unrestricted; the sandbox's `all
 is `["sandbox@bikesiliconvalley.org"]`, and the wrapper `sandboxEmailBinding` enforces the same.
 `config/split.test.ts` checks both.
 
-**Log lines** (JSON, item ids and stage names only, never an address): `stewardship-run` (counts,
-including `skippedNoGift`, `windowFrom`, `late`, `cursorAdvanced`), `stewardship-sent`, `stewardship-would-send`, `stewardship-would-set`,
+**Log lines** (JSON, item ids and stage names only, never an address): `stewardship-run` (counts:
+`welcome`, `renewal` (the reminders only) and `lapsed` emails, `skippedNoGift`, `skippedLabelMissing`,
+`windowFrom`, `late`, `cursorAdvanced`), `stewardship-label-missing` (a stage, held back),
+`stewardship-labels-read-failed`, `stewardship-sent`, `stewardship-would-send`, `stewardship-would-set`,
 `stewardship-set`, `stewardship-repaired`, `stewardship-repair-gone`, `stewardship-repair-failed`,
 `stewardship-already-claimed`, `stewardship-claim-failed`, `stewardship-missing-value`,
 `stewardship-render-failed`, `stewardship-send-rejected`, `stewardship-send-stopped`,
