@@ -25,8 +25,9 @@ the Donations board, rollups go stale, and the donor portal cannot load donor da
    The root README and [`monday-auth/README.md`](../../../monday-auth/README.md) list which Worker
    binds which.
 2. The broker reads the app's row from D1 (`oauth_tokens`) and returns the access token. Tokens
-   are stored encrypted (AES-256-GCM, `enc:v1:` prefix). Older plaintext rows still read and are
-   encrypted on their next refresh.
+   are stored encrypted (AES-256-GCM, `enc:v2:` prefix), bound to the environment, the app and
+   the Monday user who consented, so a pair copied into another app's row does not decrypt. A
+   plaintext value is refused; an older `enc:v1:` value is rewritten the first time it is read.
 3. A consumer that gets a 401 calls `token(rejected)` with the bad token. The broker then forces a
    refresh.
 4. Only this Worker refreshes. Monday rotates refresh tokens on each use, so a D1 lease plus
@@ -49,7 +50,7 @@ testing it.
 
 | Route | Purpose |
 |---|---|
-| `GET /health` | Per app: `ok`, `needs_consent` or `missing`; plus whether Slack alerts are configured. Unauthenticated, so it shows no tokens or times. |
+| `GET /health` | Per app: `ok`, `needs_consent` or `missing`; plus whether Slack alerts are configured. Unauthenticated, so it shows no tokens or times; it reads only the status column and is rate-limited per client IP. |
 | `GET`/`POST /oauth/start/:app` | Consent flow. Form asks for `START_KEY`, then redirects to Monday (PKCE S256). |
 | `GET /oauth/callback` | Exchanges the code. Refuses, and revokes, a token from any user other than `EXPECTED_USER_ID`. |
 | `GET`/`POST /oauth/probe/:app` | Scope check report. 404 unless `PROBE_ENABLED` is exactly `true`. |

@@ -236,7 +236,8 @@ export class TokenBroker {
       app,
       { accessToken: fresh.accessToken, refreshToken: fresh.refreshToken, accessTokenExpiresAt: fresh.expiresAt },
       row.version,
-      leaseToken
+      leaseToken,
+      row.authorizedUserId
     );
     if (!saved) {
       console.error(

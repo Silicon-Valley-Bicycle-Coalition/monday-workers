@@ -42,7 +42,7 @@ async function until(cond: () => boolean): Promise<void> {
 // the gate, so a test holds the winner mid-refresh until the loser is polling. After the gate
 // opens each poll sleeps 20 ms: a 200 ms budget, far longer than the winner's D1 write.
 function harness(opts: { responder?: Responder; gate?: Promise<void>; env?: Env } = {}) {
-  const store = new D1AppTokenStore(env.DB, TEST_ENC_KEY);
+  const store = new D1AppTokenStore(env.DB, TEST_ENC_KEY, 'sandbox');
   const tokenCalls: URLSearchParams[] = [];
   const alerts: string[] = [];
   let sleeps = 0;

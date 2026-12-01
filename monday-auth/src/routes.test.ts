@@ -47,7 +47,7 @@ function fakeMonday(meId: string, meName = 'Sam Integrator') {
 }
 
 function appWith(fetchFn: typeof fetch, over: Partial<Env> = {}) {
-  const store = new D1AppTokenStore(env.DB, TEST_ENC_KEY);
+  const store = new D1AppTokenStore(env.DB, TEST_ENC_KEY, 'sandbox');
   return { app: createApp({ store, env: { ...testEnv, ...over }, fetchFn, now: () => NOW }), store };
 }
 
@@ -285,7 +285,7 @@ describe('GET /oauth/callback', () => {
 
   it('when the store cannot save, revokes both tokens and returns a 500 page that leaks no token', async () => {
     const monday = fakeMonday('42');
-    const store = new D1AppTokenStore(env.DB, TEST_ENC_KEY);
+    const store = new D1AppTokenStore(env.DB, TEST_ENC_KEY, 'sandbox');
     vi.spyOn(store, 'save').mockRejectedValue(new Error(`db down ${SECRET_ACCESS}`));
     const logs: string[] = [];
     vi.spyOn(console, 'error').mockImplementation((...a) => void logs.push(a.join(' ')));
@@ -347,7 +347,7 @@ describe('GET /oauth/callback', () => {
 
 describe('GET /health', () => {
   it('/health never includes a token and reports each app', async () => {
-    const store = new D1AppTokenStore(env.DB, TEST_ENC_KEY);
+    const store = new D1AppTokenStore(env.DB, TEST_ENC_KEY, 'sandbox');
     await store.save({
       app: 'sync',
       accessToken: SECRET_ACCESS,
@@ -380,8 +380,27 @@ describe('GET /health', () => {
     });
   });
 
+  it('/health is rate-limited per client IP and never needs the encryption key', async () => {
+    await new D1AppTokenStore(env.DB, TEST_ENC_KEY, 'sandbox').save({
+      app: 'sync',
+      accessToken: SECRET_ACCESS,
+      refreshToken: SECRET_REFRESH,
+      accessTokenExpiresAt: '2026-10-30T11:00:00.000Z',
+      authorizedUserId: '42',
+    });
+    const limit = vi.fn(async ({ key }: { key: string }) => ({ success: key !== '203.0.113.9' }));
+    // No key: reading a token column would throw, so a 200 shows /health did not.
+    const store = new D1AppTokenStore(env.DB, undefined, 'sandbox');
+    const app = createApp({ store, env: { ...testEnv, REQUEST_RATE_LIMITER: { limit } } as Env, fetchFn: noFetch, now: () => NOW });
+    const from = (ip: string) => app.request('https://broker.test/health', { headers: { 'CF-Connecting-IP': ip } });
+    expect((await from('203.0.113.9')).status).toBe(429);
+    const ok = await from('198.51.100.1');
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ apps: [{ app: 'portal', status: 'missing' }, { app: 'sync', status: 'ok' }, { app: 'readonly', status: 'missing' }] });
+  });
+
   it('/health says alerts are configured without revealing the webhook URL', async () => {
-    const store = new D1AppTokenStore(env.DB, TEST_ENC_KEY);
+    const store = new D1AppTokenStore(env.DB, TEST_ENC_KEY, 'sandbox');
     const webhook = 'https://hooks.slack.test/services/T0/B0/HOOK-SECRET';
     const app = createApp({ store, env: { ...testEnv, SLACK_WEBHOOK_URL: webhook }, fetchFn: noFetch, now: () => NOW });
     const text = await (await app.request('https://broker.test/health')).text();

@@ -36,7 +36,7 @@ function fakeMonday(failing?: string, boardRead: unknown = { boards: [] }) {
 }
 
 function appWith(fetchFn: typeof fetch, broker: { token(app: any): Promise<string> } | null = { token: async () => TOKEN }, over: Partial<Env> = {}) {
-  return createApp({ store: new D1AppTokenStore(env.DB, TEST_ENC_KEY), env: { ...testEnv, ...over }, fetchFn, now: () => new Date(), broker: broker ?? undefined });
+  return createApp({ store: new D1AppTokenStore(env.DB, TEST_ENC_KEY, 'sandbox'), env: { ...testEnv, ...over }, fetchFn, now: () => new Date(), broker: broker ?? undefined });
 }
 
 const PROBE = 'https://broker.test/oauth/probe/readonly';
