@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createUnsubscribeApp, unsubscribeToken, unsubscribeUrl, verifyUnsubscribeToken } from './unsubscribe';
+import { createUnsubscribeApp, emailSettingsUrl, unsubscribeToken, unsubscribeUrl, verifyUnsubscribeToken } from './unsubscribe';
 import type { WriteMode } from '../flags';
 
 const SECRET = 'test-secret';
@@ -241,5 +241,12 @@ describe('logging', () => {
       expect(line).not.toContain('forged');
     }
     expect(lines.some((l) => l.includes('"itemId":"42"') && l.includes('"outcome":"unsubscribed"'))).toBe(true);
+  });
+});
+
+describe('emailSettingsUrl', () => {
+  it("is the portal's email-settings page with the token, and the email's slug when known", () => {
+    expect(emailSettingsUrl('https://member.bikesiliconvalley.org/', '5.abc', 'renewalDayOf')).toBe('https://member.bikesiliconvalley.org/email-settings?lang=en&t=5.abc&e=renewal-day-of');
+    expect(emailSettingsUrl('https://member.bikesiliconvalley.org', '5.abc')).toBe('https://member.bikesiliconvalley.org/email-settings?lang=en&t=5.abc');
   });
 });

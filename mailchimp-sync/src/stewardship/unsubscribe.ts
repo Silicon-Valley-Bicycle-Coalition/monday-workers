@@ -1,5 +1,6 @@
-// The public member-emails unsubscribe page that every stewardship email links to (footer link and
-// List-Unsubscribe header). It ticks Member Emails Off on the person's People item.
+// The public member-emails unsubscribe page that every stewardship email links to: always the
+// List-Unsubscribe header, and the footer link too unless that goes to the member portal
+// (emailSettingsUrl below). It ticks Member Emails Off on the person's People item.
 //
 // - The link carries a token, `<item id>.<HMAC-SHA256 of the id, base64url>`, signed with
 //   STEWARDSHIP_UNSUBSCRIBE_SECRET. A forged or altered token changes nothing (400).
@@ -60,6 +61,14 @@ export async function verifyUnsubscribeToken(secret: string, token: string): Pro
 export function unsubscribeUrl(baseUrl: string, token: string, stage?: StageKey): string {
   const slug = stage === undefined ? undefined : STEWARDSHIP_STAGES.find((s) => s.key === stage)?.slug;
   return `${baseUrl.replace(/\/+$/, '')}${UNSUBSCRIBE_PATH}?t=${encodeURIComponent(token)}${slug === undefined ? '' : `&e=${slug}`}`;
+}
+
+// The footer link when the portal's email settings are on (config stewardship.email.preferencesBaseUrl):
+// member-portal's GET /email-settings, which exchanges the same token for a session that can change
+// email settings only. The emails are English, hence lang=en.
+export function emailSettingsUrl(baseUrl: string, token: string, stage?: StageKey): string {
+  const slug = stage === undefined ? undefined : STEWARDSHIP_STAGES.find((s) => s.key === stage)?.slug;
+  return `${baseUrl.replace(/\/+$/, '')}/email-settings?lang=en&t=${encodeURIComponent(token)}${slug === undefined ? '' : `&e=${slug}`}`;
 }
 
 // The stage a link's `e` names; null for none or anything unknown.

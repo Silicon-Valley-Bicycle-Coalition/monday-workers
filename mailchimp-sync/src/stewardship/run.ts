@@ -54,7 +54,7 @@ import { renderStewardshipEmail, stewardshipCopy } from './copy';
 import { previewUrl } from './staffPage';
 import { formatGiftDollars, formatMemberUntil } from './format';
 import { sendStewardshipEmail } from './send';
-import { unsubscribeToken, unsubscribeUrl } from './unsubscribe';
+import { emailSettingsUrl, unsubscribeToken, unsubscribeUrl } from './unsubscribe';
 
 const TIME_ZONE = 'America/Los_Angeles';
 
@@ -556,8 +556,12 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     let rendered: ReturnType<typeof renderStewardshipEmail>;
     let url: string;
     try {
-      url = unsubscribeUrl(settings.email.unsubscribeBaseUrl, await unsubscribeToken(deps.unsubscribeSecret, write.itemId), stage);
-      rendered = renderStewardshipEmail(stage, { ...values, unsubscribeUrl: url });
+      // `url` is the List-Unsubscribe header's: always the unsubscribe page, which takes a mail
+      // app's one-click POST. The footer link goes to the portal's email settings once configured.
+      const token = await unsubscribeToken(deps.unsubscribeSecret, write.itemId);
+      url = unsubscribeUrl(settings.email.unsubscribeBaseUrl, token, stage);
+      const portal = settings.email.preferencesBaseUrl ?? null;
+      rendered = renderStewardshipEmail(stage, { ...values, unsubscribeUrl: portal === null ? url : emailSettingsUrl(portal, token, stage) });
     } catch (err) {
       // Nothing went out: let a later run claim it again.
       summary.failed += 1;

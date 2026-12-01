@@ -987,6 +987,28 @@ describe('createStewardshipMonday', () => {
   });
 });
 
+describe('the footer link', () => {
+  const ONE_CLICK = /^<https:\/\/email\.x\.org\/stewardship\/unsubscribe\?t=1\.[A-Za-z0-9_-]{43}&e=renewal-3-weeks>$/;
+
+  it('goes to the portal when preferencesBaseUrl is set, while one-click keeps the unsubscribe page', async () => {
+    const email = binding();
+    await runStewardship(gate('on'), deps(monday(), { email, settings: { ...settings, email: { ...settings.email, preferencesBaseUrl: 'https://member.x.org' } } }));
+    const renewal = email.send.mock.calls[0]![0] as unknown as { html: string; headers: Record<string, string> };
+    expect(renewal.html).toMatch(/href="https:\/\/member\.x\.org\/email-settings\?lang=en&amp;t=1\.[A-Za-z0-9_-]{43}&amp;e=renewal-3-weeks"[^>]*>Unsubscribe from member emails</);
+    expect(renewal.html).not.toContain('/stewardship/unsubscribe');
+    expect(renewal.headers['List-Unsubscribe']).toMatch(ONE_CLICK);
+  });
+
+  it.each([undefined, null])('is the unsubscribe page when preferencesBaseUrl is %s', async (value) => {
+    const email = binding();
+    await runStewardship(gate('on'), deps(monday(), { email, settings: { ...settings, email: { ...settings.email, preferencesBaseUrl: value } } }));
+    const renewal = email.send.mock.calls[0]![0] as unknown as { html: string; headers: Record<string, string> };
+    expect(renewal.html).toMatch(/href="https:\/\/email\.x\.org\/stewardship\/unsubscribe\?t=1\.[A-Za-z0-9_-]{43}&amp;e=renewal-3-weeks"/);
+    expect(renewal.html).not.toContain('email-settings');
+    expect(renewal.headers['List-Unsubscribe']).toMatch(ONE_CLICK);
+  });
+});
+
 describe('unsubscribeEntry', () => {
   const row = { itemId: '5', stage: null, requestedAt: '2026-12-01T10:00:00.000Z', appliedAt: null, loggedAt: null };
 

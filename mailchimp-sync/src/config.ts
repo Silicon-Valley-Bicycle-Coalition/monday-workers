@@ -284,6 +284,10 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
     if (!(email[key] as string).includes('@')) throw new Error(`config: "stewardship.email.${key}" must be an email address`);
   }
   if (!(email.unsubscribeBaseUrl as string).startsWith('https://')) throw new Error('config: "stewardship.email.unsubscribeBaseUrl" must start with https://');
+  const preferencesBaseUrl = email.preferencesBaseUrl;
+  if (preferencesBaseUrl !== undefined && preferencesBaseUrl !== null && !(typeof preferencesBaseUrl === 'string' && preferencesBaseUrl.startsWith('https://'))) {
+    throw new Error('config: "stewardship.email.preferencesBaseUrl" must start with https://');
+  }
   if (email.sandboxSink !== null && !(nonEmptyString(email.sandboxSink) && email.sandboxSink.includes('@'))) {
     throw new Error('config: "stewardship.email.sandboxSink" must be an email address or null');
   }

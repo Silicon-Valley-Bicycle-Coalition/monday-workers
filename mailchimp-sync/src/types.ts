@@ -252,6 +252,11 @@ export interface StewardshipConfig {
     replyTo: string;
     // The one-click unsubscribe link is built on this origin.
     unsubscribeBaseUrl: string;
+    // The member portal's origin. When set, the footer's "Unsubscribe from member emails" link
+    // opens the portal's email settings (unsubscribe.ts emailSettingsUrl) instead of the
+    // unsubscribe page; the List-Unsubscribe header keeps unsubscribeBaseUrl either way. Absent or
+    // null until the portal's page is deployed.
+    preferencesBaseUrl?: string | null;
     // Sandbox only: the one address every send goes to. null in production.
     sandboxSink: string | null;
   };
