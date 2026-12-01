@@ -164,7 +164,7 @@ export function mountEmailSettings(app: Hono, deps: AppDeps, helpers: EmailSetti
       return 'unknown';
     }
   }
-  const settingsPage = (c: Context, locale: Locale, data: EmailSettingsData, saved: EmailSettingsSaved = {}, status: 200 | 403 | 503 = 200) =>
+  const settingsPage = (c: Context, locale: Locale, data: EmailSettingsData, saved: EmailSettingsSaved = {}, status: 200 | 400 | 403 | 503 = 200) =>
     c.html(page(title(locale), emailSettingsView(data, locale, saved), locale, { authenticated: !data.limited }), status);
 
   app.get('/:locale/portal/email-settings', async (c) => {
@@ -206,28 +206,28 @@ export function mountEmailSettings(app: Hono, deps: AppDeps, helpers: EmailSetti
     const wantMembers = choice(body.memberEmails);
     const wantNewsletter = choice(body.newsletter);
 
-    // Member emails. Only a change is written: the form posts every switch each time, and an
-    // opt-out repeated would add a second timeline entry. With the current setting unreadable the
-    // request is carried out as asked.
+    // Member emails. Off is carried out at once, with no read first: mailchimp-sync saves the
+    // opt-out before it touches Monday, and nothing here may delay that. On is read first, since
+    // an email session may not turn it on, and a repeat would add a second timeline entry.
     const saved: EmailSettingsSaved = {};
     let members: EmailSettingsData['memberEmails'] | null = null;
     let membersResult: 'off' | 'on' | 'held' | 'sign-in' | undefined;
-    if (wantMembers !== null) {
+    if (wantMembers === 'off') {
+      try {
+        await memberEmails.turnOff(donorItemId, limited ? session.linkStage : null, limited ? 'link' : 'portal');
+      } catch (err) {
+        console.error(`member-portal email settings opt-out failed for donor "${donorItemId}": ${errorText(err)}`);
+        return wantsJson ? c.json({ error: 'failed' }, 503) : c.html(page(title(locale), emailLinkErrorView('emailLink.failed', locale), locale, { authenticated: !limited }), 503);
+      }
+      membersResult = saved.memberEmails = members = 'off';
+    } else if (wantMembers === 'on') {
       members = await memberEmailsState(memberEmails, donorItemId);
-      if (members === wantMembers) {
-        membersResult = wantMembers;
-      } else if (wantMembers === 'on' && limited) {
+      if (members === 'on') {
+        membersResult = 'on';
+      } else if (limited) {
         // Also when the state is unknown: only a setting known to be on already is left alone.
         membersResult = 'sign-in';
         saved.signIn = true;
-      } else if (wantMembers === 'off') {
-        try {
-          await memberEmails.turnOff(donorItemId, limited ? session.linkStage : null, limited ? 'link' : 'portal');
-        } catch (err) {
-          console.error(`member-portal email settings opt-out failed for donor "${donorItemId}": ${errorText(err)}`);
-          return wantsJson ? c.json({ error: 'failed' }, 503) : c.html(page(title(locale), emailLinkErrorView('emailLink.failed', locale), locale, { authenticated: !limited }), 503);
-        }
-        membersResult = saved.memberEmails = members = 'off';
       } else {
         let result: 'on' | 'held';
         try {
@@ -239,33 +239,42 @@ export function mountEmailSettings(app: Hono, deps: AppDeps, helpers: EmailSetti
         membersResult = saved.memberEmails = result;
         if (result === 'on') members = 'on';
       }
+    }
+    if (membersResult !== undefined) {
       log(membersResult === 'held' || membersResult === 'sign-in' ? 'warn' : 'log', 'member-emails', { itemId: donorItemId, result: membersResult, changed: saved.memberEmails !== undefined, scope: session.scope });
     }
 
-    // Newsletter: the Profile tab's email preference, and nothing else from the body.
+    // Newsletter: the Profile tab's email preference, and nothing else from the body. A failure
+    // here (Monday down) is the newsletter's alone: the member-emails result above still stands.
     const { mode } = await deps.writeGate();
     let newsletterResult: string | undefined;
     if (wantNewsletter !== null) {
       if (!newsletterEnabled() || mode !== 'on') {
         newsletterResult = 'unavailable';
-      } else if (wantNewsletter === 'on' && limited && (await newsletterState(donorItemId, mode)) !== 'on') {
-        newsletterResult = 'sign-in';
-        saved.signIn = true;
+      } else if (wantNewsletter === 'on' && limited) {
+        const current = await newsletterState(donorItemId, mode);
+        if (current === 'off') saved.signIn = true;
+        newsletterResult = current === 'on' ? 'noChanges' : current === 'off' ? 'sign-in' : 'unavailable';
       } else {
-        const result = await submitPreferences(session.donorItemIds, { donorItemId, prefs: { emailOptOut: wantNewsletter === 'off' } }, {
-          monday: deps.monday,
-          ...helpers.changeSinks(session.donorItemIds, mode),
-          dedupeWindowHours: deps.config.changeRequests.dedupeWindowHours,
-          now: deps.now,
-        });
-        newsletterResult = result.kind;
-        if (result.kind === 'submitted') saved.newsletter = true;
+        try {
+          const result = await submitPreferences(session.donorItemIds, { donorItemId, prefs: { emailOptOut: wantNewsletter === 'off' } }, {
+            monday: deps.monday,
+            ...helpers.changeSinks(session.donorItemIds, mode),
+            dedupeWindowHours: deps.config.changeRequests.dedupeWindowHours,
+            now: deps.now,
+          });
+          newsletterResult = result.kind;
+          if (result.kind === 'submitted') saved.newsletter = true;
+        } catch (err) {
+          console.error(`member-portal email settings newsletter change failed for donor "${donorItemId}": ${errorText(err)}`);
+          newsletterResult = 'unavailable';
+        }
       }
     }
 
-    // Not a success for a refused or held opt-in: the tab script then submits the form for real,
-    // and the page says why.
-    const status = saved.signIn === true ? 403 : membersResult === 'held' ? 503 : 200;
+    // Anything not saved is not a success: the tab script shows "Saved" for any JSON 2xx, and
+    // otherwise submits the form for real, so the page can say why.
+    const status = saved.signIn === true ? 403 : newsletterResult === 'invalid' ? 400 : membersResult === 'held' || newsletterResult === 'unavailable' ? 503 : 200;
     if (wantsJson) {
       return c.json({ ...(membersResult === undefined ? {} : { memberEmails: membersResult }), ...(newsletterResult === undefined ? {} : { newsletter: newsletterResult }) }, status);
     }

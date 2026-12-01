@@ -81,12 +81,13 @@ function unsubscribeForm(donorItemId: string, locale: Locale): string {
 
 // One person's Member emails switch for the Profile tab (changeRequestViews.ts), posting to the
 // email-settings route. The newsletter isn't here: it is the tab's own Email preference.
-export function memberEmailsForm(donorItemId: string, state: 'on' | 'off' | 'unknown', locale: Locale): string {
+// `lockOn`: an email-link session, which can't turn the emails back on.
+export function memberEmailsForm(donorItemId: string, state: 'on' | 'off' | 'unknown', locale: Locale, lockOn = false): string {
   if (state === 'unknown') return unsubscribeForm(donorItemId, locale);
   return `<form class="prefs-form" action="/${locale}/portal/email-settings" method="post">
         <input type="hidden" name="donorItemId" value="${escapeHtml(donorItemId)}" />
         <table class="prefs-table" data-saving="${escapeHtml(t(locale, 'changeRequest.prefsSaving'))}" data-saved="${escapeHtml(t(locale, 'changeRequest.prefsSaved'))}">
-          <tbody>${settingRow('memberEmails', 'emailSettings.memberEmailsLabel', 'emailSettings.memberEmailsHelp', state, false, locale, `-${donorItemId}`)}</tbody>
+          <tbody>${settingRow('memberEmails', 'emailSettings.memberEmailsLabel', 'emailSettings.memberEmailsHelp', state, lockOn && state === 'off' ? 'on' : false, locale, `-${donorItemId}`)}</tbody>
         </table>
         <button type="submit">${escapeHtml(t(locale, 'emailSettings.save'))}</button>
       </form>`;
@@ -105,33 +106,32 @@ export function emailSettingsView(data: EmailSettingsData, locale: Locale, saved
   if (saved.memberEmails === 'held') status.push(t(locale, 'emailSettings.savedHeld'));
   if (saved.newsletter === true) status.push(t(locale, 'emailSettings.newsletterSaved'));
   if (saved.signIn === true) status.push(t(locale, 'emailSettings.signInToTurnOn'));
-  const lockOn = (value: 'on' | 'off'): 'on' | false => (data.limited && value === 'off' ? 'on' : false);
   const newsletterValue = data.newsletter === 'off' ? 'off' : 'on';
+  const newsletterLock = data.newsletter === 'unavailable' ? 'all' : data.limited && newsletterValue === 'off' ? 'on' : false;
+  // Under the newsletter: why it can't be changed, or (signed in) that turning it back on is
+  // confirmed by email.
+  const newsletterNote = data.newsletter === 'unavailable' ? 'emailSettings.newsletterUnavailable' : data.limited ? null : 'changeRequest.prefEmailConfirmNote';
+  const signInNote = data.limited && (data.memberEmails === 'off' || data.newsletter === 'off');
+  const tableAttrs = `class="prefs-table" data-saving="${escapeHtml(t(locale, 'changeRequest.prefsSaving'))}" data-saved="${escapeHtml(t(locale, 'changeRequest.prefsSaved'))}"`;
 
-  const rows: string[] = [];
-  if (data.memberEmails !== 'unknown') {
-    rows.push(settingRow('memberEmails', 'emailSettings.memberEmailsLabel', 'emailSettings.memberEmailsHelp', data.memberEmails, lockOn(data.memberEmails), locale));
-  }
-  rows.push(settingRow('newsletter', 'emailSettings.newsletterLabel', 'emailSettings.newsletterHelp', newsletterValue, data.newsletter === 'unavailable' ? 'all' : lockOn(newsletterValue), locale));
-
-  // The setting couldn't be read: no switch to show, but an opt-out saves whatever Monday is
-  // doing, so the one action someone came for is still here. Its own form, outside .prefs-form,
-  // whose submit button the tab script's stylesheet hides.
-  const unsubscribe = data.memberEmails === 'unknown' ? unsubscribeForm(data.donorItemId, locale) : '';
-
+  // One form per switch, so a change posts that switch alone: a tab left open can't re-send a
+  // stale value for the other one. With the member-emails setting unreadable there is no switch
+  // to show, but an opt-out saves whatever Monday is doing, so the one action someone came for
+  // is still here (memberEmailsForm renders the Unsubscribe button).
   return `
     <h1>${escapeHtml(t(locale, 'emailSettings.heading'))}</h1>
     <p>${escapeHtml(t(locale, 'emailSettings.intro'))}</p>
     ${status.length === 0 ? '' : `<p class="email-settings-status" role="status">${status.map(escapeHtml).join(' ')}</p>`}
-    ${unsubscribe}
+    ${memberEmailsForm(data.donorItemId, data.memberEmails, locale, data.limited)}
     <form class="prefs-form" action="${action}" method="post">
       ${donorField}
-      <table class="prefs-table" data-saving="${escapeHtml(t(locale, 'changeRequest.prefsSaving'))}" data-saved="${escapeHtml(t(locale, 'changeRequest.prefsSaved'))}">
-        <tbody>${rows.join('')}</tbody>
+      <table ${tableAttrs}>
+        <tbody>${settingRow('newsletter', 'emailSettings.newsletterLabel', 'emailSettings.newsletterHelp', newsletterValue, newsletterLock, locale)}</tbody>
       </table>
-      <p class="prefs-note">${escapeHtml(t(locale, data.newsletter === 'unavailable' ? 'emailSettings.newsletterUnavailable' : data.limited ? 'emailSettings.signInToTurnOn' : 'changeRequest.prefEmailConfirmNote'))}</p>
+      ${newsletterNote === null ? '' : `<p class="prefs-note">${escapeHtml(t(locale, newsletterNote))}</p>`}
       <button type="submit">${escapeHtml(t(locale, 'emailSettings.save'))}</button>
     </form>
+    ${signInNote ? `<p class="prefs-note">${escapeHtml(t(locale, 'emailSettings.signInToTurnOn'))}</p>` : ''}
     ${data.limited ? `<p><a href="/?next=${encodeURIComponent(`/${locale}/portal/info`)}">${escapeHtml(t(locale, 'emailSettings.signIn'))}</a></p>` : `<p><a href="/${locale}/portal/info">${escapeHtml(t(locale, 'letters.backToPortal'))}</a></p>`}
     <script src="${PORTAL_TABS_JS_ASSET.path}" defer></script>
   `;

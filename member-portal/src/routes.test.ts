@@ -4892,13 +4892,57 @@ describe('/:locale/portal/email-settings (the page an email link opens)', () => 
     expect(memberEmails.turnOff).toHaveBeenCalledWith('5', null, 'portal');
   });
 
-  it('writes nothing when the posted setting is already the current one', async () => {
-    const memberEmails = fakeMemberEmails({ state: vi.fn(async () => ({ off: true })) });
+  it('saves an opt-out at once, without first reading the current setting from Monday', async () => {
+    const memberEmails = fakeMemberEmails({ state: vi.fn(async () => { throw new Error('monday hanging'); }) });
     const { app, cookie } = await withSession('email', { memberEmails });
     const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'off' }, true);
+    expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ memberEmails: 'off' });
-    expect(memberEmails.turnOff).not.toHaveBeenCalled();
+    expect(memberEmails.turnOff).toHaveBeenCalledTimes(1);
+    expect(memberEmails.state).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when asked to turn on what is already on', async () => {
+    const { app, cookie, memberEmails } = await withSession('full');
+    const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'on' }, true);
+    expect(await res.json()).toEqual({ memberEmails: 'on' });
     expect(memberEmails.turnOn).not.toHaveBeenCalled();
+  });
+
+  it('gives each switch its own form, so a change posts that switch alone', async () => {
+    const { app, cookie } = await withSession('email');
+    const html = await (await app.request(PATH, { headers: { Cookie: cookie } })).text();
+    const forms = html.split('<form class="prefs-form"').slice(1).map((part) => part.slice(0, part.indexOf('</form>')));
+    expect(forms).toHaveLength(2);
+    expect(forms[0]).toContain('name="memberEmails"');
+    expect(forms[0]).not.toContain('name="newsletter"');
+    expect(forms[1]).toContain('name="newsletter"');
+    expect(forms[1]).not.toContain('name="memberEmails"');
+    for (const form of forms) expect(form).toContain('<input type="hidden" name="donorItemId" value="5" />');
+  });
+
+  // Monday failing after the page loaded must not turn a saved opt-out into an error about
+  // something else.
+  it.each(['email', 'full'] as const)('reports a saved opt-out on its own when the newsletter cannot be read (%s session)', async (scope) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const monday = fakeMonday({});
+    (monday.getDonorContactInfo as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('monday: HTTP 500'));
+    const { app, cookie, memberEmails, deps } = await withSession(scope, { monday });
+
+    const json = await post(app, cookie, { donorItemId: '5', memberEmails: 'off', newsletter: 'off' }, true);
+    expect(json.status).toBe(503);
+    expect(await json.json()).toEqual({ memberEmails: 'off', newsletter: 'unavailable' });
+    expect(memberEmails.turnOff).toHaveBeenCalledTimes(1);
+    expect(deps.changeQueue.send).not.toHaveBeenCalled();
+
+    const page = await post(app, cookie, { donorItemId: '5', memberEmails: 'off', newsletter: 'on' });
+    const html = await page.text();
+    expect(html).toContain("You won&#39;t get member emails from SVBC.");
+    expect(html).toContain("The newsletter setting can&#39;t be changed right now.");
+    // Not refused as an attempt to turn something on (the hint under the switches may still say
+    // how to turn member emails back on, now that they are off).
+    expect(page.status).not.toBe(403);
+    expect(/<p class="email-settings-status" role="status">([^<]*)<\/p>/.exec(html)![1]).not.toContain('sign in');
   });
 
   // A link in a forwarded email must not undo someone's opt-out: today's link can only unsubscribe.
@@ -5017,10 +5061,14 @@ describe('/:locale/portal/email-settings (the page an email link opens)', () => 
     expect(html).toMatch(/name="newsletter" value="on"[^>]* disabled/);
     expect(html).toContain("The newsletter setting can&#39;t be changed right now.");
 
+    // Not a 200: the tab script shows "Saved" for any JSON success, and the newsletter wasn't.
     const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'off', newsletter: 'off' }, true);
+    expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ memberEmails: 'off', newsletter: 'unavailable' });
     expect(deps.changeQueue.send).not.toHaveBeenCalled();
     expect(memberEmails.turnOff).toHaveBeenCalledTimes(1);
+    // The member-emails switch alone, as its own form posts it, is a plain success.
+    expect((await post(app, cookie, { donorItemId: '5', memberEmails: 'off' }, true)).status).toBe(200);
   });
 
   it('shows the newsletter as unavailable when the person cannot be read from Monday', async () => {
@@ -5038,7 +5086,9 @@ describe('/:locale/portal/email-settings (the page an email link opens)', () => 
   it('shows the newsletter as unavailable, and files nothing, where the email preference is not configured', async () => {
     const { app, cookie, deps } = await withSession('email', { config });
     expect(await (await app.request(PATH, { headers: { Cookie: cookie } })).text()).toMatch(/name="newsletter" value="on"[^>]* disabled/);
-    expect(await (await post(app, cookie, { donorItemId: '5', newsletter: 'off' }, true)).json()).toEqual({ newsletter: 'unavailable' });
+    const res = await post(app, cookie, { donorItemId: '5', newsletter: 'off' }, true);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ newsletter: 'unavailable' });
     expect(deps.changeQueue.send).not.toHaveBeenCalled();
   });
 
