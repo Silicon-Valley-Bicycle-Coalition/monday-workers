@@ -186,6 +186,7 @@
       "fromName": "Silicon Valley Bicycle Coalition",
       "replyTo": "membership@bikesiliconvalley.org",
       "unsubscribeBaseUrl": "https://svbc-mailchimp-sync-sandbox.svbc-account.workers.dev",
+      "preferencesBaseUrl": "https://member.sandbox.bikesiliconvalley.org",
       "sandboxSink": "sandbox@bikesiliconvalley.org"
     },
     "maxSendsPerRun": 100,
