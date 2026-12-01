@@ -153,7 +153,8 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
        It reads People and prints, per stage, how many emails the first run would send. It writes
        nothing and calls only Monday. The counts are an **upper bound**: it can't see the ledger, so
        anyone already emailed is still counted, and it can't tell a late welcome from an on-time one.
-       `--from` is the cursor's next day, if a cursor exists
+       `--from` is the stored value **plus one day**, if a cursor exists (the query returns `2026-12-03`,
+       pass `--from 2026-12-04`)
        (`npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT value FROM stewardship_state"`);
        without it the window starts at `catchUpFrom`. If the numbers look wrong, stop. **Never preview by
        running the Worker with writes `off`:** that advances the cursor and drops the backlog.

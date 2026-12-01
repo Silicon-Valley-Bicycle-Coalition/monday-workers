@@ -484,7 +484,7 @@ days after Member Since; welcome 2 only on its normal window and never after a l
 advances only after a run with nothing deferred and no rejected or render-failed send; under `off` it
 always advances (missed emails are dropped), while `hold`/`unknown` and `send: false` leave it, so the
 next good run catches up. `node scripts/stewardship-preview.mjs --config config/<env>.json [--from
-YYYY-MM-DD]` is a read-only preview of the first run (upper bound: it can't see the ledger); run it
+YYYY-MM-DD]` (`--from` is the stored cursor plus one day) is a read-only preview of the first run (upper bound: it can't see the ledger); run it
 before the first production run with catch-up, and never preview by running with writes `off`. A
 renewal label is cleared once the person renews, so next year's reminders start fresh; this is a
 label change only. Someone who renews between reminders gets no further one: each email is decided
