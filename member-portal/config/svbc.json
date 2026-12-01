@@ -60,6 +60,7 @@
     "emailMaxAttempts": 5,
     "emailDailyMax": 10,
     "codeFailuresPerAddressDaily": 10,
+    "codeFailuresGlobalHourlyAlert": 50,
     "attemptRetentionHours": 24
   },
   "taxLetter": {

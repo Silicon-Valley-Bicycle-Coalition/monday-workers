@@ -310,6 +310,8 @@ export interface Config {
     emailDailyMax: number;
     // Wrong sign-in codes allowed per address per rolling 24 hours.
     codeFailuresPerAddressDaily: number;
+    // Wrong sign-in codes across all addresses in a rolling hour that log an alert (verifyCode).
+    codeFailuresGlobalHourlyAlert: number;
     // How long login_attempts rows (hashed addresses, donor or not) survive the daily purge.
     // The daily cap reads back 24 hours, so this must be at least that (validated).
     attemptRetentionHours: number;

@@ -2,6 +2,7 @@ import type { MagicLinkTokenStore } from '../db/tokens';
 import type { CodeFailureStore } from '../db/codeFailures';
 import { sha256Hex } from '../crypto/hash';
 import { secretsMatch } from '../crypto/secretsMatch';
+import { errorText } from '../logSafe';
 import { startSession, type StartSessionDeps } from './session';
 
 // Tries one request's code may take, right or wrong.
@@ -14,6 +15,8 @@ export interface VerifyCodeDeps extends StartSessionDeps {
   tokenStore: MagicLinkTokenStore;
   codeFailureStore: CodeFailureStore;
   codeFailuresPerAddressDaily: number;
+  // Wrong codes across all addresses in an hour that log an alert (rateLimit.codeFailuresGlobalHourlyAlert).
+  codeFailuresGlobalHourlyAlert: number;
 }
 
 // requestId is the raw id the sign-in form carried; null for anything that isn't a live, matching
@@ -38,6 +41,7 @@ export async function verifyCode(requestId: string, code: string, deps: VerifyCo
   const usable = attempt !== null && attempt.failureSlot !== null;
   const matched = await secretsMatch(presented, usable ? attempt.codeHash : NO_CODE);
   if (!usable || !matched) {
+    await alertOnGlobalFailures(deps, now);
     return null;
   }
   // A wrong guess kept the slot the store reserved; a right one gives it back.
@@ -48,4 +52,25 @@ export async function verifyCode(requestId: string, code: string, deps: VerifyCo
     return null;
   }
   return startSession(consumed, deps);
+}
+
+// The per-address cap stops guessing one address's code; this watches for guessing spread across
+// many addresses. It runs on every refusal, with or without a row, so it adds the same D1 read to
+// both and keeps the enumeration guard's timing uniform. Log-only: one console.error (which
+// Workers Observability raises as an issue) when the hour's count reaches the threshold, then
+// again at each further multiple of it, so a sustained spike doesn't log on every guess. A failed
+// count is logged and the refusal stands.
+async function alertOnGlobalFailures(deps: VerifyCodeDeps, now: Date): Promise<void> {
+  const threshold = deps.codeFailuresGlobalHourlyAlert;
+  try {
+    const count = await deps.codeFailureStore.countSince(new Date(now.getTime() - 3_600_000).toISOString());
+    if (count >= threshold && count % threshold === 0) {
+      console.error(
+        `member-portal sign-in alert: ${count} wrong sign-in codes across all addresses in the last hour ` +
+          `(alert threshold ${threshold}); see member-portal/README.md, "Sign-in alert"`
+      );
+    }
+  } catch (err) {
+    console.error(`member-portal sign-in alert: counting wrong codes failed: ${errorText(err)}`);
+  }
 }
