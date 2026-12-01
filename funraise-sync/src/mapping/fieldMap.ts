@@ -18,7 +18,8 @@ export function mapToMondayColumns(
     if (value === undefined) continue;
 
     if (funraiseField === statusField && typeof value === 'string') {
-      value = statusValueMap[value] ?? value;
+      // Own keys only: the value comes from Funraise, and "constructor" must not find Object's.
+      if (Object.prototype.hasOwnProperty.call(statusValueMap, value)) value = statusValueMap[value];
     }
 
     result[mondayColumnId] = value;

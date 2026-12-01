@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { sendFailureAlert } from './alert';
+import { sendFailureAlert, slackText } from './alert';
 
 describe('sendFailureAlert', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -49,5 +49,26 @@ describe('sendFailureAlert', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Slack alert skipped'));
     errorSpy.mockRestore();
+  });
+
+  it('escapes Slack markup in the upstream error and cuts it short', async () => {
+    let text = '';
+    vi.stubGlobal('fetch', vi.fn(async (_url: string | URL, init?: RequestInit) => {
+      text = (JSON.parse(init?.body as string) as { text: string }).text;
+      return new Response('ok', { status: 200 });
+    }));
+    await sendFailureAlert('https://hooks.slack.com/services/test', 'santa-clara', 'Santa Clara', 3, `<!channel> <https://evil.test|click> & ${'x'.repeat(400)}`);
+    expect(text).toContain('&lt;!channel&gt; &lt;https://evil.test|click&gt; &amp;');
+    expect(text).not.toContain('<!channel>');
+    expect(text.endsWith('…')).toBe(true);
+    expect(slackText('a & b')).toBe('a &amp; b');
+  });
+
+  it('logs only the error class when the POST throws', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed for https://hooks.slack.com/services/SECRET'); }));
+    await sendFailureAlert('https://hooks.slack.com/services/SECRET', 's', 'S', 3, 'boom');
+    expect(String(error.mock.calls[0]![0])).toBe('svbc-calendars: Slack alert POST threw: TypeError');
+    error.mockRestore();
   });
 });

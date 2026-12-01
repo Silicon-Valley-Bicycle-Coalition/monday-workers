@@ -17,6 +17,12 @@ describe('mapToMondayColumns', () => {
     expect(result).toEqual({ numeric_col: 100, status_col: 'Received' });
   });
 
+  it('looks a status up among the map\'s own keys only', () => {
+    for (const status of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(mapToMondayColumns({ status }, config)).toEqual({ status_col: status });
+    }
+  });
+
   it('drops any field not present in columnMap', () => {
     const result = mapToMondayColumns({ amount: 100, secretField: 'nope' }, config);
     expect(result).not.toHaveProperty('secretField');
