@@ -8,8 +8,12 @@ export function getPath(obj: Record<string, unknown>, path: string): unknown {
   }, obj);
 }
 
+// Path segments that would reach Object.prototype instead of a field of the record.
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function setPath(obj: Record<string, unknown>, path: string, value: unknown): void {
   const parts = path.split('.');
+  if (parts.some((part) => UNSAFE_KEYS.has(part))) throw new Error(`fieldMap: unsafe path "${path}"`);
   let cursor = obj;
   for (let i = 0; i < parts.length - 1; i++) {
     const key = parts[i]!;

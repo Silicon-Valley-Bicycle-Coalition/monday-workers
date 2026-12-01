@@ -90,7 +90,7 @@ export const DEFAULT_PII_KEYS: readonly string[] = ['name', 'email', 'phone', 'a
 export const FREE_TEXT_KEYS: readonly string[] = ['body', 'text', 'html', 'message', 'description', 'note'];
 
 // Same pattern as logSafe.ts's redactEmails.
-const EMAIL_PATTERN = /[^\s"'<>()[\]{},;:]+@[^\s"'<>()[\]{},;:]+\.[a-z]{2,}/gi;
+const EMAIL_PATTERN = /[^\s@"'<>()[\]{},;:]{1,64}@[^\s@"'<>()[\]{},;:]{1,255}\.[a-z]{2,}/gi;
 
 function keyMatches(key: string, needles: readonly string[]): boolean {
   const lower = key.toLowerCase();

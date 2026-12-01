@@ -77,6 +77,14 @@ describe('mapMondayToQbCustomerFields', () => {
     expect(result).toEqual({ PrimaryEmailAddr: { Address: 'new@co.com' } });
   });
 
+  it('refuses a target path that would reach Object.prototype', () => {
+    for (const path of ['__proto__.polluted', 'constructor.prototype.polluted', 'Notes.__proto__']) {
+      const unsafe = { ...config, quickbooksSync: { ...config.quickbooksSync, customerCreateFieldMap: { text_col: path } } };
+      expect(() => mapMondayToQbCustomerFields({ text_col: 'x' }, unsafe)).toThrow(/unsafe path/);
+    }
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
   it('combines flat and nested fields from one payload', () => {
     const result = mapMondayToQbCustomerFields({ text_col: 'New Co', email_col: 'new@co.com' }, config);
     expect(result).toEqual({ DisplayName: 'New Co', PrimaryEmailAddr: { Address: 'new@co.com' } });

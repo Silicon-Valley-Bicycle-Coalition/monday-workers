@@ -1,5 +1,5 @@
 // Same pattern as flags.ts's EMAIL_PATTERN and scripts/check-log-safety.mjs's redactEmails.
-const EMAIL_PATTERN = /[^\s"'<>()[\]{},;:]+@[^\s"'<>()[\]{},;:]+\.[a-z]{2,}/gi;
+const EMAIL_PATTERN = /[^\s@"'<>()[\]{},;:]{1,64}@[^\s@"'<>()[\]{},;:]{1,255}\.[a-z]{2,}/gi;
 const MAX_LENGTH = 300;
 
 /** `text` with email-shaped substrings replaced by `[email]`, cut to 300 characters. */
