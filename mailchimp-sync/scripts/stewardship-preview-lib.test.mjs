@@ -27,6 +27,12 @@ describe('summarize', () => {
       byStage: { renewalDayOf: 2, welcomeDayAfter: 1 }, cleared: 1, late: 2, runs: 2,
     });
   });
+  it('never counts the lapsed email late, as run.ts does: it ignores the window', () => {
+    const writes = [w('lapsed', '2026-11-10'), w('renewalDayOf', '2026-11-20')];
+    expect(summarize(writes, { today: '2026-11-30', catchUpDays: 2, maxSendsPerRun: 10 })).toMatchObject({
+      byStage: { lapsed: 1, renewalDayOf: 1 }, late: 1,
+    });
+  });
   it('has no runs when nothing sends', () => {
     expect(summarize([], { today: '2026-11-30', catchUpDays: 2, maxSendsPerRun: 100 }).runs).toBe(0);
   });
