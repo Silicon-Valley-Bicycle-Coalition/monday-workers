@@ -319,4 +319,5 @@ export const ko: Record<TranslationKey, string> = {
   'emailSettings.savedOn': "회원 이메일이 다시 켜졌습니다.",
   'emailSettings.savedHeld': "지금은 회원 이메일을 다시 켤 수 없습니다. 나중에 다시 시도해 주세요.",
   'emailSettings.newsletterSaved': "뉴스레터 설정이 저장되었습니다.",
+  'emailSettings.signInToTurnOn': "이메일을 다시 켜려면 로그인하세요.",
 } satisfies Record<TranslationKey, string>;

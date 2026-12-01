@@ -319,4 +319,5 @@ export const ja: Record<TranslationKey, string> = {
   'emailSettings.savedOn': "会員向けメールを再びオンにしました。",
   'emailSettings.savedHeld': "会員向けメールを今はオンに戻せませんでした。後でもう一度お試しください。",
   'emailSettings.newsletterSaved': "ニュースレターの設定を保存しました。",
+  'emailSettings.signInToTurnOn': "メールを再びオンにするには、サインインしてください。",
 } satisfies Record<TranslationKey, string>;

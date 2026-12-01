@@ -319,4 +319,5 @@ export const es: Record<TranslationKey, string> = {
   'emailSettings.savedOn': "Los correos para miembros están activados de nuevo.",
   'emailSettings.savedHeld': "No pudimos reactivar los correos para miembros en este momento. Por favor intenta más tarde.",
   'emailSettings.newsletterSaved': "Configuración del boletín guardada.",
+  'emailSettings.signInToTurnOn': "Para volver a activar los correos, inicia sesión.",
 } satisfies Record<TranslationKey, string>;

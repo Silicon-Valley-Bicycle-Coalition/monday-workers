@@ -232,3 +232,45 @@ describe('changeRequestFormView — employer', () => {
     expect(html).not.toContain('<dt>Employer</dt>');
   });
 });
+
+describe('changeRequestFormView: the member emails switch', () => {
+  const sam = { ...sampleDonor, id: 'donor-2', name: 'Sam' };
+
+  it('puts the preferences in a section an email link can jump to', () => {
+    expect(changeRequestFormView([sampleDonor], 'en', ['emailOptOut'], { memberEmails: { 'donor-1': 'on' } })).toContain('<div id="email-settings">');
+  });
+
+  it('gives each person a member-emails form that posts to email settings, showing their own state', () => {
+    const html = changeRequestFormView([sampleDonor, sam], 'en', ['emailOptOut'], { memberEmails: { 'donor-1': 'on', 'donor-2': 'off' } });
+    const forms = html.split('<form class="prefs-form" action="/en/portal/email-settings" method="post">').slice(1).map((part) => part.slice(0, part.indexOf('</form>')));
+    expect(forms).toHaveLength(2);
+    expect(forms[0]).toContain('<input type="hidden" name="donorItemId" value="donor-1" />');
+    expect(forms[0]).toMatch(/name="memberEmails" value="on"[^>]* checked/);
+    expect(forms[1]).toContain('<input type="hidden" name="donorItemId" value="donor-2" />');
+    expect(forms[1]).toMatch(/name="memberEmails" value="off"[^>]* checked/);
+    // The newsletter is the existing Email preference row, not repeated here.
+    expect(forms[0]).not.toContain('name="newsletter"');
+    // Row header ids are unique per person.
+    expect(html).toContain('id="email-setting-memberEmails-donor-1"');
+    expect(html).toContain('id="email-setting-memberEmails-donor-2"');
+  });
+
+  it('offers Unsubscribe, with no switch, for a person whose setting could not be read', () => {
+    const html = changeRequestFormView([sampleDonor], 'en', ['emailOptOut'], { memberEmails: { 'donor-1': 'unknown' } });
+    expect(html).toContain('<button type="submit" name="memberEmails" value="off">Unsubscribe from member emails</button>');
+    expect(html).not.toContain('name="memberEmails" value="on"');
+    expect(html).toContain(escapeHtml(t('en', 'emailSettings.stateUnknown')));
+  });
+
+  it('shows no member-emails form without the binding, leaving the tab as it was', () => {
+    const without = changeRequestFormView([sampleDonor], 'en', ['emailOptOut']);
+    expect(without).not.toContain('name="memberEmails"');
+    expect(changeRequestFormView([sampleDonor], 'en', ['emailOptOut'], { memberEmails: null })).toBe(without);
+  });
+
+  it('shows the switch even when no other preference is configured', () => {
+    const html = changeRequestFormView([sampleDonor], 'en', [], { memberEmails: { 'donor-1': 'on' } });
+    expect(html).toContain('name="memberEmails"');
+    expect(html).not.toContain('/portal/change-request/preferences');
+  });
+});

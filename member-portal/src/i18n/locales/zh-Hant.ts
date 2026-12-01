@@ -319,4 +319,5 @@ export const zhHant: Record<TranslationKey, string> = {
   'emailSettings.savedOn': "會員郵件已重新開啟。",
   'emailSettings.savedHeld': "我們暫時無法重新開啟會員郵件。請稍後再試。",
   'emailSettings.newsletterSaved': "電子報設定已儲存。",
+  'emailSettings.signInToTurnOn': "如需重新開啟郵件，請先登入。",
 } satisfies Record<TranslationKey, string>;

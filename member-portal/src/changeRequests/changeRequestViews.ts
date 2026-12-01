@@ -1,3 +1,4 @@
+import { memberEmailsForm } from '../emailSettings/views';
 import { escapeHtml } from '../views';
 import type { DonorContactInfo, PrefField } from '../types';
 import type { SubmitResult } from './submitChangeRequest';
@@ -58,10 +59,15 @@ function prefRow(donorId: string, field: PrefField, optedOut: boolean, locale: L
 }
 
 // With the tab script each change saves as it's made (no button); without it, the form posts.
-function donorPreferencesForm(donor: DonorContactInfo, prefFields: PrefField[], locale: Locale, household: boolean): string {
+// `memberEmails` (this person's Member emails setting, when mailchimp-sync is bound) leads, as its
+// own form posting to the email-settings route (src/emailSettings/).
+function donorPreferencesForm(donor: DonorContactInfo, prefFields: PrefField[], locale: Locale, household: boolean, memberEmails: MemberEmailsState | undefined): string {
+  const members = memberEmails === undefined ? '' : memberEmailsForm(donor.id, memberEmails, locale);
+  if (prefFields.length === 0) return `<section>${personHeading(donor, household)}${members}</section>`;
   return `
     <section>
       ${personHeading(donor, household)}
+      ${members}
       <form class="prefs-form" action="/${locale}/portal/change-request/preferences" method="post">
         <input type="hidden" name="donorItemId" value="${escapeHtml(donor.id)}" />
         <table class="prefs-table" data-saving="${escapeHtml(t(locale, 'changeRequest.prefsSaving'))}" data-saved="${escapeHtml(t(locale, 'changeRequest.prefsSaved'))}">
@@ -74,12 +80,15 @@ function donorPreferencesForm(donor: DonorContactInfo, prefFields: PrefField[], 
   `;
 }
 
-function preferencesSection(donors: DonorContactInfo[], prefFields: PrefField[], locale: Locale): string {
-  if (prefFields.length === 0) return '';
+// id="email-settings": where an email's unsubscribe link lands a member who is already signed in.
+function preferencesSection(donors: DonorContactInfo[], prefFields: PrefField[], locale: Locale, memberEmails: Record<string, MemberEmailsState> | null): string {
+  if (prefFields.length === 0 && memberEmails === null) return '';
   return `
+    <div id="email-settings">
     <h2>${escapeHtml(t(locale, 'changeRequest.prefsSectionHeading'))}</h2>
     <p>${escapeHtml(t(locale, 'changeRequest.prefsIntro'))}</p>
-    ${donors.map((d) => donorPreferencesForm(d, prefFields, locale, donors.length > 1)).join('')}
+    ${donors.map((d) => donorPreferencesForm(d, prefFields, locale, donors.length > 1, memberEmails?.[d.id])).join('')}
+    </div>
   `;
 }
 
@@ -92,7 +101,12 @@ function contactField(name: string, label: TranslationKey, value: string, locale
         </label>`;
 }
 
+export type MemberEmailsState = 'on' | 'off' | 'unknown';
+
 export interface ContactFormOptions {
+  // Each person's Member emails setting, by donor id; null or absent hides the switch (the
+  // MEMBER_EMAILS binding isn't there).
+  memberEmails?: Record<string, MemberEmailsState> | null;
   employerField?: EmployerFieldMode;
   // The donor whose dialog renders already open: ?change=<id> (the no-script path; any other
   // value opens the first person's), or the first person for an emailed ?field=employer.
@@ -144,7 +158,7 @@ export function changeRequestFormView(donors: DonorContactInfo[], locale: Locale
   return `
     <h2 class="visually-hidden">${escapeHtml(t(locale, 'profile.detailsHeading'))}</h2>
     ${donors.map((d, i) => personContact(d, i, household, locale, options)).join('')}
-    ${preferencesSection(donors, prefFields, locale)}
+    ${preferencesSection(donors, prefFields, locale, options.memberEmails ?? null)}
   `;
 }
 

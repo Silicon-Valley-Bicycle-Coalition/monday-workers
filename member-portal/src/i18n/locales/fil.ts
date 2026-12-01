@@ -319,4 +319,5 @@ export const fil: Record<TranslationKey, string> = {
   'emailSettings.savedOn': "Naka-on na muli ang mga email para sa miyembro.",
   'emailSettings.savedHeld': "Hindi namin ma-on muli ang mga email para sa miyembro sa ngayon. Pakisubukan muli mamaya.",
   'emailSettings.newsletterSaved': "Na-save ang setting ng newsletter.",
+  'emailSettings.signInToTurnOn': "Para i-on muli ang mga email, mag-sign in.",
 } satisfies Record<TranslationKey, string>;

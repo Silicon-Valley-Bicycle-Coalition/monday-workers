@@ -325,4 +325,5 @@ export const en = {
   'emailSettings.savedOn': "Member emails are back on.",
   'emailSettings.savedHeld': "We couldn't turn member emails back on just now. Please try again later.",
   'emailSettings.newsletterSaved': "Newsletter setting saved.",
+  'emailSettings.signInToTurnOn': "To turn emails back on, sign in.",
 } as const;

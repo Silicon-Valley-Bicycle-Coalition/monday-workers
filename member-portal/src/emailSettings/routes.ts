@@ -14,6 +14,9 @@
 //   Member Emails Off, through the MEMBER_EMAILS binding) and Newsletter (the same change-request
 //   path as the Profile tab's email preference). The only portal routes an 'email' session
 //   reaches; a full session may use them too. It names nobody and shows no address.
+// - An 'email' session can only opt out. Its link never expires and travels with a forwarded
+//   email, and today's unsubscribe link can do no more than unsubscribe; turning member emails or
+//   the newsletter back on takes a sign-in (403, "To turn emails back on, sign in.").
 // - Turning member emails off always saves (mailchimp-sync records it first, whatever its write
 //   switch or Monday is doing). Turning them back on, and the newsletter, can answer "try later".
 // - Logs carry the item id, stage and outcome: never the token.
@@ -161,7 +164,7 @@ export function mountEmailSettings(app: Hono, deps: AppDeps, helpers: EmailSetti
       return 'unknown';
     }
   }
-  const settingsPage = (c: Context, locale: Locale, data: EmailSettingsData, saved: EmailSettingsSaved = {}, status: 200 | 503 = 200) =>
+  const settingsPage = (c: Context, locale: Locale, data: EmailSettingsData, saved: EmailSettingsSaved = {}, status: 200 | 403 | 503 = 200) =>
     c.html(page(title(locale), emailSettingsView(data, locale, saved), locale, { authenticated: !data.limited }), status);
 
   app.get('/:locale/portal/email-settings', async (c) => {
@@ -208,11 +211,15 @@ export function mountEmailSettings(app: Hono, deps: AppDeps, helpers: EmailSetti
     // request is carried out as asked.
     const saved: EmailSettingsSaved = {};
     let members: EmailSettingsData['memberEmails'] | null = null;
-    let membersResult: 'off' | 'on' | 'held' | undefined;
+    let membersResult: 'off' | 'on' | 'held' | 'sign-in' | undefined;
     if (wantMembers !== null) {
       members = await memberEmailsState(memberEmails, donorItemId);
       if (members === wantMembers) {
         membersResult = wantMembers;
+      } else if (wantMembers === 'on' && limited) {
+        // Also when the state is unknown: only a setting known to be on already is left alone.
+        membersResult = 'sign-in';
+        saved.signIn = true;
       } else if (wantMembers === 'off') {
         try {
           await memberEmails.turnOff(donorItemId, limited ? session.linkStage : null, limited ? 'link' : 'portal');
@@ -232,7 +239,7 @@ export function mountEmailSettings(app: Hono, deps: AppDeps, helpers: EmailSetti
         membersResult = saved.memberEmails = result;
         if (result === 'on') members = 'on';
       }
-      log(membersResult === 'held' ? 'warn' : 'log', 'member-emails', { itemId: donorItemId, result: membersResult, changed: saved.memberEmails !== undefined, scope: session.scope });
+      log(membersResult === 'held' || membersResult === 'sign-in' ? 'warn' : 'log', 'member-emails', { itemId: donorItemId, result: membersResult, changed: saved.memberEmails !== undefined, scope: session.scope });
     }
 
     // Newsletter: the Profile tab's email preference, and nothing else from the body.
@@ -241,6 +248,9 @@ export function mountEmailSettings(app: Hono, deps: AppDeps, helpers: EmailSetti
     if (wantNewsletter !== null) {
       if (!newsletterEnabled() || mode !== 'on') {
         newsletterResult = 'unavailable';
+      } else if (wantNewsletter === 'on' && limited && (await newsletterState(donorItemId, mode)) !== 'on') {
+        newsletterResult = 'sign-in';
+        saved.signIn = true;
       } else {
         const result = await submitPreferences(session.donorItemIds, { donorItemId, prefs: { emailOptOut: wantNewsletter === 'off' } }, {
           monday: deps.monday,
@@ -253,15 +263,16 @@ export function mountEmailSettings(app: Hono, deps: AppDeps, helpers: EmailSetti
       }
     }
 
-    const held = membersResult === 'held';
+    // Not a success for a refused or held opt-in: the tab script then submits the form for real,
+    // and the page says why.
+    const status = saved.signIn === true ? 403 : membersResult === 'held' ? 503 : 200;
     if (wantsJson) {
-      // 503 for a held opt-in: the tab script then submits the form for real, and the page says so.
-      return c.json({ ...(membersResult === undefined ? {} : { memberEmails: membersResult }), ...(newsletterResult === undefined ? {} : { newsletter: newsletterResult }) }, held ? 503 : 200);
+      return c.json({ ...(membersResult === undefined ? {} : { memberEmails: membersResult }), ...(newsletterResult === undefined ? {} : { newsletter: newsletterResult }) }, status);
     }
     const [membersNow, newsletterNow] = await Promise.all([
       members ?? memberEmailsState(memberEmails, donorItemId),
       newsletterState(donorItemId, mode),
     ]);
-    return settingsPage(c, locale, { donorItemId, memberEmails: membersNow, newsletter: newsletterNow, limited }, saved, held ? 503 : 200);
+    return settingsPage(c, locale, { donorItemId, memberEmails: membersNow, newsletter: newsletterNow, limited }, saved, status);
   });
 }

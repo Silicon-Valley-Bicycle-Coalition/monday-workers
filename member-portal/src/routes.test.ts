@@ -4901,9 +4901,71 @@ describe('/:locale/portal/email-settings (the page an email link opens)', () => 
     expect(memberEmails.turnOn).not.toHaveBeenCalled();
   });
 
-  it('turns member emails back on', async () => {
+  // A link in a forwarded email must not undo someone's opt-out: today's link can only unsubscribe.
+  describe('an email session can only opt out', () => {
+    const optedOut = (emailOptOut: boolean) => {
+      const monday = fakeMonday({});
+      (monday.getDonorContactInfo as ReturnType<typeof vi.fn>).mockImplementation(async (id: string) => ({ id, name: 'Jane', email: 'j@example.org', address: '', phone: '', preferredLanguage: '', employer: '', emailOptOut, smsOptOut: false, doNotMail: false }));
+      return monday;
+    };
+
+    it('refuses to turn member emails back on, and says to sign in', async () => {
+      const memberEmails = fakeMemberEmails({ state: vi.fn(async () => ({ off: true })) });
+      const { app, cookie } = await withSession('email', { memberEmails });
+      const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'on' });
+      expect(res.status).toBe(403);
+      const html = await res.text();
+      expect(html).toContain('To turn emails back on, sign in.');
+      expect(checked(html, 'memberEmails')).toBe('off');
+      const json = await post(app, cookie, { donorItemId: '5', memberEmails: 'on' }, true);
+      expect(json.status).toBe(403);
+      expect(await json.json()).toEqual({ memberEmails: 'sign-in' });
+      expect(memberEmails.turnOn).not.toHaveBeenCalled();
+    });
+
+    it('refuses to turn member emails on when their state cannot be read', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const memberEmails = fakeMemberEmails({ state: vi.fn(async () => { throw new Error('down'); }) });
+      const { app, cookie } = await withSession('email', { memberEmails });
+      expect((await post(app, cookie, { donorItemId: '5', memberEmails: 'on' })).status).toBe(403);
+      expect(memberEmails.turnOn).not.toHaveBeenCalled();
+    });
+
+    it('refuses to resubscribe the newsletter, filing nothing', async () => {
+      const { app, cookie, deps } = await withSession('email', { monday: optedOut(true) });
+      const res = await post(app, cookie, { donorItemId: '5', newsletter: 'on' }, true);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ newsletter: 'sign-in' });
+      expect(deps.changeQueue.send).not.toHaveBeenCalled();
+    });
+
+    it('shows a switch that is off with On disabled, and how to turn it back on', async () => {
+      const memberEmails = fakeMemberEmails({ state: vi.fn(async () => ({ off: true })) });
+      const { app, cookie } = await withSession('email', { memberEmails, monday: optedOut(true) });
+      const html = await (await app.request(PATH, { headers: { Cookie: cookie } })).text();
+      expect(html).toMatch(/name="memberEmails" value="on"[^>]* disabled/);
+      expect(html).toMatch(/name="newsletter" value="on"[^>]* disabled/);
+      expect(html).not.toMatch(/name="(memberEmails|newsletter)" value="off"[^>]* disabled/);
+      expect(html).toContain('To turn emails back on, sign in.');
+    });
+
+    it('leaves On enabled while a switch is on, so a slip before leaving the page can be put right', async () => {
+      const { app, cookie } = await withSession('email', { monday: optedOut(false) });
+      const html = await (await app.request(PATH, { headers: { Cookie: cookie } })).text();
+      expect(html).not.toMatch(/name="(memberEmails|newsletter)"[^>]* disabled/);
+    });
+
+    it('still lets a signed-in member resubscribe the newsletter', async () => {
+      const { app, cookie, deps } = await withSession('full', { monday: optedOut(true) });
+      const res = await post(app, cookie, { donorItemId: '5', newsletter: 'on' }, true);
+      expect(await res.json()).toEqual({ newsletter: 'submitted' });
+      expect(deps.changeQueue.send).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('turns member emails back on for a signed-in member', async () => {
     const memberEmails = fakeMemberEmails({ state: vi.fn(async () => ({ off: true })) });
-    const { app, cookie } = await withSession('email', { memberEmails });
+    const { app, cookie } = await withSession('full', { memberEmails });
     const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'on' });
     expect(memberEmails.turnOn).toHaveBeenCalledWith('5');
     expect(await res.text()).toContain('Member emails are back on.');
@@ -4911,7 +4973,7 @@ describe('/:locale/portal/email-settings (the page an email link opens)', () => 
 
   it('says try again later when turning back on is held: 503, as JSON too', async () => {
     const memberEmails = fakeMemberEmails({ state: vi.fn(async () => ({ off: true })), turnOn: vi.fn(async () => 'held' as const) });
-    const { app, cookie } = await withSession('email', { memberEmails });
+    const { app, cookie } = await withSession('full', { memberEmails });
     const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'on' });
     expect(res.status).toBe(503);
     const html = await res.text();

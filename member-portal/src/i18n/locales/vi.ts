@@ -319,4 +319,5 @@ export const vi: Record<TranslationKey, string> = {
   'emailSettings.savedOn': "Email dành cho thành viên đã được bật lại.",
   'emailSettings.savedHeld': "Hiện chúng tôi chưa thể bật lại email dành cho thành viên. Vui lòng thử lại sau.",
   'emailSettings.newsletterSaved': "Đã lưu cài đặt bản tin.",
+  'emailSettings.signInToTurnOn': "Để bật lại email, hãy đăng nhập.",
 } satisfies Record<TranslationKey, string>;

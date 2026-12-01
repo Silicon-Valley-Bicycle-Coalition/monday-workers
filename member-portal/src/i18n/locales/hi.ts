@@ -319,4 +319,5 @@ export const hi: Record<TranslationKey, string> = {
   'emailSettings.savedOn': "सदस्य ईमेल फिर से चालू हैं।",
   'emailSettings.savedHeld': "हम अभी सदस्य ईमेल फिर से चालू नहीं कर सके। कृपया बाद में फिर कोशिश करें।",
   'emailSettings.newsletterSaved': "न्यूज़लेटर सेटिंग सहेज ली गई।",
+  'emailSettings.signInToTurnOn': "ईमेल फिर से चालू करने के लिए साइन इन करें।",
 } satisfies Record<TranslationKey, string>;
