@@ -54,6 +54,17 @@ describe('preview', () => {
     expect(preview([], settings, { today: '2026-11-30', from: '2026-11-30' }).from).toBe('2026-11-28');
     expect(preview([], settings, { today: '2026-11-30', from: '2026-11-29' }).from).toBe('2026-11-28');
   });
+  it('throws naming a column id the items lack, as the Worker does, with no person data', () => {
+    const missing = item();
+    delete missing.amt;
+    expect(() => preview([item(), missing], { ...settings, boardId: 100 }, { today: '2026-11-30' }))
+      .toThrow('stewardship: board 100 has no column "amt"');
+    try {
+      preview([missing], { ...settings, boardId: 100 }, { today: '2026-11-30' });
+    } catch (err) {
+      expect(err.message).not.toMatch(/@|Ann/);
+    }
+  });
   it('uses the configured catch-up start when no --from is given', () => {
     expect(preview([], settings, { today: '2026-11-30' }).from).toBe('2026-11-28');
   });

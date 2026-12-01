@@ -24,6 +24,16 @@ export function toPerson(item, columns) {
   };
 }
 
+// The Worker's readPeople check: a mistyped config id comes back as no column value at all, so an
+// item without one of the configured columns throws (naming the id only) rather than reading as
+// blanks, which would plan nothing and look reassuring.
+export function assertColumns(items, columns, boardId) {
+  const ids = Object.values(columns);
+  for (const item of items) {
+    for (const id of ids) if (!Object.hasOwn(item, id)) throw new Error(`stewardship: board ${boardId} has no column "${id}"`);
+  }
+}
+
 // Counts only. `late` = sends due before the normal window (today less catchUpDays); `runs` = how
 // many capped runs the sends would take.
 export function summarize(writes, { today, catchUpDays, maxSendsPerRun }) {
@@ -49,6 +59,7 @@ export function summarize(writes, { today, catchUpDays, maxSendsPerRun }) {
 // emailed still counts: the result is an upper bound. Contains no address or name.
 export function preview(items, settings, { today, from }) {
   const { plan, columns, maxSendsPerRun } = settings;
+  assertColumns(items, columns, settings.boardId);
   // `from` is the stored cursor's next day: clamp it exactly as the run does (windowFrom).
   const windowStart = windowFrom(from === undefined ? null : addDays(from, -1), plan.catchUpFrom, today, plan.catchUpDays);
   const result = planStewardship(items.map((item) => toPerson(item, columns)), {
