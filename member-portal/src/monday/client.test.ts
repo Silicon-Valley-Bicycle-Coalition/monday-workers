@@ -1350,6 +1350,26 @@ describe('HttpMondayClient.createChangeRequestItem', () => {
     expect(columnValues.text_3).toBe('2 New "Ave"');
     expect(columnValues.date_1).toEqual({ date: '2026-08-24', time: '10:15:30' });
   });
+
+  it('marks formula-like old and new values as text', async () => {
+    let captured: { query: string; variables: Record<string, unknown> } | null = null;
+    const client = makeCapturingClient((body) => {
+      captured = body;
+    });
+    await client.createChangeRequestItem({
+      boardId: 123,
+      columns: { donorLink: 'connect_1', field: 'text_1', oldValue: 'text_2', newValue: 'text_3', submittedAt: 'date_1' },
+      itemName: 'Phone change — Jane Example (#7)',
+      donorItemId: '4567',
+      fieldLabel: 'Phone',
+      oldValue: '+1 408 555 0100',
+      newValue: '=HYPERLINK("https://x.test")',
+      submittedAtISO: '2026-08-24T10:15:30.000Z',
+    });
+    const columnValues = JSON.parse(captured!.variables.columnValues as string) as Record<string, unknown>;
+    expect(columnValues.text_2).toBe("'+1 408 555 0100");
+    expect(columnValues.text_3).toBe(`'=HYPERLINK("https://x.test")`);
+  });
 });
 
 describe('HttpMondayClient.findChangeRequestItem', () => {

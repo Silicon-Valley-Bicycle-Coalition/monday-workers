@@ -553,6 +553,8 @@ Operator setup, in addition to v1/v2 steps:
    **Verify the exact automation payload shape against a real delivery before relying on it in
    production** — this could not be confirmed from a development session without live Monday
    access.
+   The route refuses a delivery whose `boardId` is not `monday.donorsBoardId`; one with no
+   `boardId` is accepted and logged (`carries no boardId`), since the payload shape is unconfirmed.
 3. Set the `LETTER_WEBHOOK_SECRET` Worker secret (`wrangler secret put LETTER_WEBHOOK_SECRET`) —
    must match the `secret` query param used in the webhook URL above.
 
