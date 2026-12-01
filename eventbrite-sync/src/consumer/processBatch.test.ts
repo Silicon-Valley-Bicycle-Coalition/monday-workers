@@ -49,6 +49,7 @@ function fakeEventbrite(order: ReturnType<typeof testOrder> | null): EventbriteC
 function fakeMonday(overrides: Partial<MondayClient> = {}): MondayClient {
   return {
     findItemByColumnValue: vi.fn().mockImplementation(async (boardId: number) => (boardId === 42 ? { id: '55' } : null)),
+    findItemsByColumnValues: vi.fn().mockResolvedValue([]),
     createItem: vi.fn().mockResolvedValue({ id: 'item-1' }),
     changeColumnValues: vi.fn().mockResolvedValue(undefined),
     getItems: vi.fn(), postUpdate: vi.fn(), createTimelineItem: vi.fn(),
