@@ -24,6 +24,24 @@ describe('validateConfig', () => {
     expect(() => validateConfig(cfg)).not.toThrow();
   });
 
+  it('requires newsletterOptIn, and a question and a yes answer before it can be enabled', () => {
+    const cfg = valid();
+    delete cfg.newsletterOptIn;
+    expect(() => validateConfig(cfg)).toThrow('newsletterOptIn.enabled');
+    cfg.newsletterOptIn = { enabled: false, questions: 'Send me news', yesAnswers: [] };
+    expect(() => validateConfig(cfg)).toThrow('newsletterOptIn.questions');
+    cfg.newsletterOptIn = { enabled: false, questions: [], yesAnswers: [1] };
+    expect(() => validateConfig(cfg)).toThrow('newsletterOptIn.yesAnswers');
+    cfg.newsletterOptIn = { enabled: true, questions: [], yesAnswers: ['Yes'] };
+    expect(() => validateConfig(cfg)).toThrow('newsletterOptIn.questions');
+    cfg.newsletterOptIn = { enabled: true, questions: ['Send me news'], yesAnswers: [' '] };
+    expect(() => validateConfig(cfg)).toThrow('newsletterOptIn.yesAnswers');
+    cfg.newsletterOptIn = { enabled: true, questions: ['Send me news'], yesAnswers: ['Yes'] };
+    expect(validateConfig(cfg).newsletterOptIn.enabled).toBe(true);
+    cfg.newsletterOptIn = { enabled: false, questions: [], yesAnswers: [] };
+    expect(validateConfig(cfg).newsletterOptIn.enabled).toBe(false);
+  });
+
   it('requires employerAnswers.enabled to be a boolean', () => {
     const cfg = valid();
     delete cfg.employerAnswers;

@@ -49,7 +49,8 @@ Four independent flows — see the design doc for full sequence diagrams:
    in the audience (they never opted in) is recorded as `skipped` and left out; the write is a
    `PATCH`, which 404s rather than creating, and never sends a `status`, so an unsubscribed or
    cleaned contact stays that way. People join the audience only through Mailchimp's own
-   signup forms, the cutover consent import, or a member's own opt-in on the member portal
+   signup forms, the cutover consent import, an Eventbrite registrant's opt-in (`eventbrite-sync`'s
+   "Newsletter opt-in", off until configured), or a member's own opt-in on the member portal
    (always pending, so Mailchimp's confirm email decides — see
    [Member portal preferences](#member-portal-preferences)). **Exceptions:** a reviewed Do Not
    Solicit unsubscribes the contact — see [Do Not Solicit](#do-not-solicit) below — and so does a

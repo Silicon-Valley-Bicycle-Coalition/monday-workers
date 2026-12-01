@@ -157,6 +157,8 @@ export function validateConfig(raw: unknown): EventbriteSyncConfig {
     throw new Error('config: "employerAnswers.enabled" must be a boolean (false keeps employer answers from being handed to impact-attribution)');
   }
 
+  validateNewsletterOptIn(cfg.newsletterOptIn);
+
   const config = cfg as unknown as EventbriteSyncConfig;
   volunteerBoardMode(config); // a half-configured Volunteers board fails here, at load (and in CI)
   return config;
@@ -329,5 +331,22 @@ function validatePledgeEvent(eventId: string, event: unknown): void {
   }
   if (!Array.isArray(event.consentValues) || event.consentValues.some((value) => typeof value !== 'string')) {
     throw new Error(`config: "${path}.consentValues" must be an array of answer strings`);
+  }
+}
+
+// Consent, so nothing is inferred: enabling it needs the question's exact wording and the answers
+// that mean yes (src/mapping/newsletter.ts). Both lists may be empty while it is off.
+function validateNewsletterOptIn(optIn: unknown): void {
+  if (!isObject(optIn) || typeof optIn.enabled !== 'boolean') {
+    throw new Error('config: "newsletterOptIn.enabled" must be a boolean (false keeps newsletter opt-ins from being handed to mailchimp-sync)');
+  }
+  for (const key of ['questions', 'yesAnswers'] as const) {
+    const list = optIn[key];
+    if (!Array.isArray(list) || list.some((value) => typeof value !== 'string' || value.trim() === '')) {
+      throw new Error(`config: "newsletterOptIn.${key}" must be an array of non-empty strings`);
+    }
+    if (optIn.enabled && list.length === 0) {
+      throw new Error(`config: "newsletterOptIn.${key}" must list at least one entry while newsletterOptIn.enabled is true`);
+    }
   }
 }

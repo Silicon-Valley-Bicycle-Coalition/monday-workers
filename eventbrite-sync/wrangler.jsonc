@@ -68,9 +68,13 @@
   // EMPLOYER_ANSWERS: impact-attribution's EmployerAnswers RPC (GL#127), which employer answers are
   // handed to. Removing the binding switches the hand-over off, like employerAnswers.enabled false
   // (spec "The binding is optional", docs/superpowers/specs/2026-11-17-eventbrite-employer-answers-design.md).
+  // NEWSLETTER: mailchimp-sync's PreferenceSync RPC, which a registrant's newsletter opt-in is
+  // handed to (README "Newsletter opt-in"). It sets the address to pending, so Mailchimp's confirm
+  // email decides. Removing the binding switches it off, like newsletterOptIn.enabled false.
   "services": [
     { "binding": "MONDAY_AUTH", "service": "svbc-monday-auth", "entrypoint": "SyncToken" },
-    { "binding": "EMPLOYER_ANSWERS", "service": "svbc-impact-attribution", "entrypoint": "EmployerAnswers" }
+    { "binding": "EMPLOYER_ANSWERS", "service": "svbc-impact-attribution", "entrypoint": "EmployerAnswers" },
+    { "binding": "NEWSLETTER", "service": "svbc-mailchimp-sync", "entrypoint": "PreferenceSync" }
   ],
   // ── Sandbox environment ───────────────────────────────────────────────────────────────────
   // `wrangler deploy --env sandbox` (npm run deploy:sandbox) deploys svbc-eventbrite-sync-sandbox
@@ -124,7 +128,9 @@
       // EmployerAnswers RPC (GL#127), which employer answers are handed to.
       "services": [
         { "binding": "MONDAY_AUTH", "service": "svbc-monday-auth-sandbox", "entrypoint": "SyncToken" },
-        { "binding": "EMPLOYER_ANSWERS", "service": "svbc-impact-attribution-sandbox", "entrypoint": "EmployerAnswers" }
+        { "binding": "EMPLOYER_ANSWERS", "service": "svbc-impact-attribution-sandbox", "entrypoint": "EmployerAnswers" },
+        // The sandbox mailchimp-sync (the "SVBC Sandbox" audience), for newsletter opt-ins.
+        { "binding": "NEWSLETTER", "service": "svbc-mailchimp-sync-sandbox", "entrypoint": "PreferenceSync" }
       ]
     }
   }

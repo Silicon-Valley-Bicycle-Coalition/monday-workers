@@ -12,6 +12,7 @@ import { stampOf } from './messages';
 import { processPledge } from './processPledge';
 import { processVolunteer } from './processVolunteer';
 import { recordEmployerAnswer } from './employerAnswer';
+import { recordNewsletterOptIn } from './newsletterOptIn';
 import { errorMessage } from '../util/errorMessage';
 import { linkedItemId } from '../util/itemId';
 import type { EventRow } from '../types';
@@ -181,6 +182,7 @@ export async function processAttendee(message: AttendeeQueueMessage, deps: Proce
       return;
     }
     await recordEmployerAnswer(attendee, null, context, deps);
+    await recordNewsletterOptIn(attendee, row, deps);
     await attendeeStore.updateStatus(attendeeId, 'written', { ...person, mondayItemId, writtenAt });
     await addRegistrantsLink(mondayItemId);
     return;
@@ -188,6 +190,7 @@ export async function processAttendee(message: AttendeeQueueMessage, deps: Proce
 
   const item = await mondayClient.createItem(boardId, mapping.itemName, columnValues);
   await recordEmployerAnswer(attendee, null, context, deps);
+  await recordNewsletterOptIn(attendee, row, deps);
   await attendeeStore.updateStatus(attendeeId, 'written', { ...person, mondayItemId: item.id, writtenAt });
   await addRegistrantsLink(item.id);
 }

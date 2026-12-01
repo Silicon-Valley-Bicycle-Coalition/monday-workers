@@ -751,3 +751,70 @@ describe('registration employer answers', () => {
     }
   });
 });
+
+describe('processAttendee — newsletter opt-in', () => {
+  const QUESTION = 'Send me SVBC news by email';
+  const optedIn = () => attendee({ answers: [{ question_id: '40', question: QUESTION, type: 'checkbox', answer: 'Yes' }] });
+  const withNewsletter = (deps: ProcessBatchDeps, sink: { setEmailPreference: Mock }): ProcessBatchDeps => ({
+    ...deps, newsletter: sink, config: { ...config, newsletterOptIn: { enabled: true, questions: [QUESTION], yesAnswers: ['Yes'] } },
+  });
+  const fakeSink = () => ({ setEmailPreference: vi.fn().mockResolvedValue('pending') });
+
+  it('asks for the opt-in after the registration is created and before the ledger says written', async () => {
+    const sink = fakeSink();
+    const s = setup({ att: optedIn() });
+    await processAttendee(message, withNewsletter(s.deps, sink));
+    expect(sink.setEmailPreference).toHaveBeenCalledExactlyOnceWith('pat@example.com', false, 'eventbrite:a1');
+    const updateStatus = s.attendeeStore.updateStatus as unknown as Mock;
+    const writtenAt = updateStatus.mock.invocationCallOrder[updateStatus.mock.calls.findIndex((c) => c[1] === 'written')]!;
+    const askedAt = sink.setEmailPreference.mock.invocationCallOrder[0]!;
+    expect((s.mondayClient.createItem as Mock).mock.invocationCallOrder[0]!).toBeLessThan(askedAt);
+    expect(askedAt).toBeLessThan(writtenAt);
+  });
+
+  it('a failed opt-in leaves the attendee unwritten, and the retry adopts the item and asks again', async () => {
+    const sink = fakeSink();
+    sink.setEmailPreference.mockRejectedValueOnce(new Error('mailchimp-sync writes are hold; retry later'));
+    let created: string | null = null;
+    const s = setup({
+      att: optedIn(),
+      monday: {
+        findItemByColumnValue: vi.fn().mockImplementation(async () => (created === null ? null : { id: created })),
+        createItem: vi.fn().mockImplementation(async () => { created = 'reg-1'; return { id: 'reg-1' }; }),
+        getItems: vi.fn().mockResolvedValue([mondayItem('reg-1', 'Pat', { att_attendance_col: 'Registered' })]),
+      },
+    });
+    const deps = withNewsletter(s.deps, sink);
+    await expect(processAttendee(message, deps)).rejects.toThrow('writes are hold');
+    expectNotWritten(s.attendeeStore);
+    await processAttendee(message, deps);
+    expect(s.mondayClient.createItem).toHaveBeenCalledTimes(1);
+    expect(sink.setEmailPreference).toHaveBeenCalledTimes(2);
+    expect(s.attendeeStore.updateStatus).toHaveBeenLastCalledWith('a1', 'written', expect.objectContaining({ mondayItemId: 'reg-1' }));
+  });
+
+  it('does not ask again when an already written attendee is updated', async () => {
+    const sink = fakeSink();
+    const s = setup({ row: attendeeRow({ mondayItemId: 'reg-9', writtenAt: '2026-10-21T00:00:00.000Z' }), att: optedIn(), current: 'Registered' });
+    await processAttendee(message, withNewsletter(s.deps, sink));
+    expect(s.mondayClient.changeColumnValues).toHaveBeenCalled();
+    expect(sink.setEmailPreference).not.toHaveBeenCalled();
+  });
+
+  it('under off, asks for nothing and logs no address', async () => {
+    const sink = fakeSink();
+    const s = setup({ att: optedIn() });
+    const full = { ...withNewsletter(s.deps, sink), orderStore: { recordDelivery: vi.fn(), updateStatus: vi.fn(), getOrder: vi.fn() } } as ProcessBatchDeps;
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await consumeWriteBatch([{ body: message, attempts: 1, ack: vi.fn(), retry: vi.fn() }], full, { worker: 'eventbrite-sync', environment: 'production', mode: 'off', logLevel: 'debug', piiKeys: ['name', 'email'] });
+      expect(sink.setEmailPreference).not.toHaveBeenCalled();
+      const text = log.mock.calls.flat().map(String).join('\n');
+      expect(text).toContain('"sink":"Newsletter opt-in"');
+      expect(text).toContain('eventbrite:a1');
+      expect(text).not.toContain('pat@example.com');
+    } finally {
+      log.mockRestore();
+    }
+  });
+});

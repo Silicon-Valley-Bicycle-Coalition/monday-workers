@@ -1,6 +1,7 @@
 import type { MondayTokenSource } from './monday/graphql';
 import type { WriteQueueMessage } from './consumer/processBatch';
 import type { EmployerAnswerSink } from './consumer/employerAnswer';
+import type { NewsletterSink } from './consumer/newsletterOptIn';
 
 // Ledger statuses. 'received'/'queued' are the route's; the consumer ends a row at 'written'
 // (a Donations item exists for it), 'skipped' (not giving: unmapped status or a free order — see
@@ -281,13 +282,24 @@ export interface EventbriteSyncConfig {
   // Employer answers handed to impact-attribution's EmployerAnswers RPC (GL#127). Off unless
   // `enabled` and the EMPLOYER_ANSWERS binding is present.
   employerAnswers: { enabled: boolean };
+  // Newsletter opt-ins handed to mailchimp-sync's PreferenceSync RPC. Off unless `enabled` and the
+  // NEWSLETTER binding is present.
+  newsletterOptIn: NewsletterOptInConfig;
+}
+
+// The order-form question that asks for the newsletter, by its exact wording, and the answers that
+// mean yes (src/mapping/newsletter.ts). Wording, not question ids: an id belongs to one event.
+export interface NewsletterOptInConfig {
+  enabled: boolean;
+  questions: string[];
+  yesAnswers: string[];
 }
 
 // Bindings (DB, queues, rate limiters) come from the generated Cloudflare.Env
 // (`npm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
 // only secrets, the narrowed queue message type, and MONDAY_AUTH are declared here. MONDAY_AUTH is
 // generated as an untyped Service, so it is omitted and restated as the broker's RPC shape.
-export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'EMPLOYER_ANSWERS'> {
+export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'EMPLOYER_ANSWERS' | 'NEWSLETTER'> {
   WRITE_QUEUE: Queue<WriteQueueMessage>;
   // Monday access: the monday-auth broker's SyncToken entrypoint (wrangler.jsonc services). The
   // fixed MONDAY_API_TOKEN secret is only the fallback while the OAuth cutover is under way;
@@ -297,6 +309,9 @@ export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'EMPLOYER_ANSW
   // impact-attribution's EmployerAnswers entrypoint (wrangler.jsonc services), restated as its RPC
   // shape. Bound in both environments; missing = the feature is off (spec "The binding is optional").
   EMPLOYER_ANSWERS?: EmployerAnswerSink;
+  // mailchimp-sync's PreferenceSync entrypoint (wrangler.jsonc services), restated as its RPC
+  // shape. Missing = newsletter opt-ins are off.
+  NEWSLETTER?: NewsletterSink;
   // Eventbrite private token (`wrangler secret put EVENTBRITE_PRIVATE_TOKEN`), sent as
   // `Authorization: Bearer` on every order fetch. Optional in the type because secrets aren't
   // declared in wrangler.jsonc; the consumer fails every message (retry, then DLQ) until it is set.

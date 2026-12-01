@@ -146,6 +146,7 @@
     }
   },
   "employerAnswers": { "enabled": true },
+  "newsletterOptIn": { "enabled": false, "questions": [], "yesAnswers": [] },
   "pledge": {
     "nameMatch": "Pledge to Ride",
     "columns": {
