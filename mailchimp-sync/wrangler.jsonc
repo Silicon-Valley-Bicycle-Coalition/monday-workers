@@ -1,6 +1,10 @@
 {
   "name": "svbc-mailchimp-sync",
   "main": "src/index.ts",
+  // Reject Monday deliveries without a verified Authorization JWT (GL#110). Turned on 2026-12-01
+  // after every subscription was re-registered as the Staff sync app and a live delivery verified.
+  // Restated in env.sandbox.
+  "vars": { "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
@@ -135,7 +139,7 @@
       "workers_dev": true,
       // Never inherit the production custom domain; the sandbox page is reached on workers.dev.
       "routes": [],
-      "vars": { "ENVIRONMENT": "sandbox" },
+      "vars": { "ENVIRONMENT": "sandbox", "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
       // Platform-layer lock; the code-layer one is sandboxEmailBinding. Same address as
       // stewardship.email.sandboxSink in config/sandbox.json.
       "send_email": [{ "name": "EMAIL", "allowed_destination_addresses": ["sandbox@bikesiliconvalley.org"] }],
