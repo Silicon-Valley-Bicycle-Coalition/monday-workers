@@ -698,6 +698,7 @@ export class HttpMondayClient implements MondayClient {
           column_values(ids: ${JSON.stringify(columnIds)}) {
             id
             text
+            value
           }
         }
       }
@@ -710,7 +711,9 @@ export class HttpMondayClient implements MondayClient {
     return {
       id: item.id,
       name: item.name,
-      email: columnText(item, this.columns.donorEmail),
+      // columnEmail, not columnText: the letter and statement emails carry a sign-in link to this
+      // address, so it must be the one sign-in matches, not the column's display label.
+      email: columnEmail(item, this.columns.donorEmail),
       address: columnText(item, this.columns.donorAddress),
       phone: columnText(item, this.columns.donorPhone),
       preferredLanguage: columnText(item, this.columns.preferredLanguage),
