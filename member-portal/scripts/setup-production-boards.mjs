@@ -7,6 +7,7 @@
 // Run once per environment against the right workspace/board (sandbox first, production at
 // rollout) — the same command both times, so the sandbox run doubles as the rehearsal:
 //
+// Plans first: without --apply it prints what it would create and writes nothing.
 //   MONDAY_API_TOKEN=... node scripts/setup-production-boards.mjs \
 //     --org-board-id <organizationsBoardId> --donors-board-id <donorsBoardId> \
 //     --historical-board-id <peopleHistoricalBoardId> --workspace <workspaceId> [--name "Change Requests"]
@@ -25,6 +26,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MondayGraphQL } from '../src/monday/graphql.ts';
+import { applyRequested, planFirst, planSummary } from '../../scripts/lib/plan-first.mjs';
 import { bareTitle } from '../../scripts/lib/column-titles.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -62,9 +64,9 @@ const monday = new MondayGraphQL(apiUrl, token);
 
 // Mutations here create boards, columns and webhooks, so a failure that may have committed throws
 // AmbiguousWriteError instead of being retried into a duplicate; queries get the full retry.
-async function graphql(query, variables) {
-  return monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) });
-}
+// Plan first: without --apply a mutation is printed, not sent (scripts/lib/plan-first.mjs).
+const apply = applyRequested();
+const graphql = planFirst((query, variables) => monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) }), { apply, name: 'setup-production-boards' });
 
 async function createColumnOn(boardId, title, columnType, description, columnSettings) {
   const data = await graphql(
@@ -73,7 +75,7 @@ async function createColumnOn(boardId, title, columnType, description, columnSet
     }`,
     { boardId, title, columnType, description, defaults: columnSettings ? JSON.stringify(columnSettings) : undefined }
   );
-  console.error(`created ${columnType} column ${data.create_column.id} ("${title}") on board ${boardId}`);
+  if (apply) console.error(`created ${columnType} column ${data.create_column.id} ("${title}") on board ${boardId}`);
   return data.create_column.id;
 }
 
@@ -129,7 +131,7 @@ const boardData = await graphql(
   { name: boardName, workspaceId }
 );
 const changeRequestsBoardId = boardData.create_board.id;
-console.error(`created private board ${changeRequestsBoardId} ("${boardName}") in workspace ${workspaceId}`);
+if (apply) console.error(`created private board ${changeRequestsBoardId} ("${boardName}") in workspace ${workspaceId}`);
 
 const donorLinkId = await createColumnOn(
   changeRequestsBoardId,
@@ -155,7 +157,7 @@ const listData = await graphql(
 );
 for (const item of listData.boards[0]?.items_page.items ?? []) {
   await graphql(`mutation ($itemId: ID!) { delete_item(item_id: $itemId) { id } }`, { itemId: item.id });
-  console.error(`deleted board-template default item ${item.id} ("${item.name}")`);
+  if (apply) console.error(`deleted board-template default item ${item.id} ("${item.name}")`);
 }
 
 console.log(
@@ -178,3 +180,4 @@ console.error(
   'grant the portal integration user item-create rights on it plus viewer rights on the two new ' +
   'Organizations columns (DEPLOY.md Phase 1 step 3).'
 );
+planSummary('setup-production-boards', apply, graphql.planned);
