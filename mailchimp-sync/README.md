@@ -521,7 +521,8 @@ lapsed email's names Member Until). Each email's version is a hash of its file a
 Links carry `utm_source=membership`,
 `utm_medium=email` and a per-email `utm_campaign`; there is no open or click tracking. Each has the
 footer link "Unsubscribe from member emails" and the headers `List-Unsubscribe: <https://...>` and
-`List-Unsubscribe-Post: List-Unsubscribe=One-Click`. `scripts/build-stewardship-emails.mjs` writes
+`List-Unsubscribe-Post: List-Unsubscribe=One-Click`, plus `Feedback-ID: <campaign>:stewardship` so
+Gmail Postmaster Tools reports spam rates per email. `scripts/build-stewardship-emails.mjs` writes
 previews with sample values to `docs/email-branding/stewardship/`; a test fails when they drift.
 
 **Staff page** (`src/stewardship/staffPage.ts`, `/stewardship/emails` on the same host). Lists each

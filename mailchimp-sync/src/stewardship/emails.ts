@@ -41,6 +41,8 @@ export interface RenderedEmail {
   subject: string;
   html: string;
   text: string;
+  // The email's campaign name, as in its UTM tags and the Feedback-ID header.
+  campaign: string;
 }
 
 // Copied from dtd-sync/src/email/escapeHtml.ts: trivial enough to duplicate rather than import.
@@ -395,5 +397,5 @@ export function renderStewardshipEmail(copy: readonly StewardshipCopy[], stage: 
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(email.subject)}</title><style>${STYLE}</style></head><body style="margin:0; padding:0;">${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="em-wrap" style="background:#F0EBE8;"><tr><td align="center" style="padding:24px 16px;">${table('max-width:560px;', rows)}</td></tr></table></body></html>`,
   );
   const text = toText(withUtm([`<p>${headline}${subhead ? ` ${subhead}` : ''}</p>`, content, `<p>${quote}</p>`, postscript, SOCIAL_TEXT, footer].join('')));
-  return { subject: email.subject, html, text };
+  return { subject: email.subject, html, text, campaign: email.campaign };
 }

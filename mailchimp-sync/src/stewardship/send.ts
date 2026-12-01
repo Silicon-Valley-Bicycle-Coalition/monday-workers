@@ -8,7 +8,7 @@ export async function sendStewardshipEmail(
   binding: SendEmail,
   email: StewardshipConfig['email'],
   to: string,
-  rendered: { subject: string; html: string; text: string },
+  rendered: { subject: string; html: string; text: string; campaign: string },
   unsubscribeUrl: string,
 ): Promise<void> {
   await binding.send({
@@ -21,6 +21,9 @@ export async function sendStewardshipEmail(
     headers: {
       'List-Unsubscribe': `<${unsubscribeUrl}>`,
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      // Gmail Postmaster Tools reports spam rates per Feedback-ID, so each email can be told apart.
+      // Fields run general to specific, the last naming the sender stream.
+      'Feedback-ID': `${rendered.campaign}:stewardship`,
     },
   });
 }
