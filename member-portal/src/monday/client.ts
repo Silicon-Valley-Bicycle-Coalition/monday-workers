@@ -24,6 +24,7 @@ import type { OrganizationCandidate } from '../changeRequests/employerName';
 import type { Locale } from '../i18n/locales';
 import { parseAmount as parseAmountOrNull } from '../amounts';
 import { MondayGraphQL, type TokenProvider } from './graphql';
+import { spreadsheetSafe } from '../util/spreadsheetSafe';
 import { letterTreatment, type LetterGiftTypes } from '../letters/giftTypes';
 
 export { AmbiguousWriteError, MondayApiError } from './graphql';
@@ -974,8 +975,10 @@ export class HttpMondayClient implements MondayClient {
     const columnValues: Record<string, unknown> = {
       [params.columns.donorLink]: { item_ids: [Number(params.donorItemId)] },
       [params.columns.field]: params.fieldLabel,
-      [params.columns.oldValue]: params.oldValue,
-      [params.columns.newValue]: params.newValue,
+      // Donor-typed text (and the value it replaces) in text columns: marked as text so a board
+      // exported to a spreadsheet can't read it as a formula.
+      [params.columns.oldValue]: spreadsheetSafe(params.oldValue),
+      [params.columns.newValue]: spreadsheetSafe(params.newValue),
       [params.columns.submittedAt]: {
         date: params.submittedAtISO.slice(0, 10),
         time: params.submittedAtISO.slice(11, 19),

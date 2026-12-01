@@ -646,7 +646,7 @@ export function createApp(deps: AppDeps) {
     // A work-only session has only the organizations, which Benefits shows.
     if (active !== 'benefits' && noPeople(session.donorItemIds)) return c.redirect(`/${locale}/portal`);
     const render = prepare(session, locale);
-    const home = await loadHomeData(session.donorItemIds, deps, locale, session.orgGrants);
+    const home = await loadHomeData(session.donorItemIds, deps, locale, session.orgGrants, session.emailHash);
     c.header('Cache-Control', NO_STORE);
     // A tab its feature config hides (Events, Volunteering) falls back to Benefits.
     if (active !== 'benefits' && !home.tabs.some((tab) => tab.key === active)) return c.redirect(`/${locale}/portal`);
@@ -1189,7 +1189,7 @@ export function createApp(deps: AppDeps) {
 
     let event;
     try {
-      event = validateLetterWebhookBody(body);
+      event = validateLetterWebhookBody(body, deps.config.monday.donorsBoardId);
     } catch (err) {
       const errMsg = errorText(err);
       console.error(`member-portal webhook: rejected letter-send delivery: ${errMsg}`);

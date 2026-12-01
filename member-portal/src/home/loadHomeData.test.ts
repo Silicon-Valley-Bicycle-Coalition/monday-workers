@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { loadHomeData } from './loadHomeData';
+import { sha256Hex } from '../crypto/hash';
 import type { MondayClient } from '../monday/client';
 import type { CardTokenStore } from '../db/cardTokens';
 import type { Config, MemberPortalData } from '../types';
@@ -279,7 +280,7 @@ describe('loadHomeData organizations', () => {
   const orgConfig = {
     ...baseConfig,
     monday: { ...baseConfig.monday, organizationsBoardId: 77 },
-    changeRequests: { employer: {} },
+    changeRequests: { employer: { currentStatusLabel: 'Current' } },
     organizations: { portalAccessColumn: 'check_portal' },
     // Off: the registrations read also looks names up, which these tests count.
     eventRegistrations: { ...baseConfig.eventRegistrations, boardId: null },
@@ -288,15 +289,36 @@ describe('loadHomeData organizations', () => {
     { orgItemId: 'o1', affiliationItemId: 'a1', via: 'person' as const, personItemId: 'j' },
     { orgItemId: 'o2', affiliationItemId: 'a2', via: 'workEmail' as const, personItemId: null },
   ];
-  const withNames = (monday: MondayClient, impl: () => Promise<{ id: string; name: string }[]>) =>
-    Object.assign(monday, { getDonorNames: vi.fn(impl) }) as MondayClient & { getDonorNames: ReturnType<typeof vi.fn> };
+  // The live state behind each grant: both still Current with Portal access ticked.
+  const liveAffiliations: Record<string, { id: string; personItemId: string | null; organizationId: string | null; statusLabel: string | null; portalAccess: boolean; workEmail: string }> = {
+    a1: { id: 'a1', personItemId: 'j', organizationId: 'o1', statusLabel: 'Current', portalAccess: true, workEmail: '' },
+    a2: { id: 'a2', personItemId: 'p9', organizationId: 'o2', statusLabel: 'Current', portalAccess: true, workEmail: 'Rep@Shop.test' },
+  };
+  const withNames = (monday: MondayClient, impl: () => Promise<{ id: string; name: string }[]>, affiliations = liveAffiliations) =>
+    Object.assign(monday, { getDonorNames: vi.fn(impl), getAffiliation: vi.fn(async (id: string) => affiliations[id] ?? null) }) as MondayClient & {
+      getDonorNames: ReturnType<typeof vi.fn>;
+    };
+  // Runs a load as the session those grants were issued to (its sign-in address is a2's Work Email).
+  const load = async (monday: MondayClient, iso: string, config: Config, people: string[], orgGrants?: typeof grants) =>
+    loadHomeData(people, deps(monday, iso, config), 'en', orgGrants, await sha256Hex('rep@shop.test'));
+
+  it('drops an organization whose grant no longer holds, before reading its name', async () => {
+    const unticked = { ...liveAffiliations, a1: { ...liveAffiliations.a1!, portalAccess: false } };
+    const monday = withNames(fakeMonday({ j: donor('j') }), async () => [{ id: 'o2', name: 'Bike Shop' }], unticked);
+    const data = await load(monday, '2027-06-10T18:00:00Z', orgConfig, ['j'], grants);
+    expect(monday.getDonorNames).toHaveBeenCalledWith(['o2']);
+    expect(data.orgs).toEqual([{ orgItemId: 'o2', name: 'Bike Shop', statementReadyYear: null }]);
+    // A Work Email grant needs the session's own address: without it, nothing is shown.
+    const noHash = await loadHomeData(['j'], deps(monday, '2027-06-10T18:00:00Z', orgConfig), 'en', grants.slice(1));
+    expect(noHash.orgs).toEqual([]);
+  });
 
   it('reads the names in one call and keeps grant order', async () => {
     const monday = withNames(fakeMonday({ j: donor('j') }), async () => [
       { id: 'o2', name: 'Bike Shop' },
       { id: 'o1', name: 'Acme' },
     ]);
-    const data = await loadHomeData(['j'], deps(monday, '2027-01-10T18:00:00Z', orgConfig), 'en', grants);
+    const data = await load(monday, '2027-01-10T18:00:00Z', orgConfig, ['j'], grants);
     expect(monday.getDonorNames).toHaveBeenCalledTimes(1);
     expect(monday.getDonorNames).toHaveBeenCalledWith(['o1', 'o2']);
     expect(data.orgs).toEqual([
@@ -321,11 +343,11 @@ describe('loadHomeData organizations', () => {
     const extra = { getOrganizationAffiliations: vi.fn(), getCompletedVolunteerHoursInYear: vi.fn() };
     Object.assign(monday, extra);
     const full = { ...orgConfig, organizations: { ...orgConfig.organizations, volunteerFloor: 3, acknowledgmentSignedOff: false } } as unknown as Config;
-    const inWindow = await loadHomeData(['j'], deps(monday, '2027-01-10T18:00:00Z', full), 'en', grants);
+    const inWindow = await load(monday, '2027-01-10T18:00:00Z', full, ['j'], grants);
     expect(inWindow.orgs.map((o) => o.statementReadyYear)).toEqual([2026, null]);
     expect(extra.getOrganizationAffiliations).not.toHaveBeenCalled();
     expect(extra.getCompletedVolunteerHoursInYear).not.toHaveBeenCalled();
-    const after = await loadHomeData(['j'], deps(monday, '2027-06-10T18:00:00Z', full), 'en', grants);
+    const after = await load(monday, '2027-06-10T18:00:00Z', full, ['j'], grants);
     expect(after.orgs.map((o) => o.statementReadyYear)).toEqual([null, null]);
     vi.restoreAllMocks();
   });
@@ -336,7 +358,7 @@ describe('loadHomeData organizations', () => {
       getOrganizationGifts: vi.fn(async () => []),
       getOrganizationMatches: vi.fn(async () => [{ itemId: 'm', date: '2026-05-01', amount: '$5.00', giftType: '', description: 'x' }]),
     });
-    const data = await loadHomeData(['j'], deps(monday, '2027-01-10T18:00:00Z', orgConfig), 'en', grants.slice(0, 1));
+    const data = await load(monday, '2027-01-10T18:00:00Z', orgConfig, ['j'], grants.slice(0, 1));
     expect(data.orgs[0]!.statementReadyYear).toBe(2026);
   });
 
@@ -345,7 +367,7 @@ describe('loadHomeData organizations', () => {
     const monday = withNames(fakeMonday({ j: donor('j') }), async () => {
       throw new Error('monday down');
     });
-    const data = await loadHomeData(['j'], deps(monday, '2027-01-10T18:00:00Z', orgConfig), 'en', grants);
+    const data = await load(monday, '2027-01-10T18:00:00Z', orgConfig, ['j'], grants);
     expect(data.orgs.map((o) => o.name)).toEqual([null, null]);
     expect(data.people).toHaveLength(1);
     vi.restoreAllMocks();
@@ -354,14 +376,14 @@ describe('loadHomeData organizations', () => {
   it('reads no names with the gate off or no grants', async () => {
     const monday = withNames(fakeMonday({ j: donor('j') }), async () => []);
     const gateOff = { ...orgConfig, organizations: { portalAccessColumn: 'REPLACE_WITH_COLUMN_ID' } } as unknown as Config;
-    expect((await loadHomeData(['j'], deps(monday, '2027-01-10T18:00:00Z', gateOff), 'en', grants)).orgs).toEqual([]);
+    expect((await load(monday, '2027-01-10T18:00:00Z', gateOff, ['j'], grants)).orgs).toEqual([]);
     expect((await loadHomeData(['j'], deps(monday, '2027-01-10T18:00:00Z', orgConfig), 'en')).orgs).toEqual([]);
     expect(monday.getDonorNames).not.toHaveBeenCalled();
   });
 
   it('loads a session with no people: no person reads, no tabs', async () => {
     const monday = withNames(fakeMonday({}), async () => [{ id: 'o1', name: 'Acme' }]);
-    const data = await loadHomeData([], deps(monday, '2027-01-10T18:00:00Z', orgConfig), 'en', grants.slice(0, 1));
+    const data = await load(monday, '2027-01-10T18:00:00Z', orgConfig, [], grants.slice(0, 1));
     expect(monday.getMemberPortalData).not.toHaveBeenCalled();
     expect(data.people).toEqual([]);
     expect(data.tabs).toEqual([]);

@@ -4177,11 +4177,16 @@ describe('organizations on the home page', () => {
 
   async function withSession(donorItemIds: string[], orgGrants: OrgGrant[], overrides: Partial<AppDeps> = {}) {
     const deps = makeDeps({ config: orgConfig(), ...overrides });
+    // The home page re-checks each grant live: the Affiliation still grants access, and its Work
+    // Email is still the address this session signed in with.
+    Object.assign(deps.monday, {
+      getAffiliation: vi.fn(async () => ({ id: 'aff-1', personItemId: null, organizationId: 'org-1', statusLabel: 'Current', portalAccess: true, workEmail: 'rep@acme.test' })),
+    });
     await deps.sessionStore.createSession({
       sessionHash: await sha256Hex('org-session'),
       donorItemIds,
       expiresAt: '2099-01-01T00:00:00.000Z',
-      emailHash: null,
+      emailHash: await sha256Hex('rep@acme.test'),
       orgGrants,
     });
     return { deps, app: createApp(deps), headers: { Cookie: '__Host-session=org-session' } };
@@ -4219,6 +4224,19 @@ describe('organizations on the home page', () => {
     const html = await (await app.request('/en/portal', { headers })).text();
     expect(html).toContain(t('en', 'orgs.unnamed'));
     vi.restoreAllMocks();
+  });
+
+  it('hides the organization once Portal access is unticked, without waiting for the session to end', async () => {
+    const monday = fakeMondayWithDonations();
+    (monday.getDonorNames as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: 'org-1', name: 'Acme Bikes' }]);
+    const { app, headers, deps } = await withSession(['donor-1'], [grant], { monday });
+    Object.assign(deps.monday, {
+      getAffiliation: vi.fn(async () => ({ id: 'aff-1', personItemId: null, organizationId: 'org-1', statusLabel: 'Current', portalAccess: false, workEmail: 'rep@acme.test' })),
+    });
+    const html = await (await app.request('/en/portal', { headers })).text();
+    expect(html).not.toContain('You manage');
+    expect(html).not.toContain('Acme Bikes');
+    expect(monday.getDonorNames).not.toHaveBeenCalled();
   });
 
   it('renders home as before for a person with no grants, reading no names', async () => {

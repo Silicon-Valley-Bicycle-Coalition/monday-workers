@@ -22,7 +22,7 @@ import {
   orgAccessEnabled,
   volunteerHistoryEnabled,
 } from '../config';
-import type { OrgGrant } from '../orgs/grants';
+import { hasOrgAccess, type OrgGrant } from '../orgs/grants';
 import type { Locale } from '../i18n/locales';
 import { errorText } from '../logSafe';
 import { membershipEnded, pageState, personState, todayInLosAngeles } from './homeState';
@@ -75,8 +75,14 @@ export function pluralKey<K extends string>(locale: Locale, count: number, one: 
 }
 
 // One name read for every organization; a failure (or a missing item) leaves the name null.
-async function loadOrgs(orgGrants: OrgGrant[], deps: HomeDeps): Promise<HomeData['orgs']> {
-  if (orgGrants.length === 0 || !orgAccessEnabled(deps.config)) return [];
+// Each grant is re-checked live first (hasOrgAccess, the check every organization route runs), so
+// a rep whose Portal access was unticked stops seeing the organization's name and statement line
+// on the next page load, not when the session ends.
+async function loadOrgs(sessionGrants: OrgGrant[], sessionEmailHash: string | null, deps: HomeDeps): Promise<HomeData['orgs']> {
+  if (sessionGrants.length === 0 || !orgAccessEnabled(deps.config)) return [];
+  const live = await Promise.all(sessionGrants.map((g) => hasOrgAccess(g, sessionEmailHash, deps)));
+  const orgGrants = sessionGrants.filter((_, i) => live[i]);
+  if (orgGrants.length === 0) return [];
   let names = new Map<string, string>();
   try {
     const rows = await deps.monday.getDonorNames(orgGrants.map((g) => g.orgItemId));
@@ -105,7 +111,14 @@ async function loadOrgs(orgGrants: OrgGrant[], deps: HomeDeps): Promise<HomeData
 
 const EMPTY_PORTAL: PortalView = { donors: [], unavailableDonorCount: 0, discounts: null, volunteerHistory: null, donationHistoryEnabled: false };
 
-export async function loadHomeData(donorItemIds: string[], deps: HomeDeps, locale: Locale, orgGrants: OrgGrant[] = []): Promise<HomeData> {
+// `sessionEmailHash` is the session's sign-in address hash, which a Work Email grant is checked against.
+export async function loadHomeData(
+  donorItemIds: string[],
+  deps: HomeDeps,
+  locale: Locale,
+  orgGrants: OrgGrant[] = [],
+  sessionEmailHash: string | null = null
+): Promise<HomeData> {
   const now = deps.now();
   const today = todayInLosAngeles(now);
   const cfg = deps.config.home;
@@ -113,7 +126,7 @@ export async function loadHomeData(donorItemIds: string[], deps: HomeDeps, local
   // Same rule as the letters list: the letter exists once the sign-off gate is open.
   const letterWindow = today.slice(5) <= cfg.taxLetterUntil && lettersEnabled(deps.config);
 
-  const orgsLeg = loadOrgs(orgGrants, deps);
+  const orgsLeg = loadOrgs(orgGrants, sessionEmailHash, deps);
   // Never throws: a failed read is null, like the feature being off.
   const eventsLeg = donorItemIds.length === 0 ? Promise.resolve(null) : loadEventsTab(donorItemIds, deps);
 
