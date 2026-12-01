@@ -516,6 +516,18 @@ describe('runStewardship', () => {
       expect(await readLastGoodDay(env.DB)).toBe('2026-12-01');
     });
 
+    it('under off advances the cursor even when the cap defers would-sends', async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-10', 'x');
+      const logs = captureLogs();
+      try {
+        expect(await runStewardship(gate('off'), deps(monday(), { settings: { ...settings, maxSendsPerRun: 1 } })))
+          .toMatchObject({ dryRun: true, renewal: 1, welcome: 0, deferred: 1, cursorAdvanced: true });
+      } finally {
+        logs.restore();
+      }
+      expect(await readLastGoodDay(env.DB)).toBe('2026-12-01');
+    });
+
     it('on a cursor read failure, plans the normal window and keeps the cursor', async () => {
       await advanceLastGoodDay(env.DB, '2026-11-10', 'x');
       const logs = captureLogs();

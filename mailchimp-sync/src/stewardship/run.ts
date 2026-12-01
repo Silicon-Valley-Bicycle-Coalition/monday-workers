@@ -16,10 +16,10 @@
 //   ledger, the binding nor Monday, so what `off` skipped stays skipped.
 // - Cursor (db/stewardshipState.ts): the window runs from the day after the last good day
 //   (plan.ts windowFrom; `catchUpFrom` before the first), so a run after a gap catches up. It
-//   advances to today only when the run settled: nothing deferred (cap, outage, stop, D1) and no
-//   send this run rejected or failed to render. A cursor read failure plans the normal window and
-//   keeps the cursor. Welcome 1s claimed more than 1 + catchUpDays days after Member Since are late,
-//   and get no welcome 2.
+//   advances to today always under `off`, and otherwise only when the run settled: nothing
+//   deferred (cap, outage, stop, D1) and no send this run rejected or failed to render. A cursor
+//   read failure plans the normal window and keeps the cursor. Welcome 1s claimed more than
+//   1 + catchUpDays days after Member Since are late, and get no welcome 2.
 // - No unsubscribe secret: nothing is sent (an email without a working opt-out must not go out).
 // - Logs carry item ids, stages, counts and error names or codes only, never an address or name.
 import { runDisposition, type WriteMode } from '../flags';
@@ -413,8 +413,9 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     }
   }
 
-  // Settled: nothing left for a later run, so tomorrow's window can start after today.
-  if (summary.deferred === 0 && retryable === 0 && !cursorReadFailed) {
+  // Settled: nothing left for a later run, so tomorrow's window can start after today. Under off
+  // it always advances (off = drop): would-sends the cap deferred must not be caught up on `on`.
+  if (summary.dryRun || (summary.deferred === 0 && retryable === 0 && !cursorReadFailed)) {
     try {
       await advanceLastGoodDay(deps.db, today, isoNow());
       summary.cursorAdvanced = true;
