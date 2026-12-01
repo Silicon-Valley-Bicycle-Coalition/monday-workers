@@ -150,7 +150,8 @@
       "doNotSolicit": "boolean_mm8nf0wq",
       "lastGiftAmount": "numeric_mm8pd89h",
       "firstName": "text_mm8scaqj",
-      "memberEmailsOff": "boolean_mm9ky1vc"
+      "memberEmailsOff": "boolean_mm9ky1vc",
+      "emailConsent": "color_mm8ntb35"
     },
     "plan": {
       "labels": {
@@ -164,7 +165,8 @@
       "lifetimeTierValue": "Lifetime",
       "newMemberTypeValue": "New",
       "catchUpDays": 2,
-      "renewalMonthsEarly": 1
+      "renewalMonthsEarly": 1,
+      "undeliverableConsentValue": "Cleaned"
     },
     "email": {
       "from": "membership@bikesiliconvalley.org",
@@ -174,6 +176,7 @@
       "sandboxSink": null
     },
     "timelineActivityId": "8a429b81-1416-4211-b8fc-d23e0ce87752",
+    "copySourceUrl": "https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/blob/main/mailchimp-sync/src/stewardship/copy",
     "maxSendsPerRun": 100
   },
   "employerAnswers": {

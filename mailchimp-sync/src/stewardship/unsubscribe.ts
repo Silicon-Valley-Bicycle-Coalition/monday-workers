@@ -6,12 +6,19 @@
 // - GET only shows a confirm form: mail scanners and link previews fetch links, so a GET never
 //   unsubscribes. The form, and a mail app's RFC 8058 one-click POST (body
 //   `List-Unsubscribe=One-Click`), POST to the same path; the token comes from the query or the form.
-// - Write switch: `hold`/`unknown` answer 503 (try again later) without writing; `on` and `off`
-//   both write, so an opt-out is never dropped because sending is off.
+// - Saved first: a POST records the opt-out in D1 (db/stewardshipUnsubscribes.ts) and only then
+//   tries Monday. Once the row exists the person is unsubscribed: a mail provider's one-click POST
+//   is not obliged to retry, so a hold or a failed Monday write never turns into an error page. The
+//   daily run ticks Member Emails Off for rows still open, and treats them as opted out meanwhile.
+// - Write switch: `hold`/`unknown` save the row and leave Monday to the daily run; `on` and `off`
+//   both tick the box at once, so an opt-out is never dropped because sending is off.
+// - `e=<slug>` on the link names the email it came from, for the timeline entry. It isn't signed:
+//   it only labels the record, and an unknown value is ignored.
 // - No secret configured: every request is a 503 (fails closed).
-// - Logs carry the item id and outcome only, never the token or an address.
+// - Logs carry the item id, stage and outcome only, never the token or an address.
 import { Hono, type Context } from 'hono';
 import type { WriteMode } from '../flags';
+import { STEWARDSHIP_STAGES, type StageKey } from './emails';
 
 export const UNSUBSCRIBE_PATH = '/stewardship/unsubscribe';
 
@@ -50,14 +57,24 @@ export async function verifyUnsubscribeToken(secret: string, token: string): Pro
   return diff === 0 ? itemId : null;
 }
 
-export function unsubscribeUrl(baseUrl: string, token: string): string {
-  return `${baseUrl.replace(/\/+$/, '')}${UNSUBSCRIBE_PATH}?t=${encodeURIComponent(token)}`;
+// `stage` names the email the link is in (its slug goes in `e`), for the record only.
+export function unsubscribeUrl(baseUrl: string, token: string, stage?: StageKey): string {
+  const slug = stage === undefined ? undefined : STEWARDSHIP_STAGES.find((s) => s.key === stage)?.slug;
+  return `${baseUrl.replace(/\/+$/, '')}${UNSUBSCRIBE_PATH}?t=${encodeURIComponent(token)}${slug === undefined ? '' : `&e=${slug}`}`;
+}
+
+// The stage a link's `e` names; null for none or anything unknown.
+export function stageFromSlug(slug: string | undefined): StageKey | null {
+  return STEWARDSHIP_STAGES.find((s) => s.slug === slug)?.key ?? null;
 }
 
 export interface UnsubscribeDeps {
   // STEWARDSHIP_UNSUBSCRIBE_SECRET; unset or empty fails closed.
   secret: string | undefined;
   setMemberEmailsOff(itemId: string): Promise<void>;
+  // D1: save the opt-out (before Monday is tried), then mark it applied once the box is ticked.
+  recordUnsubscribe(itemId: string, stage: StageKey | null): Promise<void>;
+  markApplied(itemId: string): Promise<void>;
   // Read once per POST.
   writeMode: () => Promise<WriteMode>;
   environment?: string;
@@ -172,19 +189,30 @@ export function createUnsubscribeApp(deps: UnsubscribeDeps): Hono {
       log('warn', 'invalid-token', { method: 'POST' });
       return invalid(c);
     }
+    const stage = stageFromSlug(c.req.query('e'));
+    try {
+      await deps.recordUnsubscribe(itemId, stage);
+    } catch (err) {
+      // Nothing saved: the one case the person must try again.
+      log('error', 'record-failed', { itemId, stage, error: errName(err) });
+      return failed(c);
+    }
+    const done = () => respond(c, 200, page(COPY.doneHeading, COPY.doneText));
     const mode = await deps.writeMode();
     if (mode === 'hold' || mode === 'unknown') {
-      log('warn', 'held', { itemId, mode });
-      return failed(c);
+      log('warn', 'saved-held', { itemId, stage, mode });
+      return done();
     }
     try {
       await deps.setMemberEmailsOff(itemId);
     } catch (err) {
-      log('error', 'write-failed', { itemId, mode, error: errName(err) });
-      return failed(c);
+      log('warn', 'saved-write-deferred', { itemId, stage, mode, error: errName(err) });
+      return done();
     }
-    log('log', 'unsubscribed', { itemId, mode });
-    return respond(c, 200, page(COPY.doneHeading, COPY.doneText));
+    // A failure here only means the daily run ticks the box again (harmless) before logging it.
+    await deps.markApplied(itemId).catch((err: unknown) => log('warn', 'mark-applied-failed', { itemId, error: errName(err) }));
+    log('log', 'unsubscribed', { itemId, stage, mode });
+    return done();
   });
 
   return app;

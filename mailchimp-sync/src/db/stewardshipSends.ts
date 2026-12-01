@@ -22,6 +22,8 @@ export interface SendRow extends SendKey {
   createdAt: string;
   sentAt: string | null;
   writtenAt: string | null;
+  // The copy's version as sent (StewardshipCopy.version); null on rows from before it was kept.
+  copyVersion: string | null;
 }
 
 /** A failed send is retried until it has been attempted this many times. */
@@ -31,11 +33,13 @@ const STUCK_AFTER = '-1 hour';
 interface RawRow {
   item_id: string; stage: StageKey; cycle_key: string; state: SendState; attempts: number;
   error: string | null; created_at: string; sent_at: string | null; written_at: string | null;
+  copy_version: string | null;
 }
 
 const toRow = (r: RawRow): SendRow => ({
   itemId: r.item_id, stage: r.stage, cycleKey: r.cycle_key, state: r.state, attempts: r.attempts,
   error: r.error, createdAt: r.created_at, sentAt: r.sent_at, writtenAt: r.written_at,
+  copyVersion: r.copy_version,
 });
 
 /** 'claimed' when this caller may send; 'exists' when the key is taken (or out of attempts). */
@@ -55,13 +59,24 @@ export async function claimSend(db: D1Database, key: SendKey, nowISO: string): P
   return (retry.meta.changes ?? 0) > 0 ? 'claimed' : 'exists';
 }
 
-/** The provider accepted the email. Only a pending row moves to sent. */
-export async function markSent(db: D1Database, key: SendKey, nowISO: string): Promise<void> {
+/** The provider accepted the email, rendered from `copyVersion`. Only a pending row moves to sent. */
+export async function markSent(db: D1Database, key: SendKey, nowISO: string, copyVersion: string): Promise<void> {
   await db
-    .prepare(`UPDATE stewardship_sends SET state = 'sent', sent_at = ?4, error = NULL
+    .prepare(`UPDATE stewardship_sends SET state = 'sent', sent_at = ?4, copy_version = ?5, error = NULL
               WHERE item_id = ?1 AND stage = ?2 AND cycle_key = ?3 AND state = 'pending'`)
-    .bind(key.itemId, key.stage, key.cycleKey, nowISO)
+    .bind(key.itemId, key.stage, key.cycleKey, nowISO, copyVersion)
     .run();
+}
+
+/** The person renewed: every renewal reminder they were sent and not yet credited is marked. */
+export async function markRenewed(db: D1Database, itemId: string, nowISO: string): Promise<number> {
+  const result = await db
+    .prepare(`UPDATE stewardship_sends SET renewed_at = ?2
+              WHERE item_id = ?1 AND stage IN ('renewal3Weeks', 'renewal1Week', 'renewalDayOf')
+                AND state IN ('sent', 'written') AND renewed_at IS NULL`)
+    .bind(itemId, nowISO)
+    .run();
+  return result.meta.changes ?? 0;
 }
 
 /** The send threw. Only a pending row moves to failed; `error` must not contain an email address. */
@@ -70,6 +85,18 @@ export async function markFailed(db: D1Database, key: SendKey, error: string): P
     .prepare(`UPDATE stewardship_sends SET state = 'failed', error = ?4
               WHERE item_id = ?1 AND stage = ?2 AND cycle_key = ?3 AND state = 'pending'`)
     .bind(key.itemId, key.stage, key.cycleKey, error)
+    .run();
+}
+
+/**
+ * The send was refused for good (the address is on Cloudflare's suppression list after a hard
+ * bounce or a complaint): failed, with no attempts left, so it is never tried again.
+ */
+export async function markUndeliverable(db: D1Database, key: SendKey, error: string): Promise<void> {
+  await db
+    .prepare(`UPDATE stewardship_sends SET state = 'failed', error = ?4, attempts = MAX(attempts, ?5)
+              WHERE item_id = ?1 AND stage = ?2 AND cycle_key = ?3 AND state = 'pending'`)
+    .bind(key.itemId, key.stage, key.cycleKey, error, MAX_SEND_ATTEMPTS)
     .run();
 }
 
