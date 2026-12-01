@@ -36,6 +36,9 @@ jobs:
       # what runs here until this SHA is bumped deliberately. The anthropics/claude-code
       # marketplace only points at that repo's `main`, so it is checked out directly instead.
       # Fetched into the runner's temp directory so it stays out of the reviewed checkout.
+      # Claude Code reserves the name `claude-plugins-official` for the GitHub source, so a local
+      # copy under that name is refused ("The name ... is reserved"). The copy is renamed
+      # `pinned-plugins`; code-review's source is a relative path, so the SHA still pins its code.
       - name: Fetch the pinned plugin marketplace
         env:
           MARKETPLACE_REPO: https://github.com/anthropics/claude-plugins-official.git
@@ -45,6 +48,9 @@ jobs:
           git init -q "$dir"
           git -C "$dir" fetch -q --depth=1 "$MARKETPLACE_REPO" "$MARKETPLACE_SHA"
           git -C "$dir" checkout -q --detach FETCH_HEAD
+          manifest="$dir/.claude-plugin/marketplace.json"
+          jq '.name = "pinned-plugins"' "$manifest" > "$manifest.tmp" && mv "$manifest.tmp" "$manifest"
+          jq -e '.plugins[] | select(.name == "code-review") | .source | startswith("./")' "$manifest" > /dev/null
 
       - name: Run Claude Code Review
         id: claude-review
@@ -52,7 +58,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: '${{ runner.temp }}/claude-plugins-official'
-          plugins: 'code-review@claude-plugins-official'
+          plugins: 'code-review@pinned-plugins'
           prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
           claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
