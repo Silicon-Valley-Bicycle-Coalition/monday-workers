@@ -27,6 +27,7 @@ const settings: StewardshipConfig = {
       renewal3Weeks: 'Renewal: 3 weeks before', renewal1Week: 'Renewal: 1 week before', renewalDayOf: 'Renewal: day of',
     },
     activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New', catchUpDays: 2, renewalMonthsEarly: 0,
+    welcomeMaxDaysLate: 60, catchUpFrom: '2026-11-01',
   },
   email: {
     from: 'membership@x.org', fromName: 'SVBC', replyTo: 'membership@x.org', unsubscribeBaseUrl: 'https://email.x.org', sandboxSink: null,
@@ -429,7 +430,7 @@ describe('stewardshipEmailBinding', () => {
 
 describe('emailValues', () => {
   const write: StewardshipWrite = {
-    itemId: '1', email: 'a@x.org', label: 'Welcome: day after', kind: 'welcome', stage: 'welcomeDayAfter', cycleKey: '2026-11-30',
+    itemId: '1', email: 'a@x.org', label: 'Welcome: day after', kind: 'welcome', stage: 'welcomeDayAfter', cycleKey: '2026-11-30', due: '2026-12-01',
     firstName: '', lastGiftAmount: '1250', memberUntil: '2027-11-30',
   };
   it('formats the merge values, a blank first name included', () => {

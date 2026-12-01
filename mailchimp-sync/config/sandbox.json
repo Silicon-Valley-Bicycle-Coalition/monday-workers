@@ -170,7 +170,9 @@
       "lifetimeTierValue": "Lifetime",
       "newMemberTypeValue": "New",
       "catchUpDays": 2,
-      "renewalMonthsEarly": 1
+      "renewalMonthsEarly": 1,
+      "welcomeMaxDaysLate": 60,
+      "catchUpFrom": "2026-11-30"
     },
     "email": {
       "from": "membership@bikesiliconvalley.org",

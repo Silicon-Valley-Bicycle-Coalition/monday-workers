@@ -252,6 +252,14 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
   if (typeof early !== 'number' || !Number.isInteger(early) || early < 0 || early > 11) {
     throw new Error('config: "stewardship.plan.renewalMonthsEarly" must be an integer from 0 to 11');
   }
+  const maxLate = plan.welcomeMaxDaysLate;
+  if (typeof maxLate !== 'number' || !Number.isInteger(maxLate) || maxLate < 1 || maxLate > 365) {
+    throw new Error('config: "stewardship.plan.welcomeMaxDaysLate" must be an integer from 1 to 365');
+  }
+  const from = plan.catchUpFrom;
+  if (typeof from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || new Date(`${from}T00:00:00Z`).toISOString().slice(0, 10) !== from) {
+    throw new Error('config: "stewardship.plan.catchUpFrom" must be a date, YYYY-MM-DD');
+  }
   // Keys of the Mailchimp opt-out check, now gone: a stale config must not look valid.
   for (const key of ['renewalOptOutTag', 'renewalInterest', 'welcomeInterest', 'maxWritesPerRun']) {
     if (key in obj) throw new Error(`config: "stewardship.${key}" is no longer used; remove it (opt-outs are the Member Emails Off column; maxWritesPerRun is now maxSendsPerRun)`);

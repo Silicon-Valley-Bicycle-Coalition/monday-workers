@@ -225,6 +225,11 @@ export interface StewardshipConfig {
     // Months to send the renewal reminders ahead of Member Until. Member Until is 13 months after
     // the last gift; 1 keeps Salesforce's 12-month timing.
     renewalMonthsEarly: number;
+    // How many days after Member Since welcome 1 may still go, when a run catches up (1 to 365).
+    welcomeMaxDaysLate: number;
+    // YYYY-MM-DD: where the first run's window starts while there is no cursor yet (src/stewardship/
+    // plan.ts windowFrom).
+    catchUpFrom: string;
   };
   // How the emails go out; all SVBC values, none in source.
   email: {

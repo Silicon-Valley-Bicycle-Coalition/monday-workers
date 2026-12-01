@@ -25,7 +25,7 @@ import { classifySendError, sendErrorCode } from '../email/sendErrors';
 import { sandboxEmailBinding } from '../email/sandboxBinding';
 import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
 import { claimSend, markFailed, markSent, markWritten, releaseClaim, stuckSends, unwrittenSends, type SendKey } from '../db/stewardshipSends';
-import { planStewardship, type StewardshipPerson, type StewardshipWrite } from './plan';
+import { addDays, planStewardship, type StewardshipPerson, type StewardshipWrite } from './plan';
 import { renderStewardshipEmail, STEWARDSHIP_STAGES, type EmailValues, type StageKey } from './emails';
 import { formatGiftDollars, formatMemberUntil } from './format';
 import { sendStewardshipEmail } from './send';
@@ -214,7 +214,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     return { ...summary, outcome: 'read-failed' };
   }
   const today = todayIn(TIME_ZONE, clock());
-  const { writes, skippedNoGift, skippedOptOut } = planStewardship(people, { today, ...settings.plan });
+  const { writes, skippedNoGift, skippedOptOut } = planStewardship(people, { today, ...settings.plan, from: addDays(today, -settings.plan.catchUpDays), lateWelcomes: new Set() });
   summary.people = people.length;
   summary.planned = writes.length;
   summary.skippedNoGift = skippedNoGift;

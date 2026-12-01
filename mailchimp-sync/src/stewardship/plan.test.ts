@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { planStewardship, type StewardshipPerson, type StewardshipPlanOptions } from './plan';
+import { formatGiftAmount } from '../consumer/mapDonor';
+import { addDays, hasGiftAmount, planStewardship, windowFrom, type StewardshipPerson, type StewardshipPlan, type StewardshipPlanOptions } from './plan';
 
 const LABELS = {
   welcomeDayAfter: 'Welcome: day after',
@@ -16,6 +17,9 @@ const opts: StewardshipPlanOptions = {
   newMemberTypeValue: 'New',
   catchUpDays: 2,
   renewalMonthsEarly: 0,
+  from: '2026-11-29',
+  welcomeMaxDaysLate: 60,
+  lateWelcomes: new Set(),
 };
 const person = (over: Partial<StewardshipPerson> = {}): StewardshipPerson => ({
   itemId: '1',
@@ -33,12 +37,18 @@ const person = (over: Partial<StewardshipPerson> = {}): StewardshipPerson => ({
   lastGiftAmount: '50',
   ...over,
 });
-const plan = (people: StewardshipPerson[], o: Partial<StewardshipPlanOptions> = {}) => planStewardship(people, { ...opts, ...o });
+// A test that moves today without naming a window gets a normal day's: today less catchUpDays.
+const plan = (people: StewardshipPerson[], o: Partial<StewardshipPlanOptions> = {}) => {
+  const today = o.today ?? opts.today;
+  const from = o.from ?? (o.today === undefined ? opts.from : addDays(today, -(o.catchUpDays ?? opts.catchUpDays)));
+  return planStewardship(people, { ...opts, ...o, from });
+};
+const stages = (p: StewardshipPlan) => p.writes.map((w) => [w.itemId, w.stage, w.due]);
 
 describe('renewal stages', () => {
   it('sets each stage on its day: 21, 7 and 0 days before Member Until', () => {
     expect(plan([person({ memberUntil: '2026-12-22' })]).writes).toEqual([{
-      itemId: '1', email: 'a@x.org', label: LABELS.renewal3Weeks, kind: 'renewal', stage: 'renewal3Weeks', cycleKey: '2026-12-22', firstName: 'Ada', lastGiftAmount: '50', memberUntil: '2026-12-22',
+      itemId: '1', email: 'a@x.org', label: LABELS.renewal3Weeks, kind: 'renewal', stage: 'renewal3Weeks', cycleKey: '2026-12-22', due: '2026-12-01', firstName: 'Ada', lastGiftAmount: '50', memberUntil: '2026-12-22',
     }]);
     expect(plan([person({ memberUntil: '2026-12-08', label: LABELS.renewal3Weeks })]).writes[0]?.label).toBe(LABELS.renewal1Week);
     expect(plan([person({ memberUntil: '2026-12-01', label: LABELS.renewal1Week })]).writes[0]?.label).toBe(LABELS.renewalDayOf);
@@ -61,7 +71,7 @@ describe('renewal stages', () => {
 
   it('clears a renewal label once the person renews, so next year starts fresh', () => {
     const p = person({ memberUntil: '2027-12-01', label: LABELS.renewal3Weeks });
-    expect(plan([p]).writes).toEqual([{ itemId: '1', email: 'a@x.org', label: '', kind: 'clear', stage: null, cycleKey: '', firstName: 'Ada', lastGiftAmount: '50', memberUntil: '' }]);
+    expect(plan([p]).writes).toEqual([{ itemId: '1', email: 'a@x.org', label: '', kind: 'clear', stage: null, cycleKey: '', due: '', firstName: 'Ada', lastGiftAmount: '50', memberUntil: '' }]);
   });
 
   it('leaves out lifetime, recurring, Do Not Solicit, inactive and address-less members', () => {
@@ -99,7 +109,8 @@ describe('renewalMonthsEarly', () => {
   it('uses the last day of a shorter month', () => {
     const march31 = person({ memberUntil: '2027-03-31', label: LABELS.renewal1Week });
     expect(plan([march31], { ...early, today: '2027-02-28' }).writes[0]?.label).toBe(LABELS.renewalDayOf);
-    expect(plan([march31], { ...early, today: '2027-03-01' }).writes).toEqual([]);
+    // A day earlier nothing is due yet; Feb 28 is the date, not an overflowed Mar 3.
+    expect(plan([march31], { ...early, today: '2027-02-27' }).writes).toEqual([]);
   });
 
   it('crosses a year boundary', () => {
@@ -214,5 +225,73 @@ describe('write details', () => {
     expect(plan([person(fresh)]).writes[0]).toMatchObject({ stage: 'welcomeDayAfter', cycleKey: '2026-11-30', firstName: 'Ada', lastGiftAmount: '50', memberUntil: '2027-11-30' });
     const later = person({ ...fresh, memberSince: '2026-11-10', label: LABELS.welcomeDayAfter });
     expect(plan([later]).writes[0]).toMatchObject({ stage: 'welcome3Weeks', cycleKey: '2026-11-10' });
+  });
+});
+
+describe('catching up over a window', () => {
+  const launch: StewardshipPlanOptions = { ...opts, today: '2026-12-01', from: '2026-11-01', renewalMonthsEarly: 1 };
+
+  it('sends day-of, not the missed 3-week and 1-week, when R passed in the gap', () => {
+    expect(stages(plan([person({ memberUntil: '2026-12-20' })], launch))).toEqual([['1', 'renewalDayOf', '2026-11-20']]);
+  });
+  it('sends day-of when R is in the gap and the 1-week date too', () => {
+    expect(stages(plan([person({ memberUntil: '2026-12-28' })], launch))).toEqual([['1', 'renewalDayOf', '2026-11-28']]);
+  });
+  it('sends 1-week when the 3-week window passed in the gap', () => {
+    expect(stages(plan([person({ memberUntil: '2027-01-05' })], launch))).toEqual([['1', 'renewal1Week', '2026-11-28']]);
+  });
+  it('sends no renewal reminder once Member Until has passed', () => {
+    expect(plan([person({ memberUntil: '2026-11-30' })], launch).writes).toEqual([]);
+  });
+  it('never goes backwards: a label past the latest due stage sends nothing', () => {
+    expect(plan([person({ memberUntil: '2027-01-05', label: LABELS.renewalDayOf })], launch).writes).toEqual([]);
+  });
+  it('renewed during the gap: clears the label, sends nothing', () => {
+    expect(plan([person({ memberUntil: '2027-12-20', label: LABELS.renewal1Week })], launch).writes.map((w) => w.kind)).toEqual(['clear']);
+  });
+  it('welcomes someone who joined in the gap, late', () => {
+    expect(stages(plan([person({ memberType: 'New', memberSince: '2026-11-12', memberUntil: '2027-11-12' })], launch))).toEqual([['1', 'welcomeDayAfter', '2026-11-13']]);
+  });
+  it('does not welcome past welcomeMaxDaysLate', () => {
+    expect(plan([person({ memberType: 'New', memberSince: '2026-09-01', memberUntil: '2027-09-01' })], { ...launch, from: '2026-09-01' }).writes).toEqual([]);
+  });
+  it('sends no welcome 2 after a late welcome 1', () => {
+    const p = person({ memberType: 'New', memberSince: '2026-11-10', memberUntil: '2027-11-10', label: LABELS.welcomeDayAfter });
+    expect(plan([p], { ...opts, lateWelcomes: new Set(['1:2026-11-10']) }).writes).toEqual([]);
+    expect(stages(plan([p], opts))).toEqual([['1', 'welcome3Weeks', '2026-12-01']]);
+  });
+  it('does not widen the welcome 2 window with from', () => {
+    const p = person({ memberType: 'New', memberSince: '2026-11-05', memberUntil: '2027-11-05', label: LABELS.welcomeDayAfter });
+    expect(plan([p], launch).writes).toEqual([]); // due 11-26, before today less catchUpDays
+  });
+  it('sends no welcome with a blank or bad Member Since, whatever the window', () => {
+    // Member Until well clear of the window, so no renewal falls due instead.
+    const newMember = { memberType: 'New', memberUntil: '2027-11-12' };
+    expect(plan([
+      person({ ...newMember, memberSince: '' }),
+      person({ ...newMember, itemId: '2', memberSince: 'soon' }),
+      person({ ...newMember, itemId: '3', memberSince: '2026-02-30' }),
+    ], launch).writes).toEqual([]);
+  });
+});
+
+describe('windowFrom', () => {
+  it('starts the day after the cursor', () => expect(windowFrom('2026-11-20', '2026-11-01', '2026-12-01', 2)).toBe('2026-11-21'));
+  it('starts at catchUpFrom with no cursor', () => expect(windowFrom(null, '2026-11-01', '2026-12-01', 2)).toBe('2026-11-01'));
+  it('is never later than today − catchUpDays', () => expect(windowFrom('2026-12-05', '2026-11-01', '2026-12-01', 2)).toBe('2026-11-29'));
+  it('treats a cursor that is not a date as none', () => {
+    for (const bad of ['', 'yesterday', '2026-11-2', '2026-13-01']) expect(windowFrom(bad, '2026-11-01', '2026-12-01', 2)).toBe('2026-11-01');
+  });
+  it('crosses a month and a year', () => {
+    expect(windowFrom('2026-11-30', '2026-11-01', '2027-01-05', 2)).toBe('2026-12-01');
+    expect(windowFrom('2026-12-31', '2026-11-01', '2027-01-05', 2)).toBe('2027-01-01');
+  });
+});
+
+describe('hasGiftAmount', () => {
+  it('agrees with formatGiftAmount', () => {
+    for (const text of ['', ' ', '0', '0.00', '-5', '$0', '$1,250.50', '50', ' 50 ', '0.5', 'abc', 'n/a', 'Infinity']) {
+      expect(hasGiftAmount(text), text).toBe(formatGiftAmount(text) !== '');
+    }
   });
 });
