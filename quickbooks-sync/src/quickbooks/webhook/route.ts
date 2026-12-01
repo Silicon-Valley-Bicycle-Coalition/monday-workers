@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { readBodyCapped } from '../../bodyLimit';
 import type { NewQbEvent, QbEventStore } from '../../db/qbEvents';
 import { stampFor, type WriteMode } from '../../flags';
 import type { QueueMessage, SyncStatus } from '../../types';
@@ -37,6 +38,9 @@ export interface QbWebhookDeps {
   writeMode: () => Promise<WriteMode>;
 }
 
+// Far above any real delivery; a larger post is refused before it is read.
+export const MAX_QB_WEBHOOK_BYTES = 1024 * 1024;
+
 // The webhook only records and enqueues (GL#33). It used to fetch the changed entity from
 // QuickBooks inline and answer 200 even when that fetch failed, so Intuit never redelivered and
 // nothing else resumed the row — the change was silently lost. The fetch now happens in the
@@ -61,8 +65,12 @@ export function createQbWebhookApp(deps: QbWebhookDeps) {
       return c.body(null, 401);
     }
 
-    const rawBody = await c.req.text();
+    // Before the body is read: an unsigned post is never buffered or hashed, and a signed one is
+    // read only up to the cap (Intuit's deliveries are a few KB).
     const signature = c.req.header('intuit-signature');
+    if (!signature) return c.body(null, 401);
+    const rawBody = await readBodyCapped(c.req.raw, MAX_QB_WEBHOOK_BYTES);
+    if (rawBody === null) return c.body(null, 413);
     const valid = await verifyQbSignature(rawBody, signature, deps.verifierToken);
     if (!valid) {
       return c.body(null, 401);

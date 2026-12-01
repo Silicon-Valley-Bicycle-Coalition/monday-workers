@@ -176,34 +176,37 @@ re-read. On `invalid_grant` the consumer re-reads D1 and uses a newer pair if on
 otherwise the message fails with "re-seed the token pair" and retries/dead-letters.
 
 To seed or re-seed (initial handshake, or after that error), get a fresh pair from Intuit's OAuth
-Playground and write it with an expiry in the past so the first call refreshes immediately:
+Playground and write it encrypted, with `scripts/seed-token-sql.mjs` (Node 22.18+). The Worker
+refuses a plaintext row, so the script encrypts the pair with the environment's
+`QB_TOKEN_ENCRYPTION_KEY` and prints the SQL. The four values come from the shell's environment,
+never from arguments, and the output holds ciphertext only:
 
 ```sh
-pnpm exec wrangler d1 execute <db> --remote [--env sandbox] --command "
-  INSERT INTO qb_oauth_tokens (id, realm_id, access_token, refresh_token, access_token_expires_at, updated_at)
-  VALUES (1, '<realmId>', '<accessToken>', '<refreshToken>', '1970-01-01T00:00:00.000Z', datetime('now'))
-  ON CONFLICT (id) DO UPDATE SET realm_id = excluded.realm_id, access_token = excluded.access_token,
-    refresh_token = excluded.refresh_token, access_token_expires_at = excluded.access_token_expires_at,
-    updated_at = excluded.updated_at, version = version + 1,
-    refresh_lease_token = NULL, refresh_lease_until = NULL"
+export QB_TOKEN_ENCRYPTION_KEY=…   # the value the Worker secret holds
+export QB_REALM_ID=… QB_ACCESS_TOKEN=… QB_REFRESH_TOKEN=…
+node scripts/seed-token-sql.mjs --env sandbox > seed.sql
+pnpm exec wrangler d1 execute <db> --remote --env sandbox --file seed.sql && rm seed.sql
 ```
 
+The expiry is written in the past, so the first consumer call refreshes the pair at once.
 Bumping `version` makes any refresh in flight against the old pair lose its compare-and-swap
 instead of overwriting the new one.
 
-**Encryption at rest ([GL#68](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/68)).** Both tokens are stored AES-256-GCM encrypted (`enc:v1:…`,
-`src/quickbooks/tokenCipher.ts`) under the `QB_TOKEN_ENCRYPTION_KEY` secret, so reading D1 alone
+**Encryption at rest ([GL#68](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/68)).** Both tokens are stored AES-256-GCM encrypted (`enc:v2:…`,
+`src/quickbooks/tokenCipher.ts`), bound to the environment and the company's realm id, under the `QB_TOKEN_ENCRYPTION_KEY` secret, so reading D1 alone
 (the dashboard, an export, a D1-scoped API token) doesn't yield a live credential. It does not
 protect against someone who can also deploy to this Worker, which can read the secret.
 
 * **Set the key before the first deploy that carries this code**, per environment, each with its
-  own value: `openssl rand -base64 32 | pnpm exec wrangler secret put QB_TOKEN_ENCRYPTION_KEY [--env sandbox]`.
+  own value: `printf %s "$QB_TOKEN_ENCRYPTION_KEY" | pnpm exec wrangler secret put QB_TOKEN_ENCRYPTION_KEY [--env sandbox]`.
   Without a usable key the consumer fails before calling Intuit, so messages retry instead of a
   rotated token being lost. The webhook route doesn't need the key.
-* **A hand seed is plaintext** (the SQL above can't encrypt), and is accepted as such. Its expiry
-  is in the past, so the first consumer call refreshes it and saves the new pair encrypted; run the
-  seed only when that call will follow soon. D1 Time Travel keeps the earlier plaintext for its
-  retention window, but Intuit expires that refresh token after the rotation.
+* **Keep the key long enough to seed.** The seed script needs the same value, so generate it into
+  a shell variable, set the secret from it, seed, then discard it:
+  `QB_TOKEN_ENCRYPTION_KEY=$(openssl rand -base64 32)`.
+* **Nothing else is accepted.** A plaintext value, or a pair whose `realm_id` was changed in D1,
+  fails with "not an enc:v2: value" or "could not decrypt" and the message retries. Someone who
+  can write D1 but lacks the key cannot point the Worker at another QuickBooks company.
 * **Rotating or losing the key** means re-seeding: set the new key, then seed a fresh pair as above.
   There is no re-encrypt step. A row the key can't open fails with "could not decrypt" and retries.
 
@@ -239,7 +242,8 @@ to people who could read the secret anyway, never log `c.req.url` here, and rota
 `wrangler secret put` + re-register the subscription) if logs are ever shared. See the root
 README's "Webhook secrets in the URL" for who holds log access. The Intuit route
 (`/webhooks/quickbooks`) doesn't have this exposure: Intuit signs each delivery with
-`QB_WEBHOOK_VERIFIER_TOKEN`, which never appears in a URL.
+`QB_WEBHOOK_VERIFIER_TOKEN`, which never appears in a URL. A post with no `intuit-signature` header gets a 401
+before its body is read, and a body over 1 MB gets a 413.
 
 ## Sandbox environment — inbound only, no outbound data
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createQbWebhookApp, type BatchQueueLike } from './route';
+import { createQbWebhookApp, MAX_QB_WEBHOOK_BYTES, type BatchQueueLike } from './route';
 import type { NewQbEvent, QbEventStore, RecordResult } from '../../db/qbEvents';
 import type { QueueMessage, SyncStatus } from '../../types';
 
@@ -115,6 +115,39 @@ describe('createQbWebhookApp', () => {
   function entities(...list: Array<{ name: string; id: string; operation: string; lastUpdated: string; deletedId?: string }>) {
     return { eventNotifications: [{ realmId: '123', dataChangeEvent: { entities: list } }] };
   }
+
+  it('answers 401 to a post with no signature header, without reading its body', async () => {
+    const eventStore = fakeEventStore();
+    let read = false;
+    const body = new ReadableStream({
+      pull(controller) {
+        read = true;
+        controller.enqueue(new TextEncoder().encode('{}'));
+        controller.close();
+      },
+    }, { highWaterMark: 0 }); // nothing is pulled until someone reads
+    const res = await app(eventStore, fakeQueue()).request('/webhooks/quickbooks', { method: 'POST', body, duplex: 'half' } as RequestInit);
+    expect(res.status).toBe(401);
+    expect(read).toBe(false);
+    expect(eventStore.recordEvents).not.toHaveBeenCalled();
+  });
+
+  it('refuses a post over the size cap, by Content-Length and by the bytes that arrive', async () => {
+    const eventStore = fakeEventStore();
+    const declared = await app(eventStore, fakeQueue()).request('/webhooks/quickbooks', {
+      method: 'POST',
+      body: '{}',
+      headers: { 'intuit-signature': 'x', 'content-length': String(MAX_QB_WEBHOOK_BYTES + 1) },
+    });
+    expect(declared.status).toBe(413);
+    const streamed = await app(eventStore, fakeQueue()).request('/webhooks/quickbooks', {
+      method: 'POST',
+      body: 'x'.repeat(MAX_QB_WEBHOOK_BYTES + 1),
+      headers: { 'intuit-signature': 'x' },
+    });
+    expect(streamed.status).toBe(413);
+    expect(eventStore.recordEvents).not.toHaveBeenCalled();
+  });
 
   it('rejects a request with an invalid signature', async () => {
     const eventStore = fakeEventStore();
