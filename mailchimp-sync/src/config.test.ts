@@ -370,7 +370,7 @@ describe('validateConfig: consent', () => {
     },
     plan: {
       labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R1', renewal1Week: 'R2', renewalDayOf: 'R3' },
-      activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New', catchUpDays: 2, renewalMonthsEarly: 0,
+      activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New', catchUpDays: 2, renewalMonthsEarly: 0, renewalMinGapDays: 3,
       welcomeMaxDaysLate: 60, catchUpFrom: '2026-11-01',
     },
     email: { from: 'membership@x.org', fromName: 'SVBC', replyTo: 'membership@x.org', unsubscribeBaseUrl: 'https://email.x.org', sandboxSink: null },
@@ -396,6 +396,9 @@ describe('validateConfig: consent', () => {
       { ...s, plan: { ...s.plan, renewalMonthsEarly: -1 } },
       { ...s, plan: { ...s.plan, renewalMonthsEarly: 1.5 } },
       { ...s, plan: { ...s.plan, renewalMonthsEarly: 12 } },
+      { ...s, plan: { ...s.plan, renewalMinGapDays: undefined } },
+      { ...s, plan: { ...s.plan, renewalMinGapDays: 7 } },
+      { ...s, plan: { ...s.plan, renewalMinGapDays: -1 } },
       { ...s, plan: { ...s.plan, newMemberTypeValue: undefined } },
       { ...s, plan: { ...s.plan, welcomeMaxDaysLate: undefined } },
       { ...s, plan: { ...s.plan, welcomeMaxDaysLate: 0 } },

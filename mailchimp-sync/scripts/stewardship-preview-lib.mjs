@@ -71,6 +71,7 @@ export function preview(items, settings, { today, from }) {
     newMemberTypeValue: plan.newMemberTypeValue,
     catchUpDays: plan.catchUpDays,
     renewalMonthsEarly: plan.renewalMonthsEarly,
+    renewalMinGapDays: plan.renewalMinGapDays,
     welcomeMaxDaysLate: plan.welcomeMaxDaysLate,
     lateWelcomes: new Set(),
   });

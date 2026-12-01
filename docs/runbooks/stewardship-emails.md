@@ -118,7 +118,7 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
           "renewal3Weeks": "Renewal: 3 weeks before", "renewal1Week": "Renewal: 1 week before",
           "renewalDayOf": "Renewal: day of" },
         "activeStatusValue": "Active", "lifetimeTierValue": "Lifetime", "newMemberTypeValue": "New",
-        "catchUpDays": 2, "renewalMonthsEarly": 1,
+        "catchUpDays": 2, "renewalMonthsEarly": 1, "renewalMinGapDays": 3,
         "welcomeMaxDaysLate": 60, "catchUpFrom": "2026-11-01" },
       "email": { "from": "membership@bikesiliconvalley.org", "fromName": "Silicon Valley Bicycle Coalition",
         "replyTo": "membership@bikesiliconvalley.org", "unsubscribeBaseUrl": "https://email.bikesiliconvalley.org",
@@ -171,7 +171,9 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   through today (`plan.catchUpFrom`, 2026-11-01, before the first run). Each person gets **only the
   latest email due in that window**, so a run after a gap sends one email, not a burst. Never
   backwards: nothing at or before the person's current label.
-- **Per-stage limits.** A renewal reminder only while today is on or before Member Until. Welcome 1
+- **Per-stage limits.** A renewal reminder only while today is on or before Member Until. A late
+  3-week or 1-week reminder is held when the next reminder is due within `renewalMinGapDays` (3)
+  days, so nobody gets two a day or two apart; day-of is never held. Welcome 1
   up to `welcomeMaxDaysLate` (60) days after Member Since. Welcome 2 only on its normal window
   (`catchUpDays` after its own date) and never after a late welcome 1 (one sent more than
   `1 + catchUpDays` days after Member Since). Someone who joined before launch and got a late welcome

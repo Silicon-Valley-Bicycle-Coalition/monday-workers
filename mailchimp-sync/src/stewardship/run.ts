@@ -270,6 +270,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   const { writes, skippedNoGift, skippedOptOut } = planStewardship(people, {
     today, labels: p.labels, activeStatusValue: p.activeStatusValue, lifetimeTierValue: p.lifetimeTierValue,
     newMemberTypeValue: p.newMemberTypeValue, catchUpDays, renewalMonthsEarly: p.renewalMonthsEarly,
+    renewalMinGapDays: p.renewalMinGapDays,
     from, welcomeMaxDaysLate: p.welcomeMaxDaysLate, lateWelcomes,
   });
   summary.people = people.length;

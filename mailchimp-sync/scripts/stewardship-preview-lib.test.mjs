@@ -38,7 +38,7 @@ describe('preview', () => {
     plan: {
       labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R3', renewal1Week: 'R1', renewalDayOf: 'R0' },
       activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New',
-      catchUpDays: 2, renewalMonthsEarly: 0, welcomeMaxDaysLate: 60, catchUpFrom: '2026-11-30',
+      catchUpDays: 2, renewalMonthsEarly: 0, renewalMinGapDays: 3, welcomeMaxDaysLate: 60, catchUpFrom: '2026-11-30',
     },
     maxSendsPerRun: 100,
   };

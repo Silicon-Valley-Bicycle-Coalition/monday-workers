@@ -253,6 +253,11 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
   if (typeof early !== 'number' || !Number.isInteger(early) || early < 0 || early > 11) {
     throw new Error('config: "stewardship.plan.renewalMonthsEarly" must be an integer from 0 to 11');
   }
+  // On-time reminders are 7 days apart, so a gap under a week only ever holds a late one.
+  const gap = plan.renewalMinGapDays;
+  if (typeof gap !== 'number' || !Number.isInteger(gap) || gap < 0 || gap > 6) {
+    throw new Error('config: "stewardship.plan.renewalMinGapDays" must be an integer from 0 to 6');
+  }
   const maxLate = plan.welcomeMaxDaysLate;
   if (typeof maxLate !== 'number' || !Number.isInteger(maxLate) || maxLate < 1 || maxLate > 365) {
     throw new Error('config: "stewardship.plan.welcomeMaxDaysLate" must be an integer from 1 to 365');

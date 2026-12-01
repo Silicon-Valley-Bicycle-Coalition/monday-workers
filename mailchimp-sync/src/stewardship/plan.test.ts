@@ -17,6 +17,7 @@ const opts: StewardshipPlanOptions = {
   newMemberTypeValue: 'New',
   catchUpDays: 2,
   renewalMonthsEarly: 0,
+  renewalMinGapDays: 3,
   from: '2026-11-29',
   welcomeMaxDaysLate: 60,
   lateWelcomes: new Set(),
@@ -272,6 +273,35 @@ describe('catching up over a window', () => {
       person({ ...newMember, itemId: '2', memberSince: 'soon' }),
       person({ ...newMember, itemId: '3', memberSince: '2026-02-30' }),
     ], launch).writes).toEqual([]);
+  });
+});
+
+describe('renewalMinGapDays: no two reminders a day or two apart', () => {
+  const launch: StewardshipPlanOptions = { ...opts, today: '2026-12-01', from: '2026-11-01', renewalMonthsEarly: 1, catchUpDays: 2, renewalMinGapDays: 3 };
+
+  it('holds a late 3-week reminder when 1-week is due tomorrow', () => {
+    // R 12-09: 3-week due 11-18 (late), 1-week due 12-02.
+    expect(plan([person({ memberUntil: '2027-01-09' })], launch).writes).toEqual([]);
+  });
+  it('sends a late 3-week reminder when 1-week is more than the gap away', () => {
+    // R 12-13: 3-week due 11-22 (late), 1-week due 12-06, 5 days away.
+    expect(stages(plan([person({ memberUntil: '2027-01-13' })], launch))).toEqual([['1', 'renewal3Weeks', '2026-11-22']]);
+  });
+  it('never holds day-of, however late', () => {
+    expect(stages(plan([person({ memberUntil: '2026-12-28' })], launch))).toEqual([['1', 'renewalDayOf', '2026-11-28']]);
+  });
+  it('never holds an on-time reminder', () => {
+    // R 12-22: 3-week due today, 1-week 14 days away.
+    expect(stages(plan([person({ memberUntil: '2027-01-22' })], launch))).toEqual([['1', 'renewal3Weeks', '2026-12-01']]);
+  });
+  it('holds a late 1-week reminder when day-of is 2 days away, then sends day-of on its date', () => {
+    // R 12-03: 1-week due 11-26 (late), day-of due 12-03.
+    const p = person({ memberUntil: '2027-01-03', label: LABELS.renewal3Weeks });
+    expect(plan([p], launch).writes).toEqual([]);
+    expect(stages(plan([p], { ...launch, today: '2026-12-03' }))).toEqual([['1', 'renewalDayOf', '2026-12-03']]);
+  });
+  it('holds nothing at 0', () => {
+    expect(stages(plan([person({ memberUntil: '2027-01-09' })], { ...launch, renewalMinGapDays: 0 }))).toEqual([['1', 'renewal3Weeks', '2026-11-18']]);
   });
 });
 

@@ -50,6 +50,9 @@ export interface StewardshipPlanOptions {
   catchUpDays: number;
   // Months to send the renewal reminders ahead of Member Until; 0 counts from Member Until itself.
   renewalMonthsEarly: number;
+  // A late 3-week or 1-week reminder is held (nothing sent) when the next one falls due within this
+  // many days of today; it goes on its own date instead. 0 holds nothing.
+  renewalMinGapDays: number;
   // The window's first day, YYYY-MM-DD (windowFrom): a stage due from then through today may go.
   from: string;
   // How many days after Member Since welcome 1 may still go.
@@ -160,7 +163,15 @@ function planRenewal(p: StewardshipPerson, o: StewardshipPlanOptions): Stewardsh
   // and each stage's lateness ends where the next one falls due.
   for (let s = RENEWAL_DAYS.length - 1; s >= 0; s -= 1) {
     const due = addDays(reminder, -RENEWAL_DAYS[s]!);
-    if (inRange(due, o.from, o.today)) return s > current ? write(p, stages[s]!, 'renewal', RENEWAL_KEYS[s]!, p.memberUntil, due) : null;
+    if (!inRange(due, o.from, o.today)) continue;
+    if (s <= current) return null;
+    // No two reminders a day or two apart: a late one whose successor is only days away waits for
+    // it. Day-of has no successor here; an on-time one is always 7 days from the next.
+    if (s < RENEWAL_DAYS.length - 1 && due < addDays(o.today, -o.catchUpDays)) {
+      const gap = daysUntil(addDays(reminder, -RENEWAL_DAYS[s + 1]!), o.today);
+      if (gap > 0 && gap <= o.renewalMinGapDays) return null;
+    }
+    return write(p, stages[s]!, 'renewal', RENEWAL_KEYS[s]!, p.memberUntil, due);
   }
   return null;
 }
