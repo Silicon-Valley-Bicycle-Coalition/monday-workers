@@ -378,3 +378,58 @@ describe('volunteer hours (#182)', () => {
     expect(mondayClient.findItemsByColumnValues).not.toHaveBeenCalled();
   });
 });
+
+describe('volunteer newsletter opt-in', () => {
+  const QUESTION = 'Send me SVBC news by email';
+  const OPT_IN_ANSWER = { question_id: '40', question: QUESTION, type: 'checkbox', answer: 'Yes' };
+  const fakeSink = () => ({ setEmailPreference: vi.fn().mockResolvedValue('pending') });
+  const withNewsletter = (deps: ProcessBatchDeps, sink: { setEmailPreference: Mock }): ProcessBatchDeps => ({
+    ...deps, newsletter: sink, config: { ...deps.config, newsletterOptIn: { enabled: true, questions: [QUESTION], yesAnswers: ['Yes'] } },
+  });
+  const askedBetween = (write: Mock, sink: { setEmailPreference: Mock }, attendeeStore: { updateStatus: unknown }) => {
+    const updateStatus = attendeeStore.updateStatus as Mock;
+    const written = updateStatus.mock.invocationCallOrder[updateStatus.mock.calls.findIndex((c) => c[1] === 'written')]!;
+    const asked = sink.setEmailPreference.mock.invocationCallOrder.at(-1)!;
+    expect(write.mock.invocationCallOrder.at(-1)!).toBeLessThan(asked);
+    expect(asked).toBeLessThan(written);
+  };
+  const optedIn = () => attendee({ answers: [OPT_IN_ANSWER] });
+  const PEOPLE_BOARD = 42;
+
+  it('on create, asks for the opt-in after the board write and before the ledger says written', async () => {
+    const sink = fakeSink();
+    const s = setup({ att: optedIn() });
+    await processAttendee(message, withNewsletter(s.deps, sink));
+    expect(sink.setEmailPreference).toHaveBeenCalledExactlyOnceWith('pat@example.com', false, 'eventbrite:a1');
+    askedBetween(s.mondayClient.createItem as Mock, sink, s.attendeeStore);
+  });
+
+  it('a failed opt-in leaves the sign-up unwritten, and the retry adopts the item and asks again', async () => {
+    const sink = fakeSink();
+    sink.setEmailPreference.mockRejectedValueOnce(new Error('mailchimp-sync writes are hold; retry later'));
+    let created: string | null = null;
+    const s = setup({
+      att: optedIn(),
+      monday: {
+        findItemByColumnValue: vi.fn().mockImplementation(async (boardId: number) => (boardId === PEOPLE_BOARD || created === null ? null : { id: created })),
+        createItem: vi.fn().mockImplementation(async () => { created = 'vol-9'; return { id: 'vol-9' }; }),
+        getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP' })]),
+      },
+    });
+    const deps = withNewsletter(s.deps, sink);
+    await expect(processAttendee(message, deps)).rejects.toThrow('writes are hold');
+    expectNotWritten(s.attendeeStore);
+    await processAttendee(message, deps);
+    expect(s.mondayClient.createItem).toHaveBeenCalledTimes(1);
+    expect(sink.setEmailPreference).toHaveBeenCalledTimes(2);
+    askedBetween(s.mondayClient.changeColumnValues as Mock, sink, s.attendeeStore);
+  });
+
+  it('does not ask again when an already written sign-up is updated', async () => {
+    const sink = fakeSink();
+    const s = setup({ row: attendeeRow({ mondayItemId: 'vol-9', writtenAt: '2026-10-21T00:00:00.000Z' }), att: optedIn(), monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP' })]) } });
+    await processAttendee(message, withNewsletter(s.deps, sink));
+    expect(s.mondayClient.changeColumnValues).toHaveBeenCalled();
+    expect(sink.setEmailPreference).not.toHaveBeenCalled();
+  });
+});

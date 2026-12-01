@@ -910,9 +910,10 @@ switch gates the call (`off` dry-runs it, `hold`/`unknown` throw and this Worker
   their own).
 - **Under this Worker's `off`:** a `Newsletter opt-in` skip line with the request id
   (`eventbrite:<attendee id>`), never the address.
-- **Not wired yet:** Pledge to Ride attendees (`processPledge`) and Volunteers-board sign-ups
-  (`processVolunteer`). Only Event Registrations attendees are covered. The pledge's own consent
-  question still only ticks Contact Consent on its board.
+- **Every attendee path:** Event Registrations (`processAttendee`), Pledge to Ride
+  (`processPledge`) and Volunteers-board sign-ups (`processVolunteer`), each at the same point. The
+  pledge's own consent question is a different thing: it still only ticks Contact Consent on its
+  board, and is read as a newsletter opt-in only if its wording is listed in `questions`.
 
 To turn it on: add the question to the Eventbrite order form, register a test attendee in the
 sandbox, set `questions` and `yesAnswers` in `config/sandbox.json` to the wording Eventbrite
