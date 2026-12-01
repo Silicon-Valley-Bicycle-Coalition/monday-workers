@@ -35,8 +35,8 @@ export function whenSent(copy: Pick<StewardshipCopy, 'key'>, settings: Stewardsh
   const months = settings.plan.renewalMonthsEarly;
   const reminderDate = months === 0 ? 'Member Until' : `${plural(months, 'month')} before Member Until`;
   switch (copy.key) {
-    case 'welcomeDayAfter': return `${plural(WELCOME_DAYS[0], 'day')} after Member Since, to people whose Member Type is ${settings.plan.newMemberTypeValue}.`;
-    case 'welcome3Weeks': return `${plural(WELCOME_DAYS[1], 'day')} after Member Since, only to people who got the first welcome email.`;
+    case 'welcomeDayAfter': return `${plural(WELCOME_DAYS[0], 'day')} after Member Since, to people whose Member Type is ${settings.plan.newMemberTypeValue}. If late, it can still go up to ${plural(settings.plan.welcomeMaxDaysLate, 'day')} after Member Since.`;
+    case 'welcome3Weeks': return `${plural(WELCOME_DAYS[1], 'day')} after Member Since, only to people who got the first welcome email on time, and never more than ${plural(settings.plan.catchUpDays, 'day')} late.`;
     case 'renewal3Weeks': return `${plural(RENEWAL_DAYS[0], 'day')} before the reminder date (${reminderDate}).`;
     case 'renewal1Week': return `${plural(RENEWAL_DAYS[1], 'day')} before the reminder date (${reminderDate}).`;
     case 'renewalDayOf': return `On the reminder date (${reminderDate}).`;
@@ -46,11 +46,11 @@ export function whenSent(copy: Pick<StewardshipCopy, 'key'>, settings: Stewardsh
 function rules(settings: StewardshipConfig): string[] {
   const p = settings.plan;
   return [
-    `The Worker checks People once a day, at 7 a.m. Pacific (8 a.m. in summer), and sends each email at most once a cycle. A day missed is caught up for ${plural(p.catchUpDays, 'day')}; after that the email is skipped.`,
+    'The Worker checks People once a day, at 7 a.m. Pacific (8 a.m. in summer), and sends each email at most once a cycle. After a missed day or a pause the next run catches up, but each person gets only the latest email due, never one they have already moved past, so nobody gets a burst.',
     'Nobody is emailed who has Member Emails Off or Do Not Solicit ticked, has no Personal Email, or has no gift on record (a volunteer membership).',
     `Nobody is emailed at an address that bounces (Personal Email consent “${p.undeliverableConsentValue}”).`,
-    `Renewal reminders go only to people whose Membership Status is ${p.activeStatusValue}, who aren't ${p.lifetimeTierValue}, and who have no active recurring gift. Renewing (Member Until moves on) clears the reminder label for next year and adds “Renewed after a reminder” to the person's timeline.`,
-    'Someone who joined before the emails started gets no welcome email. Unsubscribing stops these emails only; the newsletter is separate.',
+    `Renewal reminders go only to people whose Membership Status is ${p.activeStatusValue}, who aren't ${p.lifetimeTierValue}, and who have no active recurring gift, and only on or before Member Until. A late 3-week or 1-week reminder waits for the next one when that is due within ${plural(p.renewalMinGapDays, 'day')}, so nobody gets two reminders a day or two apart. Renewing (Member Until moves on) clears the reminder label for next year and adds “Renewed after a reminder” to the person's timeline.`,
+    `Someone whose first welcome email fell due before ${p.catchUpFrom}, when catching up started, gets no welcome email. Unsubscribing stops these emails only; the newsletter is separate.`,
     `Sending is ${settings.send ? 'on' : 'off'}.`,
   ];
 }

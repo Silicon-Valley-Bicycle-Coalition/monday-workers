@@ -14,10 +14,19 @@
 //   Opt-outs, repairs and sends share maxSendsPerRun (in that order); label clears are not counted.
 // - Renewals: clearing a renewal label after the person renews credits the reminders they got
 //   (ledger `renewed_at`) and adds a "Renewed after a reminder" timeline entry.
-// - send: false: the run logs `stewardship-sending-off` and does nothing else after the opt-outs.
-//   The unsubscribe page (mounted while the block is non-null) keeps working for emails delivered.
-// - Write switch: `hold`/`unknown` skip the day; `off` plans and logs `stewardship-would-send`
-//   without touching D1, the binding or Monday.
+// - send: false: the run logs `stewardship-sending-off` and does nothing else after the opt-outs
+//   (the cursor stays put). The unsubscribe page (mounted while the block is non-null) keeps
+//   working for emails already delivered.
+// - Write switch: `hold`/`unknown` skip the day; `off` finishes the opt-outs, plans the normal
+//   window, logs `stewardship-would-send` and advances the cursor, touching neither the send
+//   ledger, the binding nor any other Monday write, so what `off` skipped stays skipped.
+// - Cursor (db/stewardshipState.ts): the window runs from the day after the last good day
+//   (plan.ts windowFrom; `catchUpFrom` before the first), so a run after a gap catches up. It
+//   advances to today always under `off`, and otherwise only when the run settled: nothing
+//   deferred (cap, outage, stop, D1) and no send this run rejected or failed to render. A cursor
+//   read failure plans the normal window and keeps the cursor. Welcome 1s claimed more than
+//   1 + catchUpDays days after Member Since are late, and get no welcome 2; if those claims can't
+//   be read, no welcome 2 goes that run.
 // - No unsubscribe secret: nothing is sent (an email without a working opt-out must not go out).
 // - Logs carry item ids, stages, counts and error names or codes only, never an address or name.
 import { runDisposition, type WriteMode } from '../flags';
@@ -29,9 +38,10 @@ import { todayIn } from '../renewalDue/plan';
 import { classifySendError, sendErrorCode } from '../email/sendErrors';
 import { sandboxEmailBinding } from '../email/sandboxBinding';
 import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
-import { claimSend, markFailed, markRenewed, markUndeliverable, markSent, markWritten, releaseClaim, stuckSends, unwrittenSends, type SendKey } from '../db/stewardshipSends';
+import { claimSend, MAX_SEND_ATTEMPTS, markFailed, markRenewed, markUndeliverable, markSent, markWritten, releaseClaim, stuckSends, unwrittenSends, welcomeClaims, type SendKey } from '../db/stewardshipSends';
+import { advanceLastGoodDay, readLastGoodDay } from '../db/stewardshipState';
 import { markUnsubscribeApplied, markUnsubscribeLogged, openUnsubscribes, unappliedUnsubscribeItems, type UnsubscribeRow } from '../db/stewardshipUnsubscribes';
-import { planStewardship, type StewardshipPerson, type StewardshipWrite } from './plan';
+import { addDays, isDate, planStewardship, sendOrder, windowFrom, type StewardshipPerson, type StewardshipWrite } from './plan';
 import type { EmailValues, StageKey } from './emails';
 import { renderStewardshipEmail, stewardshipCopy } from './copy';
 import { previewUrl } from './staffPage';
@@ -101,6 +111,12 @@ export interface StewardshipSummary {
   failed: number;
   deferred: number;
   dryRun: boolean;
+  // The window's first day, YYYY-MM-DD ('' when the run stopped before planning).
+  windowFrom: string;
+  // Sends (or, under off, would-sends) whose due date came before today less catchUpDays.
+  late: number;
+  // The cursor moved to today at the end of this run.
+  cursorAdvanced: boolean;
 }
 
 const errName = (err: unknown): string => (err instanceof Error ? err.name : 'UnknownError');
@@ -262,6 +278,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     outcome: 'done', mode: gate.mode, people: 0, planned: 0, skippedNoGift: 0, welcome: 0, renewal: 0, cleared: 0, skippedOptOut: 0,
     skippedUndeliverable: 0, unsubscribesApplied: 0, renewedAfterReminder: 0, suppressed: 0,
     sent: 0, rejected: 0, stuck: 0, repaired: 0, gone: 0, failed: 0, deferred: 0, dryRun: false,
+    windowFrom: '', late: 0, cursorAdvanced: false,
   };
   const log = (event: string, extra: Record<string, unknown> = {}) =>
     console.log(JSON.stringify({ worker: 'mailchimp-sync', event, environment: gate.environment, ...extra }));
@@ -341,7 +358,49 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   }
   if (pendingOptOuts.size > 0) people = people.map((p) => (pendingOptOuts.has(p.itemId) ? { ...p, memberEmailsOff: true } : p));
   const today = todayIn(TIME_ZONE, clock());
-  const { writes, skippedNoGift, skippedOptOut, skippedUndeliverable } = planStewardship(people, { today, ...settings.plan });
+  const { catchUpDays } = settings.plan;
+  const normalFrom = addDays(today, -catchUpDays);
+
+  // The window: from the day after the last good run. Under off, and when the cursor can't be
+  // read, the normal window (and a failed read keeps the cursor where it is).
+  let from = normalFrom;
+  let cursorReadFailed = false;
+  if (!summary.dryRun) {
+    try {
+      from = windowFrom(await readLastGoodDay(deps.db), settings.plan.catchUpFrom, today, catchUpDays);
+    } catch (err) {
+      cursorReadFailed = true;
+      logError('stewardship-cursor-read-failed', { error: errName(err) });
+    }
+  }
+  summary.windowFrom = from;
+
+  // Welcome 1s claimed late, by SVBC-time claim date: these people get no welcome 2. createdAt is
+  // the latest claim (claimSend rewrites it on a retry), so a retried welcome counts from the
+  // retry; that only errs towards calling it late. If the read fails, no welcome 2 goes this run
+  // (deferred, so the cursor stays; welcome 2's catchUpDays window lets a later run send it).
+  const lateWelcomes = new Set<string>();
+  let welcomeReadFailed = false;
+  if (!summary.dryRun) {
+    try {
+      for (const claim of await welcomeClaims(deps.db)) {
+        const claimed = new Date(claim.createdAt);
+        if (!isDate(claim.cycleKey) || Number.isNaN(claimed.getTime())) continue;
+        if (todayIn(TIME_ZONE, claimed) > addDays(claim.cycleKey, 1 + catchUpDays)) lateWelcomes.add(`${claim.itemId}:${claim.cycleKey}`);
+      }
+    } catch (err) {
+      welcomeReadFailed = true;
+      logError('stewardship-welcome-read-failed', { error: errName(err) });
+    }
+  }
+
+  const p = settings.plan;
+  const { writes, skippedNoGift, skippedOptOut, skippedUndeliverable } = planStewardship(people, {
+    today, labels: p.labels, activeStatusValue: p.activeStatusValue, lifetimeTierValue: p.lifetimeTierValue,
+    newMemberTypeValue: p.newMemberTypeValue, catchUpDays, renewalMonthsEarly: p.renewalMonthsEarly,
+    renewalMinGapDays: p.renewalMinGapDays,
+    from, welcomeMaxDaysLate: p.welcomeMaxDaysLate, lateWelcomes, undeliverableConsentValue: p.undeliverableConsentValue,
+  });
   summary.people = people.length;
   summary.planned = writes.length;
   summary.skippedNoGift = skippedNoGift;
@@ -349,15 +408,21 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   summary.skippedUndeliverable = skippedUndeliverable;
 
   // Clears always run (one label write each, bounded by the plan); sends get what the repairs
-  // left of maxSendsPerRun, in plan order, and the rest wait for tomorrow.
+  // left of maxSendsPerRun, on-time first and then late by soonest limit (plan.ts sendOrder), and
+  // the rest wait for tomorrow.
   let sendsLeft = Math.max(sendBudget, 0);
-  const work = writes.filter((w) => {
+  const work = sendOrder(writes, { today, catchUpDays, welcomeMaxDaysLate: p.welcomeMaxDaysLate }).filter((w) => {
     if (w.kind === 'clear' || w.stage === null) return true;
+    if (welcomeReadFailed && w.stage === 'welcome3Weeks') return false;
     if (sendsLeft === 0) return false;
     sendsLeft -= 1;
     return true;
   });
   summary.deferred = writes.length - work.length;
+  // Sends this run that a later run will try again (rejected, or failed to render): they hold the
+  // cursor. A missing merge value or a send of unknown outcome is never retried, so doesn't.
+  let retryable = 0;
+  const countLate = (write: StewardshipWrite) => { if (write.due < normalFrom) summary.late += 1; };
   for (let i = 0; i < work.length; i += 1) {
     const write = work[i]!;
     // Everything after this write waits for tomorrow.
@@ -395,6 +460,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     }
     if (summary.dryRun) {
       summary[write.kind] += 1;
+      countLate(write);
       log('stewardship-would-send', { itemId: write.itemId, stage });
       continue;
     }
@@ -423,6 +489,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     } catch (err) {
       // Nothing went out: let a later run claim it again.
       summary.failed += 1;
+      retryable += 1;
       logError('stewardship-render-failed', { itemId: write.itemId, stage, error: errName(err) });
       await releaseClaim(deps.db, key).catch(() => undefined);
       continue;
@@ -444,7 +511,12 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
             logError('stewardship-write-failed', { itemId: write.itemId, stage, error: errName(e) }));
           continue;
         }
-        await markFailed(deps.db, key, error).catch((e: unknown) => logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(e) }));
+        const attempts = await markFailed(deps.db, key, error).catch((e: unknown) => {
+          logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(e) });
+          return null;
+        });
+        // A rejection on the last allowed attempt is never retried, so it doesn't hold the cursor.
+        if (attempts === null || attempts < MAX_SEND_ATTEMPTS) retryable += 1;
         continue;
       }
       if (kind === 'stop') {
@@ -464,6 +536,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     const sentAt = isoNow();
     summary.sent += 1;
     summary[write.kind] += 1;
+    countLate(write);
     log('stewardship-sent', { itemId: write.itemId, stage });
     try {
       await markSent(deps.db, key, sentAt, copyVersion);
@@ -493,6 +566,17 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
       }
     } catch (err) {
       logError('stewardship-stuck-read-failed', { error: errName(err) });
+    }
+  }
+
+  // Settled: nothing left for a later run, so tomorrow's window can start after today. Under off
+  // it always advances (off = drop): would-sends the cap deferred must not be caught up on `on`.
+  if (summary.dryRun || (summary.deferred === 0 && retryable === 0 && !cursorReadFailed)) {
+    try {
+      await advanceLastGoodDay(deps.db, today, isoNow());
+      summary.cursorAdvanced = true;
+    } catch (err) {
+      logError('stewardship-cursor-write-failed', { error: errName(err) });
     }
   }
   log('stewardship-run', { today, ...summary });

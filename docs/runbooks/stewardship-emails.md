@@ -39,6 +39,8 @@ a link that stops member emails without touching the newsletter.
       selector `cf-bounce`) and DMARC at Gmail.
 - [ ] Production `stewardship` block (step 10): set by the launch PR. The first sends go out at the
       next 15:00 UTC run after it deploys.
+- [ ] Catch-up (migration `0012`, `catchUpFrom`, preview): built; apply `0012` in production and run the
+      preview (step 11.4) before its first production run.
 - [ ] Retire the Sequences (step 12).
 - [ ] Staff audit and opt-out hardening (PR after 176): apply migration `0011`, then the steps in
       "After the audit changes" below.
@@ -136,6 +138,15 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
    npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
    npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
    ```
+   **Migration `0012`** (the `stewardship_state` cursor, see "How it behaves at launch") goes the same
+   way, and a deploy that reads it needs it applied first. These apply every pending migration, `0011`
+   (saved opt-outs, copy versions) and `0012` included, so run them before deploying the catch-up build.
+   The sandbox D1 already has the cursor table, applied under its earlier name
+   `0011_create_stewardship_state.sql`; `0012` creates it only if missing, so it applies cleanly there:
+   ```sh
+   npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
+   npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
+   ```
 8. **Seed Member Emails Off** for people who opted out of renewal reminders in Salesforce. They carry
    the Mailchimp tag `renewal-opt-out` (`renewal-opt-out.mjs` tagged every one, and also unticked
    their Renewal Reminders). The script reads the tag only: Mailchimp returns Renewal Reminders on
@@ -167,20 +178,25 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
         "memberType": "color_mm8pz9ry", "memberSince": "date_mm8nemca", "memberUntil": "date_mm8n6xgb",
         "hasActiveRecurringGift": "boolean_mm8nmjs9", "doNotSolicit": "boolean_mm8nf0wq",
         "lastGiftAmount": "numeric_mm8pd89h", "firstName": "text_mm8scaqj",
-        "memberEmailsOff": "REPLACE_WITH_COLUMN_ID" },
+        "memberEmailsOff": "boolean_mm9ky1vc", "emailConsent": "color_mm8ntb35" },
       "plan": { "labels": { "welcomeDayAfter": "Welcome: day after", "welcome3Weeks": "Welcome: 3 weeks",
           "renewal3Weeks": "Renewal: 3 weeks before", "renewal1Week": "Renewal: 1 week before",
           "renewalDayOf": "Renewal: day of" },
         "activeStatusValue": "Active", "lifetimeTierValue": "Lifetime", "newMemberTypeValue": "New",
-        "catchUpDays": 2, "renewalMonthsEarly": 1 },
+        "catchUpDays": 2, "renewalMonthsEarly": 1, "renewalMinGapDays": 3,
+        "welcomeMaxDaysLate": 60, "catchUpFrom": "2026-11-01",
+        "undeliverableConsentValue": "Cleaned" },
       "email": { "from": "membership@bikesiliconvalley.org", "fromName": "Silicon Valley Bicycle Coalition",
         "replyTo": "membership@bikesiliconvalley.org", "unsubscribeBaseUrl": "https://email.bikesiliconvalley.org",
         "sandboxSink": null },
-      "timelineActivityId": "8a429b81-1416-4211-b8fc-d23e0ce87752",
+      "timelineActivityId": "daf5d009-326a-4abd-be29-eaeec741430c",
+      "copySourceUrl": "https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/blob/main/mailchimp-sync/src/stewardship/copy",
       "maxSendsPerRun": 100
     }
     ```
-    Replace `REPLACE_WITH_COLUMN_ID` with the id from step 6. `send: true` sends; `false` stops the
+    `catchUpFrom` (2026-11-01, the migration) is where the first catch-up window starts; `welcomeMaxDaysLate`
+    (60) is how long after Member Since a welcome 1 may still go. `memberEmailsOff` is the column
+    from step 6. `send: true` sends; `false` stops the
     emails and keeps the unsubscribe page up (see Turning it off). Every key is required: a block missing
     one fails validation, which fails the tests and would stop the whole Worker. The old
     `renewalOptOutTag`, `renewalInterest`, `welcomeInterest` and `maxWritesPerRun` keys are refused.
@@ -197,20 +213,49 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
     3. Look at all five in an inbox, on a phone as well. Check the sender name, reply-to, the links
        and UTM tags, and that **Unsubscribe from member emails** opens a confirm page. Click it in the
        sandbox only: it ticks Member Emails Off on that item.
-    4. Before the production deploy, confirm `mailchimp-sync:writes` is `on` in production:
+    4. **Preview the backlog before the first production run with catch-up.** From `mailchimp-sync/`:
+       ```sh
+       MONDAY_API_TOKEN=... node scripts/stewardship-preview.mjs --config config/svbc.json [--from YYYY-MM-DD]
+       ```
+       It reads People and prints, per stage, how many emails the first run would send. It writes
+       nothing and calls only Monday. The counts are an **upper bound**: it can't see the ledger, so
+       anyone already emailed is still counted, and it can't tell a late welcome from an on-time one.
+       If a cursor exists, read it
+       (`npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT value FROM stewardship_state"`)
+       and pass `--from` as that value **plus one day** (it returns `2026-12-03`, so `--from 2026-12-04`);
+       without it the window starts at `catchUpFrom`. If the numbers look wrong, stop. **Never preview by
+       running the Worker with writes `off`:** that advances the cursor and drops the backlog.
+    5. Before the production deploy, confirm `mailchimp-sync:writes` is `on` in production:
        `node scripts/flags.mjs status --env production` (from the repo root). Under `off` the run only
        logs what it would send; under `hold` it skips.
-    5. Merge, deploy production (`npm run deploy`).
+    6. Merge, deploy production (`npm run deploy`).
 12. **Retire the Sequences.** In monday CRM, deactivate (they already are) and then delete the five
     Sequences and `TEST: HTML renewal (do not use)`. The five label automations were never built.
 
 ## How it behaves at launch
 
-- **First run.** The Worker only picks up people inside a window that day (within `catchUpDays`).
-  Nobody whose membership already lapsed is emailed. Someone 10 days out at launch gets 1-week and
-  day-of only, and someone already past the reminder date gets none this cycle. Someone who joined
-  before launch gets no welcome email. On 2026-11-24 there were 98 eligible members, before
-  opt-outs and before people without a gift were left out.
+- **Catch-up rule.** Each run looks at a window of due dates, from the day after the last good run
+  through today (`plan.catchUpFrom`, 2026-11-01, before the first run). Each person gets **only the
+  latest email due in that window**, so a run after a gap sends one email, not a burst. Never
+  backwards: nothing at or before the person's current label.
+- **Per-stage limits.** A renewal reminder only while today is on or before Member Until. A late
+  3-week or 1-week reminder is held when the next reminder is due within `renewalMinGapDays` (3)
+  days, so nobody gets two a day or two apart; day-of is never held. Welcome 1
+  up to `welcomeMaxDaysLate` (60) days after Member Since. Welcome 2 only on its normal window
+  (`catchUpDays` after its own date) and never after a late welcome 1 (one sent more than
+  `1 + catchUpDays` days after Member Since). Someone who joined before launch and got a late welcome
+  gets no second.
+- **The cursor.** D1 `stewardship_state.last_good_day` (migration `0012`). It moves to today only
+  after a run with nothing deferred (cap, outage, stop, D1 error) and no send rejected or failed to
+  render this run. Under the cap (`maxSendsPerRun`) on-time sends go first, then late ones by the
+  soonest day they stop going, so a backlog of late ones can't hold up today's.
+  Under `off` it always moves. Otherwise it stays, so the next good run's window
+  starts where the last good one ended. A failed cursor read plans the normal window and leaves the
+  cursor alone. Look at it with:
+  `npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT value FROM stewardship_state"`.
+- **First run.** With no cursor the window starts at `catchUpFrom`, so the first production run picks
+  up everyone the migration left out whose window is still open. Run the preview first (step 11.4).
+  Nobody whose membership already lapsed is emailed.
 - **Who is skipped:** Member Emails Off (or an opt-out saved but not yet ticked), Do Not Solicit, no
   Personal Email, a Personal Email whose Mailchimp consent is Cleaned (it bounces), no gift on record
   (222 active members on 2026-11-24, 193 of them Member Type New), recurring donors, Lifetime, not
@@ -218,7 +263,8 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   newsletter still gets member mail, since these emails are about their own membership and carry
   their own unsubscribe. If someone complains, untick nothing: tick Member Emails Off.
 - **After the first morning**, read the log line `stewardship-run` (counts; `skippedNoGift` is people
-  due an email but with no gift) and the Email Sending log in Cloudflare.
+  due an email but with no gift; `windowFrom` is the window's first day, `late` counts sends whose due
+  date was before today less `catchUpDays`, `cursorAdvanced` says whether the cursor moved) and the Email Sending log in Cloudflare.
 - **Replies** go to `membership@`, which Martha manages in Gmail. The mailbox is no longer connected
   to Monday for these emails.
 - **A person's timeline** shows one entry per send, titled with the subject (see What reaches Monday).
@@ -226,11 +272,16 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
 ## Turning it off
 
 - **Stop only the stewardship emails:** set `stewardship.send` to `false` in `config/svbc.json` and
-  deploy. The daily run logs `stewardship-sending-off` and does nothing else (no sends, no repairs,
-  no label clears), and the unsubscribe page keeps working.
+  deploy. The daily run finishes any saved opt-outs, logs `stewardship-sending-off` and does nothing
+  else (no sends, no repairs, no label clears), and the unsubscribe page keeps working. The cursor
+  stays, so when you turn it back on the next run catches up (latest due only).
 - **Stop everything:** `mailchimp-sync:writes hold` (`scripts/flags.mjs mailchimp-sync writes hold`).
-  The daily run skips, and every other part of mailchimp-sync holds too. `off` logs
-  `stewardship-would-send` and sends nothing.
+  The daily run skips, and every other part of mailchimp-sync holds too. The cursor stays, so the next
+  good run catches up.
+- **`off` drops, it doesn't pause.** `off` logs `stewardship-would-send`, sends nothing and advances
+  the cursor, so what it skipped stays skipped. For a maintenance pause use `send: false` or `hold`,
+  which both catch up afterwards. A run that doesn't finish its work (a failed People read, sends
+  deferred by the cap or an outage, a rejected send) also leaves the cursor in place.
 - **Never set `stewardship` back to `null` once emails have gone out.** The unsubscribe page is only
   mounted while the block exists, so every link already in someone's inbox would turn into a 404 and
   that person could no longer opt out from the email.

@@ -14,6 +14,7 @@ import type { GraphQLRequest } from '../consent/sources';
 import type { TimelineEntry } from '../journeyLog/monday';
 import { SANDBOX_ORIGINAL_RECIPIENT_HEADER } from '../email/sandboxBinding';
 import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
+import { advanceLastGoodDay, readLastGoodDay } from '../db/stewardshipState';
 
 const settings: StewardshipConfig = {
   send: true,
@@ -28,8 +29,8 @@ const settings: StewardshipConfig = {
       welcomeDayAfter: 'Welcome: day after', welcome3Weeks: 'Welcome: 3 weeks',
       renewal3Weeks: 'Renewal: 3 weeks before', renewal1Week: 'Renewal: 1 week before', renewalDayOf: 'Renewal: day of',
     },
-    activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New', catchUpDays: 2, renewalMonthsEarly: 0,
-    undeliverableConsentValue: 'Cleaned',
+    activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New', catchUpDays: 2, renewalMonthsEarly: 0, renewalMinGapDays: 3,
+    welcomeMaxDaysLate: 60, catchUpFrom: '2026-11-01', undeliverableConsentValue: 'Cleaned',
   },
   email: {
     from: 'membership@x.org', fromName: 'SVBC', replyTo: 'membership@x.org', unsubscribeBaseUrl: 'https://email.x.org', sandboxSink: null,
@@ -85,6 +86,16 @@ const sentTo = (b: FakeBinding) => b.send.mock.calls.map(([m]) => m.to);
 const rows = async () => (await env.DB.prepare('SELECT item_id, stage, cycle_key, state, attempts, error FROM stewardship_sends ORDER BY item_id').all<{
   item_id: string; stage: string; cycle_key: string; state: string; attempts: number; error: string | null;
 }>()).results;
+// env.DB, recording each statement's SQL.
+const recordingDb = () => {
+  const sql: string[] = [];
+  const db = { prepare: (q: string) => { sql.push(q); return env.DB.prepare(q); } } as unknown as D1Database;
+  return { db, sql };
+};
+// env.DB, but a statement whose SQL matches `pattern` throws.
+const failingDb = (pattern: RegExp) => ({
+  prepare: (q: string) => { if (pattern.test(q)) throw new Error('D1 is down'); return env.DB.prepare(q); },
+}) as unknown as D1Database;
 const sendError = (code: string) => Object.assign(new Error(`failed for due@x.org (${code})`), { code });
 
 // Every console line of a run, parsed where it is JSON.
@@ -101,6 +112,7 @@ function captureLogs() {
 
 beforeEach(async () => {
   await env.DB.prepare('DELETE FROM stewardship_sends').run();
+  await env.DB.prepare('DELETE FROM stewardship_state').run();
   await env.DB.prepare('DELETE FROM stewardship_unsubscribes').run();
 });
 
@@ -292,12 +304,13 @@ describe('runStewardship', () => {
     expect(await rows()).toEqual([expect.objectContaining({ item_id: '1', state: 'sent' })]);
   });
 
-  it('under off, logs what it would send and touches neither D1 nor the binding', async () => {
+  it('under off, logs what it would send, writes only the cursor and leaves the binding alone', async () => {
     const m = monday();
     const email = binding();
+    const { db, sql } = recordingDb();
     const logs = captureLogs();
     try {
-      expect(await runStewardship(gate('off'), deps(m, { email }))).toMatchObject({ dryRun: true, renewal: 1, welcome: 1, cleared: 1, sent: 0 });
+      expect(await runStewardship(gate('off'), deps(m, { email, db }))).toMatchObject({ dryRun: true, renewal: 1, welcome: 1, cleared: 1, sent: 0, cursorAdvanced: true });
       expect(logs.events().filter((e) => e.event === 'stewardship-would-send').map((e) => [e.itemId, e.stage])).toEqual([
         ['1', 'renewal3Weeks'], ['4', 'welcomeDayAfter'],
       ]);
@@ -308,11 +321,16 @@ describe('runStewardship', () => {
     expect(m.writeLabel).not.toHaveBeenCalled();
     expect(m.createTimelineItem).not.toHaveBeenCalled();
     expect(await rows()).toEqual([]);
-    // D1 is read only for open opt-outs; if it can't be, nothing goes, dry run or not.
-    const db = { prepare: vi.fn(() => { throw new Error('no D1'); }) } as unknown as D1Database;
+    // D1 under off: the two opt-out reads, then the cursor upsert; no repair, ledger or stuck read.
+    expect(sql).toHaveLength(3);
+    expect(sql[0]).toMatch(/FROM stewardship_unsubscribes/);
+    expect(sql[1]).toMatch(/FROM stewardship_unsubscribes/);
+    expect(sql[2]).toMatch(/INSERT INTO stewardship_state/);
+    // D1 is read for open opt-outs; if it can't be, nothing goes, dry run or not, and the cursor stays.
+    const throwing = { prepare: vi.fn(() => { throw new Error('no D1'); }) } as unknown as D1Database;
     const quiet = captureLogs();
     try {
-      expect((await runStewardship(gate('off'), deps(monday(), { db }))).outcome).toBe('read-failed');
+      expect(await runStewardship(gate('off'), deps(monday(), { db: throwing }))).toMatchObject({ outcome: 'read-failed', cursorAdvanced: false });
     } finally {
       quiet.restore();
     }
@@ -465,6 +483,16 @@ describe('runStewardship', () => {
     expect(email.send).not.toHaveBeenCalled();
   });
 
+  it('under the cap, sends an on-time email before a late one', async () => {
+    // Late: renewal 1 week before Member Until 12-05 was due 11-28, before today less catchUpDays.
+    // It comes first on the board; the on-time renewal (due today) still goes first.
+    const late: StewardshipPerson = { ...base, itemId: '8', email: 'late@x.org', memberUntil: '2026-12-05' };
+    const email = binding();
+    const summary = await runStewardship(gate('on'), deps(monday([late, base]), { email, settings: { ...settings, maxSendsPerRun: 1 } }));
+    expect(summary).toMatchObject({ sent: 1, deferred: 1, late: 0 });
+    expect(sentTo(email)).toEqual(['due@x.org']);
+  });
+
   it('runs every clear whatever the send cap, and caps only the sends', async () => {
     const m = monday([
       { ...base, itemId: '3', email: 'renewed@x.org', memberUntil: '2027-12-01', label: 'Renewal: day of' },
@@ -505,6 +533,177 @@ describe('runStewardship', () => {
     expect((await rows()).find((r) => r.item_id === '4')?.error).toBe('E_RECIPIENT_SUPPRESSED');
   });
 
+  describe('the cursor', () => {
+    // Reminders a month ahead of Member Until: this person's day-of reminder fell due 2026-11-20.
+    const early: StewardshipConfig = { ...settings, plan: { ...settings.plan, renewalMonthsEarly: 1 } };
+    const dueNov20: StewardshipPerson = { ...base, itemId: '8', email: 'nov20@x.org', memberUntil: '2026-12-20' };
+
+    it('plans from catchUpFrom on the first run and advances the cursor', async () => {
+      const email = binding();
+      const summary = await runStewardship(gate('on'), deps(monday([dueNov20]), { email, settings: early }));
+      expect(summary).toMatchObject({ outcome: 'done', sent: 1, renewal: 1, windowFrom: '2026-11-01', late: 1, cursorAdvanced: true });
+      expect(sentTo(email)).toEqual(['nov20@x.org']);
+      expect(await rows()).toEqual([expect.objectContaining({ item_id: '8', stage: 'renewalDayOf', cycle_key: '2026-12-20', state: 'written' })]);
+      expect(await readLastGoodDay(env.DB)).toBe('2026-12-01');
+    });
+
+    it('plans from the day after the cursor', async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-25', 'x');
+      const email = binding();
+      const summary = await runStewardship(gate('on'), deps(monday([dueNov20]), { email, settings: early }));
+      expect(summary).toMatchObject({ planned: 0, sent: 0, late: 0, windowFrom: '2026-11-26', cursorAdvanced: true });
+      expect(email.send).not.toHaveBeenCalled();
+      expect(await readLastGoodDay(env.DB)).toBe('2026-12-01');
+    });
+
+    it('never looks back less than catchUpDays', async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-30', 'x');
+      expect(await runStewardship(gate('on'), deps(monday()))).toMatchObject({ windowFrom: '2026-11-29', sent: 2, late: 0, cursorAdvanced: true });
+    });
+
+    it('keeps the cursor when the send cap defers anyone', async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-30', 'x');
+      const summary = await runStewardship(gate('on'), deps(monday(), { settings: { ...settings, maxSendsPerRun: 1 } }));
+      expect(summary).toMatchObject({ sent: 1, deferred: 1, cursorAdvanced: false });
+      expect(await readLastGoodDay(env.DB)).toBe('2026-11-30');
+    });
+
+    it('keeps the cursor after a rejected send that a later run will retry', async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-30', 'x');
+      const email = binding();
+      email.send.mockRejectedValueOnce(sendError('E_DELIVERY_FAILED'));
+      expect(await runStewardship(gate('on'), deps(monday(), { email }))).toMatchObject({ rejected: 1, sent: 1, deferred: 0, cursorAdvanced: false });
+      expect(await readLastGoodDay(env.DB)).toBe('2026-11-30');
+    });
+
+    it("a suppressed send doesn't hold the cursor", async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-30', 'x');
+      const email = binding();
+      email.send.mockRejectedValueOnce(sendError('E_RECIPIENT_SUPPRESSED'));
+      expect(await runStewardship(gate('on'), deps(monday(), { email }))).toMatchObject({ rejected: 1, suppressed: 1, sent: 1, deferred: 0, cursorAdvanced: true });
+    });
+
+    it('keeps the cursor after a send of unknown outcome stops the run', async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-30', 'x');
+      const email = binding();
+      email.send.mockRejectedValueOnce(new Error('connection reset'));
+      expect(await runStewardship(gate('on'), deps(monday(), { email }))).toMatchObject({ failed: 1, deferred: 2, cursorAdvanced: false });
+      expect(await readLastGoodDay(env.DB)).toBe('2026-11-30');
+    });
+
+    it('keeps the cursor on hold, send: false and a failed People read', async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-30', 'x');
+      expect(await runStewardship(gate('hold'), deps(monday()))).toMatchObject({ outcome: 'skipped', cursorAdvanced: false });
+      expect(await runStewardship(gate('on'), deps(monday(), { settings: { ...settings, send: false } }))).toMatchObject({ outcome: 'sending-off', cursorAdvanced: false });
+      const m = monday();
+      m.readPeople = vi.fn(async () => { throw new Error('boom'); });
+      const logs = captureLogs();
+      try {
+        expect(await runStewardship(gate('on'), deps(m))).toMatchObject({ outcome: 'read-failed', cursorAdvanced: false });
+      } finally {
+        logs.restore();
+      }
+      expect(await readLastGoodDay(env.DB)).toBe('2026-11-30');
+    });
+
+    it('under off advances the cursor and writes no other table', async () => {
+      // A cursor that, read, would widen the window: under off it isn't read.
+      await advanceLastGoodDay(env.DB, '2026-11-10', 'x');
+      const { db, sql } = recordingDb();
+      const email = binding();
+      const logs = captureLogs();
+      try {
+        expect(await runStewardship(gate('off'), deps(monday(), { db, email }))).toMatchObject({ dryRun: true, windowFrom: '2026-11-29', cursorAdvanced: true });
+      } finally {
+        logs.restore();
+      }
+      // The two open-opt-out reads (nothing open here), then the cursor upsert: the only write.
+      expect(sql).toHaveLength(3);
+      expect(sql.slice(0, 2).every((q) => /^\s*SELECT [^;]* FROM stewardship_unsubscribes/.test(q))).toBe(true);
+      expect(sql[2]).toMatch(/^\s*INSERT INTO stewardship_state/);
+      expect(email.send).not.toHaveBeenCalled();
+      expect(await rows()).toEqual([]);
+      expect(await readLastGoodDay(env.DB)).toBe('2026-12-01');
+    });
+
+    it('under off advances the cursor even when the cap defers would-sends', async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-10', 'x');
+      const logs = captureLogs();
+      try {
+        expect(await runStewardship(gate('off'), deps(monday(), { settings: { ...settings, maxSendsPerRun: 1 } })))
+          .toMatchObject({ dryRun: true, renewal: 1, welcome: 0, deferred: 1, cursorAdvanced: true });
+      } finally {
+        logs.restore();
+      }
+      expect(await readLastGoodDay(env.DB)).toBe('2026-12-01');
+    });
+
+    it('on a cursor read failure, plans the normal window and keeps the cursor', async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-10', 'x');
+      const logs = captureLogs();
+      try {
+        const summary = await runStewardship(gate('on'), deps(monday([dueNov20]), { settings: early, db: failingDb(/SELECT value FROM stewardship_state/) }));
+        expect(summary).toMatchObject({ windowFrom: '2026-11-29', sent: 0, cursorAdvanced: false });
+        expect(logs.events().filter((e) => e.event === 'stewardship-cursor-read-failed')).toHaveLength(1);
+      } finally {
+        logs.restore();
+      }
+      expect(await readLastGoodDay(env.DB)).toBe('2026-11-10');
+    });
+
+    it('logs windowFrom, late and cursorAdvanced on stewardship-run', async () => {
+      const logs = captureLogs();
+      try {
+        await runStewardship(gate('on'), deps(monday([dueNov20]), { settings: early }));
+        expect(logs.events().find((e) => e.event === 'stewardship-run')).toMatchObject({ windowFrom: '2026-11-01', late: 1, cursorAdvanced: true });
+      } finally {
+        logs.restore();
+      }
+    });
+  });
+
+  describe('late welcomes', () => {
+    // Joined 2026-11-10: welcome 1 was due 11-11, welcome 2 falls due today, 2026-12-01.
+    const joined: StewardshipPerson = { ...base, memberType: 'New', memberSince: '2026-11-10', memberUntil: '2027-11-10', label: 'Welcome: day after' };
+    const seedWelcome = (itemId: string, createdAt: string) => env.DB.prepare(
+      `INSERT INTO stewardship_sends (item_id, stage, cycle_key, state, attempts, created_at) VALUES (?1, 'welcomeDayAfter', '2026-11-10', 'written', 1, ?2)`,
+    ).bind(itemId, createdAt).run();
+
+    it('sends no welcome 2 to someone whose welcome 1 was claimed late', async () => {
+      // Claimed 6 days after Member Since, past 1 + catchUpDays = 3; the other on its due date.
+      await seedWelcome('21', '2026-11-16T18:00:00.000Z');
+      await seedWelcome('22', '2026-11-11T18:00:00.000Z');
+      const email = binding();
+      const summary = await runStewardship(gate('on'), deps(monday([
+        { ...joined, itemId: '21', email: 'late@x.org' },
+        { ...joined, itemId: '22', email: 'ontime@x.org' },
+      ]), { email }));
+      expect(summary).toMatchObject({ welcome: 1, sent: 1 });
+      expect(sentTo(email)).toEqual(['ontime@x.org']);
+    });
+
+    it('reads the claim date in SVBC time and allows up to 1 + catchUpDays days', async () => {
+      // 2026-11-14T06:00Z is still 11-13 in Pacific time: exactly 1 + catchUpDays days, so on time.
+      await seedWelcome('23', '2026-11-14T06:00:00.000Z');
+      const email = binding();
+      expect(await runStewardship(gate('on'), deps(monday([{ ...joined, itemId: '23', email: 'edge@x.org' }]), { email }))).toMatchObject({ sent: 1 });
+    });
+
+    it('on a failed ledger read, holds back every welcome 2 and keeps the cursor', async () => {
+      await seedWelcome('21', '2026-11-16T18:00:00.000Z');
+      const email = binding();
+      const logs = captureLogs();
+      try {
+        const summary = await runStewardship(gate('on'), deps(monday([{ ...joined, itemId: '21', email: 'late@x.org' }, base]), { email, db: failingDb(/stage = 'welcomeDayAfter'/) }));
+        expect(summary).toMatchObject({ sent: 1, welcome: 0, renewal: 1, deferred: 1, cursorAdvanced: false });
+        expect(sentTo(email)).toEqual(['due@x.org']);
+        expect(logs.events().filter((e) => e.event === 'stewardship-welcome-read-failed')).toHaveLength(1);
+      } finally {
+        logs.restore();
+      }
+    });
+  });
+
   it('sends to the sandbox sink, never the person, through the sandbox binding', async () => {
     const inner = binding();
     const sandboxSettings = { ...settings, email: { ...settings.email, sandboxSink: 'sandbox@x.org' } };
@@ -525,7 +724,7 @@ describe('stewardshipEmailBinding', () => {
 
 describe('emailValues', () => {
   const write: StewardshipWrite = {
-    itemId: '1', email: 'a@x.org', label: 'Welcome: day after', kind: 'welcome', stage: 'welcomeDayAfter', cycleKey: '2026-11-30',
+    itemId: '1', email: 'a@x.org', label: 'Welcome: day after', kind: 'welcome', stage: 'welcomeDayAfter', cycleKey: '2026-11-30', due: '2026-12-01',
     firstName: '', lastGiftAmount: '1250', memberUntil: '2027-11-30',
   };
   it('formats the merge values, a blank first name included', () => {

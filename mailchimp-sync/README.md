@@ -448,7 +448,9 @@ People and plans one stage per person (`plan.ts` decides who and when; the label
 The reminder date is Member Until less `plan.renewalMonthsEarly` months (1). Member Until is 13
 months after the last gift or volunteer shift, and Salesforce counted 12; Felicia asked on 2026-11-23
 to keep Salesforce's timing. Someone still carrying a migrated 12-month Member Until is reminded a
-month early. The emails themselves print Member Until.
+month early. The emails themselves print Member Until. A late 3-week or 1-week reminder is held when
+the next is due within `plan.renewalMinGapDays` (3) days, so nobody gets two a day or two apart; day-of
+is never held.
 
 Nobody without a gift: volunteering earns a membership too, and these emails thank the person for a
 gift or ask them to renew one, so a blank or zero **Last Gift Amount** (`columns.lastGiftAmount`,
@@ -477,13 +479,24 @@ version and a link to the staff page's preview; no address), and record it writt
 existing row means skip. A send whose outcome is unknown (a timeout after the call) stays `pending`,
 is never retried and is logged every run as `stewardship-stuck`. A send that succeeded but whose label
 or timeline write failed is repaired at the start of the next run from the `sent` row. A `failed` row is
-retried only while the plan still picks that stage (inside `catchUpDays`). A sender, quota or account error
+retried on later runs while the plan still selects that person (within the catch-up window and the stage's lateness limit), up to `MAX_SEND_ATTEMPTS`. A sender, quota or account error
 stops the run without costing anyone an attempt. `E_RECIPIENT_SUPPRESSED` (the address is on
 Cloudflare's suppression list after a hard bounce or a spam complaint) is final: the row is failed with
 no attempts left, and the timeline gets "Not delivered: <subject>" so staff can check the address. At most `stewardship.maxSendsPerRun` (100) per run,
-repairs included: they go first and take from the same budget, and the sends get what is left. Label
+repairs included: they go first and take from the same budget, and the sends get what is left, on-time
+sends before late ones (late by soonest limit). Label
 clears don't count against it.
-A missed day is caught up within `plan.catchUpDays` (2); day-of is never sent after the date. A
+**Catch-up.** A run's window starts the day after the last good run (D1 `stewardship_state.last_good_day`,
+migration `0012`; `plan.catchUpFrom` before the first) and each person gets only the latest email due in
+it, never one at or before their label. A normal day still looks back `plan.catchUpDays` (2). Limits: a
+renewal only while today is on or before Member Until; a late 3-week or 1-week reminder waits when the
+next is due within `plan.renewalMinGapDays` (3) days; welcome 1 up to `plan.welcomeMaxDaysLate` (60)
+days after Member Since; welcome 2 only on its normal window and never after a late welcome 1. The cursor
+advances only after a run with nothing deferred and no rejected or render-failed send; under `off` it
+always advances (missed emails are dropped), while `hold`/`unknown` and `send: false` leave it, so the
+next good run catches up. `node scripts/stewardship-preview.mjs --config config/<env>.json [--from
+YYYY-MM-DD]` (`--from` is the stored cursor plus one day) is a read-only preview of the first run (upper bound: it can't see the ledger); run it
+before the first production run with catch-up, and never preview by running with writes `off`. A
 renewal label is cleared once the person renews, so next year's reminders start fresh. When it is
 cleared after at least one reminder was sent, the run marks those ledger rows `renewed_at` and adds a
 "Renewed after a reminder" timeline entry naming the last reminder. Someone who renews between reminders gets no further one: each email is decided
@@ -506,10 +519,10 @@ subject, preview line, campaign and copy version, and links to the preview
 (`/stewardship/emails/<slug>`, sample values) and to the Markdown file on GitHub
 (`stewardship.copySourceUrl`). No personal data; noindex.
 
-**Write switch.** `off` plans and logs `stewardship-would-send` (no send, no label, no ledger row);
-`hold`/`unknown` skip the day; `on` sends. Under `on` and `off` the run first finishes open opt-outs
-(below): they only ever stop mail. Separately, `stewardship.send: false` stops the run after the
-opt-outs (it logs `stewardship-sending-off`) while the unsubscribe page stays up.
+**Write switch.** `off` plans and logs `stewardship-would-send` (no send, no label, no ledger row;
+the cursor advances); `hold`/`unknown` skip the day; `on` sends. Under `on` and `off` the run first
+finishes open opt-outs (below): they only ever stop mail. Separately, `stewardship.send: false` stops
+the run after the opt-outs (it logs `stewardship-sending-off`) while the unsubscribe page stays up.
 
 **Unsubscribe route** (`src/stewardship/unsubscribe.ts`, `/stewardship/unsubscribe?t=<token>`). `GET`
 shows a one-button confirm page and never changes anything, since link scanners fetch links. `POST`
@@ -539,7 +552,8 @@ so use it only before the first send; every key below is required except `sandbo
 - `send` (boolean: `false` stops the daily run and keeps the unsubscribe page), `boardId`, `columns` (`email`, `label`, `membershipStatus`, `membershipTier`, `memberType`,
   `memberSince`, `memberUntil`, `hasActiveRecurringGift`, `doNotSolicit`, `lastGiftAmount`,
   `firstName`, `memberEmailsOff`, `emailConsent`), `plan` (`labels`, `activeStatusValue`, `lifetimeTierValue`,
-  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`, `undeliverableConsentValue`).
+  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`, `renewalMinGapDays`, `welcomeMaxDaysLate`, `catchUpFrom`,
+  `undeliverableConsentValue`).
 - `email.from`, `email.fromName`, `email.replyTo`, `email.unsubscribeBaseUrl`, and
   `email.sandboxSink` (the sandbox's one allowed address; `null` in production).
 - `timelineActivityId`, `maxSendsPerRun` (1 to 100; opt-outs, repairs and sends share it, clears
@@ -553,13 +567,15 @@ is `["sandbox@bikesiliconvalley.org"]`, and the wrapper `sandboxEmailBinding` en
 `config/split.test.ts` checks both.
 
 **Log lines** (JSON, item ids and stage names only, never an address): `stewardship-run` (counts,
-including `skippedNoGift`), `stewardship-sent`, `stewardship-would-send`, `stewardship-would-set`,
+including `skippedNoGift`, `windowFrom`, `late`, `cursorAdvanced`), `stewardship-sent`, `stewardship-would-send`, `stewardship-would-set`,
 `stewardship-set`, `stewardship-repaired`, `stewardship-repair-gone`, `stewardship-repair-failed`,
 `stewardship-already-claimed`, `stewardship-claim-failed`, `stewardship-missing-value`,
 `stewardship-render-failed`, `stewardship-send-rejected`, `stewardship-send-stopped`,
 `stewardship-send-unknown`, `stewardship-record-failed`, `stewardship-write-failed`,
-`stewardship-failed`, `stewardship-stuck`, `stewardship-stuck-read-failed`, `stewardship-no-secret`,
-`stewardship-sending-off`,
+`stewardship-failed`, `stewardship-stuck`, `stewardship-stuck-read-failed`, `stewardship-cursor-read-failed`,
+`stewardship-cursor-write-failed`, `stewardship-welcome-read-failed` (no welcome 2 that run), `stewardship-no-secret`,
+`stewardship-sending-off`, `stewardship-unsubscribe-applied`, `stewardship-unsubscribe-apply-failed`,
+`stewardship-unsubscribe-gone`, `stewardship-unsubscribe-read-failed`, `stewardship-renewal-credit-failed`,
 and `stewardship-unsubscribe` (an `outcome` field).
 
 **Seeding Member Emails Off.** `scripts/seed-member-emails-off.mjs` ticks the box for people who opted
