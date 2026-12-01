@@ -72,7 +72,7 @@ async function main() {
   const r = preview(items, stewardship, { today, from });
   const { summary } = r;
   console.log(`Board ${stewardship.boardId}: ${items.length} items`);
-  console.log(`Window: ${r.from} through ${today}${from ? ' (from --from)' : ' (no cursor: first-run start)'}`);
+  console.log(`Window: ${r.from} through ${today}${from ? ' (--from, clamped as the run does)' : ' (no cursor: first-run start)'}`);
   console.log('\nWould send, per stage:');
   for (const [stage, n] of Object.entries(summary.byStage).sort()) console.log(`  ${String(n).padStart(6)}  ${stage}`);
   const total = Object.values(summary.byStage).reduce((a, b) => a + b, 0);

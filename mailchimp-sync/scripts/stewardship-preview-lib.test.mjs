@@ -50,6 +50,10 @@ describe('preview', () => {
     expect(r.summary.byStage).toEqual({ welcomeDayAfter: 1 });
     expect(JSON.stringify(r)).not.toContain('@');
   });
+  it('clamps a recent --from to today less catchUpDays, as the run does', () => {
+    expect(preview([], settings, { today: '2026-11-30', from: '2026-11-30' }).from).toBe('2026-11-28');
+    expect(preview([], settings, { today: '2026-11-30', from: '2026-11-29' }).from).toBe('2026-11-28');
+  });
   it('uses the configured catch-up start when no --from is given', () => {
     expect(preview([], settings, { today: '2026-11-30' }).from).toBe('2026-11-28');
   });

@@ -44,12 +44,13 @@ export function summarize(writes, { today, catchUpDays, maxSendsPerRun }) {
   return { byStage, cleared, late, runs: Math.ceil(sends / maxSendsPerRun) };
 }
 
-// `from` (YYYY-MM-DD) overrides the window start; without it the first run's start, as windowFrom
-// gives it with no cursor. The ledger is out of sight, so lateWelcomes is empty and anyone already
+// `from` (YYYY-MM-DD) is the stored cursor's next day, clamped to at most today less catchUpDays as
+// the run does; without it the first run's start, as windowFrom gives it with no cursor. The ledger is out of sight, so lateWelcomes is empty and anyone already
 // emailed still counts: the result is an upper bound. Contains no address or name.
 export function preview(items, settings, { today, from }) {
   const { plan, columns, maxSendsPerRun } = settings;
-  const windowStart = from ?? windowFrom(null, plan.catchUpFrom, today, plan.catchUpDays);
+  // `from` is the stored cursor's next day: clamp it exactly as the run does (windowFrom).
+  const windowStart = windowFrom(from === undefined ? null : addDays(from, -1), plan.catchUpFrom, today, plan.catchUpDays);
   const result = planStewardship(items.map((item) => toPerson(item, columns)), {
     today,
     from: windowStart,
