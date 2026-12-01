@@ -366,7 +366,7 @@ describe('validateConfig: consent', () => {
     columns: {
       email: 'e', label: 'l', membershipStatus: 'ms', membershipTier: 't', memberType: 'mt',
       memberSince: 's', memberUntil: 'u', hasActiveRecurringGift: 'r', doNotSolicit: 'd', lastGiftAmount: 'g',
-      firstName: 'fn', memberEmailsOff: 'meo',
+      firstName: 'fn', memberEmailsOff: 'meo', emailConsent: 'ec',
     },
     plan: {
       labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R1', renewal1Week: 'R2', renewalDayOf: 'R3' },
@@ -397,6 +397,7 @@ describe('validateConfig: consent', () => {
       { ...s, plan: { ...s.plan, renewalMonthsEarly: 12 } },
       { ...s, plan: { ...s.plan, newMemberTypeValue: undefined } },
       { ...s, columns: { ...s.columns, memberEmailsOff: undefined } },
+      { ...s, columns: { ...s.columns, emailConsent: undefined } },
       { ...s, columns: { ...s.columns, firstName: undefined } },
       { ...s, email: undefined },
       { ...s, email: { ...s.email, from: '' } },

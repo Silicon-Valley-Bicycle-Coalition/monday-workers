@@ -22,6 +22,7 @@ const person = (over: Partial<StewardshipPerson> = {}): StewardshipPerson => ({
   email: 'a@x.org',
   firstName: 'Ada',
   memberEmailsOff: false,
+  emailBounced: false,
   label: '',
   membershipStatus: 'Active',
   membershipTier: 'Member',
@@ -160,7 +161,7 @@ describe('people who never gave', () => {
       expect(plan([person(due)])).toMatchObject({ writes: [{ itemId: '1' }], skippedNoGift: 0 });
       // Unreadable text counts as no gift too: not emailing is the safe side.
       for (const lastGiftAmount of ['', '0', '0.00', '$0', '-5', 'n/a']) {
-        expect(plan([person({ ...due, lastGiftAmount })])).toEqual({ writes: [], skippedNoGift: 1, skippedOptOut: 0 });
+        expect(plan([person({ ...due, lastGiftAmount })])).toEqual({ writes: [], skippedNoGift: 1, skippedOptOut: 0, skippedBounced: 0 });
       }
     });
   }
@@ -173,14 +174,14 @@ describe('people who never gave', () => {
 
   it('still clears a renewal label after a renewal', () => {
     const renewed = person({ memberUntil: '2027-12-01', label: LABELS.renewalDayOf, lastGiftAmount: '' });
-    expect(plan([renewed])).toMatchObject({ writes: [{ itemId: '1', label: '', kind: 'clear' }], skippedNoGift: 0, skippedOptOut: 0 });
+    expect(plan([renewed])).toMatchObject({ writes: [{ itemId: '1', label: '', kind: 'clear' }], skippedNoGift: 0, skippedOptOut: 0, skippedBounced: 0 });
   });
 
   it('counts only people who were due an email', () => {
     expect(plan([
       person({ memberUntil: '2027-06-01', lastGiftAmount: '' }),
       person({ ...renewal1, doNotSolicit: true, lastGiftAmount: '' }),
-    ])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0 });
+    ])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedBounced: 0 });
   });
 });
 
@@ -189,8 +190,8 @@ describe('Member Emails Off', () => {
   const welcome = { memberType: 'New', memberSince: '2026-11-30', memberUntil: '2027-11-30' };
 
   it('sends no renewal or welcome, and counts the person once', () => {
-    expect(plan([person({ ...renewal, memberEmailsOff: true })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 1 });
-    expect(plan([person({ ...welcome, memberEmailsOff: true })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 1 });
+    expect(plan([person({ ...renewal, memberEmailsOff: true })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 1, skippedBounced: 0 });
+    expect(plan([person({ ...welcome, memberEmailsOff: true })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 1, skippedBounced: 0 });
   });
 
   it('counts only people who were due an email', () => {
@@ -199,7 +200,7 @@ describe('Member Emails Off', () => {
 
   it('still clears a renewal label after a renewal', () => {
     const renewed = person({ memberUntil: '2027-12-01', label: LABELS.renewal3Weeks, memberEmailsOff: true });
-    expect(plan([renewed])).toMatchObject({ writes: [{ kind: 'clear' }], skippedOptOut: 0 });
+    expect(plan([renewed])).toMatchObject({ writes: [{ kind: 'clear' }], skippedOptOut: 0, skippedBounced: 0 });
   });
 });
 
@@ -214,5 +215,28 @@ describe('write details', () => {
     expect(plan([person(fresh)]).writes[0]).toMatchObject({ stage: 'welcomeDayAfter', cycleKey: '2026-11-30', firstName: 'Ada', lastGiftAmount: '50', memberUntil: '2027-11-30' });
     const later = person({ ...fresh, memberSince: '2026-11-10', label: LABELS.welcomeDayAfter });
     expect(plan([later]).writes[0]).toMatchObject({ stage: 'welcome3Weeks', cycleKey: '2026-11-10' });
+  });
+});
+
+describe('a bounced address (Email Consent: Cleaned)', () => {
+  const renewal = { memberUntil: '2026-12-22' };
+  const welcome = { memberType: 'New', memberSince: '2026-11-30', memberUntil: '2027-11-30' };
+
+  it('sends no renewal or welcome, and counts the person once', () => {
+    expect(plan([person({ ...renewal, emailBounced: true })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedBounced: 1 });
+    expect(plan([person({ ...welcome, emailBounced: true })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedBounced: 1 });
+  });
+
+  it('counts an opted-out person as an opt-out, not a bounce', () => {
+    expect(plan([person({ ...renewal, emailBounced: true, memberEmailsOff: true })])).toMatchObject({ skippedOptOut: 1, skippedBounced: 0 });
+  });
+
+  it('counts only people who were due an email', () => {
+    expect(plan([person({ memberUntil: '2027-06-01', emailBounced: true })]).skippedBounced).toBe(0);
+  });
+
+  it('still clears a renewal label after a renewal', () => {
+    const renewed = person({ memberUntil: '2027-12-01', label: LABELS.renewal3Weeks, emailBounced: true });
+    expect(plan([renewed])).toMatchObject({ writes: [{ kind: 'clear' }], skippedBounced: 0 });
   });
 });

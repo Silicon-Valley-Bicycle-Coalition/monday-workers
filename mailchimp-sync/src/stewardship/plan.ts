@@ -6,7 +6,8 @@
 // once and a missed day is caught up (within catchUpDays) without sending anything twice. A renewal
 // label is cleared once the person renews, so next year's reminders start fresh.
 //
-// Pure: no I/O. Member Emails Off (and Do Not Solicit) are checked here.
+// Pure: no I/O. Member Emails Off, a bounced address (Email Consent: Cleaned) and Do Not Solicit
+// are checked here.
 import { formatGiftAmount } from '../consumer/mapDonor';
 import { daysUntil } from '../renewalDue/plan';
 import type { StageKey } from './emails';
@@ -25,6 +26,8 @@ export interface StewardshipPerson {
   firstName: string; // '' when blank
   // The Member Emails Off checkbox: stops every welcome and renewal email.
   memberEmailsOff: boolean;
+  // Email Consent says Cleaned: the address hard-bounced in Mailchimp, so nothing is sent to it.
+  emailBounced: boolean;
   // The Stewardship Email label now ('' when blank).
   label: string;
   membershipStatus: string;
@@ -76,6 +79,8 @@ export interface StewardshipPlan {
   skippedNoGift: number;
   // People due a welcome or renewal email but left out because Member Emails Off is ticked.
   skippedOptOut: number;
+  // People due a welcome or renewal email but left out because their address bounced (Cleaned).
+  skippedBounced: number;
 }
 
 // Days before the reminder date (Member Until less renewalMonthsEarly) each renewal reminder goes,
@@ -142,6 +147,7 @@ export function planStewardship(people: readonly StewardshipPerson[], o: Steward
   const writes: StewardshipWrite[] = [];
   let skippedNoGift = 0;
   let skippedOptOut = 0;
+  let skippedBounced = 0;
   for (const p of people) {
     const planned = planRenewal(p, o) ?? planWelcome(p, o);
     if (planned === null) continue;
@@ -149,7 +155,8 @@ export function planStewardship(people: readonly StewardshipPerson[], o: Steward
     if (planned.kind === 'clear') writes.push(planned);
     else if (!hasGift(p)) skippedNoGift += 1;
     else if (p.memberEmailsOff) skippedOptOut += 1;
+    else if (p.emailBounced) skippedBounced += 1;
     else writes.push(planned);
   }
-  return { writes, skippedNoGift, skippedOptOut };
+  return { writes, skippedNoGift, skippedOptOut, skippedBounced };
 }

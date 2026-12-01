@@ -19,7 +19,7 @@ const settings: StewardshipConfig = {
   columns: {
     email: 'email', label: 'label', membershipStatus: 'ms', membershipTier: 'tier', memberType: 'type',
     memberSince: 'since', memberUntil: 'until', hasActiveRecurringGift: 'recurring', doNotSolicit: 'dns', lastGiftAmount: 'gift',
-    firstName: 'first', memberEmailsOff: 'off',
+    firstName: 'first', memberEmailsOff: 'off', emailConsent: 'consent',
   },
   plan: {
     labels: {
@@ -41,7 +41,7 @@ const now = () => new Date('2026-12-01T17:00:00Z');
 const SENT_AT = '2026-12-01T17:00:00.000Z';
 
 const base: StewardshipPerson = {
-  itemId: '1', email: 'due@x.org', firstName: 'Ada', memberEmailsOff: false, label: '', membershipStatus: 'Active', membershipTier: 'Member', memberType: 'Continuing',
+  itemId: '1', email: 'due@x.org', firstName: 'Ada', memberEmailsOff: false, emailBounced: false, label: '', membershipStatus: 'Active', membershipTier: 'Member', memberType: 'Continuing',
   memberSince: '2025-12-22', memberUntil: '2026-12-22', hasActiveRecurringGift: false, doNotSolicit: false, lastGiftAmount: '50',
 };
 const people: StewardshipPerson[] = [
@@ -50,6 +50,7 @@ const people: StewardshipPerson[] = [
   { ...base, itemId: '3', email: 'renewed@x.org', memberUntil: '2027-12-01', label: 'Renewal: day of' }, // clear
   { ...base, itemId: '4', email: 'new@x.org', memberType: 'New', memberSince: '2026-11-30', memberUntil: '2027-11-30' }, // welcome
   { ...base, itemId: '5', email: 'quiet@x.org', memberUntil: '2027-06-01' },                 // nothing
+  { ...base, itemId: '6', email: 'bounced@x.org', emailBounced: true },                                          // renewal, address bounced
 ];
 
 type FakeMonday = StewardshipRunMonday & {
@@ -100,7 +101,7 @@ describe('runStewardship', () => {
     const m = monday();
     const email = binding();
     const summary = await runStewardship(gate('on'), deps(m, { email }));
-    expect(summary).toMatchObject({ outcome: 'done', people: 5, planned: 3, renewal: 1, welcome: 1, cleared: 1, skippedOptOut: 1, failed: 0, sent: 2, rejected: 0 });
+    expect(summary).toMatchObject({ outcome: 'done', people: 6, planned: 3, renewal: 1, welcome: 1, cleared: 1, skippedOptOut: 1, skippedBounced: 1, failed: 0, sent: 2, rejected: 0 });
 
     expect(sentTo(email)).toEqual(['due@x.org', 'new@x.org']);
     const [renewal, welcome] = email.send.mock.calls.map(([msg]) => msg);
@@ -451,11 +452,11 @@ describe('createStewardshipMonday', () => {
   it('reads every page into people', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce({ boards: [{ items_page: { cursor: 'c1', items: [row('1', { email: 'a@x.org', first: 'Ada', ms: 'Active', recurring: 'v', until: '2026-12-22', gift: '50' })] } }] })
-      .mockResolvedValueOnce({ next_items_page: { cursor: null, items: [row('2', { dns: 'v', off: 'v', label: 'Renewal: day of' })] } });
+      .mockResolvedValueOnce({ next_items_page: { cursor: null, items: [row('2', { dns: 'v', off: 'v', consent: 'Cleaned', label: 'Renewal: day of' })] } });
     const out = await createStewardshipMonday(request as unknown as GraphQLRequest).readPeople(settings);
     expect(out).toEqual([
       { ...base, itemId: '1', email: 'a@x.org', firstName: 'Ada', membershipTier: '', memberType: '', memberSince: '', hasActiveRecurringGift: true },
-      { ...base, itemId: '2', email: '', firstName: '', memberEmailsOff: true, label: 'Renewal: day of', membershipStatus: '', membershipTier: '', memberType: '', memberSince: '', memberUntil: '', doNotSolicit: true, lastGiftAmount: '' },
+      { ...base, itemId: '2', email: '', firstName: '', memberEmailsOff: true, emailBounced: true, label: 'Renewal: day of', membershipStatus: '', membershipTier: '', memberType: '', memberSince: '', memberUntil: '', doNotSolicit: true, lastGiftAmount: '' },
     ]);
   });
 

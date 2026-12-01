@@ -9,7 +9,7 @@ const email: StewardshipConfig['email'] = {
   unsubscribeBaseUrl: 'https://email.bikesiliconvalley.org',
   sandboxSink: null,
 };
-const rendered = { subject: 'Hello', html: '<p>Hi</p>', text: 'Hi' };
+const rendered = { subject: 'Hello', html: '<p>Hi</p>', text: 'Hi', campaign: 'membership-renewal-3wk' };
 const url = 'https://email.bikesiliconvalley.org/unsubscribe?t=abc';
 
 function fakeBinding() {
@@ -36,6 +36,13 @@ describe('sendStewardshipEmail', () => {
     const sent = binding.send.mock.calls[0]![0] as EmailMessageBuilder;
     expect(sent.headers?.['List-Unsubscribe']).toBe(`<${url}>`);
     expect(sent.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
+  });
+
+  it('tags the message with a Feedback-ID naming the email, for Gmail Postmaster Tools', async () => {
+    const binding = fakeBinding();
+    await sendStewardshipEmail(binding, email, 'member@example.org', rendered, url);
+    const sent = binding.send.mock.calls[0]![0] as EmailMessageBuilder;
+    expect(sent.headers?.['Feedback-ID']).toBe('membership-renewal-3wk:stewardship');
   });
 
   it('takes sender values from config, not source', async () => {

@@ -20,6 +20,7 @@ import type { BatchSkipContext } from '../writeSwitch';
 import type { StewardshipConfig } from '../types';
 import type { Environment } from '../environment';
 import type { TimelineEntry } from '../journeyLog/monday';
+import type { ConsentLabel } from '../consent/plan';
 import { todayIn } from '../renewalDue/plan';
 import { classifySendError, sendErrorCode } from '../email/sendErrors';
 import { sandboxEmailBinding } from '../email/sandboxBinding';
@@ -70,6 +71,8 @@ export interface StewardshipSummary {
   cleared: number;
   // Due an email but with Member Emails Off ticked, so left out of `planned`.
   skippedOptOut: number;
+  // Due an email but the address bounced (Email Consent: Cleaned), so left out of `planned`.
+  skippedBounced: number;
   // Emails the provider accepted this run.
   sent: number;
   // Sends the provider refused (the row is `failed`, retried up to MAX_SEND_ATTEMPTS).
@@ -144,7 +147,7 @@ async function writeBack(deps: StewardshipDeps, settings: StewardshipConfig, key
 export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDeps): Promise<StewardshipSummary> {
   const { settings } = deps;
   const summary: StewardshipSummary = {
-    outcome: 'done', mode: gate.mode, people: 0, planned: 0, skippedNoGift: 0, welcome: 0, renewal: 0, cleared: 0, skippedOptOut: 0,
+    outcome: 'done', mode: gate.mode, people: 0, planned: 0, skippedNoGift: 0, welcome: 0, renewal: 0, cleared: 0, skippedOptOut: 0, skippedBounced: 0,
     sent: 0, rejected: 0, stuck: 0, repaired: 0, gone: 0, failed: 0, deferred: 0, dryRun: false,
   };
   const log = (event: string, extra: Record<string, unknown> = {}) =>
@@ -214,11 +217,12 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     return { ...summary, outcome: 'read-failed' };
   }
   const today = todayIn(TIME_ZONE, clock());
-  const { writes, skippedNoGift, skippedOptOut } = planStewardship(people, { today, ...settings.plan });
+  const { writes, skippedNoGift, skippedOptOut, skippedBounced } = planStewardship(people, { today, ...settings.plan });
   summary.people = people.length;
   summary.planned = writes.length;
   summary.skippedNoGift = skippedNoGift;
   summary.skippedOptOut = skippedOptOut;
+  summary.skippedBounced = skippedBounced;
 
   // Clears always run (one label write each, bounded by the plan); sends get what the repairs
   // left of maxSendsPerRun, in plan order, and the rest wait for tomorrow.
@@ -356,6 +360,8 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
 }
 
 const PAGE = 500;
+// The Email Consent label the consent sync writes for an address Mailchimp cleaned (hard bounce).
+const BOUNCED: ConsentLabel = 'Cleaned';
 const ITEM_FIELDS = 'cursor items { id column_values(ids: $columnIds) { id text ... on EmailValue { email } } }';
 interface ItemsPage { cursor: string | null; items: { id: string; column_values: { id: string; text: string | null; email?: string | null }[] }[] }
 
@@ -363,7 +369,7 @@ export function createStewardshipMonday(request: StewardshipRequest): Stewardshi
   return {
     async readPeople(settings) {
       const c = settings.columns;
-      const columnIds = [c.email, c.label, c.membershipStatus, c.membershipTier, c.memberType, c.memberSince, c.memberUntil, c.hasActiveRecurringGift, c.doNotSolicit, c.lastGiftAmount, c.firstName, c.memberEmailsOff];
+      const columnIds = [c.email, c.label, c.membershipStatus, c.membershipTier, c.memberType, c.memberSince, c.memberUntil, c.hasActiveRecurringGift, c.doNotSolicit, c.lastGiftAmount, c.firstName, c.memberEmailsOff, c.emailConsent];
       const first = await request<{ boards: { items_page: ItemsPage }[] }>(
         `query ($boardId: ID!, $columnIds: [String!]) { boards(ids: [$boardId]) { items_page(limit: ${PAGE}) { ${ITEM_FIELDS} } } }`,
         { boardId: settings.boardId, columnIds },
@@ -383,6 +389,7 @@ export function createStewardshipMonday(request: StewardshipRequest): Stewardshi
             email: (byId.get(c.email)!.email || text(c.email)).trim(),
             firstName: text(c.firstName),
             memberEmailsOff: text(c.memberEmailsOff) !== '',
+            emailBounced: text(c.emailConsent) === BOUNCED,
             label: text(c.label),
             membershipStatus: text(c.membershipStatus),
             membershipTier: text(c.membershipTier),

@@ -150,7 +150,9 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   opt-outs and before people without a gift were left out.
 - **Who is skipped:** Member Emails Off, Do Not Solicit, no Personal Email, no gift on record
   (222 active members on 2026-11-24, 193 of them Member Type New), recurring donors, Lifetime, not
-  Active. Mailchimp status is not checked: someone unsubscribed from the newsletter still gets member mail.
+  Active, and a Personal Email whose Email Consent is **Cleaned** (Mailchimp saw it hard-bounce;
+  logged as `skippedBounced`). Otherwise Mailchimp status is not checked: someone unsubscribed from
+  the newsletter still gets member mail.
 - **After the first morning**, read the log line `stewardship-run` (counts; `skippedNoGift` is people
   due an email but with no gift) and the Email Sending log in Cloudflare.
 - **Replies** go to `membership@`, which Martha manages in Gmail. The mailbox is no longer connected

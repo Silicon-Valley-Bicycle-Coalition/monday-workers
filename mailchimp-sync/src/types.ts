@@ -209,6 +209,10 @@ export interface StewardshipConfig {
     firstName: string;
     // The checkbox that stops every member email (welcome and renewal).
     memberEmailsOff: string;
+    // The Email Consent status column for `email`, kept by the hourly consent sync (consent.boards).
+    // Cleaned means Mailchimp saw the address hard-bounce: no email, to protect sender reputation.
+    // Subscribed/Unsubscribed are the newsletter's and don't stop member emails.
+    emailConsent: string;
   };
   plan: {
     labels: {

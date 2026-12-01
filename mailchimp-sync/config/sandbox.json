@@ -156,7 +156,8 @@
       "doNotSolicit": "boolean_mm8h1x0b",
       "lastGiftAmount": "numeric_mm8j2c4e",
       "firstName": "text_mm8sz56r",
-      "memberEmailsOff": "boolean_mm9knsht"
+      "memberEmailsOff": "boolean_mm9knsht",
+      "emailConsent": "color_mm8h9ee2"
     },
     "plan": {
       "labels": {

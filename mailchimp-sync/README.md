@@ -459,8 +459,10 @@ and left out that way as `skippedNoGift`. Felicia may later want separate copy f
 Nobody with **Member Emails Off** or **Do Not Solicit** ticked, or without a Personal
 Email. Member Emails Off is the opt-out for these five emails and nothing else reads it: the member
 portal's membership-emails switch reads and writes the same column, so its name and meaning are a
-contract between the two Workers. Mailchimp is not checked: someone unsubscribed from the newsletter,
-or not in the audience, still gets member mail. Do Not Solicit stops them because the renewals ask
+contract between the two Workers. Nor anyone whose Personal Email's **Email Consent** column (kept by
+the hourly consent sync) says Cleaned: Mailchimp saw that address hard-bounce, and mailing it again
+hurts delivery of every SVBC email (`skippedBounced` in the run log). Otherwise Mailchimp is not
+checked: someone unsubscribed from the newsletter, or not in the audience, still gets member mail. Do Not Solicit stops them because the renewals ask
 for a gift. Member Emails Off is deliberately not in `MARKED_COLUMNS`, since staff and the portal set it.
 
 **Sending, never twice.** For each email due, in order: insert a `pending` row in D1
@@ -485,7 +487,8 @@ on its own day.
 when blank), Last Gift Amount and Member Until merged in. Links carry `utm_source=membership`,
 `utm_medium=email` and a per-email `utm_campaign`; there is no open or click tracking. Each has the
 footer link "Unsubscribe from member emails" and the headers `List-Unsubscribe: <https://...>` and
-`List-Unsubscribe-Post: List-Unsubscribe=One-Click`. `scripts/build-stewardship-emails.mjs` writes
+`List-Unsubscribe-Post: List-Unsubscribe=One-Click`, plus `Feedback-ID: <campaign>:stewardship` so
+Gmail Postmaster Tools reports spam rates per email. `scripts/build-stewardship-emails.mjs` writes
 previews with sample values to `docs/email-branding/stewardship/`; a test fails when they drift.
 
 **Write switch.** `off` plans and logs `stewardship-would-send` (no D1 row, no send, no Monday
