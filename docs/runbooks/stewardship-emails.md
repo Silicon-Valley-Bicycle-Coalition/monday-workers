@@ -39,13 +39,15 @@ a link that stops member emails without touching the newsletter.
       selector `cf-bounce`) and DMARC at Gmail.
 - [ ] Production `stewardship` block (step 10): set by the launch PR. The first sends go out at the
       next 15:00 UTC run after it deploys.
-- [ ] Catch-up (migration `0012`, `catchUpFrom`, preview): built; apply `0012` in production and run the
-      preview (step 11.4) before its first production run.
+- [x] Catch-up (migration `0012`, `catchUpFrom`, preview): PR 177, merged 2026-12-01; `0012` applied in
+      production and deployed (version `ba09efd8`, 03:42 UTC). First catch-up run 15:00 UTC 2026-12-01
+      (preview: 81 emails, one run).
 - [ ] Lapsed email (PR 2): merge by **2026-12-24**, so the earliest November lapses (Member Until +
-      `lapsedMaxDaysAfter`) still go. The gate: Felicia approves the lapsed copy, and the
-      `Lapsed: 1 week after` label is on the 🔒 Stewardship Email column of both People and People
-      (Historical), with the same label id, in each environment (sandbox and production). Without the
-      label the run sends no lapsed email (`stewardship-label-missing`).
+      `lapsedMaxDaysAfter`) still go. Copy approved by David
+      (2026-12-01); it shares welcome 1's group-ride photo. The `Lapsed: 1 week after` label is on the
+      🔒 Stewardship Email column of People and People (Historical) at label id 11, in the sandbox and
+      production (added 2026-12-01). Without the label the run sends no lapsed email
+      (`stewardship-label-missing`). Re-run the preview before merging.
 - [ ] Retire the Sequences (step 12).
 - [ ] Staff audit and opt-out hardening (PR after 176): apply migration `0011`, then the steps in
       "After the audit changes" below.

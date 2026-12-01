@@ -11,7 +11,7 @@ along with a preview of each.
 | `renewal-3-weeks.md` | Renewal: 3 weeks before |
 | `renewal-1-week.md` | Renewal: 1 week before |
 | `renewal-day-of.md` | Renewal: day of |
-| `lapsed.md` | Lapsed: 1 week after (its photo is a placeholder until Felicia picks one) |
+| `lapsed.md` | Lapsed: 1 week after (shares welcome 1's group-ride photo; David, 2026-12-01) |
 | `signature.md` | The sign-off at the end of every email |
 
 The greeting ("Dear Jordan," or "Dear Friend,"), the logo, photo frame, quote and footer with the
