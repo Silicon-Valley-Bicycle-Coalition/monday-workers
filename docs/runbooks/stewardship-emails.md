@@ -178,23 +178,25 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
         "memberType": "color_mm8pz9ry", "memberSince": "date_mm8nemca", "memberUntil": "date_mm8n6xgb",
         "hasActiveRecurringGift": "boolean_mm8nmjs9", "doNotSolicit": "boolean_mm8nf0wq",
         "lastGiftAmount": "numeric_mm8pd89h", "firstName": "text_mm8scaqj",
-        "memberEmailsOff": "REPLACE_WITH_COLUMN_ID" },
+        "memberEmailsOff": "boolean_mm9ky1vc", "emailConsent": "color_mm8ntb35" },
       "plan": { "labels": { "welcomeDayAfter": "Welcome: day after", "welcome3Weeks": "Welcome: 3 weeks",
           "renewal3Weeks": "Renewal: 3 weeks before", "renewal1Week": "Renewal: 1 week before",
           "renewalDayOf": "Renewal: day of" },
         "activeStatusValue": "Active", "lifetimeTierValue": "Lifetime", "newMemberTypeValue": "New",
         "catchUpDays": 2, "renewalMonthsEarly": 1, "renewalMinGapDays": 3,
-        "welcomeMaxDaysLate": 60, "catchUpFrom": "2026-11-01" },
+        "welcomeMaxDaysLate": 60, "catchUpFrom": "2026-11-01",
+        "undeliverableConsentValue": "Cleaned" },
       "email": { "from": "membership@bikesiliconvalley.org", "fromName": "Silicon Valley Bicycle Coalition",
         "replyTo": "membership@bikesiliconvalley.org", "unsubscribeBaseUrl": "https://email.bikesiliconvalley.org",
         "sandboxSink": null },
-      "timelineActivityId": "8a429b81-1416-4211-b8fc-d23e0ce87752",
+      "timelineActivityId": "daf5d009-326a-4abd-be29-eaeec741430c",
+      "copySourceUrl": "https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/blob/main/mailchimp-sync/src/stewardship/copy",
       "maxSendsPerRun": 100
     }
     ```
     `catchUpFrom` (2026-11-01, the migration) is where the first catch-up window starts; `welcomeMaxDaysLate`
-    (60) is how long after Member Since a welcome 1 may still go. Replace `REPLACE_WITH_COLUMN_ID` with
-    the id from step 6. `send: true` sends; `false` stops the
+    (60) is how long after Member Since a welcome 1 may still go. `memberEmailsOff` is the column
+    from step 6. `send: true` sends; `false` stops the
     emails and keeps the unsubscribe page up (see Turning it off). Every key is required: a block missing
     one fails validation, which fails the tests and would stop the whole Worker. The old
     `renewalOptOutTag`, `renewalInterest`, `welcomeInterest` and `maxWritesPerRun` keys are refused.

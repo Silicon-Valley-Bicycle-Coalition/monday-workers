@@ -479,7 +479,7 @@ version and a link to the staff page's preview; no address), and record it writt
 existing row means skip. A send whose outcome is unknown (a timeout after the call) stays `pending`,
 is never retried and is logged every run as `stewardship-stuck`. A send that succeeded but whose label
 or timeline write failed is repaired at the start of the next run from the `sent` row. A `failed` row is
-retried only while the plan still picks that stage (inside `catchUpDays`). A sender, quota or account error
+retried on later runs while the plan still selects that person (within the catch-up window and the stage's lateness limit), up to `MAX_SEND_ATTEMPTS`. A sender, quota or account error
 stops the run without costing anyone an attempt. `E_RECIPIENT_SUPPRESSED` (the address is on
 Cloudflare's suppression list after a hard bounce or a spam complaint) is final: the row is failed with
 no attempts left, and the timeline gets "Not delivered: <subject>" so staff can check the address. At most `stewardship.maxSendsPerRun` (100) per run,
