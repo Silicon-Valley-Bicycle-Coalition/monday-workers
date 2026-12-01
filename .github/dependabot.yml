@@ -1,7 +1,8 @@
 # Dependency update PRs. Each ecosystem gets one weekly PR that collects every minor and patch
 # update across all the directories listed (a group spans its `directories`), so routine bumps
-# don't open a PR per package per Worker. Majors still arrive as their own PRs, capped by
-# open-pull-requests-limit. Security updates are grouped the same way.
+# don't open a PR per package per Worker. A major gets one PR per dependency across every
+# directory (group-by: dependency-name), so one vitest release is one PR, not one per Worker.
+# Security updates are grouped the same way as minor and patch.
 #
 # The npm list is every directory holding a package-lock.json; add a new Worker's directory here.
 version: 2
@@ -45,6 +46,10 @@ updates:
       npm-minor-and-patch:
         applies-to: version-updates
         update-types: [minor, patch]
+      npm-major:
+        applies-to: version-updates
+        update-types: [major]
+        group-by: dependency-name
       npm-security:
         applies-to: security-updates
         patterns: ['*']
