@@ -67,8 +67,10 @@ The Markdown copy, staff page, saved opt-outs, bounce skips, suppression handlin
    `DKIM-Signature` header with `d=bikesiliconvalley.org`: its `h=` list must include
    `list-unsubscribe` and `list-unsubscribe-post`. If not, raise it with Cloudflare; the footer link
    still works either way.
-5. **Add a "Needs data" view on People** for members the emails skip for having no gift: filter
-   Membership Status is Active, Last Gift Amount is empty, Member Type is New. The daily log's
+5. **"Needs data" view on People** (done 2026-11-30: **Needs data: no gift**, view `294698310` on
+   production People) for members the emails skip for having no gift: Membership Status is Active,
+   Member Type is New, Last Gift Amount is empty, newest Member Since first. A gift of $0 isn't
+   caught by the filter but is skipped too. The daily log's
    `skippedNoGift` counts them (193 of 222 skipped on 2026-11-24 were New); the view lets staff fix
    the records instead of reading logs.
 
