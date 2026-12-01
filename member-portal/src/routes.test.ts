@@ -586,8 +586,10 @@ describe('POST /auth/callback locale handling', () => {
 // often execute the JS of — every link in an inbound email. A GET that consumed the single-use
 // token burned it before the donor ever clicked. The GET is now inert: it renders a button that
 // POSTs the token, and only the POST consumes it.
-describe('GET /auth/callback confirmation page', () => {
-  async function requestToken(lang?: string) {
+// The legacy ?token= links (sent before issue GL#61) all expired by 2026-11-04, so the GET no longer
+// reads a token from the query string at all: it renders the fragment page below either way.
+describe('GET /auth/callback ignores a token in the query string', () => {
+  async function requestToken() {
     const monday = fakeMonday({ 'donor@example.org': [{ id: 'donor-1', name: 'Jane' }] });
     const emailSender = { sendLoginEmail: vi.fn().mockResolvedValue(undefined), sendLetterReadyEmail: vi.fn().mockResolvedValue(undefined), sendOrgStatementReadyEmail: vi.fn().mockResolvedValue(undefined) };
     const tokenStore = inMemoryTokenStore();
@@ -596,101 +598,41 @@ describe('GET /auth/callback confirmation page', () => {
     await app.request('/', {
       method: 'POST',
       body: new URLSearchParams({ email: 'donor@example.org' }),
-      headers: { ...SAME_ORIGIN, 'Content-Type': 'application/x-www-form-urlencoded', ...(lang ? { Cookie: `lang=${lang}` } : {}) },
+      headers: { ...SAME_ORIGIN, 'Content-Type': 'application/x-www-form-urlencoded' },
     });
     const loginUrl = emailSender.sendLoginEmail.mock.calls[0]![0].loginUrl as string;
     return { app, token: extractToken(loginUrl), consumeSpy };
   }
 
-  it('renders a POST form carrying the token and does not consume it or set a session', async () => {
+  it('does not put a query-string token into the form, and consumes nothing', async () => {
     const { app, token, consumeSpy } = await requestToken();
-
     const res = await app.request(`/auth/callback?token=${token}&lang=en`, { redirect: 'manual' });
-
     expect(res.status).toBe(200);
     expect(res.headers.get('set-cookie')).toBeNull();
     expect(consumeSpy).not.toHaveBeenCalled();
     const html = await res.text();
-    expect(html).toContain('<form action="/auth/callback" method="post"');
-    expect(html).toContain(`<input type="hidden" name="token" value="${token}" />`);
-    expect(html).toContain('<input type="hidden" name="lang" value="en" />');
-    expect(html).toContain('Continue to your portal');
+    expect(html).not.toContain(token);
+    expect(html).toContain('<input type="hidden" name="token" value="" id="confirm-token" />');
+    expect(html).toContain(`<script>${CONFIRM_LOGIN_SCRIPT}</script>`);
   });
 
-  it('survives any number of scanner prefetches: the donor can still log in afterwards', async () => {
-    const { app, token } = await requestToken();
-
-    await app.request(`/auth/callback?token=${token}`);
-    await app.request(`/auth/callback?token=${token}`);
-    const res = await completeLogin(app, { token });
-
-    expect(res.status).toBe(303);
-    expect(res.headers.get('set-cookie')).toContain('session=');
-  });
-
-  // Scanners that execute JS would otherwise submit the form themselves.
-  it('never auto-submits: no script and no load-time handlers on the page', async () => {
-    const { app, token } = await requestToken();
-    const html = await (await app.request(`/auth/callback?token=${token}`)).text();
-    expect(html).not.toMatch(/<script/i);
-    expect(html).not.toMatch(/\sonload=|autofocus/i);
-  });
-
-  // The token is in this page's URL. no-referrer would make browsers send `Origin: null` on the
-  // page's own same-origin form POST, which fails the CSRF Origin check (securityHeaders.ts);
-  // same-origin sends nothing cross-origin but keeps Origin intact for our own POST.
-  it('keeps the token URL out of every cross-origin Referer without breaking the CSRF Origin check', async () => {
-    const { app, token } = await requestToken();
-    const res = await app.request(`/auth/callback?token=${token}`);
-    expect(res.headers.get('referrer-policy')).toBe('same-origin');
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
-    expect(res.headers.get('x-robots-tag')).toBe('noindex');
-    expect(res.headers.get('content-security-policy')).toContain("form-action 'self'");
-  });
-
-  it('renders in the language carried on the link and carries it through the form', async () => {
-    const { app, token } = await requestToken();
-    const res = await app.request(`/auth/callback?token=${token}&lang=es`);
-    const html = await res.text();
+  it('renders in the language carried on the link', async () => {
+    const html = await (await createApp(makeDeps()).request('/auth/callback?lang=es')).text();
     expect(html).toContain('<html lang="es">');
     expect(html).toContain('<input type="hidden" name="lang" value="es" />');
     expect(html).toContain(t('es', 'confirmLogin.submit'));
   });
 
-  // Review of GL#31: the footer picker submitted only location.pathname, so switching language here
-  // went to /auth/callback without the token and showed "invalid link". It now submits the query
-  // too, which would copy a legacy ?token= into the /lang URL, so the picker stays off here.
-  it('omits the footer language picker, which would drop the token', async () => {
-    const { app, token } = await requestToken();
-    const html = await (await app.request(`/auth/callback?token=${token}`)).text();
-    expect(html).not.toContain('action="/lang"');
-    // Every other page keeps it.
-    expect(await (await app.request('/')).text()).toContain('action="/lang"');
-  });
-
   it('drops an unsupported lang instead of reflecting it into the form', async () => {
-    const { app, token } = await requestToken();
-    const html = await (await app.request(`/auth/callback?token=${token}&lang="><b>x`)).text();
+    const html = await (await createApp(makeDeps()).request('/auth/callback?lang="><b>x')).text();
     expect(html).not.toContain('<b>x');
     expect(html).not.toContain('name="lang"');
-  });
-
-  it('HTML-escapes the token it reflects', async () => {
-    const res = await createApp(makeDeps()).request(`/auth/callback?token=${encodeURIComponent('"><script>x</script>')}`);
-    const html = await res.text();
-    expect(html).not.toContain('<script>x');
-    expect(html).toContain('&quot;&gt;&lt;script&gt;');
-  });
-
-  it('shows the invalid-link page for an empty legacy ?token=', async () => {
-    const res = await createApp(makeDeps()).request('/auth/callback?token=');
-    expect(await res.text()).toContain('This link is invalid');
   });
 });
 
 // Issue GL#61: the token in a ?token= query string reached Workers Logs (full request URLs). New
 // links put it in the fragment, which the browser never sends; the page's script copies it into
-// the form. The legacy ?token= tests above cover links already sitting in inboxes.
+// the form.
 describe('GET /auth/callback with the token in the fragment', () => {
   async function fragmentPage(path = '/auth/callback?lang=en') {
     const res = await createApp(makeDeps()).request(path, { redirect: 'manual' });
@@ -718,7 +660,7 @@ describe('GET /auth/callback with the token in the fragment', () => {
     expect(html).toContain(`<script>${CONFIRM_LOGIN_SCRIPT}</script>`);
   });
 
-  // Same rule as the legacy page: scanners that execute JS must not be able to log in for the donor.
+  // Scanners that execute JS must not be able to log in for the donor (issue GL#31).
   it('fills the form but never submits it', () => {
     expect(CONFIRM_LOGIN_SCRIPT).not.toMatch(/submit|click|requestSubmit|fetch|XMLHttpRequest/);
     expect(CONFIRM_LOGIN_SCRIPT).toContain('history.replaceState');
@@ -731,7 +673,7 @@ describe('GET /auth/callback with the token in the fragment', () => {
     expect(res.headers.get('content-security-policy')).toBe(`${DEFAULT_CSP}; script-src 'sha256-${hash}'`);
   });
 
-  it('keeps the same no-store, noindex and same-origin Referrer-Policy as the legacy page', async () => {
+  it('sends no-store, noindex and a same-origin Referrer-Policy', async () => {
     const { res, html } = await fragmentPage();
     expect(res.headers.get('referrer-policy')).toBe('same-origin');
     expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
