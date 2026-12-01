@@ -19,7 +19,10 @@ export const SAMPLE_VALUES = {
   unsubscribeUrl: 'https://email.bikesiliconvalley.org/stewardship/unsubscribe?t=sample',
 };
 
-export const renderPreview = (stage) => `${renderStewardshipEmail(stage.key, SAMPLE_VALUES).html}\n`;
+// The lapsed email goes after Member Until, so its sample date is in the past ("ended on").
+const STAGE_SAMPLES = { lapsed: { memberUntil: 'Nov 20, 2026' } };
+
+export const renderPreview = (stage) => `${renderStewardshipEmail(stage.key, { ...SAMPLE_VALUES, ...STAGE_SAMPLES[stage.key] }).html}\n`;
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(OUTPUT_DIR, { recursive: true });
