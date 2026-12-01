@@ -68,11 +68,11 @@ export async function markSent(db: D1Database, key: SendKey, nowISO: string, cop
     .run();
 }
 
-/** The person renewed: every renewal reminder they were sent and not yet credited is marked. */
+/** The person renewed: every renewal reminder and lapsed email they were sent and not yet credited is marked. */
 export async function markRenewed(db: D1Database, itemId: string, nowISO: string): Promise<number> {
   const result = await db
     .prepare(`UPDATE stewardship_sends SET renewed_at = ?2
-              WHERE item_id = ?1 AND stage IN ('renewal3Weeks', 'renewal1Week', 'renewalDayOf')
+              WHERE item_id = ?1 AND stage IN ('renewal3Weeks', 'renewal1Week', 'renewalDayOf', 'lapsed')
                 AND state IN ('sent', 'written') AND renewed_at IS NULL`)
     .bind(itemId, nowISO)
     .run();
@@ -119,11 +119,12 @@ export async function releaseClaim(db: D1Database, key: SendKey): Promise<void> 
     .run();
 }
 
-/** Sent emails whose Monday write-back is still owed, oldest first. */
-export async function unwrittenSends(db: D1Database, limit: number): Promise<SendRow[]> {
+/** Sent emails whose Monday write-back is still owed, oldest first, leaving out `skipStages`. */
+export async function unwrittenSends(db: D1Database, limit: number, skipStages: readonly string[] = []): Promise<SendRow[]> {
+  const skip = skipStages.length === 0 ? '' : ` AND stage NOT IN (${skipStages.map((_, i) => `?${i + 2}`).join(', ')})`;
   const { results } = await db
-    .prepare(`SELECT * FROM stewardship_sends WHERE state = 'sent' ORDER BY sent_at, item_id LIMIT ?1`)
-    .bind(limit)
+    .prepare(`SELECT * FROM stewardship_sends WHERE state = 'sent'${skip} ORDER BY sent_at, item_id LIMIT ?1`)
+    .bind(limit, ...skipStages)
     .all<RawRow>();
   return results.map(toRow);
 }

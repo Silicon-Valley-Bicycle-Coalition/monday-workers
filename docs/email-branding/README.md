@@ -9,9 +9,10 @@ Three versions of the same visual design, for three different sending paths:
   entirely in Monday's UI — use [`monday-automation-template.html`](monday-automation-template.html),
   copied by hand into Monday's automation composer. Monday's automations aren't deployed code, so
   there's no way for the Worker-sent path's code to reach them.
-- **Monday Sequence emails** (the five stewardship emails) are in [`stewardship/`](stewardship/), built by
-  `scripts/build-stewardship-emails.mjs` and pasted into each Sequence's HTML editor. Runbook:
-  `docs/runbooks/stewardship-emails.md`.
+- **Stewardship emails** (the six welcome, renewal and lapsed emails `mailchimp-sync` sends; the
+  first five were Monday Sequences) are previewed in [`stewardship/`](stewardship/), built by
+  `scripts/build-stewardship-emails.mjs` from the Markdown copy in
+  `mailchimp-sync/src/stewardship/copy/`. Runbook: `docs/runbooks/stewardship-emails.md`.
 
 ## Using the Monday.com template
 

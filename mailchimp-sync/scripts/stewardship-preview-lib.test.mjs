@@ -27,6 +27,12 @@ describe('summarize', () => {
       byStage: { renewalDayOf: 2, welcomeDayAfter: 1 }, cleared: 1, late: 2, runs: 2,
     });
   });
+  it('never counts the lapsed email late, as run.ts does: it ignores the window', () => {
+    const writes = [w('lapsed', '2026-11-10'), w('renewalDayOf', '2026-11-20')];
+    expect(summarize(writes, { today: '2026-11-30', catchUpDays: 2, maxSendsPerRun: 10 })).toMatchObject({
+      byStage: { lapsed: 1, renewalDayOf: 1 }, late: 1,
+    });
+  });
   it('has no runs when nothing sends', () => {
     expect(summarize([], { today: '2026-11-30', catchUpDays: 2, maxSendsPerRun: 100 }).runs).toBe(0);
   });
@@ -36,9 +42,10 @@ describe('preview', () => {
   const settings = {
     columns,
     plan: {
-      labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R3', renewal1Week: 'R1', renewalDayOf: 'R0' },
+      labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R3', renewal1Week: 'R1', renewalDayOf: 'R0', lapsed: 'L' },
       activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New',
       catchUpDays: 2, renewalMonthsEarly: 0, renewalMinGapDays: 3, welcomeMaxDaysLate: 60, catchUpFrom: '2026-11-30',
+      lapsedStatusValue: 'Lapsed', lapsedDaysAfter: 7, lapsedMaxDaysAfter: 60,
       undeliverableConsentValue: 'Cleaned',
     },
     maxSendsPerRun: 100,
@@ -50,6 +57,13 @@ describe('preview', () => {
     expect(r.skippedNoGift).toBe(1);
     expect(r.summary.byStage).toEqual({ welcomeDayAfter: 1 });
     expect(JSON.stringify(r)).not.toContain('@');
+  });
+  it('counts the lapsed email, whatever the window', () => {
+    const items = [item({ ms: 'Lapsed', ty: 'Continuing', un: '2026-11-10' })];
+    const early = { ...settings, plan: { ...settings.plan, catchUpFrom: '2026-11-01' } };
+    expect(preview(items, early, { today: '2026-11-30' }).summary.byStage).toEqual({ lapsed: 1 });
+    // Member Until before catchUpFrom: no lapsed email.
+    expect(preview(items, settings, { today: '2026-11-30' }).summary.byStage).toEqual({});
   });
   it('leaves out an address that bounces, as the run does', () => {
     const r = preview([item({ si: '2026-11-20', ec: 'Cleaned' })], settings, { today: '2026-11-30', from: '2026-11-15' });

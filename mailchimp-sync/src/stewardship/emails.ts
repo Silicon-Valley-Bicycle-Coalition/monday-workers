@@ -1,4 +1,4 @@
-// The five stewardship emails (docs/runbooks/stewardship-emails.md): the layout, and the parser for
+// The six stewardship emails (docs/runbooks/stewardship-emails.md): the layout, and the parser for
 // their copy. The copy itself is Markdown, one file per email in ./copy (format: copy/README.md),
 // so staff can read and propose changes to it without reading code. ./copy.ts loads those files
 // into the Worker; scripts/build-stewardship-emails.mjs reads them from disk and renders previews
@@ -10,7 +10,7 @@
 // A whole HTML document, as member-portal's email layout: lang, viewport and a <style> for dark mode
 // and narrow screens (clients that drop <style> still get the inline light styles).
 
-export type StageKey = 'welcomeDayAfter' | 'welcome3Weeks' | 'renewal3Weeks' | 'renewal1Week' | 'renewalDayOf';
+export type StageKey = 'welcomeDayAfter' | 'welcome3Weeks' | 'renewal3Weeks' | 'renewal1Week' | 'renewalDayOf' | 'lapsed';
 
 // Already formatted for display (see format.ts): lastGiftAmount like "$50.00" and memberUntil like
 // "Aug 12, 2026" go in as given. Every value is escaped here.
@@ -21,15 +21,21 @@ export interface EmailValues {
   unsubscribeUrl: string;
 }
 
-// The five emails in send order: what code relies on. Everything a reader sees is in ./copy.
+// The six emails in send order: what code relies on. Everything a reader sees is in ./copy.
 export const STEWARDSHIP_STAGES: readonly { key: StageKey; slug: string; sequence: string }[] = [
-  // `sequence` is the monday Sequence each email replaced, and the name the runbook and labels use.
+  // `sequence` is the monday Sequence each email replaced (the lapsed email is new), and the name
+  // the runbook and labels use.
   { key: 'welcomeDayAfter', slug: 'welcome-day-after', sequence: 'Welcome: day after' },
   { key: 'welcome3Weeks', slug: 'welcome-3-weeks', sequence: 'Welcome: 3 weeks' },
   { key: 'renewal3Weeks', slug: 'renewal-3-weeks', sequence: 'Renewal: 3 weeks before' },
   { key: 'renewal1Week', slug: 'renewal-1-week', sequence: 'Renewal: 1 week before' },
   { key: 'renewalDayOf', slug: 'renewal-day-of', sequence: 'Renewal: day of' },
+  { key: 'lapsed', slug: 'lapsed', sequence: 'Lapsed: 1 week after' },
 ];
+
+// Per-email sample values for the previews (the staff page and scripts/build-stewardship-emails.mjs),
+// over the shared ones: the lapsed email goes after Member Until, so its sample date is in the past.
+export const STAGE_SAMPLE_VALUES: Partial<Record<StageKey, Partial<EmailValues>>> = { lapsed: { memberUntil: 'Nov 20, 2026' } };
 
 export interface RenderedEmail {
   subject: string;
@@ -96,7 +102,7 @@ const button = (url: string, text: string): string =>
 
 // The values an email may name as {{name}}; each is escaped before it goes in.
 const PLACEHOLDERS = ['firstName', 'lastGiftAmount', 'memberUntil'] as const;
-type Placeholder = (typeof PLACEHOLDERS)[number];
+export type Placeholder = (typeof PLACEHOLDERS)[number];
 const FRONT_MATTER = ['subject', 'preheader', 'campaign', 'photo', 'alt', 'headline'] as const;
 
 type Block =
@@ -109,6 +115,7 @@ export interface StewardshipCopy {
   slug: string;
   sequence: string;
   subject: string;
+  // Plain text; may name a value as {{name}} (see preheaderText).
   preheader: string;
   campaign: string;
   photo: string;
@@ -124,6 +131,16 @@ export interface StewardshipCopy {
   source: string;
   body: Block[];
   postscript: string[];
+}
+
+// How a value the preheader names reads where it isn't known (the staff page, a repaired send's
+// timeline entry).
+const PLACEHOLDER_NAMES: Record<Placeholder, string> = { firstName: 'first name', lastGiftAmount: 'last gift', memberUntil: 'Member Until' };
+
+// An email's preview line as plain text (not escaped), its {{values}} filled from `values`, or shown
+// as [Member Until] and the like where `values` is null or lacks one.
+export function preheaderText(copy: Pick<StewardshipCopy, 'preheader'>, values: Partial<Record<Placeholder, string>> | null): string {
+  return copy.preheader.replace(/\{\{([A-Za-z]+)\}\}/g, (_all, name: Placeholder) => values?.[name] ?? `[${PLACEHOLDER_NAMES[name]}]`);
 }
 
 export interface StewardshipCopySources {
@@ -263,13 +280,20 @@ export function parseStewardshipCopy(sources: StewardshipCopySources): Stewardsh
     const used = new Set<Placeholder>();
     const parsed = parseBody(file, body, used);
     if (parsed.blocks.length === 0) fail(file, 'has no body');
-    for (const key of ['subject', 'preheader'] as const) {
-      if (/\{\{|\*\*|\]\(/.test(meta[key]!)) fail(file, `${key} is plain text: no {{values}} or formatting`);
-    }
+    if (/\{\{|\*\*|\]\(/.test(meta.subject!)) fail(file, 'subject is plain text: no {{values}} or formatting');
+    if (/\*\*|\]\(/.test(meta.preheader!)) fail(file, 'preheader is plain text: no formatting');
+    // The preheader may name a value (the lapsed email's Member Until), kept as {{name}} until
+    // render time (preheaderText).
+    const preheader = meta.preheader!.replace(/\{\{\s*([A-Za-z]+)\s*\}\}/g, (_all, name: string) => {
+      if (!(PLACEHOLDERS as readonly string[]).includes(name)) fail(file, `unknown placeholder {{${name}}} in preheader; use ${PLACEHOLDERS.map((n) => `{{${n}}}`).join(', ')}`);
+      used.add(name as Placeholder);
+      return `{{${name}}}`;
+    });
+    if (/\{\{|\}\}/.test(preheader.replace(/\{\{[A-Za-z]+\}\}/g, ''))) fail(file, `unfinished formatting in preheader: ${preheader.slice(0, 60)}`);
     return {
       ...stage,
       subject: meta.subject!,
-      preheader: meta.preheader!,
+      preheader,
       campaign: meta.campaign!,
       photo: meta.photo!,
       alt: meta.alt!,
@@ -365,7 +389,8 @@ export function renderStewardshipEmail(copy: readonly StewardshipCopy[], stage: 
   const withUtm = (text: string): string =>
     text.replaceAll(UTM, `utm_source=membership&amp;utm_medium=email&amp;utm_campaign=${email.campaign}`);
   // Hidden preview text; the &zwnj;&nbsp; run keeps clients from padding the preview with body text.
-  const preheader = `<div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">${esc(email.preheader)}${'&zwnj;&nbsp;'.repeat(60)}</div>`;
+  const preheaderHtml = esc(email.preheader).replace(/\{\{([A-Za-z]+)\}\}/g, (_all, name: Placeholder) => v[name]);
+  const preheader = `<div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">${preheaderHtml}${'&zwnj;&nbsp;'.repeat(60)}</div>`;
   const html = withUtm(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(email.subject)}</title><style>${STYLE}</style></head><body style="margin:0; padding:0;">${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="em-wrap" style="background:#F0EBE8;"><tr><td align="center" style="padding:24px 16px;">${table('max-width:560px;', rows)}</td></tr></table></body></html>`,
   );

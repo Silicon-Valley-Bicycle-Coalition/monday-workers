@@ -6,6 +6,7 @@ import welcome3Weeks from './copy/welcome-3-weeks.md';
 import renewal3Weeks from './copy/renewal-3-weeks.md';
 import renewal1Week from './copy/renewal-1-week.md';
 import renewalDayOf from './copy/renewal-day-of.md';
+import lapsed from './copy/lapsed.md';
 import signature from './copy/signature.md';
 
 export const STEWARDSHIP_COPY: readonly StewardshipCopy[] = parseStewardshipCopy({
@@ -15,6 +16,7 @@ export const STEWARDSHIP_COPY: readonly StewardshipCopy[] = parseStewardshipCopy
     'renewal-3-weeks': renewal3Weeks,
     'renewal-1-week': renewal1Week,
     'renewal-day-of': renewalDayOf,
+    lapsed,
   },
   signature,
 });

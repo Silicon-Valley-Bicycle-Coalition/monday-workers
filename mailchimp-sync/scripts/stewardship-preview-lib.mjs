@@ -35,8 +35,9 @@ export function assertColumns(items, columns, boardId) {
   }
 }
 
-// Counts only. `late` = sends due before the normal window (today less catchUpDays); `runs` = how
-// many capped runs the sends would take.
+// Counts only. `late` = sends due before the normal window (today less catchUpDays), never the
+// lapsed email, which ignores the window (as run.ts countLate); `runs` = how many capped runs the
+// sends would take.
 export function summarize(writes, { today, catchUpDays, maxSendsPerRun }) {
   const byStage = {};
   let cleared = 0;
@@ -50,7 +51,7 @@ export function summarize(writes, { today, catchUpDays, maxSendsPerRun }) {
     }
     sends += 1;
     byStage[w.stage] = (byStage[w.stage] ?? 0) + 1;
-    if (w.due < normalStart) late += 1;
+    if (w.stage !== 'lapsed' && w.due < normalStart) late += 1;
   }
   return { byStage, cleared, late, runs: Math.ceil(sends / maxSendsPerRun) };
 }
@@ -74,6 +75,10 @@ export function preview(items, settings, { today, from }) {
     renewalMonthsEarly: plan.renewalMonthsEarly,
     renewalMinGapDays: plan.renewalMinGapDays,
     welcomeMaxDaysLate: plan.welcomeMaxDaysLate,
+    lapsedStatusValue: plan.lapsedStatusValue,
+    lapsedDaysAfter: plan.lapsedDaysAfter,
+    lapsedMaxDaysAfter: plan.lapsedMaxDaysAfter,
+    catchUpFrom: plan.catchUpFrom,
     lateWelcomes: new Set(),
     undeliverableConsentValue: plan.undeliverableConsentValue,
   });

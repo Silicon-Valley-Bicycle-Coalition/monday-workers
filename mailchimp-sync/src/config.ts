@@ -221,7 +221,7 @@ function employerAnswersConfig(value: unknown): EmployerAnswersConfig | null {
 }
 
 const STEWARDSHIP_COLUMNS = ['email', 'label', 'membershipStatus', 'membershipTier', 'memberType', 'memberSince', 'memberUntil', 'hasActiveRecurringGift', 'doNotSolicit', 'lastGiftAmount', 'firstName', 'memberEmailsOff', 'emailConsent'] as const;
-const STEWARDSHIP_LABELS = ['welcomeDayAfter', 'welcome3Weeks', 'renewal3Weeks', 'renewal1Week', 'renewalDayOf'] as const;
+const STEWARDSHIP_LABELS = ['welcomeDayAfter', 'welcome3Weeks', 'renewal3Weeks', 'renewal1Week', 'renewalDayOf', 'lapsed'] as const;
 
 // About 6 subrequests a send (see StewardshipConfig.maxSendsPerRun), within Cloudflare's 1,000 an invocation.
 const MAX_STEWARDSHIP_SENDS_PER_RUN = 100;
@@ -242,7 +242,7 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
   if (new Set(STEWARDSHIP_LABELS.map((k) => labels[k])).size !== STEWARDSHIP_LABELS.length) {
     throw new Error('config: "stewardship.plan.labels" must all differ');
   }
-  requireStringKeys(plan, ['activeStatusValue', 'lifetimeTierValue', 'newMemberTypeValue', 'undeliverableConsentValue'], 'stewardship.plan');
+  requireStringKeys(plan, ['activeStatusValue', 'lifetimeTierValue', 'newMemberTypeValue', 'lapsedStatusValue', 'undeliverableConsentValue'], 'stewardship.plan');
   const catchUp = plan.catchUpDays;
   // Latest-wins (src/stewardship/plan.ts) keeps any width from sending two stages at once; the bound
   // keeps a normal day's lookback, and welcome 2's lateness, under a week.
@@ -261,6 +261,14 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
   const maxLate = plan.welcomeMaxDaysLate;
   if (typeof maxLate !== 'number' || !Number.isInteger(maxLate) || maxLate < 1 || maxLate > 365) {
     throw new Error('config: "stewardship.plan.welcomeMaxDaysLate" must be an integer from 1 to 365');
+  }
+  const lapsedAfter = plan.lapsedDaysAfter;
+  if (typeof lapsedAfter !== 'number' || !Number.isInteger(lapsedAfter) || lapsedAfter < 1 || lapsedAfter > 30) {
+    throw new Error('config: "stewardship.plan.lapsedDaysAfter" must be an integer from 1 to 30');
+  }
+  const lapsedMax = plan.lapsedMaxDaysAfter;
+  if (typeof lapsedMax !== 'number' || !Number.isInteger(lapsedMax) || lapsedMax <= lapsedAfter || lapsedMax > 365) {
+    throw new Error('config: "stewardship.plan.lapsedMaxDaysAfter" must be an integer after lapsedDaysAfter, up to 365');
   }
   const from = plan.catchUpFrom;
   if (typeof from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || new Date(`${from}T00:00:00Z`).toISOString().slice(0, 10) !== from) {

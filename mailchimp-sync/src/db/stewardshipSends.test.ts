@@ -98,6 +98,17 @@ describe('unwrittenSends', () => {
     }
     expect((await unwrittenSends(env.DB, 2)).length).toBe(2);
   });
+
+  it('leaves out the stages it is told to skip, before the limit', async () => {
+    await env.DB.prepare('DELETE FROM stewardship_sends').run();
+    for (const [id, stage] of [['x1', 'lapsed'], ['x2', 'lapsed'], ['x3', 'renewal1Week']] as const) {
+      await claimSend(env.DB, key({ itemId: id, stage }), NOW);
+      await markSent(env.DB, key({ itemId: id, stage }), NOW, 'v1');
+    }
+    expect((await unwrittenSends(env.DB, 1, ['lapsed'])).map((r) => r.itemId)).toEqual(['x3']);
+    expect((await unwrittenSends(env.DB, 5, ['lapsed', 'renewal1Week'])).map((r) => r.itemId)).toEqual([]);
+    expect((await unwrittenSends(env.DB, 5, [])).length).toBe(3);
+  });
 });
 
 describe('stuckSends', () => {

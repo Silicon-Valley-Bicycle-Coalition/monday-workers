@@ -10,7 +10,7 @@
 import { Hono, type Context } from 'hono';
 import type { StewardshipConfig } from '../types';
 import { STEWARDSHIP_COPY } from './copy';
-import { renderStewardshipEmail as render, type StewardshipCopy } from './emails';
+import { preheaderText, renderStewardshipEmail as render, STAGE_SAMPLE_VALUES, type StewardshipCopy } from './emails';
 import { RENEWAL_DAYS, WELCOME_DAYS } from './plan';
 
 export const STAFF_PAGE_PATH = '/stewardship/emails';
@@ -19,7 +19,8 @@ export function previewUrl(baseUrl: string, slug: string): string {
   return `${baseUrl.replace(/\/+$/, '')}${STAFF_PAGE_PATH}/${slug}`;
 }
 
-// The values the previews are filled with; the same as scripts/build-stewardship-emails.mjs.
+// The values the previews are filled with (with STAGE_SAMPLE_VALUES over them); the same as
+// scripts/build-stewardship-emails.mjs.
 const SAMPLE = { firstName: 'Jordan', lastGiftAmount: '$50.00', memberUntil: 'Jan 15, 2027', unsubscribeUrl: '#unsubscribe' };
 
 const LOGO = 'https://member.bikesiliconvalley.org/email/logo.png';
@@ -40,6 +41,7 @@ export function whenSent(copy: Pick<StewardshipCopy, 'key'>, settings: Stewardsh
     case 'renewal3Weeks': return `${plural(RENEWAL_DAYS[0], 'day')} before the reminder date (${reminderDate}).`;
     case 'renewal1Week': return `${plural(RENEWAL_DAYS[1], 'day')} before the reminder date (${reminderDate}).`;
     case 'renewalDayOf': return `On the reminder date (${reminderDate}).`;
+    case 'lapsed': return `${plural(settings.plan.lapsedDaysAfter, 'day')} after Member Until, to people whose Membership Status is ${settings.plan.lapsedStatusValue}, who aren't ${settings.plan.lifetimeTierValue}, and who have no active recurring gift, once per membership term. If late, it can still go up to ${plural(settings.plan.lapsedMaxDaysAfter, 'day')} after Member Until. Only for a Member Until on or after ${settings.plan.catchUpFrom}.`;
   }
 }
 
@@ -49,7 +51,7 @@ function rules(settings: StewardshipConfig): string[] {
     'The Worker checks People once a day, at 7 a.m. Pacific (8 a.m. in summer), and sends each email at most once a cycle. After a missed day or a pause the next run catches up, but each person gets only the latest email due, never one they have already moved past, so nobody gets a burst.',
     'Nobody is emailed who has Member Emails Off or Do Not Solicit ticked, has no Personal Email, or has no gift on record (a volunteer membership).',
     `Nobody is emailed at an address that bounces (Personal Email consent “${p.undeliverableConsentValue}”).`,
-    `Renewal reminders go only to people whose Membership Status is ${p.activeStatusValue}, who aren't ${p.lifetimeTierValue}, and who have no active recurring gift, and only on or before Member Until. A late 3-week or 1-week reminder waits for the next one when that is due within ${plural(p.renewalMinGapDays, 'day')}, so nobody gets two reminders a day or two apart. Renewing (Member Until moves on) clears the reminder label for next year and adds “Renewed after a reminder” to the person's timeline.`,
+    `Renewal reminders go only to people whose Membership Status is ${p.activeStatusValue}, who aren't ${p.lifetimeTierValue}, and who have no active recurring gift, and only on or before Member Until. A late 3-week or 1-week reminder waits for the next one when that is due within ${plural(p.renewalMinGapDays, 'day')}, so nobody gets two reminders a day or two apart. Renewing (Member Until moves on) clears the reminder or lapsed label for next year and adds “Renewed after a reminder” to the person's timeline.`,
     `Someone whose first welcome email fell due before ${p.catchUpFrom}, when catching up started, gets no welcome email. Unsubscribing stops these emails only; the newsletter is separate.`,
     `Sending is ${settings.send ? 'on' : 'off'}.`,
   ];
@@ -63,7 +65,7 @@ function indexPage(settings: StewardshipConfig): string {
 <p class="when">${esc(whenSent(copy, settings))}</p>
 <dl>
 <dt>Subject</dt><dd>${esc(copy.subject)}</dd>
-<dt>Preview line</dt><dd>${esc(copy.preheader)}</dd>
+<dt>Preview line</dt><dd>${esc(preheaderText(copy, null))}</dd>
 <dt>Link tracking</dt><dd><code>utm_campaign=${esc(copy.campaign)}</code></dd>
 <dt>Copy version</dt><dd><code>${esc(copy.version)}</code></dd>
 </dl>
@@ -100,11 +102,11 @@ ul { padding-left: 20px; margin: 0 0 24px; }
 <header><img src="${LOGO}" width="235" height="90" alt="Silicon Valley Bicycle Coalition"></header>
 <main>
 <h1>Member emails</h1>
-<p>The welcome and renewal emails SVBC sends to members, from ${esc(settings.email.fromName)} &lt;${esc(settings.email.from)}&gt;. Replies go to ${esc(settings.email.replyTo)}. Each one sent is on the person's timeline in Monday, with the copy version it was sent with.</p>
+<p>The welcome, renewal and lapsed emails SVBC sends to members, from ${esc(settings.email.fromName)} &lt;${esc(settings.email.from)}&gt;. Replies go to ${esc(settings.email.replyTo)}. Each one sent is on the person's timeline in Monday, with the copy version it was sent with.</p>
 <h2>Who gets them</h2>
 <ul>${rules(settings).map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
 ${cards}
-<p>To change an email, open “Read or change the words” and use the pencil icon to propose an edit; the developer reviews it, and it goes out from the next day's run. The previews use sample values (Jordan, $50.00, Jan 15, 2027).</p>
+<p>To change an email, open “Read or change the words” and use the pencil icon to propose an edit; the developer reviews it, and it goes out from the next day's run. The previews use sample values (Jordan, $50.00, Jan 15, 2027; the lapsed email, Nov 20, 2026).</p>
 </main>
 </div>
 </body>
@@ -127,7 +129,7 @@ export function createStaffPageApp(settings: StewardshipConfig): Hono {
   app.get(`${STAFF_PAGE_PATH}/:slug`, (c) => {
     const copy = STEWARDSHIP_COPY.find((s) => s.slug === c.req.param('slug'));
     if (copy === undefined) return respond(c, '<!doctype html><title>Not found</title><p>No such email.</p>', 404);
-    return respond(c, render(STEWARDSHIP_COPY, copy.key, SAMPLE).html);
+    return respond(c, render(STEWARDSHIP_COPY, copy.key, { ...SAMPLE, ...STAGE_SAMPLE_VALUES[copy.key] }).html);
   });
   return app;
 }

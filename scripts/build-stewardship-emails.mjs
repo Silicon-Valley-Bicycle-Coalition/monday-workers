@@ -1,4 +1,4 @@
-// Writes the five stewardship emails as HTML previews, with sample values, to
+// Writes the six stewardship emails as HTML previews, with sample values, to
 // docs/email-branding/stewardship/. The copy is Markdown in mailchimp-sync/src/stewardship/copy/
 // (format: its README.md) and the layout is mailchimp-sync/src/stewardship/emails.ts, which the
 // mailchimp-sync Worker renders per donor when it sends (docs/runbooks/stewardship-emails.md). Edit
@@ -7,7 +7,7 @@
 // TypeScript.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseStewardshipCopy, renderStewardshipEmail, STEWARDSHIP_STAGES } from '../mailchimp-sync/src/stewardship/emails.ts';
+import { parseStewardshipCopy, renderStewardshipEmail, STAGE_SAMPLE_VALUES, STEWARDSHIP_STAGES } from '../mailchimp-sync/src/stewardship/emails.ts';
 
 const COPY_DIR = new URL('../mailchimp-sync/src/stewardship/copy/', import.meta.url);
 const read = (name) => readFileSync(new URL(name, COPY_DIR), 'utf8');
@@ -29,7 +29,7 @@ export const SAMPLE_VALUES = {
   unsubscribeUrl: 'https://email.bikesiliconvalley.org/stewardship/unsubscribe?t=sample',
 };
 
-export const renderPreview = (stage) => `${renderStewardshipEmail(STEWARDSHIP_COPY, stage.key, SAMPLE_VALUES).html}\n`;
+export const renderPreview = (stage) => `${renderStewardshipEmail(STEWARDSHIP_COPY, stage.key, { ...SAMPLE_VALUES, ...STAGE_SAMPLE_VALUES[stage.key] }).html}\n`;
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(OUTPUT_DIR, { recursive: true });

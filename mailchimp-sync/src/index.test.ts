@@ -424,10 +424,16 @@ describe('fetch — stewardship unsubscribe', () => {
     expect(index.status).toBe(200);
     expect(index.headers.get('X-Robots-Tag')).toBe('noindex');
     const html = await index.text();
-    for (const name of ['Welcome: day after', 'Welcome: 3 weeks', 'Renewal: 3 weeks before', 'Renewal: 1 week before', 'Renewal: day of']) expect(html).toContain(name);
+    for (const name of ['Welcome: day after', 'Welcome: 3 weeks', 'Renewal: 3 weeks before', 'Renewal: 1 week before', 'Renewal: day of', 'Lapsed: 1 week after']) expect(html).toContain(name);
+    // The lapsed email's rule and preview line, worded from the sandbox config.
+    expect(html).toContain("7 days after Member Until, to people whose Membership Status is Lapsed, who aren't Lifetime");
+    expect(html).toContain('once per membership term. If late, it can still go up to 60 days after Member Until. Only for a Member Until on or after 2026-11-20.');
+    expect(html).toContain('Your SVBC membership ended on [Member Until]. Renew today');
     const preview = await worker.fetch(new Request('https://email.example.org/stewardship/emails/renewal-day-of'), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
     expect(preview.status).toBe(200);
     expect(await preview.text()).toContain('Dear Jordan,');
+    const lapsedPreview = await worker.fetch(new Request('https://email.example.org/stewardship/emails/lapsed'), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
+    expect(await lapsedPreview.text()).toContain('ended on <strong>Nov 20, 2026</strong>');
     const missing = await worker.fetch(new Request('https://email.example.org/stewardship/emails/nope'), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
     expect(missing.status).toBe(404);
   });

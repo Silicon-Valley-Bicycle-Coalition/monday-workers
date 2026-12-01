@@ -428,7 +428,7 @@ went back to 500 the same day.
 
 ## Stewardship emails
 
-The two welcome emails and three renewal reminders are sent by this Worker through Cloudflare Email
+The two welcome emails, three renewal reminders and the lapsed email are sent by this Worker through Cloudflare Email
 Service, from `Silicon Valley Bicycle Coalition <membership@bikesiliconvalley.org>` with the same
 reply-to. They were built as monday CRM Sequences first; the Sequences are retired (design:
 [`docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md`](../docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md)).
@@ -444,6 +444,7 @@ People and plans one stage per person (`plan.ts` decides who and when; the label
 | `Renewal: 3 weeks before` | 21 days before the reminder date | Active, not Lifetime, no active recurring gift |
 | `Renewal: 1 week before` | 7 days before | same |
 | `Renewal: day of` | on the reminder date | same |
+| `Lapsed: 1 week after` | `plan.lapsedDaysAfter` (7) days after Member Until, up to `plan.lapsedMaxDaysAfter` (60), whatever the window, and only if Member Until is on or after `plan.catchUpFrom` | Membership Status `plan.lapsedStatusValue` (Lapsed), label not already `Lapsed: 1 week after` |
 
 The reminder date is Member Until less `plan.renewalMonthsEarly` months (1). Member Until is 13
 months after the last gift or volunteer shift, and Salesforce counted 12; Felicia asked on 2026-11-23
@@ -460,7 +461,7 @@ and left out that way as `skippedNoGift`. Felicia may later want separate copy f
 
 Nobody with **Member Emails Off** or **Do Not Solicit** ticked, or without a Personal
 Email, or whose Personal Email bounces: its Mailchimp consent column (`columns.emailConsent`, kept by
-the consent sync) reads `plan.undeliverableConsentValue` (`Cleaned`); logged as `skippedUndeliverable`. Member Emails Off is the opt-out for these five emails and nothing else reads it: the member
+the consent sync) reads `plan.undeliverableConsentValue` (`Cleaned`); logged as `skippedUndeliverable`. These apply to the lapsed email too. Member Emails Off is the opt-out for these six emails and nothing else reads it: the member
 portal's membership-emails switch reads and writes the same column, so its name and meaning are a
 contract between the two Workers. Mailchimp unsubscribes are deliberately not checked: someone
 unsubscribed from the newsletter, or not in the audience, still gets member mail. These emails are
@@ -497,17 +498,27 @@ always advances (missed emails are dropped), while `hold`/`unknown` and `send: f
 next good run catches up. `node scripts/stewardship-preview.mjs --config config/<env>.json [--from
 YYYY-MM-DD]` (`--from` is the stored cursor plus one day) is a read-only preview of the first run (upper bound: it can't see the ledger); run it
 before the first production run with catch-up, and never preview by running with writes `off`. A
-renewal label is cleared once the person renews, so next year's reminders start fresh. When it is
-cleared after at least one reminder was sent, the run marks those ledger rows `renewed_at` and adds a
-"Renewed after a reminder" timeline entry naming the last reminder. Someone who renews between reminders gets no further one: each email is decided
+renewal or lapsed label is cleared once the person renews, so next year's reminders start fresh. When it is
+cleared after at least one reminder (or the lapsed email) was sent, the run marks those ledger rows `renewed_at` and adds a
+"Renewed after a reminder" timeline entry naming the last one. Someone who renews between reminders gets no further one: each email is decided
 on its own day.
+
+**A missing label holds its stage back.** monday's `change_multiple_column_values` won't create a
+status label, so a send whose label isn't on the Stewardship Email column would go out and then fail
+its label write, and its repair would spend the budget every day after. Each run first reads the
+column's labels (`settings_str`) and, for every configured label missing, logs
+`stewardship-label-missing` with the stage key and holds that stage back: its repairs wait, a lapsed
+send is dropped for the day (it ignores the cursor, so it goes once the label exists), and any other
+stage's sends are deferred, holding the cursor until the label is added. Both are counted in
+`skippedLabelMissing`. A failed read (`stewardship-labels-read-failed`) runs as before.
 
 **The emails.** The words are Markdown, one file per email in `src/stewardship/copy/` plus
 `signature.md` (format: `copy/README.md`), imported as text (`rules` in `wrangler.jsonc`) and parsed
 when the Worker starts, so a malformed file fails the tests, never a send. `emails.ts` holds the
 layout and parser; First Name ("Dear Friend," when blank), Last Gift Amount and Member Until go in as
-`{{firstName}}`, `{{lastGiftAmount}}`, `{{memberUntil}}`. Each email's version is a hash of its file
-and the signature. Links carry `utm_source=membership`,
+`{{firstName}}`, `{{lastGiftAmount}}`, `{{memberUntil}}` (the preheader may name one too, as the
+lapsed email's names Member Until). Each email's version is a hash of its file and the signature.
+Links carry `utm_source=membership`,
 `utm_medium=email` and a per-email `utm_campaign`; there is no open or click tracking. Each has the
 footer link "Unsubscribe from member emails" and the headers `List-Unsubscribe: <https://...>` and
 `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. `scripts/build-stewardship-emails.mjs` writes
@@ -553,7 +564,8 @@ so use it only before the first send; every key below is required except `sandbo
   `memberSince`, `memberUntil`, `hasActiveRecurringGift`, `doNotSolicit`, `lastGiftAmount`,
   `firstName`, `memberEmailsOff`, `emailConsent`), `plan` (`labels`, `activeStatusValue`, `lifetimeTierValue`,
   `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`, `renewalMinGapDays`, `welcomeMaxDaysLate`, `catchUpFrom`,
-  `undeliverableConsentValue`).
+  `undeliverableConsentValue`, `lapsedStatusValue`, `lapsedDaysAfter`, `lapsedMaxDaysAfter`; `labels` has one per
+  email, `lapsed` included).
 - `email.from`, `email.fromName`, `email.replyTo`, `email.unsubscribeBaseUrl`, and
   `email.sandboxSink` (the sandbox's one allowed address; `null` in production).
 - `timelineActivityId`, `maxSendsPerRun` (1 to 100; opt-outs, repairs and sends share it, clears
@@ -566,8 +578,10 @@ the `send_email` binding `EMAIL`. Production is unrestricted; the sandbox's `all
 is `["sandbox@bikesiliconvalley.org"]`, and the wrapper `sandboxEmailBinding` enforces the same.
 `config/split.test.ts` checks both.
 
-**Log lines** (JSON, item ids and stage names only, never an address): `stewardship-run` (counts,
-including `skippedNoGift`, `windowFrom`, `late`, `cursorAdvanced`), `stewardship-sent`, `stewardship-would-send`, `stewardship-would-set`,
+**Log lines** (JSON, item ids and stage names only, never an address): `stewardship-run` (counts:
+`welcome`, `renewal` (the reminders only) and `lapsed` emails, `skippedNoGift`, `skippedLabelMissing`,
+`skippedOptOut`, `skippedUndeliverable`, `unsubscribesApplied`, `renewedAfterReminder`, `suppressed`, `windowFrom`, `late`, `cursorAdvanced`), `stewardship-label-missing` (a stage, held back),
+`stewardship-labels-read-failed`, `stewardship-sent`, `stewardship-would-send`, `stewardship-would-set`,
 `stewardship-set`, `stewardship-repaired`, `stewardship-repair-gone`, `stewardship-repair-failed`,
 `stewardship-already-claimed`, `stewardship-claim-failed`, `stewardship-missing-value`,
 `stewardship-render-failed`, `stewardship-send-rejected`, `stewardship-send-stopped`,

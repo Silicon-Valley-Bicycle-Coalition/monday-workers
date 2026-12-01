@@ -79,7 +79,7 @@ async function main() {
   console.log(`  ${String(total).padStart(6)}  total`);
   console.log(`\nLabels to clear: ${summary.cleared}`);
   console.log(`Left out: ${r.skippedNoGift} with no gift on record, ${r.skippedOptOut} with Member Emails Off, ${r.skippedUndeliverable} at an address that bounces`);
-  console.log(`Late (due before the normal ${stewardship.plan.catchUpDays}-day window): ${summary.late}`);
+  console.log(`Late (due before the normal ${stewardship.plan.catchUpDays}-day window; lapsed never counts): ${summary.late}`);
   console.log(`Runs at ${stewardship.maxSendsPerRun} sends each: ${summary.runs}`);
   console.log('\nUpper bound: D1 is not read, so anyone already emailed (or with an opt-out saved but not yet ticked) is still counted and no welcome is held back as late.');
 }
