@@ -53,10 +53,11 @@ The Markdown copy, staff page, saved opt-outs, bounce skips, suppression handlin
    npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
    npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
    ```
-2. **Rename the timeline activity.** The entries are still created as the custom activity
-   "Mailchimp email" (`timelineActivityId`), which these emails are not. In monday CRM, rename it
-   to "Member email" (Emails & Activities > the activity's settings). The id doesn't change. The
-   Journey send log (`journeyLog`, off) uses the same activity.
+2. **Timeline activity** (done 2026-11-30). Monday can't rename a custom activity (no API mutation,
+   and the UI offers only delete), so a new one, **Member email** (`daf5d009-326a-4abd-be29-eaeec741430c`),
+   was created and `stewardship.timelineActivityId` points at it in both configs. Entries made before
+   this deploy stay under **Mailchimp email** (`8a429b81-…`), which the Journey send log (`journeyLog`,
+   off) still uses. Don't delete it: that may remove those entries.
 3. **Leave Cloudflare's "Drop suppressed recipients" off** for `bikesiliconvalley.org` (Email Sending >
    the domain > Settings). Off, a suppressed address makes the send throw `E_RECIPIENT_SUPPRESSED`,
    which the Worker records as "Not delivered" on the person's timeline. On, the send would look

@@ -471,7 +471,7 @@ for a gift. Member Emails Off is deliberately not in `MARKED_COLUMNS`, since sta
 for welcomes and Member Until for renewals, so next year's renewal is a new row), render the email
 (`src/stewardship/copy/*.md` for the words, `emails.ts` for the layout), send it through the `EMAIL`
 binding, mark the row `sent` with the copy's version (`copy_version`, migration `0011`), set the 🔒
-Stewardship Email label, add a timeline entry (custom activity `stewardship.timelineActivityId`; title
+Stewardship Email label, add a timeline entry (custom activity "Member email", `stewardship.timelineActivityId`; title
 the subject; content the preview line, the gift amount or Member Until it was filled with, the copy
 version and a link to the staff page's preview; no address), and record it written. An
 existing row means skip. A send whose outcome is unknown (a timeout after the call) stays `pending`,
