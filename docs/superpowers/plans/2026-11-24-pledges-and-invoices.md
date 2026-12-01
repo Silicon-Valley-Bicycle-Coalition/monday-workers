@@ -28,7 +28,7 @@
 |---|---|---|
 | Donations board | 18437342657 | 18437909794 |
 | Organizations board | 18437342579 | 18437909779 |
-| Form token | `2325fd7745d3a2d425086d38358e4bd5` | `567223ac739c23567e56e9057d81dbf5` |
+| Form token | from the share link (not committed) | from the share link (not committed) |
 | Status | `color_mm8hshet` | `color_mm8nspep` |
 | Date | `date_mm8hfsvm` | `date_mm8nty3x` |
 | Payment Method | `text_mm8he3n8` | `text_mm8nhwxp` |
@@ -112,7 +112,7 @@ it('flags an unconditional question that gained a rule', () => {
 - [ ] **Step 2:** Run `node --test scripts/lib/donation-form.test.mjs`. Expected: the new tests FAIL.
 - [ ] **Step 3:** Implement. Labels list in Status option order, hidden options excluded. A rule on any question other than Status is reported as `"<title>" has a rule on a question other than Status`. Add `showIfRules options { label value visible }` to the `fetchForm` query, with a comment that the field becomes `show_if_rules` in API 2026-10.
 - [ ] **Step 4:** Run `node --test "scripts/*.test.mjs" "scripts/lib/*.test.mjs"`. Expected: PASS.
-- [ ] **Step 5:** Run `check-donation-form.mjs --form 2325fd7745d3a2d425086d38358e4bd5` with the sandbox token. Expected: `OK`. (Production fails until Task 5; that is correct.)
+- [ ] **Step 5:** Run `check-donation-form.mjs --form <sandbox form token>` with the sandbox token. Expected: `OK`. (Production fails until Task 5; that is correct.)
 - [ ] **Step 6:** Commit: `feat(scripts): check the donation form's pledge questions`.
 
 ### Task 3: Smoke test runs a pledge to payment

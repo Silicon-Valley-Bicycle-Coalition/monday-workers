@@ -161,7 +161,7 @@ For the order of namespaces, keys and first deploy, see the runbook's "Merging /
       `create_column` may ignore `allowCreateReflectionColumn: false`); remove it if present.
    4. Create the `Roles to confirm` view on Affiliations (filter: `Proposed Roles` is not empty).
    5. Hide `Contacts` on the sandbox "Enter a gift" form, then
-      `node scripts/check-donation-form.mjs --form 2325fd7745d3a2d425086d38358e4bd5`.
+      `node scripts/check-donation-form.mjs --form <sandbox form token>`.
    6. `node scripts/mark-read-only-columns.mjs --workspace 18210301 --suffix " (sandbox v4)"` (dry run), then the same with `--apply` (puts 🔒 on `Contacts`). Production: `--workspace 18201685`, no `--suffix`.
    7. `npm run deploy:sandbox` with the write switch left **off**. Read the `run-complete` log
       line (`npx wrangler tail`, or Workers Logs): it carries each board's `items` and `updates`
@@ -173,7 +173,7 @@ For the order of namespaces, keys and first deploy, see the runbook's "Merging /
    10. `node scripts/flags.mjs contact-roles writes on --env sandbox`, then watch the next
        reconcile: `written` should equal the earlier `updates`, and a second run writes nothing.
    11. Run the smoke tests below.
-2. **Production**: the same steps with production ids (form token `567223ac739c23567e56e9057d81dbf5`, `npm run deploy`, `--workspace 18201685`).
+2. **Production**: the same steps with production ids (form token from the share link, not committed, `npm run deploy`, `--workspace 18201685`).
 3. **Enable more boards** as their Organization links appear; Leads when its redesign lands.
    Re-run `provision-contact-roles.mjs` for each newly enabled board so it gets its `Contacts` column.
 4. **Later, separate:** retire the `Sponsor Contact` checkbox once staff have confirmed the backfill.

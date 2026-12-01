@@ -24,5 +24,6 @@
     "quickbooks-sync": "sandbox only, postponed indefinitely",
     "zoom-phone-sync": "not deployed (D1, queues and consumer pending, #54/#55)"
   },
-  "queues": []
+  "queues": [],
+  "donationForm": { "name": "enter-a-gift" }
 }

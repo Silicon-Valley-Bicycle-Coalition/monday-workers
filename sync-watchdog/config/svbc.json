@@ -77,5 +77,6 @@
         "reason": "first deploy waits on its Access application"
       }
     }
-  }
+  },
+  "donationForm": { "name": "enter-a-gift" }
 }

@@ -44,6 +44,12 @@ export interface MailchimpWatch {
   sendWarnPercent: number;
 }
 
+// The staff "Enter a gift" form (src/forms.ts). Its token is the DONATION_FORM_TOKEN secret, not
+// config: the repository is public and the token is the whole link. `name` is only the subject's.
+export interface DonationFormWatch {
+  name: string;
+}
+
 export interface WatchdogConfig {
   accountId: string;
   selfScript: string; // this Worker's own script: proves Cloudflare's run data is arriving
@@ -52,6 +58,7 @@ export interface WatchdogConfig {
   queues: QueueWatch[];
   domains?: DomainWatch;
   mailchimp?: MailchimpWatch;
+  donationForm?: DonationFormWatch;
 }
 
 type Json = Record<string, unknown>;
@@ -124,6 +131,13 @@ export function validateConfig(raw: unknown): WatchdogConfig {
       if (!positive(m[k]) || (m[k] as number) > 100) fail(`mailchimp.${k} must be a number from 1 to 100`);
     }
     if (!(m.monthlySendLimit === null || positive(m.monthlySendLimit))) fail('mailchimp.monthlySendLimit must be a positive number or null');
+  }
+  if (raw.donationForm !== undefined) {
+    const f = raw.donationForm;
+    if (!isObject(f) || typeof f.name !== 'string' || !/^[a-z0-9-]+$/.test(f.name)) {
+      fail('donationForm.name is required: lowercase letters, digits and hyphens');
+    }
+    if (Object.keys(f).some((k) => k !== 'name')) fail('donationForm takes only a name; the form token is the DONATION_FORM_TOKEN secret');
   }
   return raw as unknown as WatchdogConfig;
 }
