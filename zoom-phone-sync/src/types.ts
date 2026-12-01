@@ -29,7 +29,7 @@ export interface ZoomPhoneSyncConfig {
   unmatchedRetentionDays: number;
 }
 
-// Bindings come from the generated Cloudflare.Env (`npm run typecheck`); secrets and narrowed
+// Bindings come from the generated Cloudflare.Env (`pnpm run typecheck`); secrets and narrowed
 // binding types are declared here.
 export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH'> {
   WRITE_QUEUE: Queue<PhoneQueueMessage>;

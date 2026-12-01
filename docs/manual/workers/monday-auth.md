@@ -83,7 +83,7 @@ need. See [Accounts and access](../03-accounts-and-access.md).
 
 ## Secrets
 
-Set with `npx wrangler secret put NAME [--env sandbox]`. Sandbox and production have separate
+Set with `pnpm exec wrangler secret put NAME [--env sandbox]`. Sandbox and production have separate
 sets of three apps, so each environment has its own values.
 
 | Name | Purpose | Issued by | Rotate |
@@ -114,7 +114,7 @@ body.
 |---|---|---|
 | Slack "needs consent"; `/health` shows `needs_consent` | Monday returned `invalid_grant`: app uninstalled, integration user deactivated, or token revoked | Log in to Monday as the integration user in a private window, open `/oauth/start/<app>`, enter `START_KEY`, authorize. Consumer queues hold and retry meanwhile |
 | Slack "rejected the … app's client credentials" | `invalid_client` / `unauthorized_client`: wrong or rotated client secret, or app uninstalled | Fix the secret with `wrangler secret put`, or reinstall the app and re-run consent. Urgent: the stored token works only until it expires |
-| Slack "token refresh keeps failing" | Refresh failures (Monday auth outage, network, 5xx) with under 6 hours left on the token | Check `npx wrangler tail` and Monday status. When the token expires, every consumer of that app fails until a refresh succeeds; queues retry |
+| Slack "token refresh keeps failing" | Refresh failures (Monday auth outage, network, 5xx) with under 6 hours left on the token | Check `pnpm exec wrangler tail` and Monday status. When the token expires, every consumer of that app fails until a refresh succeeds; queues retry |
 | Cron event shows an error | A refresh or purge failed in the scheduled run | Read the logged cause in Workers Logs |
 | Every consumer fails at once; `/health` shows `missing` | No token stored for that app (for example, a new environment) | Run consent for the app |
 | All token reads and writes fail after a deploy | `TOKEN_ENC_KEY` not set in that environment | Set it, redeploy |
@@ -132,12 +132,12 @@ This Worker has no `scripts/` directory. Operator actions are HTTP routes:
 - **Check health:** `curl -s https://svbc-monday-auth.svbc-account.workers.dev/health`.
 - **Measure an app's real scope:** deploy once with the probe on, run it, redeploy to turn it off:
   ```sh
-  npx wrangler deploy --var PROBE_ENABLED:true   # add --env sandbox for sandbox
+  pnpm exec wrangler deploy --var PROBE_ENABLED:true   # add --env sandbox for sandbox
   # open /oauth/probe/<app>, enter START_KEY and a workspace id (optional board id)
-  npm run deploy                                 # restores PROBE_ENABLED=false
+  pnpm run deploy                                 # restores PROBE_ENABLED=false
   ```
 - **Register app-owned webhooks:** deploy with
-  `npx wrangler deploy [--env sandbox] --var WEBHOOKS_ENABLED:true`, run
+  `pnpm exec wrangler deploy [--env sandbox] --var WEBHOOKS_ENABLED:true`, run
   `donation-rollups/scripts/setup-webhooks.mjs` and
   `people-reclassification/scripts/setup-promote.mjs` with `MONDAY_AUTH_URL` and `START_KEY` set,
   then redeploy normally. The broker allows 10 calls a minute, so the scripts wait out 429s.
@@ -160,10 +160,10 @@ Gotchas:
   Worker, because D1 migrations must be applied before the code that needs them. Per environment,
   migrate, then deploy:
   ```sh
-  npx wrangler d1 migrations apply svbc-monday-auth-sandbox --env sandbox --remote
-  npm run deploy:sandbox
-  npx wrangler d1 migrations apply svbc-monday-auth --remote
-  npm run deploy
+  pnpm exec wrangler d1 migrations apply svbc-monday-auth-sandbox --env sandbox --remote
+  pnpm run deploy:sandbox
+  pnpm exec wrangler d1 migrations apply svbc-monday-auth --remote
+  pnpm run deploy
   ```
 - Turn on `PROBE_ENABLED` or `WEBHOOKS_ENABLED` with a command-line `--var` for one deploy, never
   by editing `wrangler.jsonc`. Confirm afterward that the route returns 404.
@@ -171,7 +171,7 @@ Gotchas:
   a `MONDAY_API_TOKEN`. The `monday-auth-bindings` CI step checks the mapping.
 - A scope change needs the Developer Center, `src/apps.ts` and a re-consent to agree.
 
-Tests and checks: `npm test` (never touches Monday), `npm run typecheck`.
+Tests and checks: `pnpm test` (never touches Monday), `pnpm run typecheck`.
 
 ## Further reading
 

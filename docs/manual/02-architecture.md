@@ -100,7 +100,7 @@ webhook route checks a shared secret in the URL (`?secret=…`). Two consequence
 - **Never log `c.req.url`** in Worker code.
 
 Rotating a webhook secret means two steps: set the new secret with
-`npx wrangler secret put <NAME>`, then update the URL registered at the sender. For Monday,
+`pnpm exec wrangler secret put <NAME>`, then update the URL registered at the sender. For Monday,
 delete the subscription and register it again. The full rationale is in the root README,
 "Webhook secrets in the URL".
 

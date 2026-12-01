@@ -100,7 +100,7 @@ sandbox mirror's actual live config on 2026-09-21, not just described genericall
    ```sh
    cd bp-feedback-notify
    wrangler secret put WEBHOOK_SECRET   # generate with: openssl rand -hex 32
-   npm run deploy
+   pnpm run deploy
    ```
    This deploys to `https://svbc-bp-feedback-notify.svbc-account.workers.dev` (same `*.workers.dev`
    pattern as this repo's other webhook-only Workers — see Open questions below, no custom route
@@ -228,21 +228,21 @@ account-level prerequisite, not per-Worker config — it also unblocks `member-p
 email testing, which hadn't hit it yet.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`npx wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
 ## Commands
 
 ```sh
-npm install
-npm test
-npm run typecheck
-npm run dev           # wrangler dev — local Worker, no real email sends without a send_email
+pnpm install
+pnpm test
+pnpm run typecheck
+pnpm run dev           # wrangler dev — local Worker, no real email sends without a send_email
                        # domain configured locally; see wrangler docs for local email testing
-npm run dev:sandbox
-npm run deploy:sandbox
-npm run deploy         # production: live, and goes straight to real organizers
+pnpm run dev:sandbox
+pnpm run deploy:sandbox
+pnpm run deploy         # production: live, and goes straight to real organizers
 ```
 
 ## Open questions

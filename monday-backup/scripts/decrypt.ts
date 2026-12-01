@@ -1,5 +1,5 @@
 // Operator CLI: decrypt one snapshot file to stdout, to inspect it without a restore.
-//   npm run decrypt -- <run folder>/board-123.jsonl.enc --key-file <path> > board-123.jsonl
+//   pnpm run decrypt -- <run folder>/board-123.jsonl.enc --key-file <path> > board-123.jsonl
 // The key comes from --key-file or BACKUP_ENCRYPTION_KEY. Format: src/crypto/snapshotCipher.ts.
 // Each file is bound to its run folder's name: taken from --snapshot-folder, else the
 // `snapshotFolder` of the manifest.json beside the file, else that folder's own name.
@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { decryptBytes, ENCRYPTED_SUFFIX, fileBinding, importSnapshotKey } from '../src/crypto/snapshotCipher';
 
-const USAGE = 'Usage: npm run decrypt -- <file.jsonl.enc> [--key-file <path>] [--snapshot-folder "<YYYY-MM-DD run-N>"]  (or set BACKUP_ENCRYPTION_KEY)';
+const USAGE = 'Usage: pnpm run decrypt -- <file.jsonl.enc> [--key-file <path>] [--snapshot-folder "<YYYY-MM-DD run-N>"]  (or set BACKUP_ENCRYPTION_KEY)';
 
 function snapshotFolderOf(file: string): string {
   const manifestPath = join(dirname(file), 'manifest.json');

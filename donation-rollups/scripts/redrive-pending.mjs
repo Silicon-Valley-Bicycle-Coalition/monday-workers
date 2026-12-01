@@ -62,13 +62,13 @@ const sqlList = (ids) => ids.map((x) => `'${String(x).replace(/'/g, "''")}'`).jo
 
 function d1(sql) {
   const run = () => {
-    const out = execFileSync('npx', ['wrangler', 'd1', 'execute', database, '--remote', '--json', '--command', sql],
+    const out = execFileSync('pnpm', ['exec', 'wrangler', 'd1', 'execute', database, '--remote', '--json', '--command', sql],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: join(HERE, '..') });
     return JSON.parse(out);
   };
   try { return run(); } catch (err) {
     log(`d1 query failed, refreshing the wrangler login and retrying once: ${String(err.stderr ?? err).slice(0, 200)}`);
-    try { execFileSync('npx', ['wrangler', 'whoami'], { stdio: 'ignore', cwd: join(HERE, '..') }); } catch { /* the retry decides */ }
+    try { execFileSync('pnpm', ['exec', 'wrangler', 'whoami'], { stdio: 'ignore', cwd: join(HERE, '..') }); } catch { /* the retry decides */ }
     return run();
   }
 }

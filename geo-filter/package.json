@@ -20,5 +20,6 @@
     "@turf/boolean-point-in-polygon": "^7.4.0",
     "@turf/buffer": "^7.4.0",
     "@turf/helpers": "^7.4.0"
-  }
+  },
+  "packageManager": "pnpm@12.25.1"
 }

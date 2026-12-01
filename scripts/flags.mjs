@@ -278,10 +278,10 @@ export function formatStatus(rows) {
   }).join('\n');
 }
 
-// Real runner: shells out to `npx wrangler …` from member-portal/ (its pinned wrangler) and never
+// Real runner: shells out to `pnpm exec wrangler …` from member-portal/ (its pinned wrangler) and never
 // throws. A call that runs past `timeoutMs` is killed and reported as code 1, "timed out".
 // `command` is for tests.
-export function wranglerRunner(args, { cwd = WRANGLER_CWD, timeoutMs = WRANGLER_TIMEOUT_MS, command = ['npx', 'wrangler'] } = {}) {
+export function wranglerRunner(args, { cwd = WRANGLER_CWD, timeoutMs = WRANGLER_TIMEOUT_MS, command = ['pnpm', 'exec', 'wrangler'] } = {}) {
   return new Promise((resolve) => {
     const [bin, ...pre] = command;
     const child = spawn(bin, [...pre, ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });

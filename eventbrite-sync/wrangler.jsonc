@@ -77,7 +77,7 @@
     { "binding": "NEWSLETTER", "service": "svbc-mailchimp-sync", "entrypoint": "PreferenceSync" }
   ],
   // ── Sandbox environment ───────────────────────────────────────────────────────────────────
-  // `wrangler deploy --env sandbox` (npm run deploy:sandbox) deploys svbc-eventbrite-sync-sandbox
+  // `wrangler deploy --env sandbox` (pnpm run deploy:sandbox) deploys svbc-eventbrite-sync-sandbox
   // against the CRM Sandbox boards (config/sandbox.json, selected by the ENVIRONMENT var).
   // Everything here is non-inheritable in Wrangler and deliberately restated: the sandbox shares
   // nothing with production. Design: docs/superpowers/specs/2026-09-18-sandbox-environment-design.md.

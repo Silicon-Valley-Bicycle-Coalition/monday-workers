@@ -37,7 +37,7 @@ when a Worker directory isn't listed). `ci-ok` and `checks` are the required che
   `wrangler deploy` passes `-c`).
 - `.github/CODEOWNERS` gives a second account (`dwk-svbc`) the review on what decides a deploy:
   `.github/`, `scripts/`, `.githooks/`, every Wrangler config, and every `package.json`,
-  `package-lock.json` and `.npmrc`. A dependency change, Dependabot's included, waits for it.
+  `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `.npmrc`. A dependency change, Dependabot's included, waits for it.
 - Operator tools, not CI checks: `flags.mjs`, `mark-read-only-columns.mjs`,
   `check-donation-form.mjs`, `check-monday-token-scope.mjs` (which workspaces a Monday token can
   really reach, GL#18), `make-boards-private.mjs`, `windfall-board.mjs` (runbook:
@@ -100,20 +100,26 @@ substitute for reaching for `EnterWorktree` first.
 There's no root `package.json` — every command runs from inside a Worker's own subdirectory
 (`cd funraise-sync`, etc.), each with its own `package.json`, `wrangler.jsonc`, and lockfile.
 
+The package manager is **pnpm** (since 2026-12), pinned per Worker in `package.json`
+`packageManager`; each Worker has its own `pnpm-lock.yaml` and a `pnpm-workspace.yaml` whose
+`allowBuilds` lists the only dependencies allowed to run install scripts. Install with
+`pnpm install --frozen-lockfile`, never `npm install`: `ci-changed-workers.mjs` fails CI on a
+`package-lock.json`. pnpm holds back versions published in the last day (`minimumReleaseAge`).
+
 For a Worker built on the standard Hono + D1 stack (e.g. `funraise-sync`, `mailchimp-sync`):
 
 ```sh
-npm test                    # vitest run
-npm test -- path/to/file.test.ts   # single test file
-npm test -- -t "test name"         # single test by name
-npm run typecheck           # wrangler types --include-runtime=false && tsc --noEmit
-npm run dev                 # wrangler dev — local Worker + D1 + queue simulation
-npm run deploy               # wrangler deploy
-npm run deploy:sandbox       # wrangler deploy --env sandbox — every migration Worker has an env.sandbox block
-npm run dev:sandbox          # wrangler dev --env sandbox — local dev against the sandbox config; plain `npm run dev` is production and writes to production sinks once .dev.vars holds real secrets
+pnpm test                    # vitest run
+pnpm test -- path/to/file.test.ts   # single test file
+pnpm test -- -t "test name"         # single test by name
+pnpm run typecheck           # wrangler types --include-runtime=false && tsc --noEmit
+pnpm run dev                 # wrangler dev — local Worker + D1 + queue simulation
+pnpm run deploy               # wrangler deploy
+pnpm run deploy:sandbox       # wrangler deploy --env sandbox — every migration Worker has an env.sandbox block
+pnpm run dev:sandbox          # wrangler dev --env sandbox — local dev against the sandbox config; plain `pnpm run dev` is production and writes to production sinks once .dev.vars holds real secrets
 ```
 
-Always type-check a Worker with `npm run typecheck`, never a bare `tsc --noEmit`: binding types
+Always type-check a Worker with `pnpm run typecheck`, never a bare `tsc --noEmit`: binding types
 (`DB`, queues, `REQUEST_RATE_LIMITER`, …) live in `worker-configuration.d.ts`, which `wrangler
 types` regenerates from `wrangler.jsonc` and which is gitignored (it can absorb local `.dev.vars`
 names). A bare `tsc` reads whatever copy is on disk — missing on a fresh clone, stale after a
@@ -125,13 +131,13 @@ and `geo-filter`, have no Wrangler config, so theirs is a plain `tsc --noEmit`.
 scripts — instead:
 
 ```sh
-npm run cli -- extract      # each pipeline stage is its own subcommand
-npm run cli -- geocode
-npm run cli -- transform
-npm run cli -- load
-npm run cli -- validate
-npm test
-npm run typecheck
+pnpm run cli -- extract      # each pipeline stage is its own subcommand
+pnpm run cli -- geocode
+pnpm run cli -- transform
+pnpm run cli -- load
+pnpm run cli -- validate
+pnpm test
+pnpm run typecheck
 ```
 
 ## Architecture

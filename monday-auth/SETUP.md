@@ -74,15 +74,15 @@ from **that environment's** apps (step 2), never the other environment's. Each c
 for the value without echoing it.
 
 ```sh
-npx wrangler secret put PORTAL_CLIENT_ID --env sandbox
-npx wrangler secret put PORTAL_CLIENT_SECRET --env sandbox
-npx wrangler secret put SYNC_CLIENT_ID --env sandbox
-npx wrangler secret put SYNC_CLIENT_SECRET --env sandbox
-npx wrangler secret put READONLY_CLIENT_ID --env sandbox
-npx wrangler secret put READONLY_CLIENT_SECRET --env sandbox
-npx wrangler secret put START_KEY --env sandbox          # at least 32 chars, e.g. `openssl rand -hex 32`; keep it in Secret Manager
-openssl rand -base64 32 | npx wrangler secret put TOKEN_ENC_KEY --env sandbox   # encrypts the token columns in D1; set before the first deploy
-npx wrangler secret put SLACK_WEBHOOK_URL --env sandbox  # optional; see below
+pnpm exec wrangler secret put PORTAL_CLIENT_ID --env sandbox
+pnpm exec wrangler secret put PORTAL_CLIENT_SECRET --env sandbox
+pnpm exec wrangler secret put SYNC_CLIENT_ID --env sandbox
+pnpm exec wrangler secret put SYNC_CLIENT_SECRET --env sandbox
+pnpm exec wrangler secret put READONLY_CLIENT_ID --env sandbox
+pnpm exec wrangler secret put READONLY_CLIENT_SECRET --env sandbox
+pnpm exec wrangler secret put START_KEY --env sandbox          # at least 32 chars, e.g. `openssl rand -hex 32`; keep it in Secret Manager
+openssl rand -base64 32 | pnpm exec wrangler secret put TOKEN_ENC_KEY --env sandbox   # encrypts the token columns in D1; set before the first deploy
+pnpm exec wrangler secret put SLACK_WEBHOOK_URL --env sandbox  # optional; see below
 ```
 
 `SLACK_WEBHOOK_URL` is optional: without it, "needs consent" alerts only reach the Worker's logs.

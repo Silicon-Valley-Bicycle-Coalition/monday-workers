@@ -2,7 +2,7 @@
 
 Ordered checklist for taking this Worker from "merged to main" to serving donors at
 `member.bikesiliconvalley.org`. Written for the first deploy; later deploys are just
-`npm run deploy` after config/secret changes. Forks: substitute your own domains, account id,
+`pnpm run deploy` after config/secret changes. Forks: substitute your own domains, account id,
 and board names throughout.
 
 Both donor-facing features are **config-gated**, so the Worker can deploy safely before the
@@ -117,9 +117,9 @@ it the Worker would deploy unreachable):
 Commit the `database_id` edit, then:
 
 ```sh
-npm test && npm run typecheck
-npm run deploy
-npm run deploy:writer   # the change-requests consumer lives in member-portal-writer
+pnpm test && pnpm run typecheck
+pnpm run deploy
+pnpm run deploy:writer   # the change-requests consumer lives in member-portal-writer
 ```
 
 Production's portal never consumed `member-portal-change-requests`, so either order works here;
@@ -186,9 +186,9 @@ box with a past start date would queue up to `maxTriggersPerRun` (200) letter em
 `sandbox@` group on the first 09:00 UTC run. Re-check after any sandbox board reshuffle.
 
 ```sh
-npm test && npm run typecheck
-npm run deploy:sandbox          # first: drops the portal's change-requests consumer from its config
-npm run deploy:writer:sandbox   # then: svbc-member-portal-writer-sandbox consumes change requests
+pnpm test && pnpm run typecheck
+pnpm run deploy:sandbox          # first: drops the portal's change-requests consumer from its config
+pnpm run deploy:writer:sandbox   # then: svbc-member-portal-writer-sandbox consumes change requests
 ```
 
 **Portal first, then the writer.** Cloudflare Queues allows one consumer Worker per queue, and
@@ -199,15 +199,15 @@ one at a time, portal first, for the same reason.
 
 **One-time fallback, first deploy after the split:** `wrangler deploy` attaches the consumers a
 config lists, but (as of wrangler 4.156) it doesn't detach one the config dropped, so the old
-portal consumer may still be attached after `npm run deploy:sandbox`, and the writer's deploy
+portal consumer may still be attached after `pnpm run deploy:sandbox`, and the writer's deploy
 then fails on the second consumer. Check, and detach it if it is still there, before deploying
 the writer:
 
 ```sh
-npx wrangler queues consumer worker list member-portal-change-requests-sandbox   # who consumes it
-npx wrangler queues consumer worker remove member-portal-change-requests-sandbox svbc-member-portal-sandbox
-npm run deploy:writer:sandbox
-npx wrangler queues info member-portal-change-requests-sandbox                    # one consumer: the writer
+pnpm exec wrangler queues consumer worker list member-portal-change-requests-sandbox   # who consumes it
+pnpm exec wrangler queues consumer worker remove member-portal-change-requests-sandbox svbc-member-portal-sandbox
+pnpm run deploy:writer:sandbox
+pnpm exec wrangler queues info member-portal-change-requests-sandbox                    # one consumer: the writer
 ```
 
 If CI ran the writer job before the detach, re-run that job afterwards. Production never had a
@@ -220,9 +220,9 @@ The deploy attaches the custom domain `member.sandbox.bikesiliconvalley.org` (de
 
 | Command | Talks to | Needs secrets? |
 |---|---|---|
-| `npm run dev` | production config (`config/svbc.json`) | yes, real production secrets |
-| `npm run dev:sandbox` (`wrangler dev --env sandbox`) | real CRM Sandbox boards + the `sandbox@` inbox, from your machine | yes — the sandbox integration user's `MONDAY_API_TOKEN` and `LETTER_WEBHOOK_SECRET` in `.dev.vars` |
-| `npm run dev:local` (or the `run-member-portal` skill's `smoke.sh`) | nothing — in-memory fakes, no network | no |
+| `pnpm run dev` | production config (`config/svbc.json`) | yes, real production secrets |
+| `pnpm run dev:sandbox` (`wrangler dev --env sandbox`) | real CRM Sandbox boards + the `sandbox@` inbox, from your machine | yes — the sandbox integration user's `MONDAY_API_TOKEN` and `LETTER_WEBHOOK_SECRET` in `.dev.vars` |
+| `pnpm run dev:local` (or the `run-member-portal` skill's `smoke.sh`) | nothing — in-memory fakes, no network | no |
 
 Use `dev:sandbox` to debug a code change against real sandbox data before running
 `deploy:sandbox`; use `dev:local`/`smoke.sh` for fast iteration with no secrets at all (see the
@@ -275,13 +275,13 @@ applies D1 migrations, so apply a new one to the sandbox D1 before merging. Toke
 ## Schema migrations (existing deployments)
 
 CI never applies D1 migrations: the `deploy-sandbox` job in `.github/workflows/workers.yml`
-deploys the sandbox Worker on each push to `main` that touches it, and production deploys run `npm run deploy`
+deploys the sandbox Worker on each push to `main` that touches it, and production deploys run `pnpm run deploy`
 alone. Apply a new migration to **both** databases before the pull request that reads it merges,
 or the deployed code queries columns that don't exist yet. From `member-portal/`:
 
 ```sh
-npx wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
-npx wrangler d1 migrations apply svbc-member-portal --remote
+pnpm exec wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
+pnpm exec wrangler d1 migrations apply svbc-member-portal --remote
 ```
 
 `migrations apply` runs only the files the database hasn't recorded, so it is safe to repeat.
@@ -309,7 +309,7 @@ already deployed keeps working against the migrated schema.
   past `cardTokens.retentionDays`, and `login_attempts` past `rateLimit.attemptRetentionHours`
   plus expired `sessions`/`magic_link_tokens` (the "purged … login_attempts" log line; at most
   10,000 rows per table per run, so a first-run backlog drains over a few days).
-- **When letter sign-off lands:** fill `taxLetter.*`, commit, `npm run deploy` — letters
+- **When letter sign-off lands:** fill `taxLetter.*`, commit, `pnpm run deploy` — letters
   appear; verify one letter against a known donor's giving history and run a print preview
   before telling donors.
 - **When the automatic January send should go live:** run

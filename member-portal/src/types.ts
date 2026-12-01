@@ -474,7 +474,7 @@ export interface LetterSendQueueMessage extends WriteStamp {
 }
 
 // Bindings (DB, queues, rate limiters) come from the generated Cloudflare.Env
-// (`npm run typecheck` regenerates the gitignored worker-configuration.d.ts from wrangler.jsonc —
+// (`pnpm run typecheck` regenerates the gitignored worker-configuration.d.ts from wrangler.jsonc —
 // a bare `tsc --noEmit` reads a missing or stale copy; see README "Development");
 // only secrets, the MONDAY_AUTH binding (typed as the token source the generated Service stands
 // in for) and narrowed queue message types are declared here.

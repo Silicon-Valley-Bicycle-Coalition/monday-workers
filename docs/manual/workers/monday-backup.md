@@ -141,10 +141,10 @@ Run from `monday-backup/`.
 
 | Task | Command |
 |---|---|
-| Start a snapshot now | `npx wrangler workflows trigger svbc-monday-backup-snapshot` (sandbox: `svbc-monday-backup-snapshot-sandbox`) |
-| Decrypt one file | `npm run decrypt -- <file>.jsonl.enc --key-file <path>` |
-| Restore, dry run | `npm run restore -- "<snapshot dir>" --workspace <target id> --key-file <path> [--boards <ids>] [--docs <ids>\|none] [--suffix "..."]` |
-| Restore, for real | `MONDAY_API_TOKEN='<write token>' npm run restore -- "<snapshot dir>" --workspace <target id> --key-file <path> --execute` |
+| Start a snapshot now | `pnpm exec wrangler workflows trigger svbc-monday-backup-snapshot` (sandbox: `svbc-monday-backup-snapshot-sandbox`) |
+| Decrypt one file | `pnpm run decrypt -- <file>.jsonl.enc --key-file <path>` |
+| Restore, dry run | `pnpm run restore -- "<snapshot dir>" --workspace <target id> --key-file <path> [--boards <ids>] [--docs <ids>\|none] [--suffix "..."]` |
+| Restore, for real | `MONDAY_API_TOKEN='<write token>' pnpm run restore -- "<snapshot dir>" --workspace <target id> --key-file <path> --execute` |
 
 Pre-encryption snapshots (`monday-backup/2`) need `--allow-plaintext-snapshot` instead of
 `--key-file`. Restore never overwrites: it builds new boards in a target workspace and logs every
@@ -171,15 +171,15 @@ Gotchas:
   needs it.
 - Every batched Monday read needs an explicit limit; every Drive call needs
   `supportsAllDrives=true`.
-- `npm run typecheck` also checks `tsconfig.scripts.json` (the restore CLI).
-- `npm run dev` uses the production config; use `npm run dev:sandbox`.
+- `pnpm run typecheck` also checks `tsconfig.scripts.json` (the restore CLI).
+- `pnpm run dev` uses the production config; use `pnpm run dev:sandbox`.
 
-Tests: `npm test`, `npm run typecheck`. Deploy: `npm run deploy:sandbox`, `npm run deploy`.
+Tests: `pnpm test`, `pnpm run typecheck`. Deploy: `pnpm run deploy:sandbox`, `pnpm run deploy`.
 Migrations:
 
 ```sh
-npx wrangler d1 migrations apply svbc-monday-backup-sandbox --env sandbox --remote
-npx wrangler d1 migrations apply svbc-monday-backup --remote
+pnpm exec wrangler d1 migrations apply svbc-monday-backup-sandbox --env sandbox --remote
+pnpm exec wrangler d1 migrations apply svbc-monday-backup --remote
 ```
 
 ## Further reading

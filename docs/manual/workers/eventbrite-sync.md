@@ -160,9 +160,9 @@ After a long `hold`, the missed-order check's 26-hour window won't cover the gap
 Useful D1 queries:
 
 ```sh
-npx wrangler d1 execute svbc-eventbrite-sync --remote --command \
+pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote --command \
   "select order_id, event_id, error, received_at from orders where error like 'dead-lettered%'"
-npx wrangler d1 execute svbc-eventbrite-sync --remote --command \
+pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote --command \
   "select status, count(*) from orders where event_id = '<id>' group by status"
 ```
 
@@ -221,12 +221,12 @@ Gotchas:
 Test and deploy from `eventbrite-sync/`:
 
 ```sh
-npm test
-npm run typecheck
-npm run deploy
-npm run deploy:sandbox
-npx wrangler d1 migrations apply svbc-eventbrite-sync --remote
-npx wrangler d1 migrations apply svbc-eventbrite-sync-sandbox --remote --env sandbox
+pnpm test
+pnpm run typecheck
+pnpm run deploy
+pnpm run deploy:sandbox
+pnpm exec wrangler d1 migrations apply svbc-eventbrite-sync --remote
+pnpm exec wrangler d1 migrations apply svbc-eventbrite-sync-sandbox --remote --env sandbox
 ```
 
 When turning on employer answers in an environment, deploy `impact-attribution` (with its

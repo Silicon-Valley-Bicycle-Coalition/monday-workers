@@ -138,8 +138,8 @@ the other operator scripts). Both are dry runs unless given `--execute`.
   (→ Grants) checkboxes on Affiliations produce proposals. The BP Request Form, Grants & Contracts
   and Sponsorships sources skip or report `no-person-link` (Sponsorships `Primary Contact` is plain text).
 
-Tests: `cd contact-roles && npm test` runs the Worker's Vitest suite; `npm run test:scripts` runs
-the scripts' `node:test` files (Vitest is kept off them). Also `npm run typecheck`.
+Tests: `cd contact-roles && pnpm test` runs the Worker's Vitest suite; `pnpm run test:scripts` runs
+the scripts' `node:test` files (Vitest is kept off them). Also `pnpm run typecheck`.
 
 ## Deploy order and rollout checklist
 
@@ -163,8 +163,8 @@ For the order of namespaces, keys and first deploy, see the runbook's "Merging /
    5. Hide `Contacts` on the sandbox "Enter a gift" form, then
       `node scripts/check-donation-form.mjs --form <sandbox form token>`.
    6. `node scripts/mark-read-only-columns.mjs --workspace 18210301 --suffix " (sandbox v4)"` (dry run), then the same with `--apply` (puts 🔒 on `Contacts`). Production: `--workspace 18201685`, no `--suffix`.
-   7. `npm run deploy:sandbox` with the write switch left **off**. Read the `run-complete` log
-      line (`npx wrangler tail`, or Workers Logs): it carries each board's `items` and `updates`
+   7. `pnpm run deploy:sandbox` with the write switch left **off**. Read the `run-complete` log
+      line (`pnpm exec wrangler tail`, or Workers Logs): it carries each board's `items` and `updates`
       counts. Confirm the counts are plausible, which proves the `is_not_empty` / `or` filters and
       the label parsing behave. A board `skipped: "unknown-role"` or a `run-failed`/`board-failed`
       line means fix that first. `skipped: "no-confirmed-roles"` is expected until roles exist.
@@ -173,7 +173,7 @@ For the order of namespaces, keys and first deploy, see the runbook's "Merging /
    10. `node scripts/flags.mjs contact-roles writes on --env sandbox`, then watch the next
        reconcile: `written` should equal the earlier `updates`, and a second run writes nothing.
    11. Run the smoke tests below.
-2. **Production**: the same steps with production ids (form token from the share link, not committed, `npm run deploy`, `--workspace 18201685`).
+2. **Production**: the same steps with production ids (form token from the share link, not committed, `pnpm run deploy`, `--workspace 18201685`).
 3. **Enable more boards** as their Organization links appear; Leads when its redesign lands.
    Re-run `provision-contact-roles.mjs` for each newly enabled board so it gets its `Contacts` column.
 4. **Later, separate:** retire the `Sponsor Contact` checkbox once staff have confirmed the backfill.

@@ -49,7 +49,7 @@ const args = ['wrangler', 'd1', 'execute', database, '--remote', '--json', '--co
 if (env === 'sandbox') args.push('--env', 'sandbox');
 let row;
 try {
-  const out = execFileSync('npx', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: join(HERE, '..') });
+  const out = execFileSync('pnpm', ['exec', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: join(HERE, '..') });
   row = JSON.parse(out)[0].results[0];
 } catch (err) {
   fail(`could not read ${database}: ${describeWranglerFailure(err)}`);

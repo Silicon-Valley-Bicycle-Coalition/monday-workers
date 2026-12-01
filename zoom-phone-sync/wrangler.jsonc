@@ -55,7 +55,7 @@
   // People with it and the consumer writes timeline entries and Last Phone Contact.
   "services": [{ "binding": "MONDAY_AUTH", "service": "svbc-monday-auth", "entrypoint": "SyncToken" }],
   // ── Sandbox environment ───────────────────────────────────────────────────────────────────
-  // `npm run deploy:sandbox` deploys svbc-zoom-phone-sync-sandbox, fed by the sandbox's own Zoom
+  // `pnpm run deploy:sandbox` deploys svbc-zoom-phone-sync-sandbox, fed by the sandbox's own Zoom
   // S2S app (#50) and writing the CRM Sandbox People board (config/sandbox.json). Nothing here is
   // inherited from the top level. Secret: `wrangler secret put ZOOM_WEBHOOK_SECRET --env sandbox`.
   "env": {

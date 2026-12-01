@@ -82,7 +82,7 @@ webhooks. Prefer extending those to clicking in the UI, so a rebuild is repeatab
 ## Changing shared code
 
 - **Copied modules:** edit the canonical file, copy it to every path in its roster, and run every
-  affected Worker's tests (`for d in …; do (cd $d && npm test); done`). CI runs only the Workers
+  affected Worker's tests (`for d in …; do (cd $d && pnpm test); done`). CI runs only the Workers
   the change touched, and a copied file counts as a change to each.
 - **Monday API version bump:** see [chapter 7](07-operations.md#recurring-chores).
 - **The write switch:** `member-portal/src/flags.ts` is canonical. Changes to its semantics also

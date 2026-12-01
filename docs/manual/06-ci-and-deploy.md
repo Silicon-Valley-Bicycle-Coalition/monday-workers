@@ -8,7 +8,7 @@ and forbids force-pushes.
 | Check | Workflow | What it runs |
 |---|---|---|
 | `checks` | `.github/workflows/checks.yml` | Repo-wide consistency checks, listed below. They run on every pull request in a few seconds. |
-| `ci-ok` | `.github/workflows/workers.yml` | Passes when every affected Worker's `npm ci`, `npm test` and `npm run typecheck` pass |
+| `ci-ok` | `.github/workflows/workers.yml` | Passes when every affected Worker's `pnpm install --frozen-lockfile`, `pnpm test` and `pnpm run typecheck` pass |
 
 ### `checks.yml` steps
 
@@ -31,8 +31,8 @@ and forbids force-pushes.
    change touches a Worker if it modifies a file under the Worker's directory or matches one of
    its `extraPaths` in `.github/workers.json`. It **fails if a top-level directory with a
    `package.json` isn't in the roster**, so a new Worker can't skip CI.
-2. **test:** for each affected Worker, `npm ci`, `npm test`, any `extraTest`, then
-   `npm run typecheck`.
+2. **test:** for each affected Worker, `pnpm install --frozen-lockfile`, `pnpm test`, any `extraTest`, then
+   `pnpm run typecheck`.
 3. **deploy-sandbox:** only on pushes to `main`, for each changed Worker that has a sandbox
    environment. It uses the `CLOUDFLARE_API_TOKEN` secret of the `sandbox` GitHub environment
    ([below](#the-sandbox-deploy-token)). If that secret is missing the job **fails**, with a job
@@ -65,10 +65,10 @@ and forbids force-pushes.
 | `svbc-calendars` | **Automatically**, by Cloudflare Workers Builds on every merge to `main` | n/a |
 | `monday-backup` | **Automatically**, by Workers Builds on merges that touch `monday-backup/` | **Automatically**, by `deploy-sandbox` |
 | `svbc-bike-lanes` | **Automatically**, by its own workflow (`svbc-bike-lanes.yml`) | n/a |
-| `monday-auth`, `sync-watchdog` | **Automatically**, by `deploy-production` | **By hand**: `npm run deploy:sandbox` |
+| `monday-auth`, `sync-watchdog` | **Automatically**, by `deploy-production` | **By hand**: `pnpm run deploy:sandbox` |
 | Every Worker with a `production` entry in `.github/workers.json` (`benevity-import`, `bp-feedback-notify`, `contact-roles`, `donation-rollups`, `eventbrite-sync`, `funraise-sync`, `impact-attribution`, `mailchimp-sync`, `member-map`, `member-portal` and its writer, `people-reclassification`, `report-digests`, `status-page`) | **Automatically**, by `deploy-production` on merges that touch it | **Automatically**, by `deploy-sandbox` |
-| `nearby-search` | **By hand**: `npm run deploy` (not deployed yet) | **Automatically**, by `deploy-sandbox` |
-| Not live yet (`dtd-sync`, `quickbooks-sync`, `zoom-phone-sync`) | **By hand**: `npm run deploy` | **By hand**: `npm run deploy:sandbox` |
+| `nearby-search` | **By hand**: `pnpm run deploy` (not deployed yet) | **Automatically**, by `deploy-sandbox` |
+| Not live yet (`dtd-sync`, `quickbooks-sync`, `zoom-phone-sync`) | **By hand**: `pnpm run deploy` | **By hand**: `pnpm run deploy:sandbox` |
 
 So merging a pull request deploys what it touched, sandbox first, then production. Before
 merging a change that needs a new secret, queue, D1 migration, custom domain or write-switch
@@ -215,13 +215,13 @@ From an up-to-date `main`:
 ```sh
 git switch main && git pull
 cd <worker>
-npm ci
-npm test && npm run typecheck
-npx wrangler d1 migrations list svbc-<worker> --remote        # any pending migrations?
-npx wrangler d1 migrations apply svbc-<worker> --remote       # apply them first
+pnpm install --frozen-lockfile
+pnpm test && pnpm run typecheck
+pnpm exec wrangler d1 migrations list svbc-<worker> --remote        # any pending migrations?
+pnpm exec wrangler d1 migrations apply svbc-<worker> --remote       # apply them first
 node ../scripts/flags.mjs status --env production             # is its write switch what you expect?
-npm run deploy                                                # or: npm run deploy:sandbox
-npx wrangler tail svbc-<worker>                               # watch the first requests
+pnpm run deploy                                                # or: pnpm run deploy:sandbox
+pnpm exec wrangler tail svbc-<worker>                               # watch the first requests
 ```
 
 Sandbox first, then production, is the habit. For a Worker in `deploy-production`, a hand
@@ -257,8 +257,8 @@ replaces it with the API token. Deploy those from a machine where wrangler holds
 Cloudflare keeps previous versions of every Worker:
 
 ```sh
-npx wrangler deployments list --name svbc-<worker>
-npx wrangler rollback --name svbc-<worker>     # back to the previous version; prompts for a message
+pnpm exec wrangler deployments list --name svbc-<worker>
+pnpm exec wrangler rollback --name svbc-<worker>     # back to the previous version; prompts for a message
 ```
 
 A rollback restores the code and config bindings of that version. It doesn't undo D1

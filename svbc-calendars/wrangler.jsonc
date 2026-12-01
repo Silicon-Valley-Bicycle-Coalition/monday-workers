@@ -25,8 +25,8 @@
     }
   ],
   // The Eventbrite private token and Slack webhook are secrets, NOT in this file:
-  //   npx wrangler secret put EVENTBRITE_TOKEN
-  //   npx wrangler secret put SLACK_WEBHOOK_URL
+  //   pnpm exec wrangler secret put EVENTBRITE_TOKEN
+  //   pnpm exec wrangler secret put SLACK_WEBHOOK_URL
   "vars": {
     "EVENTBRITE_ORG_ID": "9974694499",
     "CACHE_TTL": "900", // /events, /widget — 15 min, unchanged from events-widgets
@@ -65,9 +65,9 @@
   // workers.dev URL rather than a custom domain.
   //
   // Secrets aren't in this file — set the sandbox copies separately:
-  //   npx wrangler secret put EVENTBRITE_TOKEN --env sandbox   (same real token; public event
+  //   pnpm exec wrangler secret put EVENTBRITE_TOKEN --env sandbox   (same real token; public event
   //                                                              data, no sensitivity)
-  //   npx wrangler secret put SLACK_WEBHOOK_URL --env sandbox  (optional — sendFailureAlert
+  //   pnpm exec wrangler secret put SLACK_WEBHOOK_URL --env sandbox  (optional — sendFailureAlert
   //                                                              no-ops without it, so leaving it
   //                                                              unset means test-triggered
   //                                                              failures don't page the real

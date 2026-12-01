@@ -95,12 +95,12 @@ For a "Find nearby" link on each Events row, add a Formula column to the Events 
 - In the Access application, set the cookie's SameSite to Lax or Strict, and add a Bypass policy for `/health` if an uptime check needs it.
 - Provisioning (repeat with `-sandbox` names and `--env sandbox`):
   ```sh
-  npx wrangler d1 create svbc-nearby-search
-  npx wrangler queues create nearby-search-writes
-  npx wrangler queues create nearby-search-writes-dlq
-  npx wrangler d1 migrations apply svbc-nearby-search --remote
+  pnpm exec wrangler d1 create svbc-nearby-search
+  pnpm exec wrangler queues create nearby-search-writes
+  pnpm exec wrangler queues create nearby-search-writes-dlq
+  pnpm exec wrangler d1 migrations apply svbc-nearby-search --remote
   ```
-- Tests: `npm test`, `npm run typecheck`. Deploy: `npm run deploy`, `npm run deploy:sandbox`.
+- Tests: `pnpm test`, `pnpm run typecheck`. Deploy: `pnpm run deploy`, `pnpm run deploy:sandbox`.
 - Before production, work through the README's sandbox checklist (connect column across three boards, Formula link, `create_labels_if_missing`, reclassification moves, SRI, SameSite, cache).
 
 ## Further reading

@@ -18,17 +18,17 @@ many subdirectories in the `monday-workers` monorepo; there's no root-level
 
 ## Prerequisites
 
-Standard Node.js + npm (this was verified against Node v26.5.0 / npm 11.17.0, but any
-reasonably current version works — nothing here is version-sensitive). No OS packages
+Standard Node.js + pnpm (the version pinned in `package.json` `packageManager`; Node v26.5.0
+was verified, but any reasonably current version works). No OS packages
 needed; this runs on macOS or Linux with no `apt-get`/`brew` step.
 
 ## Setup
 
 ```bash
-npm install
+pnpm install
 ```
 
-The repo's `package-lock.json` already lists every dependency (including
+The Worker's `pnpm-lock.yaml` already lists every dependency (including
 `qrcode-generator`, used by the digital-membership-card feature) — a fresh clone just
 needs `node_modules` populated. No env vars, no `.env` file, no secrets: the local
 entrypoint never reads any.
@@ -91,27 +91,27 @@ curl -sS -b "$TMPDIR/member-portal-run/cookies.txt" http://localhost:8787/en/por
 ## Run (human path)
 
 ```bash
-npm run dev:local
+pnpm run dev:local
 ```
 
 Runs in the foreground; `Ctrl-C` to stop. Same local-preview entrypoint as the driver,
 just without the login automation — open `http://localhost:8787` in a real browser,
 submit an email, and read the magic link from the terminal output.
 
-`npm run dev` (no `:local`) boots the **real** entrypoint (`src/index.ts` against
+`pnpm run dev` (no `:local`) boots the **real** entrypoint (`src/index.ts` against
 `wrangler.jsonc`) — that needs a real Monday API token and Cloudflare Email Sending
 configured, and is not what you want for local debugging.
 
 ## Test
 
 ```bash
-npm test
+pnpm test
 ```
 
 Verified: 54 test files, 588 tests, all passing, ~10s.
 
 ```bash
-npm run typecheck
+pnpm run typecheck
 ```
 
 ## Gotchas
@@ -132,7 +132,7 @@ npm run typecheck
   anywhere in the response. `smoke.sh login` clears the `login_attempts` D1 table
   before every attempt so this never bites during normal use; if you're driving it by
   hand outside the script and logins mysteriously stop working, that's why — run
-  `smoke.sh reset` or `npx wrangler d1 execute svbc-member-portal-local --local
+  `smoke.sh reset` or `pnpm exec wrangler d1 execute svbc-member-portal-local --local
   --config wrangler.local.jsonc --command "DELETE FROM login_attempts;"`.
 
 - **Killing the `:8787` listener doesn't kill `wrangler dev`.** `wrangler dev` forks a

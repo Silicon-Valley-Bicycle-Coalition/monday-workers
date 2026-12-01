@@ -100,7 +100,7 @@ export interface BenevityImportConfig {
 }
 
 // Bindings (DB, queues) come from the generated Cloudflare.Env
-// (`npm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
+// (`pnpm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
 // only secrets and narrowed queue message and binding types are declared here. MONDAY_AUTH is
 // generated as an untyped Service, so it is omitted and restated as the broker's RPC shape.
 export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH'> {

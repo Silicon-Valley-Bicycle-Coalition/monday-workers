@@ -19,7 +19,7 @@
 //   MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs                 dry run: plan + report
 //   MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs --apply         create the items
 //   MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs --remap-out data/remap.sql
-//   npx wrangler d1 execute <db> --remote --file data/remap.sql [--env sandbox]
+//   pnpm exec wrangler d1 execute <db> --remote --file data/remap.sql [--env sandbox]
 //   MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs --archive --remap-out data/remap.sql
 //     [--env sandbox]    use config/sandbox.json (the token must reach that workspace)
 //     [--limit 50]       stop after this many creates
@@ -200,7 +200,7 @@ export async function run({ argv, config, client, io }) {
     }
     if (remapOut !== null) {
       io.writeFile(remapOut, remapSql(moves));
-      log(`wrote ${moves.length} ledger remaps to ${remapOut}; apply with: npx wrangler d1 execute <db> --remote --file ${remapOut}`);
+      log(`wrote ${moves.length} ledger remaps to ${remapOut}; apply with: pnpm exec wrangler d1 execute <db> --remote --file ${remapOut}`);
     }
     if (archive) {
       if (!r.ok) {

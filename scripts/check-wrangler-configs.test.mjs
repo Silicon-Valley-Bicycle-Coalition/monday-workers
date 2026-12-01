@@ -30,16 +30,16 @@ describe('checkConfigPaths', () => {
 
 describe('checkDeployCommands', () => {
   it('passes a deploy that names its config', () => {
-    assert.deepEqual(checkDeployCommands({ 'w.yml': '        run: npx wrangler deploy -c "$CONFIG" --env sandbox\n' }), []);
-    assert.deepEqual(checkDeployCommands({ 'w.yml': '        run: npx wrangler deploy -c wrangler.jsonc\n' }), []);
+    assert.deepEqual(checkDeployCommands({ 'w.yml': '        run: pnpm exec wrangler deploy -c "$CONFIG" --env sandbox\n' }), []);
+    assert.deepEqual(checkDeployCommands({ 'w.yml': '        run: pnpm exec wrangler deploy -c wrangler.jsonc\n' }), []);
   });
   it('flags a deploy that leaves the config to discovery', () => {
-    const p = checkDeployCommands({ 'w.yml': 'a\n        run: npx wrangler deploy --env sandbox\n' });
+    const p = checkDeployCommands({ 'w.yml': 'a\n        run: pnpm exec wrangler deploy --env sandbox\n' });
     assert.equal(p.length, 1);
     assert.match(p[0], /w\.yml:2/);
   });
   it('flags a config that is only passed when a variable is set', () => {
-    assert.equal(checkDeployCommands({ 'w.yml': '        run: npx wrangler deploy ${CONFIG:+-c "$CONFIG"}\n' }).length, 1);
+    assert.equal(checkDeployCommands({ 'w.yml': '        run: pnpm exec wrangler deploy ${CONFIG:+-c "$CONFIG"}\n' }).length, 1);
   });
   it('ignores YAML comments', () => {
     assert.deepEqual(checkDeployCommands({ 'w.yml': '  # (wrangler deploy does not do this)\n' }), []);

@@ -14,7 +14,7 @@ analytics, and it doesn't follow the rest of this chapter. `member-portal`'s wri
 
 | | Production | Sandbox |
 |---|---|---|
-| Deploy command | `npm run deploy` (`wrangler deploy`) | `npm run deploy:sandbox` (`wrangler deploy --env sandbox`) |
+| Deploy command | `pnpm run deploy` (`wrangler deploy`) | `pnpm run deploy:sandbox` (`wrangler deploy --env sandbox`) |
 | Worker name | `svbc-<worker>` | `svbc-<worker>-sandbox` |
 | Config file | `config/svbc.json` | `config/sandbox.json` |
 | `ENVIRONMENT` var | unset or `production` | `sandbox` |
@@ -73,13 +73,13 @@ Sandbox Mailchimp traffic goes to the "SVBC Sandbox" audience.
 
    ```sh
    cd <worker>
-   npm ci
-   npx wrangler d1 migrations apply svbc-<worker>-sandbox --env sandbox --remote
+   pnpm install --frozen-lockfile
+   pnpm exec wrangler d1 migrations apply svbc-<worker>-sandbox --env sandbox --remote
    ```
 
 2. Merge the change to `main` through a pull request. CI deploys the sandbox Workers it touches
    ([chapter 6](06-ci-and-deploy.md#what-deploys-when) lists the exceptions). Check that the
-   `deploy-sandbox` job passed. To test an unmerged branch, run `npm run deploy:sandbox` from it,
+   `deploy-sandbox` job passed. To test an unmerged branch, run `pnpm run deploy:sandbox` from it,
    but then the sandbox runs unmerged code until the next deploy.
 
 3. Make sure the Worker's sandbox write switch is `on`:
@@ -88,20 +88,20 @@ Sandbox Mailchimp traffic goes to the "SVBC Sandbox" audience.
    - trigger the vendor's test webhook;
    - change an item on a sandbox board;
    - call a cron handler on demand, through the Worker's operator route or with
-     `npx wrangler dev --remote --test-scheduled --env sandbox`, which runs against the real
+     `pnpm exec wrangler dev --remote --test-scheduled --env sandbox`, which runs against the real
      sandbox bindings, and then `curl "http://localhost:8787/__scheduled?cron=<url-encoded cron>"`.
-5. Watch it with `npx wrangler tail svbc-<worker>-sandbox` in another terminal.
+5. Watch it with `pnpm exec wrangler tail svbc-<worker>-sandbox` in another terminal.
 6. Walk through the Worker's staff test script in [`docs/uat/`](../uat/README.md) if the change is
    visible to staff.
 
 ## Local development
 
-`npm run dev` runs a Worker on your laptop with simulated D1, queues and KV (Miniflare). It
+`pnpm run dev` runs a Worker on your laptop with simulated D1, queues and KV (Miniflare). It
 reads secrets from `<worker>/.dev.vars`, which is gitignored.
 
-> **Careful:** `npm run dev` uses the **production** config. If `.dev.vars` holds real secrets,
-> local runs write to production sinks. Use `npm run dev:sandbox` (`wrangler dev --env sandbox`)
+> **Careful:** `pnpm run dev` uses the **production** config. If `.dev.vars` holds real secrets,
+> local runs write to production sinks. Use `pnpm run dev:sandbox` (`wrangler dev --env sandbox`)
 > unless you specifically need production behavior.
 
-Tests (`npm test`) never touch real services. They run in workerd with simulated bindings and
+Tests (`pnpm test`) never touch real services. They run in workerd with simulated bindings and
 fake Monday responses.

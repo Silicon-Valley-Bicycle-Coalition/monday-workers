@@ -44,7 +44,7 @@ export function appliedNames(stdout) {
 const SAFE = /^[A-Za-z0-9_]+$/;
 
 const defaultExec = (args) =>
-  execFileSync('npx', ['wrangler', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  execFileSync('pnpm', ['exec', 'wrangler', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 // Returns { problems: string[] }. exec is injectable for tests: (args) => stdout.
 export function check({ cwd, configPath, exec = defaultExec }) {
@@ -80,7 +80,7 @@ function main(argv) {
     console.log('No pending D1 migrations.');
     return 0;
   }
-  const apply = `npx wrangler d1 migrations apply <database> --remote${configPath === 'wrangler.jsonc' ? '' : ` -c ${configPath}`}`;
+  const apply = `pnpm exec wrangler d1 migrations apply <database> --remote${configPath === 'wrangler.jsonc' ? '' : ` -c ${configPath}`}`;
   for (const p of problems) console.log(`::error::${p}`);
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(

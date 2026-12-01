@@ -190,16 +190,16 @@ Gotchas:
 - The CPU limit is 1000 ms for the consent run, shared with the webhook routes.
 - Queue and DLQ retention are set with `flags.mjs retention`, not in `wrangler.jsonc`.
 - `src/flags.ts` and `src/monday/graphql.ts` are byte-identical copies; edit the canonical files.
-- `npm run dev` uses the production config; use `npm run dev:sandbox`. To run a cron locally:
-  `npx wrangler dev --remote --env sandbox --test-scheduled`, then
+- `pnpm run dev` uses the production config; use `pnpm run dev:sandbox`. To run a cron locally:
+  `pnpm exec wrangler dev --remote --env sandbox --test-scheduled`, then
   `curl 'http://localhost:8787/__scheduled?cron=5+*+*+*+*'`.
 
-Tests: `npm test`, `npm run typecheck`. Deploy: `npm run deploy:sandbox`, `npm run deploy`.
+Tests: `pnpm test`, `pnpm run typecheck`. Deploy: `pnpm run deploy:sandbox`, `pnpm run deploy`.
 Migrations first:
 
 ```sh
-npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
-npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
+pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
+pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync --remote
 ```
 
 ## Further reading

@@ -87,7 +87,7 @@ Gotchas:
 - Never let an unchecked row read as healthy: every new feed parser returns `null` on a shape it doesn't recognise.
 - Fonts come from `scripts/build-font-modules.mjs`; never link Google Fonts.
 
-Tests: `npm test`, `npm run typecheck`. Deploy: `npm run deploy` (sandbox: `npm run deploy:sandbox`), after `sync-watchdog`. No D1 migrations.
+Tests: `pnpm test`, `pnpm run typecheck`. Deploy: `pnpm run deploy` (sandbox: `pnpm run deploy:sandbox`), after `sync-watchdog`. No D1 migrations.
 
 ## Further reading
 

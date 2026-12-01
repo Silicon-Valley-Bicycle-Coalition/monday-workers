@@ -11,7 +11,7 @@ Who to contact first in an outage (named in the private appendix): the Cloudflar
 Administrator for platform problems, the Monday account admin for consent, board and permission
 problems, and the vendor's admin for anything on their side.
 
-1. **Is it still happening?** Watch it live: `npx wrangler tail svbc-<worker>`. In the dashboard,
+1. **Is it still happening?** Watch it live: `pnpm exec wrangler tail svbc-<worker>`. In the dashboard,
    look at the Worker's **Observability** (logs) and **Issues**.
 2. **Stop the damage if data is being written wrong:**
    `node scripts/flags.mjs <worker> writes hold --env production`. A hold loses nothing: queues
@@ -22,7 +22,7 @@ problems, and the vendor's admin for anything on their side.
    - **Monday itself.** Check `status.monday.com`.
    - **Cloudflare.** Check `cloudflarestatus.com`.
 4. **Check what changed recently:**
-   - a deploy (`npx wrangler deployments list --name svbc-<worker>`);
+   - a deploy (`pnpm exec wrangler deployments list --name svbc-<worker>`);
    - a merged pull request;
    - a Monday board or column edit (the board's Activity log);
    - a write-switch change (`node scripts/flags.mjs status --env production`).
@@ -38,10 +38,10 @@ problems, and the vendor's admin for anything on their side.
 | Workers Issues: a new issue on `svbc-<worker>` | The Worker threw, logged an error, or returned 5xx | Open the issue for the stack and logs. Fix the cause, deploy, resolve the issue. | Worker chapter |
 | `sync-watchdog: cron:<worker>:<cron>: no run since …` | Cron removed by a deploy, schedule changed without updating the watchdog, or the Worker failing at startup | Dashboard → Worker → Settings → Trigger Events. Compare `wrangler.jsonc` crons with `sync-watchdog/config/svbc.json`. | [`sync-alerting.md`](../runbooks/sync-alerting.md) |
 | `sync-watchdog: writes:<worker>: writes are X, expected Y` | Someone left a hold in place, or a key was deleted, which reads as `off` | `flags.mjs status`. Set it back, or update `expectedWrites` if the change is intended. | [Chapter 7](07-operations.md#the-write-switch) |
-| `sync-watchdog: queue:<queue>: N messages waiting, oldest H h` | Consumer failing, Worker on hold, or Monday outage | Worker's Issues and logs; `npx wrangler queues info <queue>` | [Queues](07-operations.md#queues-and-dead-letters) |
+| `sync-watchdog: queue:<queue>: N messages waiting, oldest H h` | Consumer failing, Worker on hold, or Monday outage | Worker's Issues and logs; `pnpm exec wrangler queues info <queue>` | [Queues](07-operations.md#queues-and-dead-letters) |
 | No Monday heartbeat from `sync-watchdog` | The watchdog is down, or its Slack webhook broke | `svbc-sync-watchdog` in the dashboard; its `SLACK_WEBHOOK_URL` | [`sync-watchdog`](workers/sync-watchdog.md) |
 | `monday-auth`: "needs consent" | Integration user deactivated, app uninstalled, or token revoked | Re-consent: as the integration user in a private window, open `/oauth/start/<app>` on the broker and enter `START_KEY` | [`monday-auth`](workers/monday-auth.md) |
-| `monday-auth`: "rejected the … app's client credentials" | Client secret rotated in the Developer Center but not in the Worker | `npx wrangler secret put <APP>_CLIENT_SECRET` in `monday-auth/` | [`monday-auth`](workers/monday-auth.md) |
+| `monday-auth`: "rejected the … app's client credentials" | Client secret rotated in the Developer Center but not in the Worker | `pnpm exec wrangler secret put <APP>_CLIENT_SECRET` in `monday-auth/` | [`monday-auth`](workers/monday-auth.md) |
 | `monday-auth`: "token refresh keeps failing" | Monday auth outage or network | Wait. Consumers fail once the token expires (about 24 h). Check `status.monday.com`. | [`monday-auth`](workers/monday-auth.md) |
 | `monday-backup`: partial or failed backup | Run hit a Monday error or limit, Drive permission changed, or key missing | Its run log in D1 and the Drive folder | [`monday-backup`](workers/monday-backup.md) |
 
@@ -88,7 +88,7 @@ problems, and the vendor's admin for anything on their side.
 | `checks` fails on a `*-copies` step | You edited a copy instead of the canonical file, or forgot a copy | Edit the canonical file and copy it over every listed path ([chapter 2](02-architecture.md#copied-not-shared-modules)) |
 | `checks` fails on `manual` | New Worker without a chapter, a heading misspelt, or a broken link | Run `node scripts/check-manual.mjs` locally and follow its messages |
 | `ci-changed-workers` fails: directory not in roster | New Worker directory not in `.github/workers.json` | Add it ([chapter 9](09-extending.md)) |
-| `npm run typecheck` fails on binding names | Stale `worker-configuration.d.ts` | `npm run typecheck` regenerates it. Never run bare `tsc`. |
+| `pnpm run typecheck` fails on binding names | Stale `worker-configuration.d.ts` | `pnpm run typecheck` regenerates it. Never run bare `tsc`. |
 | Deploy fails: service binding not found | `monday-auth` entrypoint not deployed in that environment | Deploy the broker first |
 | Deploy fails: queue already has a consumer | Two Workers consuming one queue (portal and writer) | `member-portal/DEPLOY.md` order |
 | After a deploy the Worker writes nothing | Write key missing, so it reads `off` | Set `writes on` (keys before first deploy) |
