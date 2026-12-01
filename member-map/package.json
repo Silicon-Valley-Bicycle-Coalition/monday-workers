@@ -31,7 +31,7 @@
     "mapshaper": "^0.8",
     "shapefile": "^0.6.6",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11",
+    "vitest": "^5.1.2",
     "wrangler": "^4.145.0"
   }
 }
