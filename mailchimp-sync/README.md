@@ -444,7 +444,7 @@ People and plans one stage per person (`plan.ts` decides who and when; the label
 | `Renewal: 3 weeks before` | 21 days before the reminder date | Active, not Lifetime, no active recurring gift |
 | `Renewal: 1 week before` | 7 days before | same |
 | `Renewal: day of` | on the reminder date | same |
-| `Lapsed: 1 week after` | `plan.lapsedDaysAfter` (7) days after Member Until, up to `plan.lapsedMaxDaysAfter` (60), whatever the window | Membership Status `plan.lapsedStatusValue` (Lapsed), label not already `Lapsed: 1 week after` |
+| `Lapsed: 1 week after` | `plan.lapsedDaysAfter` (7) days after Member Until, up to `plan.lapsedMaxDaysAfter` (60), whatever the window, and only if Member Until is on or after `plan.catchUpFrom` | Membership Status `plan.lapsedStatusValue` (Lapsed), label not already `Lapsed: 1 week after` |
 
 The reminder date is Member Until less `plan.renewalMonthsEarly` months (1). Member Until is 13
 months after the last gift or volunteer shift, and Salesforce counted 12; Felicia asked on 2026-11-23

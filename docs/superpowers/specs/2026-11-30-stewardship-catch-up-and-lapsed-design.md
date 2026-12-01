@@ -136,7 +136,8 @@ is no legacy case.
 [M + `lapsedDaysAfter`, M + `lapsedMaxDaysAfter`] and the label isn't already `lapsed`. It is sent
 once per term (ledger and label), so it needs no window to stay once-only, and this means it can ship
 after the catch-up without losing the November lapses: whatever its ship date, everyone lapsed in the
-last 60 days is picked up.
+last 60 days is picked up. It does respect `catchUpFrom` as a floor on Member Until (David,
+2026-11-30), so the launch reaches only people who lapsed since the migration.
 
 ### The cursor
 

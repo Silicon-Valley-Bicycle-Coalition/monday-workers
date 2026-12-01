@@ -68,6 +68,9 @@ export interface StewardshipPlanOptions {
   // Days after Member Until the lapsed email falls due, and the last day after it that it may go.
   lapsedDaysAfter: number;
   lapsedMaxDaysAfter: number;
+  // The migration date, YYYY-MM-DD: the lapsed email goes only to people whose Member Until is on or
+  // after it (David, 2026-11-30), so the launch reaches those who lapsed since the migration.
+  catchUpFrom: string;
 }
 
 // 'clear' blanks a renewal or lapsed label after a renewal; it sends nothing. A lapsed email is a
@@ -187,9 +190,10 @@ function planRenewal(p: StewardshipPerson, o: StewardshipPlanOptions): Stewardsh
 }
 
 // Unlike the other stages, not bounded by `from`: due from M + lapsedDaysAfter through
-// M + lapsedMaxDaysAfter whatever the window, and once a term (the label, and the ledger's cycleKey).
+// M + lapsedMaxDaysAfter whatever the window (but never for a Member Until before catchUpFrom), and once a term (the label, and the ledger's cycleKey).
 function planLapsed(p: StewardshipPerson, o: StewardshipPlanOptions): StewardshipWrite | null {
   if (p.membershipStatus !== o.lapsedStatusValue || p.label === o.labels.lapsed || !isDate(p.memberUntil)) return null;
+  if (p.memberUntil < o.catchUpFrom) return null;
   if (p.email === '' || p.doNotSolicit || p.hasActiveRecurringGift || p.membershipTier === o.lifetimeTierValue) return null;
   const due = addDays(p.memberUntil, o.lapsedDaysAfter);
   if (!inRange(o.today, due, addDays(p.memberUntil, o.lapsedMaxDaysAfter))) return null;

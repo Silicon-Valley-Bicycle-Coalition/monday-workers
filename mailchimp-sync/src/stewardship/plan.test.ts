@@ -25,6 +25,7 @@ const opts: StewardshipPlanOptions = {
   lapsedStatusValue: 'Lapsed',
   lapsedDaysAfter: 7,
   lapsedMaxDaysAfter: 60,
+  catchUpFrom: '2026-11-01',
 };
 const person = (over: Partial<StewardshipPerson> = {}): StewardshipPerson => ({
   itemId: '1',
@@ -362,12 +363,18 @@ describe('the lapsed email', () => {
     expect(plan([lapsed({ memberUntil: '2026-09-30' })], launch).writes).toEqual([]); // day 62
     // Both ends are inclusive: day 7 and day 60.
     expect(stages(plan([lapsed({ memberUntil: '2026-11-24' })], launch))).toEqual([['1', 'lapsed', '2026-12-01']]);
-    expect(stages(plan([lapsed({ memberUntil: '2026-10-02' })], launch))).toEqual([['1', 'lapsed', '2026-10-09']]);
+    expect(stages(plan([lapsed({ memberUntil: '2026-10-02' })], { ...launch, catchUpFrom: '2026-09-01' }))).toEqual([['1', 'lapsed', '2026-10-09']]);
+  });
+
+  it('sends lapsed only to people whose Member Until is on or after catchUpFrom', () => {
+    expect(plan([lapsed({ memberUntil: '2026-10-25' })], launch).writes).toEqual([]); // day 37, before the floor
+    expect(stages(plan([lapsed({ memberUntil: '2026-11-01' })], launch))).toEqual([['1', 'lapsed', '2026-11-08']]);
+    expect(stages(plan([lapsed({ memberUntil: '2026-11-10' })], launch))).toEqual([['1', 'lapsed', '2026-11-17']]);
   });
 
   it('follows the configured days', () => {
     expect(plan([lapsed({ memberUntil: '2026-11-28' })], { lapsedDaysAfter: 3 }).writes[0]).toMatchObject({ stage: 'lapsed', due: '2026-12-01' });
-    expect(plan([lapsed({ memberUntil: '2026-10-02' })], { lapsedMaxDaysAfter: 59 }).writes).toEqual([]);
+    expect(plan([lapsed({ memberUntil: '2026-10-02' })], { lapsedMaxDaysAfter: 59, catchUpFrom: '2026-09-01' }).writes).toEqual([]);
   });
 
   it('sends lapsed once: not to someone already labelled lapsed', () => {

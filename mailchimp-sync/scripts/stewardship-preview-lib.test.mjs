@@ -59,7 +59,10 @@ describe('preview', () => {
   });
   it('counts the lapsed email, whatever the window', () => {
     const items = [item({ ms: 'Lapsed', ty: 'Continuing', un: '2026-11-10' })];
-    expect(preview(items, settings, { today: '2026-11-30' }).summary.byStage).toEqual({ lapsed: 1 });
+    const early = { ...settings, plan: { ...settings.plan, catchUpFrom: '2026-11-01' } };
+    expect(preview(items, early, { today: '2026-11-30' }).summary.byStage).toEqual({ lapsed: 1 });
+    // Member Until before catchUpFrom: no lapsed email.
+    expect(preview(items, settings, { today: '2026-11-30' }).summary.byStage).toEqual({});
   });
   it('clamps a recent --from to today less catchUpDays, as the run does', () => {
     expect(preview([], settings, { today: '2026-11-30', from: '2026-11-30' }).from).toBe('2026-11-28');

@@ -196,7 +196,8 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   up everyone the migration left out whose window is still open. Run the preview first (step 11.4).
 - **The lapsed email.** Someone whose Membership Status is `Lapsed` gets one email
   `lapsedDaysAfter` (7) days after Member Until, and up to `lapsedMaxDaysAfter` (60) days after it,
-  whatever the window, so the first run also reaches anyone who lapsed in the last 60 days. Once per
+  whatever the window, but only if Member Until is on or after `catchUpFrom`, so the first run reaches
+  anyone who lapsed since the migration, not 60 days back. Once per
   term: the `Lapsed: 1 week after` label and the ledger's Member Until key stop a second, and a
   renewal clears the label. Before it ships, add that label to the 🔒 Stewardship Email column on
   People and People (Historical), with the same label id (`people-reclassification`'s

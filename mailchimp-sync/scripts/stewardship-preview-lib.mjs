@@ -77,6 +77,7 @@ export function preview(items, settings, { today, from }) {
     lapsedStatusValue: plan.lapsedStatusValue,
     lapsedDaysAfter: plan.lapsedDaysAfter,
     lapsedMaxDaysAfter: plan.lapsedMaxDaysAfter,
+    catchUpFrom: plan.catchUpFrom,
     lateWelcomes: new Set(),
   });
   return {

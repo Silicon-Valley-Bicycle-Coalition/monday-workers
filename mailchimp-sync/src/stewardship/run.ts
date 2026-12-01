@@ -322,6 +322,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     renewalMinGapDays: p.renewalMinGapDays,
     from, welcomeMaxDaysLate: p.welcomeMaxDaysLate, lateWelcomes,
     lapsedStatusValue: p.lapsedStatusValue, lapsedDaysAfter: p.lapsedDaysAfter, lapsedMaxDaysAfter: p.lapsedMaxDaysAfter,
+    catchUpFrom: p.catchUpFrom,
   });
   summary.people = people.length;
   summary.planned = writes.length;
