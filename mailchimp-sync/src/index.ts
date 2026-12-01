@@ -24,8 +24,10 @@ import { runScheduledReconcile } from './campaigns/scheduled';
 import { CONSENT_CRON, runConsentSync } from './consent/run';
 import { runRenewalDue } from './renewalDue/run';
 import { createStewardshipMonday, runStewardship, stewardshipEmailBinding } from './stewardship/run';
-import { createUnsubscribeApp } from './stewardship/unsubscribe';
-import { markUnsubscribeApplied, recordUnsubscribe } from './db/stewardshipUnsubscribes';
+import { createUnsubscribeApp, stageFromSlug, verifyUnsubscribeToken } from './stewardship/unsubscribe';
+import { state as memberEmailsState, turnOff as turnMemberEmailsOff, turnOn as turnMemberEmailsOn, type MemberEmailsDeps } from './stewardship/memberEmails';
+import { memberEmailsDeps } from './stewardship/memberEmailsDeps';
+import { markUnsubscribeApplied, recordUnsubscribe, type UnsubscribeSource } from './db/stewardshipUnsubscribes';
 import { createStaffPageApp } from './stewardship/staffPage';
 import { JOURNEY_LOG_CRON, runJourneyLog } from './journeyLog/run';
 import { createJourneyLogMonday } from './journeyLog/monday';
@@ -339,6 +341,71 @@ export class PreferenceSync extends WorkerEntrypoint<Env> {
     const result = await setEmailPreference(email, optedOut, { mode: ctx.mode, mailchimp });
     console.log(`mailchimp-sync portal preference ${requestId}: ${optedOut ? 'opt-out' : 'opt-in'} -> ${result}${ctx.mode === 'on' ? '' : ` (${ctx.mode})`}`);
     return result;
+  }
+}
+
+const MONDAY_ITEM_ID = /^[0-9]{1,20}$/;
+
+// The MemberEmails entrypoint's methods, apart from the class so tests can call them with a config
+// and env of their own.
+export function memberEmailsApi(config: Config, env: Env) {
+  const stewardship = config.stewardship;
+  const deps = (): MemberEmailsDeps => {
+    if (stewardship === null) throw new Error('member emails: stewardship is not configured');
+    // A person is waiting on the portal page: two quick attempts, then it says try again.
+    const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 2, requestTimeoutMs: 10_000 });
+    return memberEmailsDeps({
+      db: env.DB,
+      settings: stewardship,
+      monday: createStewardshipMonday((query, variables, options) => transport.request(query, variables, options)),
+      writeMode: () => readWriteMode(env, WORKER),
+      now: () => new Date(),
+      log: (level, outcome, extra = {}) =>
+        console[level](JSON.stringify({ worker: WORKER, event: 'member-emails', environment: environmentOf(env), outcome, ...extra })),
+    });
+  };
+  const checked = (itemId: string): string => {
+    if (typeof itemId !== 'string' || !MONDAY_ITEM_ID.test(itemId)) throw new Error('member emails: not a Monday item id');
+    return itemId;
+  };
+  return {
+    async verify(token: string): Promise<string | null> {
+      if (stewardship === null || typeof token !== 'string') return null;
+      return verifyUnsubscribeToken(env.STEWARDSHIP_UNSUBSCRIBE_SECRET ?? '', token);
+    },
+    async state(itemId: string): Promise<{ off: boolean }> {
+      return memberEmailsState(deps(), checked(itemId));
+    },
+    async turnOff(itemId: string, stageSlug: string | null, source: UnsubscribeSource): Promise<'saved'> {
+      const id = checked(itemId);
+      return turnMemberEmailsOff(deps(), id, stageFromSlug(stageSlug ?? undefined), source === 'portal' ? 'portal' : 'link');
+    },
+    async turnOn(itemId: string): Promise<'on' | 'held'> {
+      return turnMemberEmailsOn(deps(), checked(itemId));
+    },
+  };
+}
+
+// member-portal reaches the Member Emails Off setting here (service binding MEMBER_EMAILS,
+// entrypoint "MemberEmails"), so the unsubscribe links' signing secret and the opt-out's
+// saved-first write stay in this Worker. `verify` turns an email link's token into the person's
+// item id; the portal then holds that id in a session that can change email settings only. This
+// Worker's write switch governs the writes (stewardship/memberEmails.ts), not the portal's.
+export class MemberEmails extends WorkerEntrypoint<Env> {
+  private api() {
+    return memberEmailsApi(configFor(this.env), this.env);
+  }
+  verify(token: string): Promise<string | null> {
+    return this.api().verify(token);
+  }
+  state(itemId: string): Promise<{ off: boolean }> {
+    return this.api().state(itemId);
+  }
+  turnOff(itemId: string, stageSlug: string | null, source: UnsubscribeSource): Promise<'saved'> {
+    return this.api().turnOff(itemId, stageSlug, source);
+  }
+  turnOn(itemId: string): Promise<'on' | 'held'> {
+    return this.api().turnOn(itemId);
   }
 }
 

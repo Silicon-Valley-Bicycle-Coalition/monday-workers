@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env as testEnv } from 'cloudflare:test';
-import worker, { stewardshipUnsubscribeApp } from './index';
+import worker, { memberEmailsApi, stewardshipUnsubscribeApp } from './index';
+import { STEWARDSHIP_STAGES } from './stewardship/emails';
 import sandboxConfig from '../config/sandbox.json';
 import { validateConfig } from './config';
 import { unsubscribeToken } from './stewardship/unsubscribe';
@@ -452,5 +453,54 @@ describe('fetch — stewardship unsubscribe', () => {
       vi.unstubAllGlobals();
       warn.mockRestore();
     }
+  });
+});
+
+describe('MemberEmails entrypoint (memberEmailsApi)', () => {
+  const SECRET = 'test-unsubscribe-secret';
+  const sandbox = () => memberEmailsApi(validateConfig(sandboxConfig), fakeEnv({ ENVIRONMENT: 'sandbox' }));
+
+  it('verify returns the item id of a token the unsubscribe links carry', async () => {
+    expect(await sandbox().verify(await unsubscribeToken(SECRET, '42'))).toBe('42');
+  });
+
+  it('verify is null for an altered token, another secret, or no secret', async () => {
+    const token = await unsubscribeToken(SECRET, '42');
+    expect(await sandbox().verify(`43${token.slice(2)}`)).toBeNull();
+    expect(await sandbox().verify(await unsubscribeToken('other', '42'))).toBeNull();
+    const noSecret = memberEmailsApi(validateConfig(sandboxConfig), fakeEnv({ ENVIRONMENT: 'sandbox', STEWARDSHIP_UNSUBSCRIBE_SECRET: '' }));
+    expect(await noSecret.verify(token)).toBeNull();
+  });
+
+  it('verify is null, and the rest refuse, when stewardship is not configured', async () => {
+    const config = validateConfig(sandboxConfig);
+    const api = memberEmailsApi({ ...config, stewardship: null }, fakeEnv({ ENVIRONMENT: 'sandbox' }));
+    expect(await api.verify(await unsubscribeToken(SECRET, '42'))).toBeNull();
+    await expect(api.state('42')).rejects.toThrow('not configured');
+    await expect(api.turnOff('42', null, 'link')).rejects.toThrow('not configured');
+    await expect(api.turnOn('42')).rejects.toThrow('not configured');
+  });
+
+  it.each(['abc', '', '4 2', '42; DROP', '1'.repeat(21)])('refuses %j as an item id', async (id) => {
+    await expect(sandbox().state(id)).rejects.toThrow('item id');
+    await expect(sandbox().turnOff(id, null, 'link')).rejects.toThrow('item id');
+    await expect(sandbox().turnOn(id)).rejects.toThrow('item id');
+  });
+
+  it('turnOff under hold saves the opt-out with its stage and source, and state then reads off', async () => {
+    await testEnv.DB.prepare('DELETE FROM stewardship_unsubscribes').run();
+    const api = memberEmailsApi(validateConfig(sandboxConfig), fakeEnv({ ENVIRONMENT: 'sandbox', FLAGS: flags('hold') }));
+    expect(await api.turnOff('4242', STEWARDSHIP_STAGES[0]!.slug, 'portal')).toBe('saved');
+    const row = await testEnv.DB.prepare('SELECT stage, source, applied_at FROM stewardship_unsubscribes WHERE item_id = ?1').bind('4242').first();
+    expect(row).toEqual({ stage: STEWARDSHIP_STAGES[0]!.key, source: 'portal', applied_at: null });
+    expect(await api.state('4242')).toEqual({ off: true });
+    expect(await api.turnOn('4242')).toBe('held');
+  });
+
+  it('an unknown stage slug is recorded as no stage', async () => {
+    await testEnv.DB.prepare('DELETE FROM stewardship_unsubscribes').run();
+    const api = memberEmailsApi(validateConfig(sandboxConfig), fakeEnv({ ENVIRONMENT: 'sandbox', FLAGS: flags('hold') }));
+    await api.turnOff('4243', 'not-an-email', 'link');
+    expect(await testEnv.DB.prepare('SELECT stage, source FROM stewardship_unsubscribes WHERE item_id = ?1').bind('4243').first()).toEqual({ stage: null, source: 'link' });
   });
 });
