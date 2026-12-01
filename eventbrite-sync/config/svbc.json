@@ -140,7 +140,11 @@
     }
   },
   "employerAnswers": { "enabled": true },
-  "newsletterOptIn": { "enabled": false, "questions": [], "yesAnswers": [] },
+  "newsletterOptIn": {
+    "enabled": true,
+    "questions": ["SVBC email newsletter"],
+    "yesAnswers": ["Yes, send me SVBC's monthly newsletter and occasional action alerts"]
+  },
   "pledge": {
     "nameMatch": "Pledge to Ride",
     "columns": {
