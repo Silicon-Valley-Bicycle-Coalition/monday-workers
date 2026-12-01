@@ -167,6 +167,7 @@ DLQ consumer runs in every mode. Details: [Operations](../07-operations.md).
 ## Operator scripts
 
 Run from `donation-rollups/`. Scripts take `MONDAY_API_TOKEN` from the shell unless noted.
+The `setup-*` scripts plan first: without `--apply` they print what they would create (and, for webhooks, subscribe or delete) and write nothing. Read the plan, then add `--apply`.
 
 | Script | When | Command |
 |---|---|---|

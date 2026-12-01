@@ -4,11 +4,13 @@
 // config snippet for custodian.annualSummaryBoardId + annualSummaryColumns. Run once per
 // environment; re-running against an existing board reuses same-titled columns.
 //
+// Plans first: without --apply it prints what it would create and writes nothing.
 // Usage:
 //   MONDAY_API_TOKEN=... node scripts/setup-annual-summary-board.mjs \
 //     --workspace 18210301 --name "Annual Giving Summary (sandbox v2)" [--board <existingId>]
 
 import { MondayGraphQL } from '../src/monday/graphql.ts';
+import { applyRequested, planFirst, planSummary } from '../../scripts/lib/plan-first.mjs';
 import { bareTitle } from '../../scripts/lib/column-titles.mjs';
 
 const token = process.env.MONDAY_API_TOKEN;
@@ -24,7 +26,7 @@ const workspaceId = arg('--workspace');
 const boardName = arg('--name') ?? 'Annual Giving Summary';
 let boardId = arg('--board');
 if (!workspaceId && !boardId) {
-  console.error('usage: setup-annual-summary-board.mjs --workspace <id> [--name "..."] [--board <existingId>]');
+  console.error('usage: setup-annual-summary-board.mjs --workspace <id> [--name "..."] [--board <existingId>] [--apply]');
   process.exit(1);
 }
 
@@ -45,9 +47,9 @@ const monday = new MondayGraphQL('https://api.monday.com/v2', token);
 
 // Mutations here create boards, columns and webhooks, so a failure that may have committed throws
 // AmbiguousWriteError instead of being retried into a duplicate; queries get the full retry.
-async function graphql(query, variables) {
-  return monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) });
-}
+// Plan first: without --apply a mutation is printed, not sent (scripts/lib/plan-first.mjs).
+const apply = applyRequested();
+const graphql = planFirst((query, variables) => monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) }), { apply, name: 'setup-annual-summary-board' });
 
 if (!boardId) {
   const created = await graphql(
@@ -62,7 +64,7 @@ if (!boardId) {
   for (const item of created.create_board.items_page?.items ?? []) {
     await graphql('mutation ($id: ID!) { delete_item (item_id: $id) { id } }', { id: item.id });
   }
-  console.error(`setup-annual-summary-board: created board ${boardId} ("${boardName}")`);
+  if (apply) console.error(`setup-annual-summary-board: created board ${boardId} ("${boardName}")`);
 }
 
 const data = await graphql('query ($ids: [ID!]) { boards(ids: $ids) { columns { id title } } }', { ids: [boardId] });
@@ -78,7 +80,8 @@ for (const [field, spec] of Object.entries(FIELDS)) {
        create_column (board_id: $board, title: $title, column_type: $type, defaults: $defaults) { id } }`,
     { board: boardId, title: spec.title, type: spec.type, defaults: spec.defaults });
   cols[field] = created.create_column.id;
-  console.error(`setup-annual-summary-board: created "${spec.title}" → ${cols[field]}`);
+  if (apply) console.error(`setup-annual-summary-board: created "${spec.title}" → ${cols[field]}`);
 }
 
 console.log(JSON.stringify({ annualSummaryBoardId: Number(boardId), annualSummaryColumns: cols }, null, 2));
+planSummary('setup-annual-summary-board', apply, graphql.planned);

@@ -7,6 +7,7 @@
 // Run once per environment against the right workspace (sandbox first, production at rollout) —
 // the same command both times, so the sandbox run doubles as the rehearsal:
 //
+// Plans first: without --apply it prints what it would create and writes nothing.
 //   MONDAY_API_TOKEN=... node scripts/create-letter-settings-board.mjs --workspace <workspaceId> \
 //     [--name "Member Portal Letter Settings"]
 //
@@ -24,6 +25,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MondayGraphQL } from '../src/monday/graphql.ts';
+import { applyRequested, planFirst, planSummary } from '../../scripts/lib/plan-first.mjs';
 import { bareTitle } from '../../scripts/lib/column-titles.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -75,9 +77,9 @@ const monday = new MondayGraphQL(apiUrl, token);
 
 // Mutations here create boards, columns and webhooks, so a failure that may have committed throws
 // AmbiguousWriteError instead of being retried into a duplicate; queries get the full retry.
-async function graphql(query, variables) {
-  return monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) });
-}
+// Plan first: without --apply a mutation is printed, not sent (scripts/lib/plan-first.mjs).
+const apply = applyRequested();
+const graphql = planFirst((query, variables) => monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) }), { apply, name: 'create-letter-settings-board' });
 
 // Keep in sync with src/letters/letterEmailBody.ts (placeholders) and the built-in copy in
 // src/email/cloudflareEmail.ts, which this template starts out mirroring.
@@ -101,7 +103,7 @@ async function createColumnOn(boardId, title, columnType, description) {
     }`,
     { boardId, title, columnType, description }
   );
-  console.error(`created ${columnType} column ${data.create_column.id} ("${title}")`);
+  if (apply) console.error(`created ${columnType} column ${data.create_column.id} ("${title}")`);
   return data.create_column.id;
 }
 
@@ -159,7 +161,7 @@ const boardData = await graphql(
   { name: boardName, workspaceId }
 );
 const boardId = boardData.create_board.id;
-console.error(`created board ${boardId} ("${boardName}") in workspace ${workspaceId}`);
+if (apply) console.error(`created board ${boardId} ("${boardName}") in workspace ${workspaceId}`);
 
 const autoSendId = await createColumnOn(
   boardId,
@@ -194,7 +196,7 @@ const itemData = await graphql(
   }
 );
 const settingsItemId = itemData.create_item.id;
-console.error(`created settings item "${ITEM_NAME}" — Auto-send unchecked, start date unset, template pre-filled`);
+if (apply) console.error(`created settings item "${ITEM_NAME}" — Auto-send unchecked, start date unset, template pre-filled`);
 
 // Monday's board-creation template seeds default items ("Task 1", …) that sort ahead of the
 // settings item; the Worker prefers "${ITEM_NAME}" by name, but leaving stubs on a settings
@@ -208,7 +210,7 @@ const listData = await graphql(
 for (const item of listData.boards[0]?.items_page.items ?? []) {
   if (item.id === settingsItemId) continue;
   await graphql(`mutation ($itemId: ID!) { delete_item(item_id: $itemId) { id } }`, { itemId: item.id });
-  console.error(`deleted board-template default item ${item.id} ("${item.name}")`);
+  if (apply) console.error(`deleted board-template default item ${item.id} ("${item.name}")`);
 }
 
 console.log(
@@ -230,3 +232,4 @@ console.log(
   )
 );
 console.error('\nPaste the letterCron block above into config/svbc.json, then grant the portal integration user read access to the new board.');
+planSummary('create-letter-settings-board', apply, graphql.planned);

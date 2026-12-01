@@ -157,8 +157,10 @@ DTD's custom API has no endpoint to update a match stage, so "match paid" is not
 
   ```sh
   MONDAY_API_TOKEN=... node dtd-sync/scripts/setup-columns.mjs --donations <id> --people <id> \
-    --people-historical <id> --workspace <id> --config dtd-sync/config/svbc.json
+    --people-historical <id> --workspace <id> --config dtd-sync/config/svbc.json [--apply]
   ```
+
+  Without `--apply` it prints what it would create and writes nothing.
 
   The People (Historical) id is `boards.historical.boardId` in
   `people-reclassification/config/svbc.json`. It stops without creating anything if a board already

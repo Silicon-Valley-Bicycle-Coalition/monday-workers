@@ -7,10 +7,12 @@
 // production cutover), then paste the output into the config file for the environment you
 // provisioned (`config/sandbox.json` or `config/svbc.json`).
 //
+// Plans first: without --apply it prints what it would create and writes nothing.
 // Usage:
 //   MONDAY_API_TOKEN=... node scripts/setup-owner-columns.mjs <boardId> [<boardId> ...]
 
 import { MondayGraphQL } from '../src/monday/graphql.ts';
+import { applyRequested, planFirst, planSummary } from '../../scripts/lib/plan-first.mjs';
 import { bareTitle } from '../../scripts/lib/column-titles.mjs';
 
 const token = process.env.MONDAY_API_TOKEN;
@@ -20,7 +22,7 @@ if (!token) {
 }
 const boardIds = process.argv.slice(2).filter((a) => /^\d+$/.test(a));
 if (boardIds.length === 0) {
-  console.error('usage: node scripts/setup-owner-columns.mjs <boardId> [<boardId> ...]');
+  console.error('usage: node scripts/setup-owner-columns.mjs <boardId> [<boardId> ...] [--apply]');
   process.exit(1);
 }
 
@@ -54,9 +56,9 @@ const monday = new MondayGraphQL('https://api.monday.com/v2', token);
 
 // Mutations here create boards, columns and webhooks, so a failure that may have committed throws
 // AmbiguousWriteError instead of being retried into a duplicate; queries get the full retry.
-async function graphql(query, variables) {
-  return monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) });
-}
+// Plan first: without --apply a mutation is printed, not sent (scripts/lib/plan-first.mjs).
+const apply = applyRequested();
+const graphql = planFirst((query, variables) => monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) }), { apply, name: 'setup-owner-columns' });
 
 const out = {};
 for (const boardId of boardIds) {
@@ -79,8 +81,9 @@ for (const boardId of boardIds) {
          create_column (board_id: $board, title: $title, column_type: $type, defaults: $defaults) { id } }`,
       { board: boardId, title: spec.title, type: spec.type, defaults: spec.defaults });
     cols[field] = created.create_column.id;
-    console.error(`setup-owner-columns: ${board.name} (${boardId}): created "${spec.title}" → ${cols[field]}`);
+    if (apply) console.error(`setup-owner-columns: ${board.name} (${boardId}): created "${spec.title}" → ${cols[field]}`);
   }
   out[boardId] = cols;
 }
 console.log(JSON.stringify(out, null, 2));
+planSummary('setup-owner-columns', apply, graphql.planned);

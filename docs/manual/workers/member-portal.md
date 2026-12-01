@@ -150,7 +150,8 @@ A non-empty DLQ is a backlog to inspect by hand; messages expire at the queue's 
 ## Operator scripts
 
 Run from `member-portal/` as a Monday admin (board creation needs more than the integration
-user has).
+user has). `setup-production-boards.mjs` and `create-letter-settings-board.mjs` plan first:
+without `--apply` they print what they would create and write nothing.
 
 | Script | When | Command |
 |---|---|---|
