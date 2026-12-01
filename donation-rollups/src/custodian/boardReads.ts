@@ -17,6 +17,7 @@ import { classifyReadColumns } from './classify';
 import { membershipReadColumns } from './membership';
 import { recurringFlagColumns } from './recurring';
 import { donorReadColumns } from './rollcall';
+import { errorText } from '../logSafe';
 
 export type ReadPlan = Map<number, Set<string>>;
 
@@ -61,7 +62,7 @@ export function sharedBoardReads(client: CustodianMondayClient, plan: ReadPlan):
         } while (cursor !== null);
         return items;
       })().catch((err: unknown) => {
-        console.warn(`donation-rollups custodian: shared read of board ${boardId} failed, each duty reads it itself: ${err instanceof Error ? err.message : String(err)}`);
+        console.warn(`donation-rollups custodian: shared read of board ${boardId} failed, each duty reads it itself: ${errorText(err)}`);
         return null;
       });
       loads.set(boardId, pending);

@@ -6,6 +6,7 @@ import { secretsMatch } from '../secret';
 import { MONDAY_WEBHOOK_PATH } from '../rateLimit'; // one path, so the limiter exemption can't drift from the route
 import { stampFor, type WriteMode } from '../flags';
 import { checkMondayWebhookJwt, type MondayJwtPolicy } from '../mondayJwt';
+import { errorText } from '../logSafe';
 
 export interface QueueLike {
   send(message: RecomputeQueueMessage, opts?: { delaySeconds: number }): Promise<void>;
@@ -93,7 +94,7 @@ export function createApp(deps: AppDeps) {
     try {
       donationEvent = validateWebhookBody(body);
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
+      const errMsg = errorText(err);
       console.error(`donation-rollups webhook: rejected delivery: ${errMsg}`);
       return c.json({ ok: false, error: errMsg }, 200);
     }
@@ -139,7 +140,7 @@ export function createApp(deps: AppDeps) {
       // 'queued', so the nightly requeue never re-sends it as a live recompute later.
       await deps.pendingStore.updateStatus(donationEvent.donationItemId, stamp.writeStamp === 'dropped' ? 'dropped' : 'queued');
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
+      const errMsg = errorText(err);
       console.error(`donation-rollups webhook: enqueue failed for donation "${donationEvent.donationItemId}": ${errMsg}`);
       await deps.pendingStore.updateStatus(donationEvent.donationItemId, 'failed', { error: errMsg });
       // A 5xx gives Monday the chance to redeliver; upserting by donation id makes a

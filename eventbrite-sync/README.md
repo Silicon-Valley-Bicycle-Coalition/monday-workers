@@ -263,9 +263,11 @@ request (a column value it won't take, a column, board or item id that doesn't e
 (order, event or attendee) is marked `failed` with the error prefixed `not retried: ` and the
 message is acked. An attendee whose event failed either way is marked `failed` too ("event … failed
 without retry" or "not found in Eventbrite"), rather than re-requesting the event on every retry
-for four days. A rejected token (401/403), Monday's `UserUnauthorizedException` (also its
-answer for a deleted board), rate limits and 5xx still retry, since fixing the secret or the
-config heals the whole backlog. To find those: `… where error like 'not retried%'`. To find
+for four days. An Eventbrite 403 (the token was accepted but refused that one event or order) is
+not retried either. A rejected token (Eventbrite 401, Monday 401/403), Monday's
+`UserUnauthorizedException` (also its answer for a deleted board), rate limits and 5xx still
+retry, since fixing the secret or the config heals the whole backlog. Error text from Monday or
+Eventbrite has email addresses replaced (`src/logSafe.ts`) before it is logged or stored. To find those: `… where error like 'not retried%'`. To find
 dead orders:
 `select order_id, event_id, error, received_at from orders where error like 'dead-lettered%'`.
 Re-drive by re-running `scripts/backfill-orders.mjs` for the affected event once the cause is
