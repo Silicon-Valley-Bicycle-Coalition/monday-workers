@@ -106,8 +106,10 @@
       "listingColumn": "board_relation_mm90cgd7",
       "ticketTypeColumn": "text_mm919w2k",
       "attendeePhoneColumn": "text_mm9dchcy",
-      "shiftTimeColumn": "text_mm9eswm1"
+      "shiftTimeColumn": "text_mm9eswm1",
+      "hoursColumn": "numeric_mm8hrcbb"
     },
+    "volunteerHoursCapPerDay": 8,
     "registrantsLinkExcludedEventIds": [
       "1977741403778"
     ],

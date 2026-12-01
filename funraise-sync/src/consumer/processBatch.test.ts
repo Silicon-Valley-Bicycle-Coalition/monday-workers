@@ -161,6 +161,18 @@ describe('processFunraiseQueueBatch', () => {
     expect(createItem).toHaveBeenCalledWith(111, 'Monthly gift', expect.any(Object));
   });
 
+  it('prefixes an item name that would read as a formula in a spreadsheet export', async () => {
+    const eventStore = fakeStore(
+      eventRow({ matchedDonorItemId: '7', rawPayload: JSON.stringify({ amount: -50, description: '=1+1' }) })
+    );
+    const createItem = vi.fn().mockResolvedValue({ id: 'item-5' });
+    const mondayClient: MondayClient = { findItemByColumnValue: vi.fn(), createItem, changeColumnValues: vi.fn() };
+
+    await processFunraiseQueueBatch([fakeMessage()], { eventStore, mondayClient, config });
+
+    expect(createItem).toHaveBeenCalledWith(111, "'=1+1", expect.any(Object));
+  });
+
   it('fails and retries when the D1 row is missing', async () => {
     const eventStore = fakeStore(null);
     const mondayClient: MondayClient = { findItemByColumnValue: vi.fn(), createItem: vi.fn(), changeColumnValues: vi.fn() };

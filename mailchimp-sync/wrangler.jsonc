@@ -11,6 +11,8 @@
   // A Custom Domain is exclusive: env.sandbox restates routes as [] so it can never take this one.
   "routes": [{ "pattern": "email.bikesiliconvalley.org", "custom_domain": true }],
   "upload_source_maps": true,
+  // The stewardship emails' copy (src/stewardship/copy/*.md) is imported as text.
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
   // Secrets (set with `wrangler secret put <NAME>`, never committed):
   //   MONDAY_API_TOKEN         — fallback only while the OAuth cutover is under way: Monday access
   //                              comes from the MONDAY_AUTH binding below (monday-auth broker)

@@ -43,6 +43,7 @@ function attendeeRow(overrides: Partial<AttendeeRow> = {}): AttendeeRow {
 function fakeMonday(overrides: Partial<MondayClient> = {}): MondayClient {
   return {
     findItemByColumnValue: vi.fn().mockResolvedValue(null),
+    findItemsByColumnValues: vi.fn().mockResolvedValue([]),
     createItem: vi.fn().mockResolvedValue({ id: 'reg-1' }),
     changeColumnValues: vi.fn().mockResolvedValue(undefined),
     getItems: vi.fn().mockResolvedValue([]),

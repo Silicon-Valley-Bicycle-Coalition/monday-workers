@@ -7,12 +7,26 @@
 //
 // - Never twice: a claim that exists is never sent again. A send whose outcome is unknown stays
 //   `pending`, stops the run, and is reported `stewardship-stuck` on later runs, never resent.
-// - Repair: each run first finishes sends whose label or timeline write failed (state `sent`).
-//   Repairs and sends share maxSendsPerRun (repairs first); label clears are not counted.
-// - send: false: the run logs `stewardship-sending-off` and does nothing else. The unsubscribe
-//   page (mounted while the block is non-null) keeps working for emails already delivered.
-// - Write switch: `hold`/`unknown` skip the day; `off` plans and logs `stewardship-would-send`
-//   without touching D1, the binding or Monday.
+// - Opt-outs first: the unsubscribe page saves each one in D1 before touching Monday; the run ticks
+//   Member Emails Off and adds a timeline entry for any still open (db/stewardshipUnsubscribes.ts),
+//   under `on` and `off` alike and even with send: false, and treats them as opted out meanwhile.
+// - Repair: each run then finishes sends whose label or timeline write failed (state `sent`).
+//   Opt-outs, repairs and sends share maxSendsPerRun (in that order); label clears are not counted.
+// - Renewals: clearing a renewal label after the person renews credits the reminders they got
+//   (ledger `renewed_at`) and adds a "Renewed after a reminder" timeline entry.
+// - send: false: the run logs `stewardship-sending-off` and does nothing else after the opt-outs
+//   (the cursor stays put). The unsubscribe page (mounted while the block is non-null) keeps
+//   working for emails already delivered.
+// - Write switch: `hold`/`unknown` skip the day; `off` finishes the opt-outs, plans the normal
+//   window, logs `stewardship-would-send` and advances the cursor, touching neither the send
+//   ledger, the binding nor any other Monday write, so what `off` skipped stays skipped.
+// - Cursor (db/stewardshipState.ts): the window runs from the day after the last good day
+//   (plan.ts windowFrom; `catchUpFrom` before the first), so a run after a gap catches up. It
+//   advances to today always under `off`, and otherwise only when the run settled: nothing
+//   deferred (cap, outage, stop, D1) and no send this run rejected or failed to render. A cursor
+//   read failure plans the normal window and keeps the cursor. Welcome 1s claimed more than
+//   1 + catchUpDays days after Member Since are late, and get no welcome 2; if those claims can't
+//   be read, no welcome 2 goes that run.
 // - No unsubscribe secret: nothing is sent (an email without a working opt-out must not go out).
 // - Logs carry item ids, stages, counts and error names or codes only, never an address or name.
 import { runDisposition, type WriteMode } from '../flags';
@@ -20,14 +34,17 @@ import type { BatchSkipContext } from '../writeSwitch';
 import type { StewardshipConfig } from '../types';
 import type { Environment } from '../environment';
 import type { TimelineEntry } from '../journeyLog/monday';
-import type { ConsentLabel } from '../consent/plan';
 import { todayIn } from '../renewalDue/plan';
 import { classifySendError, sendErrorCode } from '../email/sendErrors';
 import { sandboxEmailBinding } from '../email/sandboxBinding';
 import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
-import { claimSend, markFailed, markSent, markWritten, releaseClaim, stuckSends, unwrittenSends, type SendKey } from '../db/stewardshipSends';
-import { planStewardship, type StewardshipPerson, type StewardshipWrite } from './plan';
-import { renderStewardshipEmail, STEWARDSHIP_STAGES, type EmailValues, type StageKey } from './emails';
+import { claimSend, MAX_SEND_ATTEMPTS, markFailed, markRenewed, markUndeliverable, markSent, markWritten, releaseClaim, stuckSends, unwrittenSends, welcomeClaims, type SendKey } from '../db/stewardshipSends';
+import { advanceLastGoodDay, readLastGoodDay } from '../db/stewardshipState';
+import { markUnsubscribeApplied, markUnsubscribeLogged, openUnsubscribes, unappliedUnsubscribeItems, type UnsubscribeRow } from '../db/stewardshipUnsubscribes';
+import { addDays, isDate, planStewardship, sendOrder, windowFrom, type StewardshipPerson, type StewardshipWrite } from './plan';
+import type { EmailValues, StageKey } from './emails';
+import { renderStewardshipEmail, stewardshipCopy } from './copy';
+import { previewUrl } from './staffPage';
 import { formatGiftDollars, formatMemberUntil } from './format';
 import { sendStewardshipEmail } from './send';
 import { unsubscribeToken, unsubscribeUrl } from './unsubscribe';
@@ -69,14 +86,21 @@ export interface StewardshipSummary {
   welcome: number;
   renewal: number;
   cleared: number;
-  // Due an email but with Member Emails Off ticked, so left out of `planned`.
+  // Due an email but with Member Emails Off ticked (or an open opt-out), so left out of `planned`.
   skippedOptOut: number;
-  // Due an email but the address bounced (Email Consent: Cleaned), so left out of `planned`.
-  skippedBounced: number;
+  // Due an email but the address bounces (consent Cleaned), so left out of `planned`.
+  skippedUndeliverable: number;
+  // Opt-outs from the unsubscribe page finished this run (box ticked, timeline entry written).
+  unsubscribesApplied: number;
+  // Renewal labels cleared after a renewal that followed at least one reminder.
+  renewedAfterReminder: number;
   // Emails the provider accepted this run.
   sent: number;
   // Sends the provider refused (the row is `failed`, retried up to MAX_SEND_ATTEMPTS).
   rejected: number;
+  // Of those, sends to an address on Cloudflare's suppression list (bounced or complained): never
+  // retried, and noted on the person's timeline.
+  suppressed: number;
   // Claims left pending over an hour: may have gone, never resent; a person looks.
   stuck: number;
   // Earlier sends whose label and timeline entry this run wrote.
@@ -87,6 +111,12 @@ export interface StewardshipSummary {
   failed: number;
   deferred: number;
   dryRun: boolean;
+  // The window's first day, YYYY-MM-DD ('' when the run stopped before planning).
+  windowFrom: string;
+  // Sends (or, under off, would-sends) whose due date came before today less catchUpDays.
+  late: number;
+  // The cursor moved to today at the end of this run.
+  cursorAdvanced: boolean;
 }
 
 const errName = (err: unknown): string => (err instanceof Error ? err.name : 'UnknownError');
@@ -120,65 +150,166 @@ export function emailValues(write: StewardshipWrite): Omit<EmailValues, 'unsubsc
   return values;
 }
 
-function stageInfo(stage: StageKey): { subject: string; sequence: string } {
-  const info = STEWARDSHIP_STAGES.find((s) => s.key === stage);
-  if (info === undefined) throw new Error(`stewardship: unknown stage ${stage}`);
-  return info;
+const escapeHtml = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// Monday's limit on a timeline title or summary.
+const MAX_TIMELINE_TEXT = 255;
+
+// What a send's timeline entry says (content is HTML, as journeyLog's): the preview line, the
+// values the email was filled with, and a link to the copy as it reads now with the version sent,
+// so staff can tell whether the words have changed since.
+export function sendEntryContent(settings: StewardshipConfig, stage: StageKey, copyVersion: string | null, values: Omit<EmailValues, 'unsubscribeUrl' | 'firstName'> | null): string {
+  const copy = stewardshipCopy(stage);
+  const lines = [`<p>${escapeHtml(copy.preheader)}</p>`];
+  const filled: string[] = [];
+  if (values !== null && copy.placeholders.includes('lastGiftAmount')) filled.push(`Gift thanked for: ${values.lastGiftAmount}`);
+  if (values !== null && copy.placeholders.includes('memberUntil')) filled.push(`Support active through: ${values.memberUntil}`);
+  if (filled.length > 0) lines.push(`<p>${filled.map(escapeHtml).join('<br>')}</p>`);
+  const version = copyVersion ?? 'not recorded';
+  const changed = copyVersion !== null && copyVersion !== copy.version ? ' (the copy has changed since)' : '';
+  lines.push(`<p>Copy version ${escapeHtml(version)}${changed}. <a href="${escapeHtml(previewUrl(settings.email.unsubscribeBaseUrl, copy.slug))}">See this email</a></p>`);
+  return lines.join('');
 }
 
 const writeSendLabel = (deps: StewardshipDeps, settings: StewardshipConfig, key: SendKey) =>
   deps.monday.writeLabel(settings, { itemId: key.itemId, label: settings.plan.labels[key.stage] });
 
 // After the label: the timeline entry, then the row is written.
-async function finishWriteBack(deps: StewardshipDeps, settings: StewardshipConfig, key: SendKey, sentAt: string, nowISO: string): Promise<void> {
-  const { subject, sequence } = stageInfo(key.stage);
+// `values` is null on a repair: the row keeps no merge values, so the entry leaves them out.
+interface WriteBackInfo { sentAt: string; copyVersion: string | null; values: Omit<EmailValues, 'unsubscribeUrl' | 'firstName'> | null }
+async function finishWriteBack(deps: StewardshipDeps, settings: StewardshipConfig, key: SendKey, info: WriteBackInfo, nowISO: string): Promise<void> {
+  const { subject, sequence } = stewardshipCopy(key.stage);
   await deps.monday.createTimelineItem({
-    itemId: key.itemId, customActivityId: settings.timelineActivityId, title: subject, summary: sequence, content: '', timestamp: sentAt,
+    itemId: key.itemId, customActivityId: settings.timelineActivityId, title: subject.slice(0, MAX_TIMELINE_TEXT), summary: sequence,
+    content: sendEntryContent(settings, key.stage, info.copyVersion, info.values), timestamp: info.sentAt,
   });
   await markWritten(deps.db, key, nowISO);
 }
 
 // The Monday half of a send: the label, then the timeline entry, then the row is written.
-async function writeBack(deps: StewardshipDeps, settings: StewardshipConfig, key: SendKey, sentAt: string, nowISO: string): Promise<void> {
+async function writeBack(deps: StewardshipDeps, settings: StewardshipConfig, key: SendKey, info: WriteBackInfo, nowISO: string): Promise<void> {
   await writeSendLabel(deps, settings, key);
-  await finishWriteBack(deps, settings, key, sentAt, nowISO);
+  await finishWriteBack(deps, settings, key, info, nowISO);
+}
+
+// Cloudflare's answer for an address on the account's suppression list (a hard bounce or a spam
+// complaint): it will never accept a send to it until the entry is removed.
+const SUPPRESSED = 'E_RECIPIENT_SUPPRESSED';
+
+function suppressedEntry(settings: StewardshipConfig, itemId: string, stage: StageKey, at: string): TimelineEntry {
+  const { subject, sequence } = stewardshipCopy(stage);
+  return {
+    itemId, customActivityId: settings.timelineActivityId, title: `Not delivered: ${subject}`.slice(0, MAX_TIMELINE_TEXT), summary: sequence,
+    content: `<p>${escapeHtml("Not sent: the Personal Email address bounced or reported an earlier email as spam, so the email service refuses it. Check the address with the person; if it's wrong, correct it on People.")}</p>`,
+    timestamp: at,
+  };
+}
+
+// An opt-out's timeline entry names the email whose link it came from, when known.
+function unsubscribeEntry(settings: StewardshipConfig, row: UnsubscribeRow): TimelineEntry {
+  const from = row.stage === null ? 'an unsubscribe link' : `the “${stewardshipCopy(row.stage).sequence}” email`;
+  return {
+    itemId: row.itemId, customActivityId: settings.timelineActivityId, title: 'Unsubscribed from member emails',
+    summary: `From ${from}`.slice(0, MAX_TIMELINE_TEXT),
+    content: `<p>${escapeHtml(`The person used ${from} to stop SVBC's welcome and renewal emails, so Member Emails Off was ticked. The newsletter isn't affected. To undo, untick Member Emails Off.`)}</p>`,
+    timestamp: row.requestedAt,
+  };
+}
+
+// Finishes open opt-outs: tick (idempotent), then the timeline entry, then the row is logged.
+// Returns how many of `budget` it spent; stops at an outage.
+async function applyUnsubscribes(deps: StewardshipDeps, settings: StewardshipConfig, budget: number, summary: StewardshipSummary, log: (e: string, x?: Record<string, unknown>) => void, logError: (e: string, x: Record<string, unknown>) => void, isoNow: () => string): Promise<number> {
+  let rows: UnsubscribeRow[];
+  try {
+    rows = await openUnsubscribes(deps.db, budget);
+  } catch (err) {
+    logError('stewardship-unsubscribe-read-failed', { error: errName(err) });
+    return 0;
+  }
+  let spent = 0;
+  for (const row of rows) {
+    spent += 1;
+    try {
+      if (row.appliedAt === null) {
+        try {
+          await deps.monday.setMemberEmailsOff(settings, row.itemId);
+        } catch (err) {
+          if (!isItemGone(err)) throw err;
+          // The person's item is gone: nothing to tick or log against.
+          await markUnsubscribeLogged(deps.db, row, isoNow());
+          log('stewardship-unsubscribe-gone', { itemId: row.itemId });
+          continue;
+        }
+        await markUnsubscribeApplied(deps.db, row.itemId, isoNow());
+      }
+      await deps.monday.createTimelineItem(unsubscribeEntry(settings, row));
+      await markUnsubscribeLogged(deps.db, row, isoNow());
+      summary.unsubscribesApplied += 1;
+      log('stewardship-unsubscribe-applied', { itemId: row.itemId, stage: row.stage });
+    } catch (err) {
+      summary.failed += 1;
+      logError('stewardship-unsubscribe-apply-failed', { itemId: row.itemId, error: errName(err) });
+      if (deps.isOutage(err)) break;
+    }
+  }
+  return spent;
+}
+
+// After a renewal clears the label: credit the reminders and say so on the timeline. Best effort:
+// the label is already cleared, so a failure here only costs the record, and is logged.
+async function creditRenewal(deps: StewardshipDeps, settings: StewardshipConfig, write: StewardshipWrite, isoNow: () => string): Promise<boolean> {
+  if (write.renewedAfter === undefined) return false;
+  const now = isoNow();
+  const credited = await markRenewed(deps.db, write.itemId, now);
+  if (credited === 0) return false;
+  const last = stewardshipCopy(write.renewedAfter).sequence;
+  await deps.monday.createTimelineItem({
+    itemId: write.itemId, customActivityId: settings.timelineActivityId, title: 'Renewed after a reminder',
+    summary: `Last reminder: ${last}`,
+    content: `<p>${escapeHtml(`Member Until moved past the reminder window after ${credited === 1 ? 'one reminder' : `${credited} reminders`}; the last was “${last}”. The reminder label was cleared for next year.`)}</p>`,
+    timestamp: now,
+  });
+  return true;
 }
 
 export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDeps): Promise<StewardshipSummary> {
   const { settings } = deps;
   const summary: StewardshipSummary = {
-    outcome: 'done', mode: gate.mode, people: 0, planned: 0, skippedNoGift: 0, welcome: 0, renewal: 0, cleared: 0, skippedOptOut: 0, skippedBounced: 0,
+    outcome: 'done', mode: gate.mode, people: 0, planned: 0, skippedNoGift: 0, welcome: 0, renewal: 0, cleared: 0, skippedOptOut: 0,
+    skippedUndeliverable: 0, unsubscribesApplied: 0, renewedAfterReminder: 0, suppressed: 0,
     sent: 0, rejected: 0, stuck: 0, repaired: 0, gone: 0, failed: 0, deferred: 0, dryRun: false,
+    windowFrom: '', late: 0, cursorAdvanced: false,
   };
   const log = (event: string, extra: Record<string, unknown> = {}) =>
     console.log(JSON.stringify({ worker: 'mailchimp-sync', event, environment: gate.environment, ...extra }));
   const logError = (event: string, extra: Record<string, unknown>) =>
     console.error(JSON.stringify({ worker: 'mailchimp-sync', event, environment: gate.environment, ...extra }));
   if (settings === null) return { ...summary, outcome: 'disabled' };
-  if (!settings.send) {
-    log('stewardship-sending-off');
-    return { ...summary, outcome: 'sending-off' };
-  }
   const disposition = runDisposition(gate.mode);
   if (disposition === 'skip') {
     console.warn(`mailchimp-sync stewardship (${gate.environment}): write mode is "${gate.mode}"; skipping today's run`);
     return { ...summary, outcome: 'skipped' };
+  }
+  const clock = deps.now ?? (() => new Date());
+  const isoNow = () => clock().toISOString();
+  // Opt-outs are honoured under `off` too, and with sending off: they only ever stop mail.
+  let sendBudget = settings.maxSendsPerRun - await applyUnsubscribes(deps, settings, settings.maxSendsPerRun, summary, log, logError, isoNow);
+  if (!settings.send) {
+    log('stewardship-sending-off', { unsubscribesApplied: summary.unsubscribesApplied });
+    return { ...summary, outcome: 'sending-off' };
   }
   if (deps.unsubscribeSecret === '') {
     logError('stewardship-no-secret', {});
     return { ...summary, outcome: 'skipped' };
   }
   summary.dryRun = disposition === 'dry-run';
-  const clock = deps.now ?? (() => new Date());
-  const isoNow = () => clock().toISOString();
 
-  // Repair first: sends whose label or timeline write failed on an earlier run. Each repair
+  // Repair next: sends whose label or timeline write failed on an earlier run. Each repair
   // attempted spends one of maxSendsPerRun (its subrequests are most of a send's).
-  let sendBudget = settings.maxSendsPerRun;
-  if (!summary.dryRun) {
+  if (!summary.dryRun && sendBudget > 0) {
     let owed: Awaited<ReturnType<typeof unwrittenSends>> = [];
     try {
-      owed = await unwrittenSends(deps.db, settings.maxSendsPerRun);
+      owed = await unwrittenSends(deps.db, sendBudget);
     } catch (err) {
       logError('stewardship-repair-failed', { error: errName(err) });
     }
@@ -197,7 +328,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
           log('stewardship-repair-gone', { itemId: row.itemId, stage: row.stage });
           continue;
         }
-        await finishWriteBack(deps, settings, row, row.sentAt ?? row.createdAt, isoNow());
+        await finishWriteBack(deps, settings, row, { sentAt: row.sentAt ?? row.createdAt, copyVersion: row.copyVersion, values: null }, isoNow());
         summary.repaired += 1;
         log('stewardship-repaired', { itemId: row.itemId, stage: row.stage });
       } catch (err) {
@@ -216,24 +347,82 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     console.error(`mailchimp-sync stewardship (${gate.environment}): the People read failed; nothing sent today: ${errName(err)}`);
     return { ...summary, outcome: 'read-failed' };
   }
+  // An opt-out saved but not yet ticked on People (Monday was down, or a hold) still stops mail.
+  let pendingOptOuts = new Set<string>();
+  try {
+    pendingOptOuts = await unappliedUnsubscribeItems(deps.db);
+  } catch (err) {
+    // Unknown who opted out: send nothing today.
+    logError('stewardship-unsubscribe-read-failed', { error: errName(err) });
+    return { ...summary, outcome: 'read-failed' };
+  }
+  if (pendingOptOuts.size > 0) people = people.map((p) => (pendingOptOuts.has(p.itemId) ? { ...p, memberEmailsOff: true } : p));
   const today = todayIn(TIME_ZONE, clock());
-  const { writes, skippedNoGift, skippedOptOut, skippedBounced } = planStewardship(people, { today, ...settings.plan });
+  const { catchUpDays } = settings.plan;
+  const normalFrom = addDays(today, -catchUpDays);
+
+  // The window: from the day after the last good run. Under off, and when the cursor can't be
+  // read, the normal window (and a failed read keeps the cursor where it is).
+  let from = normalFrom;
+  let cursorReadFailed = false;
+  if (!summary.dryRun) {
+    try {
+      from = windowFrom(await readLastGoodDay(deps.db), settings.plan.catchUpFrom, today, catchUpDays);
+    } catch (err) {
+      cursorReadFailed = true;
+      logError('stewardship-cursor-read-failed', { error: errName(err) });
+    }
+  }
+  summary.windowFrom = from;
+
+  // Welcome 1s claimed late, by SVBC-time claim date: these people get no welcome 2. createdAt is
+  // the latest claim (claimSend rewrites it on a retry), so a retried welcome counts from the
+  // retry; that only errs towards calling it late. If the read fails, no welcome 2 goes this run
+  // (deferred, so the cursor stays; welcome 2's catchUpDays window lets a later run send it).
+  const lateWelcomes = new Set<string>();
+  let welcomeReadFailed = false;
+  if (!summary.dryRun) {
+    try {
+      for (const claim of await welcomeClaims(deps.db)) {
+        const claimed = new Date(claim.createdAt);
+        if (!isDate(claim.cycleKey) || Number.isNaN(claimed.getTime())) continue;
+        if (todayIn(TIME_ZONE, claimed) > addDays(claim.cycleKey, 1 + catchUpDays)) lateWelcomes.add(`${claim.itemId}:${claim.cycleKey}`);
+      }
+    } catch (err) {
+      welcomeReadFailed = true;
+      logError('stewardship-welcome-read-failed', { error: errName(err) });
+    }
+  }
+
+  const p = settings.plan;
+  const { writes, skippedNoGift, skippedOptOut, skippedUndeliverable } = planStewardship(people, {
+    today, labels: p.labels, activeStatusValue: p.activeStatusValue, lifetimeTierValue: p.lifetimeTierValue,
+    newMemberTypeValue: p.newMemberTypeValue, catchUpDays, renewalMonthsEarly: p.renewalMonthsEarly,
+    renewalMinGapDays: p.renewalMinGapDays,
+    from, welcomeMaxDaysLate: p.welcomeMaxDaysLate, lateWelcomes, undeliverableConsentValue: p.undeliverableConsentValue,
+  });
   summary.people = people.length;
   summary.planned = writes.length;
   summary.skippedNoGift = skippedNoGift;
   summary.skippedOptOut = skippedOptOut;
-  summary.skippedBounced = skippedBounced;
+  summary.skippedUndeliverable = skippedUndeliverable;
 
   // Clears always run (one label write each, bounded by the plan); sends get what the repairs
-  // left of maxSendsPerRun, in plan order, and the rest wait for tomorrow.
+  // left of maxSendsPerRun, on-time first and then late by soonest limit (plan.ts sendOrder), and
+  // the rest wait for tomorrow.
   let sendsLeft = Math.max(sendBudget, 0);
-  const work = writes.filter((w) => {
+  const work = sendOrder(writes, { today, catchUpDays, welcomeMaxDaysLate: p.welcomeMaxDaysLate }).filter((w) => {
     if (w.kind === 'clear' || w.stage === null) return true;
+    if (welcomeReadFailed && w.stage === 'welcome3Weeks') return false;
     if (sendsLeft === 0) return false;
     sendsLeft -= 1;
     return true;
   });
   summary.deferred = writes.length - work.length;
+  // Sends this run that a later run will try again (rejected, or failed to render): they hold the
+  // cursor. A missing merge value or a send of unknown outcome is never retried, so doesn't.
+  let retryable = 0;
+  const countLate = (write: StewardshipWrite) => { if (write.due < normalFrom) summary.late += 1; };
   for (let i = 0; i < work.length; i += 1) {
     const write = work[i]!;
     // Everything after this write waits for tomorrow.
@@ -244,6 +433,13 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
         if (!summary.dryRun) await deps.monday.writeLabel(settings, write);
         summary.cleared += 1;
         log(summary.dryRun ? 'stewardship-would-set' : 'stewardship-set', { itemId: write.itemId, label: write.label });
+        if (!summary.dryRun) {
+          try {
+            if (await creditRenewal(deps, settings, write, isoNow)) summary.renewedAfterReminder += 1;
+          } catch (err) {
+            logError('stewardship-renewal-credit-failed', { itemId: write.itemId, error: errName(err) });
+          }
+        }
       } catch (err) {
         if (deps.isOutage(err)) {
           summary.deferred += work.length - i;
@@ -264,6 +460,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     }
     if (summary.dryRun) {
       summary[write.kind] += 1;
+      countLate(write);
       log('stewardship-would-send', { itemId: write.itemId, stage });
       continue;
     }
@@ -283,14 +480,16 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
       continue;
     }
 
+    const copyVersion = stewardshipCopy(stage).version;
     let rendered: ReturnType<typeof renderStewardshipEmail>;
     let url: string;
     try {
-      url = unsubscribeUrl(settings.email.unsubscribeBaseUrl, await unsubscribeToken(deps.unsubscribeSecret, write.itemId));
+      url = unsubscribeUrl(settings.email.unsubscribeBaseUrl, await unsubscribeToken(deps.unsubscribeSecret, write.itemId), stage);
       rendered = renderStewardshipEmail(stage, { ...values, unsubscribeUrl: url });
     } catch (err) {
       // Nothing went out: let a later run claim it again.
       summary.failed += 1;
+      retryable += 1;
       logError('stewardship-render-failed', { itemId: write.itemId, stage, error: errName(err) });
       await releaseClaim(deps.db, key).catch(() => undefined);
       continue;
@@ -304,7 +503,20 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
       if (kind === 'rejected') {
         summary.rejected += 1;
         logError('stewardship-send-rejected', { itemId: write.itemId, stage, error });
-        await markFailed(deps.db, key, error).catch((e: unknown) => logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(e) }));
+        if (error === SUPPRESSED) {
+          summary.suppressed += 1;
+          await markUndeliverable(deps.db, key, error).catch((e: unknown) => logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(e) }));
+          // Best effort: staff see why nothing went, and can fix the address.
+          await deps.monday.createTimelineItem(suppressedEntry(settings, write.itemId, stage, isoNow())).catch((e: unknown) =>
+            logError('stewardship-write-failed', { itemId: write.itemId, stage, error: errName(e) }));
+          continue;
+        }
+        const attempts = await markFailed(deps.db, key, error).catch((e: unknown) => {
+          logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(e) });
+          return null;
+        });
+        // A rejection on the last allowed attempt is never retried, so it doesn't hold the cursor.
+        if (attempts === null || attempts < MAX_SEND_ATTEMPTS) retryable += 1;
         continue;
       }
       if (kind === 'stop') {
@@ -324,9 +536,10 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     const sentAt = isoNow();
     summary.sent += 1;
     summary[write.kind] += 1;
+    countLate(write);
     log('stewardship-sent', { itemId: write.itemId, stage });
     try {
-      await markSent(deps.db, key, sentAt);
+      await markSent(deps.db, key, sentAt, copyVersion);
     } catch (err) {
       // Sent but still pending: reported stuck later, never resent. D1 is failing, so stop.
       logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(err) });
@@ -334,7 +547,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
       break;
     }
     try {
-      await writeBack(deps, settings, key, sentAt, isoNow());
+      await writeBack(deps, settings, key, { sentAt, copyVersion, values }, isoNow());
     } catch (err) {
       // Left `sent`: the next run's repair writes the label and timeline entry.
       logError('stewardship-write-failed', { itemId: write.itemId, stage, error: errName(err) });
@@ -355,13 +568,22 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
       logError('stewardship-stuck-read-failed', { error: errName(err) });
     }
   }
+
+  // Settled: nothing left for a later run, so tomorrow's window can start after today. Under off
+  // it always advances (off = drop): would-sends the cap deferred must not be caught up on `on`.
+  if (summary.dryRun || (summary.deferred === 0 && retryable === 0 && !cursorReadFailed)) {
+    try {
+      await advanceLastGoodDay(deps.db, today, isoNow());
+      summary.cursorAdvanced = true;
+    } catch (err) {
+      logError('stewardship-cursor-write-failed', { error: errName(err) });
+    }
+  }
   log('stewardship-run', { today, ...summary });
   return summary;
 }
 
 const PAGE = 500;
-// The Email Consent label the consent sync writes for an address Mailchimp cleaned (hard bounce).
-const BOUNCED: ConsentLabel = 'Cleaned';
 const ITEM_FIELDS = 'cursor items { id column_values(ids: $columnIds) { id text ... on EmailValue { email } } }';
 interface ItemsPage { cursor: string | null; items: { id: string; column_values: { id: string; text: string | null; email?: string | null }[] }[] }
 
@@ -389,7 +611,6 @@ export function createStewardshipMonday(request: StewardshipRequest): Stewardshi
             email: (byId.get(c.email)!.email || text(c.email)).trim(),
             firstName: text(c.firstName),
             memberEmailsOff: text(c.memberEmailsOff) !== '',
-            emailBounced: text(c.emailConsent) === BOUNCED,
             label: text(c.label),
             membershipStatus: text(c.membershipStatus),
             membershipTier: text(c.membershipTier),
@@ -399,6 +620,7 @@ export function createStewardshipMonday(request: StewardshipRequest): Stewardshi
             hasActiveRecurringGift: text(c.hasActiveRecurringGift) !== '',
             doNotSolicit: text(c.doNotSolicit) !== '',
             lastGiftAmount: text(c.lastGiftAmount),
+            emailConsent: text(c.emailConsent),
           });
         }
         if (page.cursor === null) break;

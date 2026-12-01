@@ -3,8 +3,8 @@
 //
 // A stored value is `enc:v1:<base64 iv>:<base64 ciphertext>`. Each column's name is authenticated
 // with it, so a ciphertext copied into the other column fails to decrypt. A value without the
-// prefix is plaintext: that's a row written before GL#104, and the first refresh
-// replaces it with an encrypted one.
+// prefix is refused: the plaintext rows written before GL#104 were all gone by 2026-11-30, and
+// accepting one would let someone who can write D1, but lacks the key, plant a token.
 const PREFIX = 'enc:v1:';
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
@@ -47,7 +47,9 @@ export class TokenCipher {
   }
 
   async decrypt(stored: string, column: TokenColumn): Promise<string> {
-    if (!stored.startsWith(PREFIX)) return stored;
+    if (!stored.startsWith(PREFIX)) {
+      throw new Error(`monday-auth: stored ${column} is not encrypted — re-run the consent flow`);
+    }
     try {
       const [iv, ciphertext] = stored.slice(PREFIX.length).split(':');
       const plaintext = await crypto.subtle.decrypt(

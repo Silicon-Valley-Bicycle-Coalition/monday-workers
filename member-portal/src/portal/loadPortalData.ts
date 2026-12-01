@@ -1,6 +1,7 @@
 import type { MondayClient } from '../monday/client';
 import type { DiscountOrganization, DonorVolunteerHistory, MemberPortalData, PortalView, VolunteerShift } from '../types';
 import { parseAmount } from '../letters/loadLetterData';
+import { errorText } from '../logSafe';
 
 export interface VolunteerHistoryOptions {
   enabled: boolean;
@@ -37,7 +38,7 @@ export async function loadPortalData(
   // cost the donor the volunteer section, not their donations/membership/discounts.
   const volunteerLeg: Promise<VolunteerShift[][] | null> = volunteerOptions?.enabled
     ? Promise.all(donorItemIds.map((id) => monday.getVolunteerShiftsForDonor(id))).catch((err) => {
-        console.error(`member-portal volunteer history load failed: ${err instanceof Error ? err.message : String(err)}`);
+        console.error(`member-portal volunteer history load failed: ${errorText(err)}`);
         return null;
       })
     : Promise.resolve(null);
@@ -48,7 +49,7 @@ export async function loadPortalData(
     options.discounts === false
       ? Promise.resolve(null)
       : monday.getDiscountOrganizations().catch((err) => {
-          console.error(`member-portal discount organizations load failed: ${err instanceof Error ? err.message : String(err)}`);
+          console.error(`member-portal discount organizations load failed: ${errorText(err)}`);
           return null;
         });
 
@@ -65,7 +66,7 @@ export async function loadPortalData(
     if (result.status === 'fulfilled') {
       loaded.push({ donor: result.value, index });
     } else {
-      const reason = result.reason instanceof Error ? result.reason.message : String(result.reason);
+      const reason = errorText(result.reason);
       console.error(`member-portal dashboard load failed for donor "${donorItemIds[index]}": ${reason}`);
     }
   });

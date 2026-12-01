@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import {
-  claimSend, markSent, markFailed, markWritten, releaseClaim, unwrittenSends, stuckSends,
+  claimSend, markSent, markFailed, markWritten, releaseClaim, unwrittenSends, stuckSends, welcomeClaims,
   type SendKey,
 } from './stewardshipSends';
 
@@ -59,7 +59,7 @@ describe('claimSend', () => {
   it('never re-claims a sent or written row', async () => {
     const k = key({ itemId: 'c6' });
     await claimSend(env.DB, k, NOW);
-    await markSent(env.DB, k, NOW);
+    await markSent(env.DB, k, NOW, 'v1');
     expect(await claimSend(env.DB, k, NOW)).toBe('exists');
     await markWritten(env.DB, k, NOW);
     expect(await claimSend(env.DB, k, NOW)).toBe('exists');
@@ -70,7 +70,7 @@ describe('markFailed', () => {
   it('only fails a pending row', async () => {
     const k = key({ itemId: 'f1' });
     await claimSend(env.DB, k, NOW);
-    await markSent(env.DB, k, NOW);
+    await markSent(env.DB, k, NOW, 'v1');
     await markFailed(env.DB, k, 'late');
     expect(await rowState(k)).toMatchObject({ state: 'sent', error: null });
   });
@@ -81,7 +81,7 @@ describe('unwrittenSends', () => {
     const k = key({ itemId: 'u1' });
     await claimSend(env.DB, k, NOW);
     expect((await unwrittenSends(env.DB, 100)).map((r) => r.itemId)).not.toContain('u1');
-    await markSent(env.DB, k, NOW);
+    await markSent(env.DB, k, NOW, 'v1');
     const rows = await unwrittenSends(env.DB, 100);
     expect(rows.find((r) => r.itemId === 'u1')).toMatchObject({
       itemId: 'u1', stage: 'welcomeDayAfter', cycleKey: '2026-11-28', state: 'sent', sentAt: NOW,
@@ -94,7 +94,7 @@ describe('unwrittenSends', () => {
   it('honors the limit', async () => {
     for (const id of ['l1', 'l2', 'l3']) {
       await claimSend(env.DB, key({ itemId: id }), NOW);
-      await markSent(env.DB, key({ itemId: id }), NOW);
+      await markSent(env.DB, key({ itemId: id }), NOW, 'v1');
     }
     expect((await unwrittenSends(env.DB, 2)).length).toBe(2);
   });
@@ -106,7 +106,7 @@ describe('stuckSends', () => {
     await claimSend(env.DB, key({ itemId: 's-old' }), old);
     await claimSend(env.DB, key({ itemId: 's-new' }), new Date().toISOString());
     await claimSend(env.DB, key({ itemId: 's-sent' }), old);
-    await markSent(env.DB, key({ itemId: 's-sent' }), old);
+    await markSent(env.DB, key({ itemId: 's-sent' }), old, 'v1');
     const ids = (await stuckSends(env.DB)).map((r) => r.itemId);
     expect(ids).toContain('s-old');
     expect(ids).not.toContain('s-new');
@@ -125,14 +125,30 @@ describe('releaseClaim', () => {
 
   it('leaves sent, written and failed rows alone', async () => {
     const sent = key({ itemId: 'r2' });
-    await claimSend(env.DB, sent, NOW); await markSent(env.DB, sent, NOW);
+    await claimSend(env.DB, sent, NOW); await markSent(env.DB, sent, NOW, 'v1');
     const failed = key({ itemId: 'r3' });
     await claimSend(env.DB, failed, NOW); await markFailed(env.DB, failed, 'x');
     const written = key({ itemId: 'r4' });
-    await claimSend(env.DB, written, NOW); await markSent(env.DB, written, NOW); await markWritten(env.DB, written, NOW);
+    await claimSend(env.DB, written, NOW); await markSent(env.DB, written, NOW, 'v1'); await markWritten(env.DB, written, NOW);
     for (const k of [sent, failed, written]) await releaseClaim(env.DB, k);
     expect((await rowState(sent))?.state).toBe('sent');
     expect((await rowState(failed))?.state).toBe('failed');
     expect((await rowState(written))?.state).toBe('written');
+  });
+});
+
+describe('welcomeClaims', () => {
+  it('lists every welcomeDayAfter row, whatever its state, and no other stage', async () => {
+    await env.DB.prepare('DELETE FROM stewardship_sends').run();
+    await claimSend(env.DB, key({ itemId: 'w1' }), NOW);
+    await claimSend(env.DB, key({ itemId: 'w2', cycleKey: '2026-10-01' }), '2026-10-09T18:00:00.000Z');
+    await markSent(env.DB, key({ itemId: 'w2', cycleKey: '2026-10-01' }), NOW, 'v1');
+    await claimSend(env.DB, key({ itemId: 'w3', stage: 'welcome3Weeks' }), NOW);
+    await claimSend(env.DB, key({ itemId: 'w4', stage: 'renewal3Weeks' }), NOW);
+    const claims = await welcomeClaims(env.DB);
+    expect(claims.sort((a, b) => a.itemId.localeCompare(b.itemId))).toEqual([
+      { itemId: 'w1', cycleKey: '2026-11-28', createdAt: NOW },
+      { itemId: 'w2', cycleKey: '2026-10-01', createdAt: '2026-10-09T18:00:00.000Z' },
+    ]);
   });
 });

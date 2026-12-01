@@ -209,9 +209,7 @@ export interface StewardshipConfig {
     firstName: string;
     // The checkbox that stops every member email (welcome and renewal).
     memberEmailsOff: string;
-    // The Email Consent status column for `email`, kept by the hourly consent sync (consent.boards).
-    // Cleaned means Mailchimp saw the address hard-bounce: no email, to protect sender reputation.
-    // Subscribed/Unsubscribed are the newsletter's and don't stop member emails.
+    // The Mailchimp consent column of the `email` column (consent sync, the `consent` block).
     emailConsent: string;
   };
   plan: {
@@ -229,6 +227,16 @@ export interface StewardshipConfig {
     // Months to send the renewal reminders ahead of Member Until. Member Until is 13 months after
     // the last gift; 1 keeps Salesforce's 12-month timing.
     renewalMonthsEarly: number;
+    // A late 3-week or 1-week reminder waits when the next reminder is due within this many days
+    // (src/stewardship/plan.ts); 0 to 6, 0 holds nothing.
+    renewalMinGapDays: number;
+    // How many days after Member Since welcome 1 may still go, when a run catches up (1 to 365).
+    welcomeMaxDaysLate: number;
+    // YYYY-MM-DD: where the first run's window starts while there is no cursor yet (src/stewardship/
+    // plan.ts windowFrom).
+    catchUpFrom: string;
+    // The emailConsent label for an address that bounces (Mailchimp "cleaned"): never emailed.
+    undeliverableConsentValue: string;
   };
   // How the emails go out; all SVBC values, none in source.
   email: {
@@ -246,8 +254,10 @@ export interface StewardshipConfig {
   // the daily cron shares its invocation, and Cloudflare's 1,000-subrequest limit, with
   // renewal-due and the campaign reconcile.
   maxSendsPerRun: number;
-  // The Monday custom activity ("Mailchimp email") each send's timeline entry is created as.
+  // The Monday custom activity each send's timeline entry is created as.
   timelineActivityId: string;
+  // Where the Markdown copy files are on GitHub (a folder URL), for the staff page's links.
+  copySourceUrl: string;
 }
 
 export interface Env {

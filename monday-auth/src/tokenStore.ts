@@ -50,13 +50,18 @@ const CLEAR_REFRESH_ERROR = 'refresh_failing_since = NULL, last_refresh_error_at
 export class D1AppTokenStore {
   private db: D1Database;
   private encryptionKey: string | undefined;
+  private expectedUserId: string | undefined;
   private cipher: Promise<TokenCipher> | null = null;
 
   // `encryptionKey` is the TOKEN_ENC_KEY secret. Every read and write of a token column loads the
   // cipher, so a missing or malformed key fails closed instead of storing plaintext (GL#104).
-  constructor(db: D1Database, encryptionKey: string | undefined) {
+  //
+  // `expectedUserId` (EXPECTED_USER_ID) makes get() refuse a row authorized by any other Monday
+  // user. The consent flow already refuses one; this catches a row written to D1 some other way.
+  constructor(db: D1Database, encryptionKey: string | undefined, expectedUserId?: string) {
     this.db = db;
     this.encryptionKey = encryptionKey;
+    this.expectedUserId = expectedUserId;
   }
 
   private loadCipher(): Promise<TokenCipher> {
@@ -74,6 +79,9 @@ export class D1AppTokenStore {
       .bind(app)
       .first<TokenRow>();
     if (row === null) return null;
+    if (this.expectedUserId !== undefined && row.authorized_user_id !== this.expectedUserId) {
+      throw new Error(`monday-auth: the stored ${app} token was authorized by another Monday user — re-run the consent flow`);
+    }
     const cipher = await this.loadCipher();
     return {
       app: row.app,

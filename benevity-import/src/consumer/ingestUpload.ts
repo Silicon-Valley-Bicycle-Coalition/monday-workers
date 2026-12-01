@@ -52,6 +52,36 @@ export async function readReportText(response: Response): Promise<string> {
   return new TextDecoder().decode(bytes);
 }
 
+// The whole download, headers and body, must finish within this. A report is tens of KB, so a
+// slow or stalled asset host is the only way to reach it.
+export const REPORT_FETCH_TIMEOUT_MS = 30_000;
+
+/**
+ * Downloads a report asset, capped in size (readReportText) and in time. A timeout throws a plain
+ * Error, not ReportTooLargeError, so ingestUpload rethrows it and the queue retries the message,
+ * the same as an HTTP error.
+ */
+export async function fetchReportCsv(
+  url: string,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs: number = REPORT_FETCH_TIMEOUT_MS,
+): Promise<string> {
+  try {
+    const response = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`benevity report fetch: HTTP ${response.status}`);
+    }
+    // Capped at MAX_REPORT_LENGTH bytes while it streams, whatever Content-Length says (or omits).
+    return await readReportText(response);
+  } catch (err) {
+    if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+      throw new Error(`benevity report fetch: timed out after ${timeoutMs} ms`);
+    }
+    throw err;
+  }
+}
+
 export interface IngestDeps {
   mondayClient: MondayClient;
   uploadStore: UploadStore;

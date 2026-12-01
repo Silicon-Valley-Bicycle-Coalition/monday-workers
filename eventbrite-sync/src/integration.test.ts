@@ -49,6 +49,7 @@ describe('integration: webhook -> D1 -> Queue -> consumer -> Eventbrite fetch ->
     const eventbriteClient: EventbriteClient = { getOrder: vi.fn().mockResolvedValue(testOrder()), getEvent: vi.fn(), getAttendee: vi.fn() };
     const mondayClient: MondayClient = {
       findItemByColumnValue: vi.fn().mockImplementation(async (boardId: number) => (boardId === 555666 ? { id: '9001' } : null)),
+      findItemsByColumnValues: vi.fn().mockResolvedValue([]),
       createItem: vi.fn().mockResolvedValue({ id: 'monday-item-int-1' }),
       changeColumnValues: vi.fn().mockResolvedValue(undefined),
       getItems: vi.fn(), postUpdate: vi.fn(), createTimelineItem: vi.fn(),
@@ -145,6 +146,7 @@ describe('integration: event + attendee webhooks -> D1 -> Queue -> consumers -> 
     const flat = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, text(v)]));
     const mondayClient: MondayClient = {
       findItemByColumnValue: vi.fn().mockResolvedValue(null),
+      findItemsByColumnValues: vi.fn().mockResolvedValue([]),
       createItem: vi.fn().mockImplementation(async (board: number, name: string, values: Record<string, unknown>) => {
         const id = `item-${++next}`;
         items.set(id, { board, name, columns: flat(values) });

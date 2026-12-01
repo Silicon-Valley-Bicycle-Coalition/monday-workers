@@ -33,7 +33,7 @@ const ATTENDEE_REGISTRATION_COLUMN_KEYS = [
 const VOLUNTEER_COLUMN_KEYS = [
   'attendeeIdColumn', 'attendeeNameColumn', 'attendeeEmailColumn', 'jobColumn', 'dateColumn', 'statusColumn',
   'historicalColumn', 'volunteerLinkColumn', 'eventColumn', 'listingColumn', 'ticketTypeColumn',
-  'attendeePhoneColumn', 'shiftTimeColumn',
+  'attendeePhoneColumn', 'shiftTimeColumn', 'hoursColumn',
 ] as const;
 
 // The Volunteers board columns this Worker added (setup-volunteers-board.mjs creates them); the
@@ -41,6 +41,7 @@ const VOLUNTEER_COLUMN_KEYS = [
 // placeholder in all five until the cutover (docs/runbooks/volunteers-board-cutover.md step 2).
 // ticketTypeColumn (GL#115), attendeePhoneColumn and shiftTimeColumn (#5) are new too but optional: their
 // placeholders only skip the ticket class, the phone and the time, so they aren't part of the switch.
+// hoursColumn (#182) is the board's existing Hours, optional the same way: the placeholder writes no hours.
 export const NEW_VOLUNTEER_COLUMN_KEYS = ['eventColumn', 'listingColumn', 'attendeeIdColumn', 'attendeeNameColumn', 'attendeeEmailColumn'] as const;
 
 export type VolunteerBoardMode = 'legacy' | 'ready';
@@ -192,6 +193,9 @@ function validateAttendeeSync(raw: unknown): void {
   requireColumns(a.events, 'attendeeSync.events', ATTENDEE_EVENT_COLUMN_KEYS);
   requireColumns(a.registrations, 'attendeeSync.registrations', ATTENDEE_REGISTRATION_COLUMN_KEYS);
   requireColumns(a.volunteers, 'attendeeSync.volunteers', VOLUNTEER_COLUMN_KEYS);
+  if (typeof a.volunteerHoursCapPerDay !== 'number' || !Number.isFinite(a.volunteerHoursCapPerDay) || a.volunteerHoursCapPerDay <= 0) {
+    throw new Error('config: "attendeeSync.volunteerHoursCapPerDay" must be a positive number of hours');
+  }
   requireColumns(a, 'attendeeSync', ['peopleEmailColumn']);
   if (!Array.isArray(a.registrantsLinkExcludedEventIds) || a.registrantsLinkExcludedEventIds.some((id) => typeof id !== 'string')) {
     throw new Error('config: "attendeeSync.registrantsLinkExcludedEventIds" must be an array of Eventbrite event ids');

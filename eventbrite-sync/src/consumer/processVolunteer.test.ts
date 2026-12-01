@@ -43,6 +43,7 @@ function attendeeRow(overrides: Partial<AttendeeRow> = {}): AttendeeRow {
 function fakeMonday(overrides: Partial<MondayClient> = {}): MondayClient {
   return {
     findItemByColumnValue: vi.fn().mockResolvedValue(null),
+    findItemsByColumnValues: vi.fn().mockResolvedValue([]),
     createItem: vi.fn().mockResolvedValue({ id: 'vol-1' }),
     changeColumnValues: vi.fn().mockResolvedValue(undefined),
     getItems: vi.fn().mockResolvedValue([]),
@@ -325,5 +326,55 @@ describe('volunteer employer answers', () => {
     const s = setup({ att: { ...answered(), cancelled: true }, monday: { findItemByColumnValue: peopleLookup() } });
     await processAttendee(message, withSink(s.deps, sink));
     expect(sink.recordEmployerAnswer).not.toHaveBeenCalled();
+  });
+});
+
+describe('volunteer hours (#182)', () => {
+  const checkedIn = { ...existing, att: attendee({ checked_in: true }) };
+  const valuesWritten = (mondayClient: MondayClient) => (mondayClient.changeColumnValues as Mock).mock.calls[0]![2];
+
+  it('writes the event length to a blank Hours when the sign-up is Completed', async () => {
+    const { deps, mondayClient } = setup({ ...checkedIn, monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: 'Someone', vol_hours_col: '' })]) } });
+    await processAttendee(message, deps);
+    expect(mondayClient.getItems).toHaveBeenCalledWith(666, ['vol-9'], expect.arrayContaining(['vol_hours_col']));
+    expect(mondayClient.findItemsByColumnValues).toHaveBeenCalledWith(222, [{ columnId: 'name', value: 'Summit Volunteer Shift' }, { columnId: 'ev_date_col', value: '2026-10-31' }], ['ev_id_col']);
+    expect(valuesWritten(mondayClient)).toMatchObject({ vol_status_col: 'Completed', vol_hours_col: '2' });
+  });
+
+  it('writes Hours on a sign-up created already Completed', async () => {
+    const { deps, mondayClient } = setup({ att: attendee({ checked_in: true }) });
+    await processAttendee(message, deps);
+    expect((mondayClient.createItem as Mock).mock.calls.at(-1)![2]).toMatchObject({ vol_status_col: 'Completed', vol_hours_col: '2' });
+  });
+
+  it.each(['3', '0', '2.5'])('never overwrites Hours already on the item (%s), staff edits included', async (hours) => {
+    const { deps, mondayClient } = setup({ ...checkedIn, monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'Completed', vol_person_col: 'Someone', vol_hours_col: hours })]) } });
+    await processAttendee(message, deps);
+    expect(valuesWritten(mondayClient)).not.toHaveProperty('vol_hours_col');
+    expect(mondayClient.findItemsByColumnValues).not.toHaveBeenCalled();
+  });
+
+  it('writes no Hours before the sign-up is Completed', async () => {
+    const { deps, mondayClient } = setup({ ...existing, monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: '', vol_hours_col: '' })]) } });
+    await processAttendee(message, deps);
+    expect(valuesWritten(mondayClient)).not.toHaveProperty('vol_hours_col');
+    expect(mondayClient.findItemsByColumnValues).not.toHaveBeenCalled();
+  });
+
+  it('writes no Hours when the listing has no end', async () => {
+    const { deps, mondayClient } = setup({ ...checkedIn, monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: 'Someone', vol_hours_col: '' })]) } });
+    (deps.eventbriteClient.getEvent as Mock).mockResolvedValue({ ...event(), end: undefined });
+    await processAttendee(message, deps);
+    expect(valuesWritten(mondayClient)).not.toHaveProperty('vol_hours_col');
+  });
+
+  it('writes no Hours, and looks nothing up, with the Hours placeholder', async () => {
+    const cfg = testConfig();
+    cfg.attendeeSync.volunteers.hoursColumn = PLACEHOLDER_COLUMN_ID;
+    const { deps, mondayClient } = setup({ ...checkedIn, config: cfg, monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: 'Someone' })]) } });
+    await processAttendee(message, deps);
+    expect(valuesWritten(mondayClient)).not.toHaveProperty(PLACEHOLDER_COLUMN_ID);
+    expect(mondayClient.getItems).toHaveBeenCalledWith(666, ['vol-9'], expect.not.arrayContaining([PLACEHOLDER_COLUMN_ID]));
+    expect(mondayClient.findItemsByColumnValues).not.toHaveBeenCalled();
   });
 });

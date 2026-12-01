@@ -46,14 +46,20 @@ describe('D1AppTokenStore', () => {
     await expect(new D1AppTokenStore(env.DB, otherKey).get('sync')).rejects.toThrow(/could not decrypt/);
   });
 
-  it('fails closed without a valid key, and still reads a pre-encryption plaintext row', async () => {
+  it('fails closed without a valid key, and refuses a plaintext row', async () => {
     await expect(new D1AppTokenStore(env.DB, undefined).save(seed)).rejects.toThrow(/TOKEN_ENC_KEY/);
     await expect(new D1AppTokenStore(env.DB, 'not-a-key').save(seed)).rejects.toThrow(/TOKEN_ENC_KEY/);
     await env.DB.prepare(
       `INSERT INTO oauth_tokens (app, access_token, refresh_token, access_token_expires_at, authorized_user_id, status, version, updated_at)
        VALUES ('sync', 'plain-acc', 'plain-ref', '2026-10-30T12:00:00.000Z', '42', 'ok', 1, '2026-10-30T10:00:00.000Z')`
     ).run();
-    expect(await new D1AppTokenStore(env.DB, TEST_ENC_KEY).get('sync')).toMatchObject({ accessToken: 'plain-acc', refreshToken: 'plain-ref' });
+    await expect(new D1AppTokenStore(env.DB, TEST_ENC_KEY).get('sync')).rejects.toThrow(/not encrypted/);
+  });
+
+  it('refuses a row authorized by another Monday user', async () => {
+    await new D1AppTokenStore(env.DB, TEST_ENC_KEY).save(seed);
+    expect(await new D1AppTokenStore(env.DB, TEST_ENC_KEY, '42').get('sync')).toMatchObject({ accessToken: 'acc1' });
+    await expect(new D1AppTokenStore(env.DB, TEST_ENC_KEY, '43').get('sync')).rejects.toThrow(/another Monday user/);
   });
 
   it('only one of two leases wins', async () => {
