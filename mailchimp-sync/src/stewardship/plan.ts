@@ -182,6 +182,27 @@ function planWelcome(p: StewardshipPerson, o: StewardshipPlanOptions): Stewardsh
   return null;
 }
 
+// The order sends go in when maxSendsPerRun can't take them all: on-time sends (due on or after
+// today less catchUpDays) first, so a backlog can't push them late, then late ones by the soonest
+// day they stop going (a renewal at Member Until, welcome 1 welcomeMaxDaysLate days after Member
+// Since, any other on its due date). Clears count as on time. Stable otherwise; a sorted copy.
+export function sendOrder(
+  writes: readonly StewardshipWrite[],
+  o: Pick<StewardshipPlanOptions, 'today' | 'catchUpDays' | 'welcomeMaxDaysLate'>,
+): StewardshipWrite[] {
+  const normalFrom = addDays(o.today, -o.catchUpDays);
+  const limit = (w: StewardshipWrite): string => {
+    if (w.kind === 'clear' || w.due >= normalFrom) return '';
+    if (w.kind === 'renewal') return w.cycleKey;
+    if (w.stage === 'welcomeDayAfter') return addDays(w.cycleKey, o.welcomeMaxDaysLate);
+    return w.due;
+  };
+  return writes
+    .map((w) => ({ w, key: limit(w) }))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .map(({ w }) => w);
+}
+
 // The `formatGiftAmount(text) !== ''` rule of ../consumer/mapDonor.ts, copied to keep this file's
 // imports type-only; plan.test.ts holds the two in agreement. Unreadable text counts as no gift.
 export function hasGiftAmount(text: string): boolean {

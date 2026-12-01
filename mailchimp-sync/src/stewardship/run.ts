@@ -33,7 +33,7 @@ import { sandboxEmailBinding } from '../email/sandboxBinding';
 import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
 import { claimSend, markFailed, markSent, markWritten, releaseClaim, stuckSends, unwrittenSends, welcomeClaims, type SendKey } from '../db/stewardshipSends';
 import { advanceLastGoodDay, readLastGoodDay } from '../db/stewardshipState';
-import { addDays, isDate, planStewardship, windowFrom, type StewardshipPerson, type StewardshipWrite } from './plan';
+import { addDays, isDate, planStewardship, sendOrder, windowFrom, type StewardshipPerson, type StewardshipWrite } from './plan';
 import { renderStewardshipEmail, STEWARDSHIP_STAGES, type EmailValues, type StageKey } from './emails';
 import { formatGiftDollars, formatMemberUntil } from './format';
 import { sendStewardshipEmail } from './send';
@@ -274,9 +274,10 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   summary.skippedOptOut = skippedOptOut;
 
   // Clears always run (one label write each, bounded by the plan); sends get what the repairs
-  // left of maxSendsPerRun, in plan order, and the rest wait for tomorrow.
+  // left of maxSendsPerRun, on-time first and then late by soonest limit (plan.ts sendOrder), and
+  // the rest wait for tomorrow.
   let sendsLeft = Math.max(sendBudget, 0);
-  const work = writes.filter((w) => {
+  const work = sendOrder(writes, { today, catchUpDays, welcomeMaxDaysLate: p.welcomeMaxDaysLate }).filter((w) => {
     if (w.kind === 'clear' || w.stage === null) return true;
     if (sendsLeft === 0) return false;
     sendsLeft -= 1;

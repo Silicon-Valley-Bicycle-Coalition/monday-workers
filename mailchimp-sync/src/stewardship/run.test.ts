@@ -392,6 +392,16 @@ describe('runStewardship', () => {
     expect(email.send).not.toHaveBeenCalled();
   });
 
+  it('under the cap, sends an on-time email before a late one', async () => {
+    // Late: renewal 1 week before Member Until 12-05 was due 11-28, before today less catchUpDays.
+    // It comes first on the board; the on-time renewal (due today) still goes first.
+    const late: StewardshipPerson = { ...base, itemId: '8', email: 'late@x.org', memberUntil: '2026-12-05' };
+    const email = binding();
+    const summary = await runStewardship(gate('on'), deps(monday([late, base]), { email, settings: { ...settings, maxSendsPerRun: 1 } }));
+    expect(summary).toMatchObject({ sent: 1, deferred: 1, late: 0 });
+    expect(sentTo(email)).toEqual(['due@x.org']);
+  });
+
   it('runs every clear whatever the send cap, and caps only the sends', async () => {
     const m = monday([
       { ...base, itemId: '3', email: 'renewed@x.org', memberUntil: '2027-12-01', label: 'Renewal: day of' },

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { formatGiftAmount } from '../consumer/mapDonor';
-import { addDays, hasGiftAmount, planStewardship, windowFrom, type StewardshipPerson, type StewardshipPlan, type StewardshipPlanOptions } from './plan';
+import { addDays, hasGiftAmount, planStewardship, sendOrder, windowFrom, type StewardshipPerson, type StewardshipPlan, type StewardshipPlanOptions, type StewardshipWrite } from './plan';
 
 const LABELS = {
   welcomeDayAfter: 'Welcome: day after',
@@ -272,6 +272,25 @@ describe('catching up over a window', () => {
       person({ ...newMember, itemId: '2', memberSince: 'soon' }),
       person({ ...newMember, itemId: '3', memberSince: '2026-02-30' }),
     ], launch).writes).toEqual([]);
+  });
+});
+
+describe('sendOrder', () => {
+  const w = (itemId: string, kind: StewardshipWrite['kind'], stage: StewardshipWrite['stage'], cycleKey: string, due: string): StewardshipWrite => ({
+    itemId, email: '', label: '', kind, stage, cycleKey, due, firstName: '', lastGiftAmount: '', memberUntil: '',
+  });
+  const o = { today: '2026-12-01', catchUpDays: 2, welcomeMaxDaysLate: 60 };
+  it('puts on-time sends first, then late ones by soonest lateness limit, stable otherwise', () => {
+    const writes = [
+      w('lateRenewal', 'renewal', 'renewal1Week', '2026-12-20', '2026-11-13'), // limit 12-20 (Member Until)
+      w('onTime1', 'renewal', 'renewal3Weeks', '2026-12-22', '2026-12-01'),
+      w('lateWelcome', 'welcome', 'welcomeDayAfter', '2026-10-05', '2026-10-06'), // limit 12-04 (Member Since + 60)
+      w('clear', 'clear', null, '', ''),
+      w('onTime2', 'welcome', 'welcomeDayAfter', '2026-11-29', '2026-11-30'),
+      w('lateRenewal2', 'renewal', 'renewal3Weeks', '2026-12-03', '2026-11-12'), // limit 12-03
+    ];
+    expect(sendOrder(writes, o).map((x) => x.itemId)).toEqual(['onTime1', 'clear', 'onTime2', 'lateRenewal2', 'lateWelcome', 'lateRenewal']);
+    expect(writes[0]!.itemId).toBe('lateRenewal'); // not sorted in place
   });
 });
 
