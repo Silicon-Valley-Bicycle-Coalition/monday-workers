@@ -130,12 +130,22 @@ function isPlausibleEmail(email: string): boolean {
 // previously cached rendering of a page. Every authenticated, PII-bearing route sets this.
 const NO_STORE = 'private, no-store, max-age=0';
 
-// Shared by every authenticated route: resolves the session cookie to the donor item ids it
-// grants access to (and the address it signed in with), or null if there is no valid session.
-async function getSessionInfo(c: Context, deps: AppDeps): Promise<SessionInfo | null> {
+// The session the cookie names, whatever its scope, or null. Only the email-settings routes
+// (src/emailSettings/routes.ts) and getSessionInfo below read it: an 'email' session, opened by an
+// email's unsubscribe link, is good for those routes alone.
+export async function getEmailSession(c: Context, deps: AppDeps): Promise<SessionInfo | null> {
   const sessionToken = getCookie(c, SESSION_COOKIE);
   if (!sessionToken) return null;
   return deps.sessionStore.getSession(await sha256Hex(sessionToken), deps.now().toISOString());
+}
+
+// Shared by every authenticated route: resolves the session cookie to the donor item ids it
+// grants access to (and the address it signed in with), or null if there is no valid session.
+// An 'email'-scope session counts as none, so every route built on this (or getSessionDonorIds)
+// treats it as signed out, including routes added later.
+async function getSessionInfo(c: Context, deps: AppDeps): Promise<SessionInfo | null> {
+  const session = await getEmailSession(c, deps);
+  return session === null || session.scope !== 'full' ? null : session;
 }
 
 // The donor ids alone, for routes that don't need the address. Callers redirect to / (login) on null.
@@ -150,13 +160,13 @@ const noPeople = (donorItemIds: string[]): boolean => donorItemIds.length === 0;
 
 // Signs the browser in (link or code alike) and drops the request cookie: once either half of a
 // sign-in request has been used, the row it pointed at is claimed and the cookie unlocks nothing.
-function setSessionCookie(c: Context, sessionToken: string, deps: AppDeps): void {
+export function setSessionCookie(c: Context, sessionToken: string, deps: AppDeps, ttlHours: number = deps.config.auth.sessionTtlHours): void {
   setCookie(c, SESSION_COOKIE, sessionToken, {
     httpOnly: true,
     secure: true,
     sameSite: 'Lax',
     path: '/',
-    maxAge: deps.config.auth.sessionTtlHours * 3600,
+    maxAge: ttlHours * 3600,
   });
   deleteCookie(c, LOGIN_REQUEST_COOKIE, { secure: true, path: '/' });
 }

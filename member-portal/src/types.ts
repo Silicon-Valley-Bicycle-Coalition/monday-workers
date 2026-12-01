@@ -293,6 +293,9 @@ export interface Config {
     // single-use token in the same magic_link_tokens table. Validated to (0, 168].
     letterLinkTtlHours: number;
     sessionTtlHours: number;
+    // How long an email-settings session lasts: the one an email's unsubscribe link opens
+    // (src/emailSettings/). Short, because the link that opens it never expires.
+    emailSessionTtlHours: number;
     portalBaseUrl: string;
   };
   // Per-address login-email limits (issue GL#62), on top of the per-IP limiter. Only requests these

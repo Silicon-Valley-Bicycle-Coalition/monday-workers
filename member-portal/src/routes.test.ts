@@ -4,7 +4,7 @@ import { createApp } from './routes';
 import type { AppDeps } from './routes';
 import type { MondayClient } from './monday/client';
 import type { MagicLinkTokenStore } from './db/tokens';
-import type { SessionStore } from './db/sessions';
+import type { SessionScope, SessionStore } from './db/sessions';
 import type { LoginAttemptStore } from './db/loginAttempts';
 import type { EmailSender } from './email/types';
 import type { Config } from './types';
@@ -118,14 +118,14 @@ function inMemoryCodeFailureStore(failures: FailureLedger): CodeFailureStore {
 }
 
 function inMemorySessionStore(): SessionStore {
-  const rows = new Map<string, { donorItemIds: string[]; expiresAt: string; emailHash: string | null; orgGrants: OrgGrant[] }>();
+  const rows = new Map<string, { donorItemIds: string[]; expiresAt: string; emailHash: string | null; orgGrants: OrgGrant[]; scope: SessionScope; linkStage: string | null }>();
   return {
     async createSession(params) {
-      rows.set(params.sessionHash, { donorItemIds: params.donorItemIds, expiresAt: params.expiresAt, emailHash: params.emailHash, orgGrants: params.orgGrants });
+      rows.set(params.sessionHash, { donorItemIds: params.donorItemIds, expiresAt: params.expiresAt, emailHash: params.emailHash, orgGrants: params.orgGrants, scope: params.scope ?? 'full', linkStage: params.linkStage ?? null });
     },
     async getSession(sessionHash, nowISO) {
       const row = rows.get(sessionHash);
-      return !row || row.expiresAt <= nowISO ? null : { donorItemIds: row.donorItemIds, emailHash: row.emailHash, orgGrants: row.orgGrants };
+      return !row || row.expiresAt <= nowISO ? null : { donorItemIds: row.donorItemIds, emailHash: row.emailHash, orgGrants: row.orgGrants, scope: row.scope, linkStage: row.linkStage };
     },
     async deleteSession(sessionHash) {
       rows.delete(sessionHash);
@@ -284,7 +284,7 @@ function fakeMondayWithDonations(): MondayClient {
 const config: Config = {
   monday: { apiUrl: 'x', donorsBoardId: 1, donationsBoardId: 2, organizationsBoardId: 3, volunteersBoardId: null, columns: {} as never },
   email: { fromAddress: 'a@example.org', fromName: 'Test', logoUrl: 'https://example.org/email/logo.png' },
-  auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, portalBaseUrl: 'https://portal.example.org' },
+  auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, emailSessionTtlHours: 1, portalBaseUrl: 'https://portal.example.org' },
   rateLimit: { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, codeFailuresPerAddressDaily: 10, attemptRetentionHours: 24 },
   taxLetter: {
     orgLegalName: 'SVBC',
@@ -4619,5 +4619,51 @@ describe('sandbox test accounts', () => {
       expect(res.status).toBe(200);
       expect(res.headers.get('Set-Cookie') ?? '').not.toContain('__Host-session=');
     });
+  });
+});
+
+describe('email-scope sessions (an email link) are signed out everywhere else', () => {
+  async function emailSession() {
+    const sessionStore = inMemorySessionStore();
+    await sessionStore.createSession({ sessionHash: await sha256Hex('email-link-session'), donorItemIds: ['donor-1'], expiresAt: '2026-08-22T01:00:00.000Z', emailHash: null, orgGrants: [], scope: 'email', linkStage: null });
+    return { app: createApp(makeDeps({ sessionStore })), sessionStore, cookie: '__Host-session=email-link-session' };
+  }
+
+  it.each([
+    ['/en/portal', '/'],
+    ['/en/portal/giving', '/?next=%2Fen%2Fportal%2Fgiving'],
+    ['/en/portal/events', '/?next=%2Fen%2Fportal%2Fevents'],
+    ['/en/portal/volunteering', '/?next=%2Fen%2Fportal%2Fvolunteering'],
+    ['/en/portal/info', '/?next=%2Fen%2Fportal%2Finfo'],
+    ['/en/portal/letters/donor-1/2025', '/?next=%2Fen%2Fportal%2Fletters%2Fdonor-1%2F2025'],
+    ['/en/portal/pledges', '/?next=%2Fen%2Fportal%2Fpledges'],
+    ['/en/portal/matching-gifts', '/?next=%2Fen%2Fportal%2Fmatching-gifts'],
+    ['/en/portal/org/77', '/?next=%2Fen%2Fportal%2Forg%2F77'],
+  ])('GET %s redirects to sign-in', async (path, location) => {
+    const { app, cookie } = await emailSession();
+    const res = await app.request(path, { headers: { Cookie: cookie }, redirect: 'manual' });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(location);
+  });
+
+  it.each(['/en/portal/change-request', '/en/portal/change-request/preferences', '/en/portal/card/donor-1/regenerate'])('POST %s redirects to sign-in and changes nothing', async (path) => {
+    const sessionStore = inMemorySessionStore();
+    await sessionStore.createSession({ sessionHash: await sha256Hex('email-link-session'), donorItemIds: ['donor-1'], expiresAt: '2026-08-22T01:00:00.000Z', emailHash: null, orgGrants: [], scope: 'email', linkStage: null });
+    const deps = makeDeps({ sessionStore });
+    const res = await createApp(deps).request(path, {
+      method: 'POST', redirect: 'manual',
+      headers: { ...SAME_ORIGIN, Cookie: '__Host-session=email-link-session', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ donorItemId: 'donor-1', smsOptOut: 'yes', field: 'phone', newValue: '555' }),
+    });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/');
+    expect(deps.changeQueue.send).not.toHaveBeenCalled();
+  });
+
+  it('POST /logout ends it', async () => {
+    const { app, sessionStore, cookie } = await emailSession();
+    const res = await app.request('/logout', { method: 'POST', headers: { ...SAME_ORIGIN, Cookie: cookie } });
+    expect(res.status).toBe(302);
+    expect(await sessionStore.getSession(await sha256Hex('email-link-session'), '2026-08-22T00:00:00.000Z')).toBeNull();
   });
 });

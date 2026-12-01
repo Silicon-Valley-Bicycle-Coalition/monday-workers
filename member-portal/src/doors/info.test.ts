@@ -133,7 +133,7 @@ describe('loadInfoDoor', () => {
     const verifiedEmailStore = { recordVerified: vi.fn(), verifiedFor: vi.fn(async () => new Set<string>()) };
     const config = { changeRequests: { boardId: null } };
     const result = await loadInfoDoor(
-      { donorItemIds: ['donor-1'], emailHash: null, orgGrants: [] },
+      { donorItemIds: ['donor-1'], emailHash: null, orgGrants: [], scope: 'full', linkStage: null },
       { monday, verifiedEmailStore, config } as never,
       'off'
     );
