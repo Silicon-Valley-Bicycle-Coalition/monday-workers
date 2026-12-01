@@ -15,6 +15,9 @@ Worker:
   ([docs/manual/06-ci-and-deploy.md](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token)).
   This subject posts again whenever its list of differences changes.
 
+It also warns before the **Mailchimp plan's limits** (contacts, a sudden jump in contacts, and
+monthly sends): see [Mailchimp usage](#mailchimp-usage).
+
 It posts when a check goes bad, once a day while it stays bad, and once when it recovers. Every
 Monday's 16:40 UTC run posts a one-line heartbeat; if that stops arriving, the watchdog itself is
 down. Errors inside Workers are not this Worker's job: Workers Issues automations cover them
@@ -47,6 +50,27 @@ The data can lose the odd row, so one missing run never alerts on its own.
 daily. If the data has no run of any watched Worker or of the watchdog itself (`selfScript`) in the
 last 2 h, every cron subject is "check failed" (logged, not posted) instead of "no run".
 
+## Mailchimp usage
+
+The `mailchimp` block in `config/svbc.json` describes the Mailchimp plan, and three subjects warn
+before its limits, read from `mailchimp-sync`'s `UsageReport` entrypoint (that README, "Usage
+report"):
+
+- `mailchimp:contacts`: the billed count reaches `warnPercent` of `limit`. `basis` says what is
+  billed: `subscribed` on Legacy Monthly, `contacts` (subscribed + unsubscribed + non-subscribed)
+  on Essentials, Standard and Premium.
+- `mailchimp:jump`: the count rose by more than `jumpPerRun` since the previous hourly run, the
+  sign of an import or a bulk resubscribe. It clears on the next run unless the count keeps
+  climbing. The previous count is `mailchimp:last-count` in `STATE`.
+- `mailchimp:sends`: campaign emails sent this month reach `sendWarnPercent` of
+  `monthlySendLimit`. Only when `monthlySendLimit` isn't null (Legacy Monthly has no limit).
+
+**When the plan changes, change the block and redeploy.** On Legacy Monthly the `limit` is the
+current tier's top (it moves up a tier on its own, so the alert means "the bill is about to rise").
+For Standard at 20,001–25,000 it would be `"basis": "contacts", "limit": 25000,
+"monthlySendLimit": 300000` (12 times the contact limit). The sandbox config has no `mailchimp`
+block.
+
 ## Bindings and secrets
 
 - `FLAGS`: the production `FLAGS` KV namespace, read only.
@@ -57,6 +81,9 @@ last 2 h, every cron subject is "check failed" (logged, not posted) instead of "
   Workers Scripts Read, plus Workers Routes Read on the `bikesiliconvalley.org` zone. Without
   the last two, `domains:` is "check failed" (logged, not posted).
 - `SLACK_WEBHOOK_URL` (secret): the private staff channel's incoming webhook.
+- `MAILCHIMP_USAGE`: service binding to `mailchimp-sync`'s `UsageReport` entrypoint
+  (`svbc-mailchimp-sync-sandbox` in the sandbox, unused there). Without it, every `mailchimp:`
+  subject is "check failed".
 
 No write switch: it writes nothing to Monday. The sandbox environment has no crons and never
 posts to Slack. Run it by hand to see what it would say.

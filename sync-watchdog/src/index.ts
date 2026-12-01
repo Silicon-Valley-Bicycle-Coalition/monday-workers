@@ -20,6 +20,7 @@ export default {
       slackWebhookUrl: env.SLACK_WEBHOOK_URL,
       now: new Date(controller.scheduledTime),
       environment: environmentOf(env),
+      mailchimpUsage: env.MAILCHIMP_USAGE,
     });
   },
 } satisfies ExportedHandler<Env>;

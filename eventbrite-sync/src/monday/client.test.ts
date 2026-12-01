@@ -39,6 +39,24 @@ describe('HttpMondayClient', () => {
     expect(sent(3).query).not.toContain('create_labels_if_missing');
   });
 
+  it('finds every item matching all the column values, with the requested columns, across pages', async () => {
+    const raw = (id: string) => ({ id, name: 'Valet', state: 'active', column_values: [{ id: 'eb', text: id, value: `"${id}"` }] });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ data: { items_page_by_column_values: { cursor: 'c1', items: [raw('1')] } } }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ data: { next_items_page: { cursor: null, items: [raw('2')] } } }) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const items = await newClient().findItemsByColumnValues(222, [{ columnId: 'name', value: 'Valet' }, { columnId: 'date', value: '2026-06-13' }], ['eb']);
+
+    expect(items.map((i) => [i.id, i.columns.eb])).toEqual([['1', '1'], ['2', '2']]);
+    const first = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
+    expect(first.variables).toMatchObject({
+      boardId: 222, columnIds: ['eb'],
+      columns: [{ column_id: 'name', column_values: ['Valet'] }, { column_id: 'date', column_values: ['2026-06-13'] }],
+    });
+    expect(JSON.parse(fetchMock.mock.calls[1]![1].body as string).variables).toMatchObject({ cursor: 'c1', columnIds: ['eb'] });
+  });
+
   it('finds an item by column value', async () => {
     const fetchMock = mockFetchOnce({
       data: { items_page_by_column_values: { items: [{ id: '123' }] } },

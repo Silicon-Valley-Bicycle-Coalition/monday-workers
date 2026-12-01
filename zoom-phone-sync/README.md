@@ -31,6 +31,9 @@ People, 70% of current members.
   `crypto.subtle.verify` (constant time) and rejects timestamps more than 5 minutes off, both with
   401, before anything else, the `endpoint.url_validation` answer included (an unsigned one would
   be an HMAC oracle for forging signatures). A signed delivery skips the per-IP rate limiter.
+  Bodies over 256 KB get 413 (Content-Length checked, and the read itself capped), and a request
+  that can't verify on its headers alone is rate limited before its body is read
+  (`src/rateLimit.ts`).
 * Ingest filter (`src/webhook/parse.ts`): drops internal calls, staff lines outside
   `zoom.includeUsers` or in `zoom.excludeUsers` (matched by Zoom user id, email or extension),
   events with no external E.164 number, and other Zoom accounts when `zoom.accountId` is set.

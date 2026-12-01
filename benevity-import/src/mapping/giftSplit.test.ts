@@ -73,6 +73,17 @@ describe('splitRowIntoGifts', () => {
     expect(matchGift.columnValues[config.benevityImport.donationsColumns.transactionId]).toBe('TXN001-match');
   });
 
+  it('prefixes an item name that would read as a formula in a spreadsheet export', () => {
+    const gifts = splitRowIntoGifts(
+      { row: fakeRow({ donorFirstName: '=HYPERLINK("x")', company: '@Acme' }), disbursementPeriodEnding: '2025-12-16', organizationItemId: '99', personItemId: '5' },
+      fakeConfig()
+    );
+    expect(gifts.map((g) => g.itemName)).toEqual([
+      `'=HYPERLINK("x") Rivera - Donation 2025-12-06 (Benevity)`,
+      `'@Acme - Employer Matching =HYPERLINK("x") Rivera 2025-12-06`,
+    ]);
+  });
+
   it('produces only the employee gift when there is no match amount', () => {
     const gifts = splitRowIntoGifts(
       { row: fakeRow({ matchAmount: 0 }), disbursementPeriodEnding: '2025-12-16', organizationItemId: '99', personItemId: '5' },

@@ -253,7 +253,12 @@ export interface EventbriteSyncConfig {
       // When the listing runs ("8:00 AM–12:00 PM"), which tells two same-named shift listings apart
       // (#5). The placeholder writes nothing, and doesn't count toward volunteerBoardMode.
       shiftTimeColumn: string;
+      // The board's Hours (numbers): the event's scheduled length, written once on a Completed sign-up
+      // whose Hours is blank (#182). The placeholder writes nothing.
+      hoursColumn: string;
     };
+    // The most hours credited for each Pacific calendar day a volunteer event spans (#182).
+    volunteerHoursCapPerDay: number;
     // Eventbrite events too large for Monday's two-way link (cell_limit_exceeded); no registrants link.
     registrantsLinkExcludedEventIds: string[];
     // The class email send page. pageUrl is the page's https URL (null until deployed);

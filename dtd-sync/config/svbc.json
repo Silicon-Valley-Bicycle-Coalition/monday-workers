@@ -22,7 +22,7 @@
     "newMatchingCompanies": "REPLACE_WITH_COLUMN_ID", "firstTimeMatchedDonors": "REPLACE_WITH_COLUMN_ID", "asOf": "REPLACE_WITH_COLUMN_ID"
   },
   "push": {
-    "giftTypes": ["Donation", "Event Ticket"],
+    "giftTypes": ["Donation", "Event Ticket", "Board Donations"],
     "excludeGiftTypes": ["Matching Donation", "Sponsorship", "Grants", "Contracts", "Membership"],
     "receivedStatus": "Received",
     "windowDays": 30,

@@ -214,3 +214,33 @@ describe('config split: the People (Historical) board', () => {
     }
   });
 });
+
+describe('config split: stewardship labels', () => {
+  it('production stewardship sends from membership@ with no sandbox sink, unsubscribing on its own domain', () => {
+    // Launched 2026-11-30 (issue 21). Turn the emails off with send: false, never by nulling the
+    // block: that would 404 every unsubscribe link already delivered.
+    const s = (production as { stewardship: { send: boolean; columns: { memberEmailsOff: string }; email: { from: string; sandboxSink: string | null; unsubscribeBaseUrl: string } } }).stewardship;
+    expect(s.send).toBe(true);
+    expect(s.email.from).toBe('membership@bikesiliconvalley.org');
+    expect(s.email.sandboxSink).toBeNull();
+    expect(s.email.unsubscribeBaseUrl).toBe('https://email.bikesiliconvalley.org');
+    expect(s.columns.memberEmailsOff).toBe('boolean_mm9ky1vc');
+  });
+});
+
+describe('config split: the stewardship email sink', () => {
+  const SINK = 'sandbox@bikesiliconvalley.org';
+
+  it('the sandbox EMAIL binding is locked to exactly the configured sink, and production is not restricted', () => {
+    const sandboxSink = (sandbox as { stewardship: { email: { sandboxSink: string | null } } }).stewardship.email.sandboxSink;
+    expect(sandboxSink).toBe(SINK);
+    expect(sandboxEnv.send_email).toEqual([{ name: 'EMAIL', allowed_destination_addresses: [sandboxSink] }]);
+    expect(wrangler.send_email).toEqual([{ name: 'EMAIL' }]);
+    expect(JSON.stringify(wrangler.send_email)).not.toContain('allowed_destination_addresses');
+  });
+
+  it('production never names a sandbox sink', () => {
+    const prod = (production as { stewardship: { email?: { sandboxSink: string | null } } | null }).stewardship;
+    if (prod !== null) expect(prod.email?.sandboxSink).toBeNull();
+  });
+});

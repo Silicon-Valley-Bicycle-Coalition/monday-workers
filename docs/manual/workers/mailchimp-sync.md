@@ -52,7 +52,7 @@ the Worker's own writes come back as events.
 |---|---|
 | `5 * * * *` (hourly) | **Consent sync:** sets Personal, Household and Work Email Consent to Mailchimp's status (Subscribed, Unsubscribed, Cleaned, Not in Mailchimp). Then the **Mailchimp Profile and Email Preferences links** (on in production), and the **Employer field** on Mailchimp profiles handed to impact-attribution as proposed employers (on since 2026-11-20) |
 | `20 * * * *` (hourly) | **Journey send log:** logs Customer Journey sends as timeline entries on People. Off in production (`journeyLog: null`) |
-| `0 15 * * *` (daily) | `renewal-due` tag (Member Until within 28 days, Pacific time), Campaigns board reconcile (skips itself with no board), and stewardship labels when configured |
+| `0 15 * * *` (daily) | `renewal-due` tag (Member Until within 28 days, Pacific time), Campaigns board reconcile (skips itself with no board), and the stewardship emails when configured |
 
 Consent sync rules: archived, pending, transactional and absent addresses never become sendable.
 Changes to Unsubscribed or Cleaned are always written. Changes toward Subscribed or Not in
@@ -60,16 +60,20 @@ Mailchimp are capped at `consent.maxChangesPerRun` (500); over the cap, those ar
 alert fires. A short or changing Mailchimp read writes nothing. Writes stop 12 minutes into the
 run so Cloudflare's 15-minute limit never cancels it silently; the next hour continues.
 
-### Stewardship labels
+### Stewardship emails
 
-When `stewardship` is configured, the daily cron sets the Stewardship Email status on People
+When `stewardship` is configured, the daily cron sends the two welcome emails and three renewal
+reminders itself, through Cloudflare Email Service, from Silicon Valley Bicycle Coalition
+<membership@bikesiliconvalley.org>. It then sets the 🔒 Stewardship Email status on People
 (`Welcome: day after`, `Welcome: 3 weeks`, `Renewal: 3 weeks before`, `Renewal: 1 week before`,
-`Renewal: day of`). A Monday automation per label enrolls the person in a monday CRM Sequence,
-which sends the email. Someone with a blank or zero Last Gift Amount gets no welcome or renewal
-label (volunteering also earns a membership). It checks Mailchimp first: only `subscribed`, and for renewals the
-Renewal Reminders interest and no `renewal-opt-out`. Production has no `stewardship` block yet;
-do not add one until the Sequences and automations exist, or people will miss emails. Setup:
-[stewardship sequences runbook](../../runbooks/stewardship-sequences.md).
+`Renewal: day of`) and adds a timeline entry. The D1 table `stewardship_sends` keeps anyone from
+getting the same email twice. Someone with a blank or zero Last Gift Amount gets no email
+(volunteering also earns a membership). **Member Emails Off** and Do Not Solicit stop them;
+Mailchimp status does not. Every email has an "Unsubscribe from member emails" link
+(`email.bikesiliconvalley.org`) that ticks Member Emails Off and leaves the newsletter alone.
+`scripts/seed-member-emails-off.mjs` ticks it once for people who opted out of renewal reminders.
+Production has no `stewardship` block yet; setup is in the
+[stewardship emails runbook](../../runbooks/stewardship-emails.md).
 
 ### Retries and dead letters
 
@@ -88,6 +92,7 @@ member hashes (never an address), and posts to Slack if `SLACK_WEBHOOK_URL` is s
 | `campaign_items` | Mailchimp interest → Campaigns item |
 | `dns_unsubscribes` | Audit trail of Do Not Solicit unsubscribes. Never clear it |
 | `journey_sends`, `journey_email_counts` | Journey send log |
+| `stewardship_sends` | One row per stewardship email: item, stage, cycle, state. The never-twice guard |
 
 ## Monday boards and columns
 
@@ -201,7 +206,7 @@ npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
 
 - [`mailchimp-sync/README.md`](../../../mailchimp-sync/README.md), especially [Consent columns](../../../mailchimp-sync/README.md#consent-columns), [Do Not Solicit](../../../mailchimp-sync/README.md#do-not-solicit), [Dead letters](../../../mailchimp-sync/README.md#dead-letters) and [Resetting for new board ids](../../../mailchimp-sync/README.md#resetting-for-new-board-ids).
 - [UAT script](../../uat/mailchimp-sync.md).
-- [Stewardship sequences runbook](../../runbooks/stewardship-sequences.md).
+- [Stewardship emails runbook](../../runbooks/stewardship-emails.md).
 - Design specs: [mailchimp-sync](../../superpowers/specs/2026-08-26-mailchimp-sync-design.md), [consent columns](../../superpowers/specs/2026-11-16-mailchimp-consent-columns-design.md), [Journey send log](../../superpowers/specs/2026-11-18-mailchimp-journey-send-log-design.md).
 - [`donation-rollups`](donation-rollups.md), which keeps the totals and Has Active Recurring Gift this Worker reads.
 - [Operations](../07-operations.md), [Troubleshooting](../08-troubleshooting.md).

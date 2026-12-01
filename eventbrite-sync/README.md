@@ -263,9 +263,11 @@ request (a column value it won't take, a column, board or item id that doesn't e
 (order, event or attendee) is marked `failed` with the error prefixed `not retried: ` and the
 message is acked. An attendee whose event failed either way is marked `failed` too ("event … failed
 without retry" or "not found in Eventbrite"), rather than re-requesting the event on every retry
-for four days. A rejected token (401/403), Monday's `UserUnauthorizedException` (also its
-answer for a deleted board), rate limits and 5xx still retry, since fixing the secret or the
-config heals the whole backlog. To find those: `… where error like 'not retried%'`. To find
+for four days. An Eventbrite 403 (the token was accepted but refused that one event or order) is
+not retried either. A rejected token (Eventbrite 401, Monday 401/403), Monday's
+`UserUnauthorizedException` (also its answer for a deleted board), rate limits and 5xx still
+retry, since fixing the secret or the config heals the whole backlog. Error text from Monday or
+Eventbrite has email addresses replaced (`src/logSafe.ts`) before it is logged or stored. To find those: `… where error like 'not retried%'`. To find
 dead orders:
 `select order_id, event_id, error, received_at from orders where error like 'dead-lettered%'`.
 Re-drive by re-running `scripts/backfill-orders.mjs` for the affected event once the cause is
@@ -634,7 +636,8 @@ listing's own Events item on create and is never written again), **Eventbrite Li
 **Eventbrite Attendee ID**, **Attendee Name**, **Attendee Email**, **Shift** (the
 attendee's `ticket_class_name`, e.g. "Shift 2"; `ticketTypeColumn`, optional: the placeholder
 writes nothing), **Phone Number** (same rules as Attendee Phone on Event Registrations; `attendeePhoneColumn`,
-optional too), **Shift Time** (`shiftTimeColumn`, optional too; see below), plus the existing Job, Date, Status, Historical and Volunteer (People) link.
+optional too), **Shift Time** (`shiftTimeColumn`, optional too; see below), **Hours** (`hoursColumn`, the board's existing
+Hours, optional too; see below), plus the existing Job, Date, Status, Historical and Volunteer (People) link.
 Status maps Registered to RSVP, Attended to Completed and Canceled (canceled or refunded in
 Eventbrite) to Canceled; staff No-Show, Prospect and Confirmed are kept. A canceled row is kept,
 never deleted, so a count of people must leave out Canceled and count attendee ids, not emails:
@@ -679,6 +682,19 @@ same name and date, which the by-event views show as one section, so this is wha
 `8:00 AM`. A time changed in Eventbrite reaches a row on that attendee's next delivery; `scripts/backfill-attendees.mjs`
 fills older rows. The setup script doesn't edit an existing view: add the column by hand. Design:
 [`docs/superpowers/specs/2026-11-24-volunteer-shift-time-design.md`](../docs/superpowers/specs/2026-11-24-volunteer-shift-time-design.md).
+
+**Hours** ([#182](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/182)) is filled once, when a
+sign-up becomes Completed and its Hours is blank: the whole event's scheduled length, since Eventbrite records check-ins
+but not check-outs. The event is every volunteer listing with the same name and Pacific date (each shift is its own
+listing), earliest start to latest end, so a volunteer on one shift is credited the whole event. The sync finds those
+listings by their Events items (same name and Date) and confirms each against Eventbrite (`src/consumer/eventHours.ts`).
+At most `attendeeSync.volunteerHoursCapPerDay` (8) hours for each Pacific day the event spans; a listing with no end
+gets none (`src/mapping/volunteerHours.ts`). Monday is the record: the sync never overwrites Hours already there, a
+staff correction or a 0 included, so Hours carries no read-only marker. Two tickets for one event are credited twice.
+`scripts/backfill-volunteer-hours.mjs` fills past Completed sign-ups the same way (`MONDAY_API_TOKEN` and
+`EVENTBRITE_PRIVATE_TOKEN`; dry run by default, `--apply`, `--env sandbox`, `--limit`, `--pause-ms`), re-reading each
+item's Hours just before writing. Hours feeds the member portal's volunteer totals and organizations' year-end
+statements, so both rise after it runs.
 
 **Completed by event** is production's first tab, the same layout for past events: Completed with an Event,
 newest first. It was Completed hours until 2026-11-24, changed by hand on that board only; the setup script

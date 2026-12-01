@@ -1,0 +1,279 @@
+# Stewardship emails sent by mailchimp-sync
+
+The two welcome emails and three renewal reminders, sent by the `mailchimp-sync` Worker through
+Cloudflare Email Service as **Silicon Valley Bicycle Coalition <membership@bikesiliconvalley.org>**.
+Who gets which email and when: `mailchimp-sync/README.md`, "Stewardship emails". Design:
+`docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md`.
+
+The old path, `docs/runbooks/stewardship-sequences.md`, is this file. The monday CRM Sequences it
+described are retired (step 12).
+
+Copy: Felicia's Google Doc "2026 Donor Stewardship Email Sequences" (approved 2026-11-19). The copy
+now lives in one place, one Markdown file per email in `mailchimp-sync/src/stewardship/copy/`, which
+staff can read and propose changes to on GitHub (how: `copy/README.md`); the Google Doc is history.
+The staff page, `https://email.bikesiliconvalley.org/stewardship/emails`, shows each email, who gets
+it and when, and its copy version. `scripts/build-stewardship-emails.mjs` renders previews with sample
+values into `docs/email-branding/stewardship/`. Photos are cropped and hosted
+at `https://images.bikesiliconvalley.org/email/` (the R2 bucket `svbc-email-images`, `r2.dev` off). Names
+end in a hash of the file and are cached for a year, so a new photo gets a new name. They are 1120 px wide (2x the email) and cut from the originals Felicia sent on 2026-11-30. Each email
+has one photo, chosen for people seen close up rather than from behind (Clarrissa's review, 2026-11-30).
+
+## Why the Worker sends
+
+monday Sequences wrote a bare `From: membership@bikesiliconvalley.org` with no display name, and
+neither Gmail's "Send mail as" nor the Sequence editor could set one (tested 2026-11-25). The Worker
+sets the name itself. It also keeps a ledger, so no one gets the same email twice, and gives members
+a link that stops member emails without touching the newsletter.
+
+## Where things stand
+
+- [x] Worker code in `mailchimp-sync/src/stewardship`, ledger migration `0010`, the unsubscribe
+      page, the sandbox lock on the `send_email` binding.
+- [x] Setup steps 1–9, done 2026-11-30: zone backed up (`monday-migration/backup/`), apex
+      onboarded (only `cf-bounce` records added; apex MX, SPF and `_dmarc` unchanged), SBFM skip
+      rule, secret in both environments, Member Emails Off on both People boards
+      (`boolean_mm9ky1vc` on People), seed applied (278 ticked: 414 tagged, 136 with no People
+      item), Felicia approved the copy.
+- [x] Sandbox run 2026-11-30, from main at PR 172: 15 sent to the sink, all `written`. Worker mail
+      passes SPF (`bounces@cf-bounce.bikesiliconvalley.org`), DKIM (`d=bikesiliconvalley.org`,
+      selector `cf-bounce`) and DMARC at Gmail.
+- [ ] Production `stewardship` block (step 10): set by the launch PR. The first sends go out at the
+      next 15:00 UTC run after it deploys.
+- [ ] Retire the Sequences (step 12).
+- [ ] Staff audit and opt-out hardening (PR after 176): apply migration `0011`, then the steps in
+      "After the audit changes" below.
+
+## After the audit changes
+
+The Markdown copy, staff page, saved opt-outs, bounce skips, suppression handling and renewal credit.
+
+1. **Apply migration `0011`** before deploying the build that uses it (the unsubscribe page writes
+   to the new table):
+   ```sh
+   npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
+   npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
+   ```
+2. **Timeline activity** (done 2026-11-30). Monday can't rename a custom activity (no API mutation,
+   and the UI offers only delete), so a new one, **Member email** (`daf5d009-326a-4abd-be29-eaeec741430c`),
+   was created and `stewardship.timelineActivityId` points at it in both configs. Entries made before
+   this deploy stay under **Mailchimp email** (`8a429b81-…`), which the Journey send log (`journeyLog`,
+   off) still uses. Don't delete it: that may remove those entries.
+3. **Leave Cloudflare's "Drop suppressed recipients" off** for `bikesiliconvalley.org` (Email Sending >
+   the domain > Settings; checked off 2026-11-30 through the API, `drop_suppressed_recipients: false`,
+   on `mail.bikesiliconvalley.org` too). Off, a suppressed address makes the send throw `E_RECIPIENT_SUPPRESSED`,
+   which the Worker records as "Not delivered" on the person's timeline. On, the send would look
+   successful and nobody would know.
+4. **Check the unsubscribe headers are DKIM-signed.** Gmail's own unsubscribe button needs
+   `List-Unsubscribe` and `List-Unsubscribe-Post` covered by the signature, and Cloudflare's docs
+   don't say whether they are. Open a sandbox email in Gmail, **Show original**, and find the
+   `DKIM-Signature` header with `d=bikesiliconvalley.org`: its `h=` list must include
+   `list-unsubscribe` and `list-unsubscribe-post`. If not, raise it with Cloudflare; the footer link
+   still works either way.
+5. **"Needs data" view on People** (done 2026-11-30: **Needs data: no gift**, view `294698310` on
+   production People) for members the emails skip for having no gift: Membership Status is Active,
+   Member Type is New, Last Gift Amount is empty, newest Member Since first. A gift of $0 isn't
+   caught by the filter but is skipped too. The daily log's
+   `skippedNoGift` counts them (193 of 222 skipped on 2026-11-24 were New); the view lets staff fix
+   the records instead of reading logs.
+
+## What reaches Monday
+
+On the person's timeline (Emails & Activities), each entry dated when it happened:
+
+| Entry | When |
+|---|---|
+| The email's subject, summary the email's name | Sent. The content gives the preview line, the gift amount or Member Until it was filled with, the copy version, and a link to the email on the staff page ("the copy has changed since" when it has). |
+| Not delivered: *subject* | Cloudflare refused the address (it bounced or marked an earlier email as spam). Check the address. Never retried. |
+| Unsubscribed from member emails | The person used an email's unsubscribe link; names which email. Member Emails Off is ticked. |
+| Renewed after a reminder | Member Until moved on after at least one reminder; names the last one. |
+
+On People: the 🔒 Stewardship Email label (the last email, cleared after a renewal) and Member Emails
+Off. Opens are not tracked (Apple Mail's privacy protection makes them meaningless) and clicks are in
+Google Analytics by `utm_campaign`.
+
+Totals by email, from D1 (from `mailchimp-sync/`):
+
+```sh
+npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT stage, count(*) AS sent, sum(renewed_at IS NOT NULL) AS renewed_after, sum(error = 'E_RECIPIENT_SUPPRESSED') AS suppressed FROM stewardship_sends WHERE created_at >= date('now', '-90 days') GROUP BY stage"
+npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT coalesce(stage, 'unknown') AS from_email, count(*) AS unsubscribed FROM stewardship_unsubscribes WHERE requested_at >= date('now', '-90 days') GROUP BY stage"
+```
+
+`renewed_after` credits every reminder a renewing person got, so the stages overlap; a person counts
+once per renewal in the timeline entries.
+
+## Setup, in order
+
+Do these before the first send. Steps 1–4 touch the `bikesiliconvalley.org` zone and need Cloudflare
+access. SVBC's mail is Google Workspace with DMARC `p=reject; adkim=s; aspf=s`, so a change to the
+apex MX, SPF or `_dmarc` records can bounce staff mail.
+
+1. **Back up the DNS zone** for `bikesiliconvalley.org`. Export it and keep the file.
+2. **Onboard `bikesiliconvalley.org` in Cloudflare Email Sending.** Today only
+   `mail.bikesiliconvalley.org` is onboarded (`member-portal`, `report-digests`). The new records
+   go on `cf-bounce` and a DKIM selector. Compare the zone with the backup afterwards: the apex MX,
+   apex SPF and `_dmarc` records must be **unchanged**.
+3. **Send a test** from `membership@bikesiliconvalley.org` to a Gmail and an iCloud address. In the
+   message source, SPF, DKIM (`d=bikesiliconvalley.org`) and DMARC must all pass.
+4. **Custom domain `email.bikesiliconvalley.org`** for the unsubscribe page.
+   - Check no DNS record exists at `email.bikesiliconvalley.org` (none on 2026-11-29). A Custom Domain
+     can't be created over one.
+   - Merging to `main` triggers a production deploy once the CI deploy tokens exist. That deploy
+     creates the custom domain from `wrangler.jsonc`. It serves 404 until `stewardship` is configured.
+   - Add `email.bikesiliconvalley.org` to the Bot Fight / SBFM skip rule, so mail providers' one-click
+     POSTs aren't challenged (the ids are in the project memory note "Cloudflare zone SBFM skip
+     rule"). Without it the zone challenges every non-browser client.
+5. **Set the secret:** `cd mailchimp-sync && npx wrangler secret put STEWARDSHIP_UNSUBSCRIBE_SECRET`
+   (and again with `--env sandbox`). Use a long random value. Without it the unsubscribe page
+   answers 503 to everyone and the run logs `stewardship-no-secret`.
+6. **Add Member Emails Off** to People: a checkbox, staff-editable. Don't mark it 🔒: staff and the
+   member portal both set it, so it is deliberately not in `MARKED_COLUMNS`. Then, from
+   `people-reclassification/`, copy it to People (Historical):
+   `node scripts/match-people-columns.mjs --config config/svbc.json --apply`. Without it
+   `people-reclassification` refuses every move. Put the new column id in `stewardship.columns.memberEmailsOff`.
+   Production People is `18437909781`; sandbox has `boolean_mm9knsht`.
+7. **Apply migration `0010`** (the `stewardship_sends` ledger):
+   ```sh
+   npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
+   npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
+   ```
+8. **Seed Member Emails Off** for people who opted out of renewal reminders in Salesforce. They carry
+   the Mailchimp tag `renewal-opt-out` (`renewal-opt-out.mjs` tagged every one, and also unticked
+   their Renewal Reminders). The script reads the tag only: Mailchimp returns Renewal Reminders on
+   every member, unticked for nearly everyone who isn't an active member, so the interest would tick
+   thousands. That was a member-mail opt-out, so the box must be ticked before the first send.
+
+   The script reads the board and columns from the config's `stewardship` block, and
+   `config/svbc.json` has none yet. Copy `config/svbc.json` to a scratch file **outside the repo**
+   (say `~/stewardship-seed.json`), put the step 10 block in it with the real `memberEmailsOff` id,
+   and pass that. Don't edit `config/svbc.json` for this. From `mailchimp-sync/`, with
+   `MAILCHIMP_API_KEY` and `MONDAY_API_TOKEN` in the shell:
+   ```sh
+   node scripts/seed-member-emails-off.mjs --config ~/stewardship-seed.json            # dry run
+   node scripts/seed-member-emails-off.mjs --config ~/stewardship-seed.json --apply
+   ```
+   The dry run prints counts only. Expect about **137** tagged addresses (the count on 2026-11-24);
+   if it is far off, stop and find out why before `--apply`. It matches by Personal Email, skips items
+   already ticked, never unticks one, and doesn't touch Mailchimp. Re-running is safe. Delete the
+   scratch file afterwards.
+9. **Felicia approves the copy** (asked 2026-11-24): the renewal date wording, photos, greeting
+   ("Dear Friend," when First Name is blank), layout and the footer link "Unsubscribe from member emails".
+10. **Set `stewardship` in `config/svbc.json`** with the full block:
+    ```json
+    "stewardship": {
+      "send": true,
+      "boardId": 18437909781,
+      "columns": { "email": "email_mm8nx6qg", "label": "color_mm98qe1j",
+        "membershipStatus": "color_mm8ng6nw", "membershipTier": "color_mm8n5hh8",
+        "memberType": "color_mm8pz9ry", "memberSince": "date_mm8nemca", "memberUntil": "date_mm8n6xgb",
+        "hasActiveRecurringGift": "boolean_mm8nmjs9", "doNotSolicit": "boolean_mm8nf0wq",
+        "lastGiftAmount": "numeric_mm8pd89h", "firstName": "text_mm8scaqj",
+        "memberEmailsOff": "REPLACE_WITH_COLUMN_ID" },
+      "plan": { "labels": { "welcomeDayAfter": "Welcome: day after", "welcome3Weeks": "Welcome: 3 weeks",
+          "renewal3Weeks": "Renewal: 3 weeks before", "renewal1Week": "Renewal: 1 week before",
+          "renewalDayOf": "Renewal: day of" },
+        "activeStatusValue": "Active", "lifetimeTierValue": "Lifetime", "newMemberTypeValue": "New",
+        "catchUpDays": 2, "renewalMonthsEarly": 1 },
+      "email": { "from": "membership@bikesiliconvalley.org", "fromName": "Silicon Valley Bicycle Coalition",
+        "replyTo": "membership@bikesiliconvalley.org", "unsubscribeBaseUrl": "https://email.bikesiliconvalley.org",
+        "sandboxSink": null },
+      "timelineActivityId": "8a429b81-1416-4211-b8fc-d23e0ce87752",
+      "maxSendsPerRun": 100
+    }
+    ```
+    Replace `REPLACE_WITH_COLUMN_ID` with the id from step 6. `send: true` sends; `false` stops the
+    emails and keeps the unsubscribe page up (see Turning it off). Every key is required: a block missing
+    one fails validation, which fails the tests and would stop the whole Worker. The old
+    `renewalOptOutTag`, `renewalInterest`, `welcomeInterest` and `maxWritesPerRun` keys are refused.
+    Links are tagged `utm_source=membership` (it was `monday`), `utm_medium=email` and `utm_campaign=`
+    `new-member-welcome-1`, `new-member-welcome-2`, `membership-renewal-3wk`, `membership-renewal-1wk`,
+    `membership-renewal-dayof`.
+11. **Deploy, then test.**
+    1. Set `mailchimp-sync:writes on` for the environment you're testing, **before** deploying a build
+       that reads the switch (`scripts/flags.mjs mailchimp-sync writes on --env sandbox`).
+    2. Deploy the sandbox (`npm run deploy:sandbox`). Its sends go only to
+       `sandbox@bikesiliconvalley.org` (the binding's `allowed_destination_addresses`, and the wrapper).
+       Run it against a People item that has a gift and a Member Until, and forward the five emails
+       to staff.
+    3. Look at all five in an inbox, on a phone as well. Check the sender name, reply-to, the links
+       and UTM tags, and that **Unsubscribe from member emails** opens a confirm page. Click it in the
+       sandbox only: it ticks Member Emails Off on that item.
+    4. Before the production deploy, confirm `mailchimp-sync:writes` is `on` in production:
+       `node scripts/flags.mjs status --env production` (from the repo root). Under `off` the run only
+       logs what it would send; under `hold` it skips.
+    5. Merge, deploy production (`npm run deploy`).
+12. **Retire the Sequences.** In monday CRM, deactivate (they already are) and then delete the five
+    Sequences and `TEST: HTML renewal (do not use)`. The five label automations were never built.
+
+## How it behaves at launch
+
+- **First run.** The Worker only picks up people inside a window that day (within `catchUpDays`).
+  Nobody whose membership already lapsed is emailed. Someone 10 days out at launch gets 1-week and
+  day-of only, and someone already past the reminder date gets none this cycle. Someone who joined
+  before launch gets no welcome email. On 2026-11-24 there were 98 eligible members, before
+  opt-outs and before people without a gift were left out.
+- **Who is skipped:** Member Emails Off (or an opt-out saved but not yet ticked), Do Not Solicit, no
+  Personal Email, a Personal Email whose Mailchimp consent is Cleaned (it bounces), no gift on record
+  (222 active members on 2026-11-24, 193 of them Member Type New), recurring donors, Lifetime, not
+  Active. Mailchimp unsubscribes are not checked, on purpose: someone unsubscribed from the
+  newsletter still gets member mail, since these emails are about their own membership and carry
+  their own unsubscribe. If someone complains, untick nothing: tick Member Emails Off.
+- **After the first morning**, read the log line `stewardship-run` (counts; `skippedNoGift` is people
+  due an email but with no gift) and the Email Sending log in Cloudflare.
+- **Replies** go to `membership@`, which Martha manages in Gmail. The mailbox is no longer connected
+  to Monday for these emails.
+- **A person's timeline** shows one entry per send, titled with the subject (see What reaches Monday).
+
+## Turning it off
+
+- **Stop only the stewardship emails:** set `stewardship.send` to `false` in `config/svbc.json` and
+  deploy. The daily run logs `stewardship-sending-off` and does nothing else (no sends, no repairs,
+  no label clears), and the unsubscribe page keeps working.
+- **Stop everything:** `mailchimp-sync:writes hold` (`scripts/flags.mjs mailchimp-sync writes hold`).
+  The daily run skips, and every other part of mailchimp-sync holds too. `off` logs
+  `stewardship-would-send` and sends nothing.
+- **Never set `stewardship` back to `null` once emails have gone out.** The unsubscribe page is only
+  mounted while the block exists, so every link already in someone's inbox would turn into a 404 and
+  that person could no longer opt out from the email.
+
+The unsubscribe page's confirm page (`GET`) always shows. The `POST` saves the opt-out in D1 first and
+then answers "unsubscribed" whatever happens next: under `off` and `on` it ticks the box at once; under
+`hold`, or when the Monday write fails, the next daily run that isn't held ticks it and logs it, and
+until then the person is treated as opted out. Only a D1 failure answers 503 (nothing was saved). Open
+opt-outs are finished even with `send: false`.
+
+## If something looks wrong
+
+- **`stewardship-stuck`** in the log: a send timed out after the call, so it is not known whether
+  it went. The row stays `pending` and is never retried. Check the Email Sending log for that person
+  and stage. Delete the row in D1 only if it did not send and you want it tried again.
+- **`stewardship-repaired`**: a send succeeded but the label or timeline write failed; the next run
+  finished it. Nothing to do.
+- **A sender, quota or account error** stops the run without costing anyone an attempt. Fix it and
+  the next day's run picks the person up, if the plan still selects them.
+- **Someone asks back in:** untick Member Emails Off on their People item. There is no resubscribe page.
+- **`stewardship-unsubscribe-apply-failed`**: an opt-out is saved but Monday refused the tick or the
+  timeline entry; the next run tries again, and the person gets no email meanwhile.
+- **A copy file is malformed:** the tests and deploy fail, naming the file and the problem; the live
+  Worker keeps sending the previous words.
+
+## History: the monday Sequences (2026-11-19 to 2026-11-29)
+
+Kept briefly for why things are the way they are.
+
+- Five Sequences were built on production People on 2026-11-24, all inactive and never turned on:
+  `Welcome: day after`, `Welcome: 3 weeks`, `Renewal: 3 weeks before`, `Renewal: 1 week before`,
+  `Renewal: day of`. The Worker set the 🔒 **Stewardship Email** label (`color_mm98qe1j` on production
+  People, `color_mm9dtn3c` on People (Historical)), and an automation per label was to enroll the person.
+  The label stays: it is the visible record and the plan's state; the D1 ledger is what keeps an
+  email from going twice.
+- The 2026-11-19 sandbox run read all 7,684 sandbox people and planned 63 labels.
+- `membership@bikesiliconvalley.org` became a mailbox on 2026-11-24 (it had been a Google Group, which
+  Monday can't connect); the group's address is `membership-team@`.
+- Donor Perks are discounts at retailers with a $0 value (David, 2026-11-24), so the renewal emails
+  wait on no deductibility answer. Receipts for event tickets are a separate question.
+- The emails are fundraising, not receipts: they carry no gift date or goods-or-services statement.
+- The reminders go out a month before Member Until (`renewalMonthsEarly`), so they say support is
+  "due for renewal" and that their support "stays active through" the date.
+- Mailchimp Journeys for these emails were dropped. The renewal-due tag and the Welcome Drip and Renewal
+  Reminders interests keep being maintained. The 🔒 Email Preferences link column (`profileLinks`) is
+  still filled, but no email links to it now.

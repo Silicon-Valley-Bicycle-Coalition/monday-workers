@@ -142,6 +142,7 @@
     }
   },
   "stewardship": {
+    "send": true,
     "boardId": 18437342592,
     "columns": {
       "email": "email_mm8h4kkb",
@@ -153,7 +154,10 @@
       "memberUntil": "date_mm8hx0b7",
       "hasActiveRecurringGift": "boolean_mm8hzx4e",
       "doNotSolicit": "boolean_mm8h1x0b",
-      "lastGiftAmount": "numeric_mm8j2c4e"
+      "lastGiftAmount": "numeric_mm8j2c4e",
+      "firstName": "text_mm8sz56r",
+      "memberEmailsOff": "boolean_mm9knsht",
+      "emailConsent": "color_mm8h9ee2"
     },
     "plan": {
       "labels": {
@@ -167,12 +171,19 @@
       "lifetimeTierValue": "Lifetime",
       "newMemberTypeValue": "New",
       "catchUpDays": 2,
-      "renewalMonthsEarly": 1
+      "renewalMonthsEarly": 1,
+      "undeliverableConsentValue": "Cleaned"
     },
-    "renewalOptOutTag": "renewal-opt-out",
-    "renewalInterest": null,
-    "welcomeInterest": null,
-    "maxWritesPerRun": 200
+    "email": {
+      "from": "membership@bikesiliconvalley.org",
+      "fromName": "Silicon Valley Bicycle Coalition",
+      "replyTo": "membership@bikesiliconvalley.org",
+      "unsubscribeBaseUrl": "https://svbc-mailchimp-sync-sandbox.svbc-account.workers.dev",
+      "sandboxSink": "sandbox@bikesiliconvalley.org"
+    },
+    "maxSendsPerRun": 100,
+    "timelineActivityId": "daf5d009-326a-4abd-be29-eaeec741430c",
+    "copySourceUrl": "https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/blob/main/mailchimp-sync/src/stewardship/copy"
   },
   "employerAnswers": {
     "mergeField": "EMPLOYER",

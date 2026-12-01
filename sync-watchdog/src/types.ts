@@ -1,4 +1,8 @@
+import type { UsageSource } from './mailchimp';
+
 export interface Env {
+  // mailchimp-sync's UsageReport entrypoint (wrangler.jsonc services).
+  MAILCHIMP_USAGE?: UsageSource;
   ENVIRONMENT?: string;
   FLAGS: KVNamespace;
   STATE: KVNamespace;

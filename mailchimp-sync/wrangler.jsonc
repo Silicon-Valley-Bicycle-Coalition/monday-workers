@@ -4,7 +4,15 @@
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
+  // Explicit: with routes set, Wrangler turns workers.dev off unless told otherwise, and the Monday
+  // and Mailchimp webhooks are registered on the workers.dev hostname.
+  "workers_dev": true,
+  // The stewardship emails' unsubscribe page (src/stewardship/unsubscribe.ts) on its own hostname.
+  // A Custom Domain is exclusive: env.sandbox restates routes as [] so it can never take this one.
+  "routes": [{ "pattern": "email.bikesiliconvalley.org", "custom_domain": true }],
   "upload_source_maps": true,
+  // The stewardship emails' copy (src/stewardship/copy/*.md) is imported as text.
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
   // Secrets (set with `wrangler secret put <NAME>`, never committed):
   //   MONDAY_API_TOKEN         — fallback only while the OAuth cutover is under way: Monday access
   //                              comes from the MONDAY_AUTH binding below (monday-auth broker)
@@ -16,12 +24,17 @@
   //   MAILCHIMP_WEBHOOK_SECRET — shared secret for the Mailchimp audience webhook; same
   //                              fail-closed behavior. Register as
   //                              https://<worker>/webhooks/mailchimp/audience?secret=<MAILCHIMP_WEBHOOK_SECRET>
+  //   STEWARDSHIP_UNSUBSCRIBE_SECRET — signs the one-click unsubscribe links in the stewardship
+  //                              emails (the member-emails opt-out)
   //   SLACK_WEBHOOK_URL        — OPTIONAL Slack incoming-webhook URL: one alert per dead-letter
   //                              batch (GL#37, src/alert.ts). Unset = log only (Workers Logs).
   // Write-switch flags (see ../scripts/flags.mjs): the shared KV namespace holding
   // `mailchimp-sync:writes` (on | hold | off; missing = off) and `mailchimp-sync:log`. The
   // namespace is `FLAGS` (`sandbox-FLAGS` under env.sandbox); every in-scope Worker carries the
   // same two ids, which scripts/check-worker-flags.mjs verifies.
+  // Email Service: the stewardship emails (src/stewardship/send.ts). Unrestricted here; the sandbox
+  // block below locks it to one address, and config/split.test.ts checks both.
+  "send_email": [{ "name": "EMAIL" }],
   "kv_namespaces": [{ "binding": "FLAGS", "id": "1dec1f10ebcc41e7a464179ba2b37628" }],
   "d1_databases": [
     {
@@ -119,7 +132,13 @@
   "env": {
     "sandbox": {
       "preview_urls": false,
+      "workers_dev": true,
+      // Never inherit the production custom domain; the sandbox page is reached on workers.dev.
+      "routes": [],
       "vars": { "ENVIRONMENT": "sandbox" },
+      // Platform-layer lock; the code-layer one is sandboxEmailBinding. Same address as
+      // stewardship.email.sandboxSink in config/sandbox.json.
+      "send_email": [{ "name": "EMAIL", "allowed_destination_addresses": ["sandbox@bikesiliconvalley.org"] }],
       "d1_databases": [
         {
           "binding": "DB",

@@ -33,6 +33,23 @@ export async function hmacHex(secret: string, message: string): Promise<string> 
 
 export type SignatureCheck = 'ok' | 'missing' | 'stale' | 'mismatch';
 
+type SignatureHeaders = { signature: string | null | undefined; timestamp: string | null | undefined };
+
+/**
+ * The checks that need no body and no HMAC: secret and headers present, timestamp in the window,
+ * signature well-formed. Returns the failure, or null when only the HMAC itself is left to check.
+ */
+export function precheckSignature(secret: string | undefined, headers: SignatureHeaders, nowMs: number = Date.now()): SignatureCheck | null {
+  const { signature, timestamp } = headers;
+  if (!secret || !signature || !timestamp) return 'missing';
+  if (!/^\d{1,13}$/.test(timestamp)) return 'mismatch';
+  // Zoom sends seconds; accept milliseconds too rather than reject a format change outright.
+  const tsMs = timestamp.length > 11 ? Number(timestamp) : Number(timestamp) * 1000;
+  if (Math.abs(nowMs - tsMs) > MAX_SKEW_SECONDS * 1000) return 'stale';
+  if (!signature.startsWith('v0=') || fromHex(signature.slice(3)) === null) return 'mismatch';
+  return null;
+}
+
 /**
  * Checks a delivery's signature and timestamp. The comparison is crypto.subtle.verify, which is
  * constant-time, so no timing difference reveals how much of a guessed signature was right.
@@ -40,20 +57,15 @@ export type SignatureCheck = 'ok' | 'missing' | 'stale' | 'mismatch';
  */
 export async function verifySignature(
   secret: string | undefined,
-  headers: { signature: string | null | undefined; timestamp: string | null | undefined },
+  headers: SignatureHeaders,
   rawBody: string,
   nowMs: number = Date.now(),
 ): Promise<SignatureCheck> {
-  const { signature, timestamp } = headers;
-  if (!secret || !signature || !timestamp) return 'missing';
-  if (!/^\d{1,13}$/.test(timestamp)) return 'mismatch';
-  // Zoom sends seconds; accept milliseconds too rather than reject a format change outright.
-  const tsMs = timestamp.length > 11 ? Number(timestamp) : Number(timestamp) * 1000;
-  if (Math.abs(nowMs - tsMs) > MAX_SKEW_SECONDS * 1000) return 'stale';
-  if (!signature.startsWith('v0=')) return 'mismatch';
-  const presented = fromHex(signature.slice(3));
-  if (presented === null) return 'mismatch';
-  const key = await hmacKey(secret, 'verify');
-  const ok = await crypto.subtle.verify('HMAC', key, presented, encoder.encode(`v0:${timestamp}:${rawBody}`));
+  const failed = precheckSignature(secret, headers, nowMs);
+  if (failed !== null) return failed;
+  // precheckSignature has confirmed all three are present and the signature is 32 bytes of hex.
+  const presented = fromHex(headers.signature!.slice(3))!;
+  const key = await hmacKey(secret!, 'verify');
+  const ok = await crypto.subtle.verify('HMAC', key, presented, encoder.encode(`v0:${headers.timestamp}:${rawBody}`));
   return ok ? 'ok' : 'mismatch';
 }

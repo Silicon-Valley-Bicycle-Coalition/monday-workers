@@ -126,7 +126,8 @@
       "fromISO": "2026-10-01",
       "eligibleGiftTypes": [
         "Donation",
-        "Donor Advised Fund"
+        "Donor Advised Fund",
+        "Board Donations"
       ],
       "minAmountCents": 100,
       "termMonths": 13,
@@ -174,7 +175,10 @@
       "boardId": 18438156633,
       "firstFiscalYear": 2026,
       "excludedGiftTypes": [
-        "Contracts"
+        "Contracts",
+        "Public Contract",
+        "Contract Income",
+        "Taxable Sales"
       ],
       "writesPerRun": 500,
       "columns": {

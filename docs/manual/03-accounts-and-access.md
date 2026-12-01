@@ -56,7 +56,7 @@ Things to know:
     lanes site's weekly production deploy: Workers Editor scoped to that Worker and
     Workers Routes: Write on the zone (see [its chapter](workers/svbc-bike-lanes.md)).
 - **Cloudflare Access** protects the staff-only Workers (`member-map`, `nearby-search`, `status-page`, `svbc-bike-lanes`). Each has
-  (or, for `nearby-search`, will have once it's deployed) an Access application in Zero Trust → Access → Applications, allowing SVBC staff email
+  (or, for `nearby-search`, will have once production is deployed; its sandbox has one) an Access application in Zero Trust → Access → Applications, allowing SVBC staff email
   addresses. `member-map`, `nearby-search` and `status-page` also verify the Access JWT themselves (`access.aud`
   and `access.teamDomain` in their config); `svbc-bike-lanes` is static files with no script, so
   Access is its only gate.

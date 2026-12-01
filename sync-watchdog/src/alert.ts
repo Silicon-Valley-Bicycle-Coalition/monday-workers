@@ -15,7 +15,7 @@ export async function postToSlack(webhookUrl: string, text: string): Promise<boo
     if (!response.ok) console.error(`sync-watchdog: Slack alert POST failed: ${response.status} ${response.statusText}`);
     return response.ok;
   } catch (err) {
-    console.error(`sync-watchdog: Slack alert POST threw: ${err}`);
+    console.error(`sync-watchdog: Slack alert POST threw: ${err instanceof Error ? err.name : 'error'}`);
     return false;
   }
 }

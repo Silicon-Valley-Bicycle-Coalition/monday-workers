@@ -111,6 +111,17 @@ describe('matchDonor', () => {
       expect(changeColumnValues).toHaveBeenCalledWith(42, 'new-item', { last_col: 'Lovelace' });
     });
 
+    it('prefixes a name that would read as a formula in a spreadsheet export', async () => {
+      const createItem = vi.fn().mockResolvedValue({ id: 'new-item' });
+      const changeColumnValues = vi.fn().mockResolvedValue(undefined);
+      const client = fakeMondayClient({ createItem, changeColumnValues });
+
+      await matchDonor(client, config, payload({ name: '=cmd', firstName: '=cmd', lastName: '@x' }));
+
+      expect(createItem.mock.calls[0]![1]).toBe("'=cmd");
+      expect(changeColumnValues).toHaveBeenCalledWith(42, 'new-item', { first_col: "'=cmd", last_col: "'@x" });
+    });
+
     it('makes no name write when the source has neither part', async () => {
       const changeColumnValues = vi.fn().mockResolvedValue(undefined);
       await matchDonor(fakeMondayClient({ changeColumnValues }), config, payload({}));

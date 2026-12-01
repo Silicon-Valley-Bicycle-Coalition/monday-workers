@@ -2,8 +2,8 @@
 // link column opening each person's contact in Mailchimp, where newsletter sends, opens and clicks
 // live. Runs on the hourly consent cron, from the same member read (each member's web_id).
 // Optionally a second 🔒 Email Preferences link: the person's page on Mailchimp's hosted preferences
-// form (each member's unique_email_id), which the Monday stewardship Sequences link to, so an
-// opt-out from those emails lands in Mailchimp (docs/runbooks/stewardship-sequences.md).
+// form (each member's unique_email_id). The retired Monday stewardship Sequences linked to it so an
+// opt-out landed in Mailchimp; no email links to it now (docs/runbooks/stewardship-emails.md).
 // Stateless, like the consent sync: every run plans the whole board and writes only what differs.
 //
 // Never runs on a failed or short member read: an address missing from it would read as "not in

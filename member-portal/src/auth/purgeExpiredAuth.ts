@@ -1,4 +1,5 @@
 import type { AuthRetentionStore } from '../db/authRetention';
+import { errorText } from '../logSafe';
 
 export interface PurgeExpiredAuthDeps {
   store: AuthRetentionStore;
@@ -36,7 +37,7 @@ async function attempt(table: string, purge: () => Promise<number>): Promise<num
   try {
     return await purge();
   } catch (err) {
-    console.error(`member-portal scheduled: ${table} purge failed: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`member-portal scheduled: ${table} purge failed: ${errorText(err)}`);
     return null;
   }
 }

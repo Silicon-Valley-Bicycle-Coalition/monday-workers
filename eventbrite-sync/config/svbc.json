@@ -102,8 +102,10 @@
       "listingColumn": "board_relation_mm92t0g4",
       "ticketTypeColumn": "text_mm92pfac",
       "attendeePhoneColumn": "text_mm9dxy1r",
-      "shiftTimeColumn": "text_mm9ez1ka"
+      "shiftTimeColumn": "text_mm9ez1ka",
+      "hoursColumn": "numeric_mm8nc22"
     },
+    "volunteerHoursCapPerDay": 8,
     "registrantsLinkExcludedEventIds": ["1977741403778"],
     "classEmails": {
       "pageUrl": "https://script.google.com/a/macros/bikesiliconvalley.org/s/AKfycbwF1OXrt89F3p6V2sPg__6L6fLzIg1kd4DJ8wODWSyem1J-jucCw7PT96ROpHaTMejP/exec",

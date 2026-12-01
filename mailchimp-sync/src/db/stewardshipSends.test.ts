@@ -1,0 +1,138 @@
+import { describe, it, expect } from 'vitest';
+import { env } from 'cloudflare:test';
+import {
+  claimSend, markSent, markFailed, markWritten, releaseClaim, unwrittenSends, stuckSends,
+  type SendKey,
+} from './stewardshipSends';
+
+const NOW = '2026-11-29T15:00:00.000Z';
+const key = (over: Partial<SendKey> = {}): SendKey => ({
+  itemId: 'item-1', stage: 'welcomeDayAfter', cycleKey: '2026-11-28', ...over,
+});
+const rowState = (k: SendKey) =>
+  env.DB.prepare('SELECT state, attempts, error FROM stewardship_sends WHERE item_id=?1 AND stage=?2 AND cycle_key=?3')
+    .bind(k.itemId, k.stage, k.cycleKey).first<{ state: string; attempts: number; error: string | null }>();
+
+describe('claimSend', () => {
+  it('claims once; a second claim of the same key exists', async () => {
+    const k = key({ itemId: 'c1' });
+    expect(await claimSend(env.DB, k, NOW)).toBe('claimed');
+    expect(await claimSend(env.DB, k, NOW)).toBe('exists');
+    expect(await rowState(k)).toMatchObject({ state: 'pending', attempts: 1 });
+  });
+
+  it('treats a different cycle key, stage or item as a new send', async () => {
+    expect(await claimSend(env.DB, key({ itemId: 'c2' }), NOW)).toBe('claimed');
+    expect(await claimSend(env.DB, key({ itemId: 'c2', cycleKey: '2027-11-28' }), NOW)).toBe('claimed');
+    expect(await claimSend(env.DB, key({ itemId: 'c2', stage: 'welcome3Weeks' }), NOW)).toBe('claimed');
+    expect(await claimSend(env.DB, key({ itemId: 'c2b' }), NOW)).toBe('claimed');
+  });
+
+  it('never re-claims a pending row', async () => {
+    const k = key({ itemId: 'c3' });
+    await claimSend(env.DB, k, NOW);
+    expect(await claimSend(env.DB, k, NOW)).toBe('exists');
+    expect(await claimSend(env.DB, k, NOW)).toBe('exists');
+    expect((await rowState(k))?.attempts).toBe(1);
+  });
+
+  it('re-claims a failed row with fewer than 3 attempts, counting the attempt', async () => {
+    const k = key({ itemId: 'c4' });
+    await claimSend(env.DB, k, NOW);
+    await markFailed(env.DB, k, 'boom');
+    expect(await claimSend(env.DB, k, NOW)).toBe('claimed');
+    expect(await rowState(k)).toMatchObject({ state: 'pending', attempts: 2 });
+    await markFailed(env.DB, k, 'boom again');
+    expect(await claimSend(env.DB, k, NOW)).toBe('claimed');
+    expect((await rowState(k))?.attempts).toBe(3);
+  });
+
+  it('does not re-claim a failed row at 3 attempts', async () => {
+    const k = key({ itemId: 'c5' });
+    await claimSend(env.DB, k, NOW);
+    for (let i = 0; i < 2; i++) { await markFailed(env.DB, k, 'x'); await claimSend(env.DB, k, NOW); }
+    await markFailed(env.DB, k, 'third');
+    expect(await rowState(k)).toMatchObject({ state: 'failed', attempts: 3, error: 'third' });
+    expect(await claimSend(env.DB, k, NOW)).toBe('exists');
+  });
+
+  it('never re-claims a sent or written row', async () => {
+    const k = key({ itemId: 'c6' });
+    await claimSend(env.DB, k, NOW);
+    await markSent(env.DB, k, NOW, 'v1');
+    expect(await claimSend(env.DB, k, NOW)).toBe('exists');
+    await markWritten(env.DB, k, NOW);
+    expect(await claimSend(env.DB, k, NOW)).toBe('exists');
+  });
+});
+
+describe('markFailed', () => {
+  it('only fails a pending row', async () => {
+    const k = key({ itemId: 'f1' });
+    await claimSend(env.DB, k, NOW);
+    await markSent(env.DB, k, NOW, 'v1');
+    await markFailed(env.DB, k, 'late');
+    expect(await rowState(k)).toMatchObject({ state: 'sent', error: null });
+  });
+});
+
+describe('unwrittenSends', () => {
+  it('lists sent rows until they are written', async () => {
+    const k = key({ itemId: 'u1' });
+    await claimSend(env.DB, k, NOW);
+    expect((await unwrittenSends(env.DB, 100)).map((r) => r.itemId)).not.toContain('u1');
+    await markSent(env.DB, k, NOW, 'v1');
+    const rows = await unwrittenSends(env.DB, 100);
+    expect(rows.find((r) => r.itemId === 'u1')).toMatchObject({
+      itemId: 'u1', stage: 'welcomeDayAfter', cycleKey: '2026-11-28', state: 'sent', sentAt: NOW,
+    });
+    await markWritten(env.DB, k, NOW);
+    expect((await unwrittenSends(env.DB, 100)).map((r) => r.itemId)).not.toContain('u1');
+    expect(await env.DB.prepare('SELECT written_at FROM stewardship_sends WHERE item_id=?1').bind('u1').first('written_at')).toBe(NOW);
+  });
+
+  it('honors the limit', async () => {
+    for (const id of ['l1', 'l2', 'l3']) {
+      await claimSend(env.DB, key({ itemId: id }), NOW);
+      await markSent(env.DB, key({ itemId: id }), NOW, 'v1');
+    }
+    expect((await unwrittenSends(env.DB, 2)).length).toBe(2);
+  });
+});
+
+describe('stuckSends', () => {
+  it('lists pending rows older than an hour only', async () => {
+    const old = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    await claimSend(env.DB, key({ itemId: 's-old' }), old);
+    await claimSend(env.DB, key({ itemId: 's-new' }), new Date().toISOString());
+    await claimSend(env.DB, key({ itemId: 's-sent' }), old);
+    await markSent(env.DB, key({ itemId: 's-sent' }), old, 'v1');
+    const ids = (await stuckSends(env.DB)).map((r) => r.itemId);
+    expect(ids).toContain('s-old');
+    expect(ids).not.toContain('s-new');
+    expect(ids).not.toContain('s-sent');
+  });
+});
+
+describe('releaseClaim', () => {
+  it('deletes a pending row so the key can be claimed again', async () => {
+    const k = key({ itemId: 'r1' });
+    await claimSend(env.DB, k, NOW);
+    await releaseClaim(env.DB, k);
+    expect(await rowState(k)).toBeNull();
+    expect(await claimSend(env.DB, k, NOW)).toBe('claimed');
+  });
+
+  it('leaves sent, written and failed rows alone', async () => {
+    const sent = key({ itemId: 'r2' });
+    await claimSend(env.DB, sent, NOW); await markSent(env.DB, sent, NOW, 'v1');
+    const failed = key({ itemId: 'r3' });
+    await claimSend(env.DB, failed, NOW); await markFailed(env.DB, failed, 'x');
+    const written = key({ itemId: 'r4' });
+    await claimSend(env.DB, written, NOW); await markSent(env.DB, written, NOW, 'v1'); await markWritten(env.DB, written, NOW);
+    for (const k of [sent, failed, written]) await releaseClaim(env.DB, k);
+    expect((await rowState(sent))?.state).toBe('sent');
+    expect((await rowState(failed))?.state).toBe('failed');
+    expect((await rowState(written))?.state).toBe('written');
+  });
+});

@@ -182,13 +182,17 @@ export interface ProfileLinksConfig {
   preferences: { column: string; pageUrl: string } | null;
 }
 
-// The donor stewardship emails sent by monday CRM Sequences (src/stewardship; spec
-// 2026-11-19-monday-stewardship-sequences-design.md): the daily run sets a People status label and
-// a Monday automation per label enrolls the person in the Sequence of the same name.
+// The donor stewardship emails (src/stewardship; spec
+// 2026-11-29-stewardship-email-from-worker-design.md): the daily run sends each email due through
+// the EMAIL binding, records it in D1 (never twice), and sets a People status label as the state.
 export interface StewardshipConfig {
+  // false stops the daily run (it logs stewardship-sending-off and does nothing else) while the
+  // unsubscribe page stays mounted, so links in emails already delivered keep working. Turn the
+  // emails off with this, never by nulling the block.
+  send: boolean;
   boardId: number;
   columns: {
-    // The address the Sequences send to, and the one checked in Mailchimp.
+    // The address the emails go to.
     email: string;
     // The 🔒 Stewardship Email status column the automations watch.
     label: string;
@@ -201,6 +205,12 @@ export interface StewardshipConfig {
     doNotSolicit: string;
     // Blank or zero means the person never gave (a volunteer's membership): no email.
     lastGiftAmount: string;
+    // The person's first name, for the greeting.
+    firstName: string;
+    // The checkbox that stops every member email (welcome and renewal).
+    memberEmailsOff: string;
+    // The Mailchimp consent column of the `email` column (consent sync, the `consent` block).
+    emailConsent: string;
   };
   plan: {
     labels: {
@@ -217,14 +227,29 @@ export interface StewardshipConfig {
     // Months to send the renewal reminders ahead of Member Until. Member Until is 13 months after
     // the last gift; 1 keeps Salesforce's 12-month timing.
     renewalMonthsEarly: number;
+    // The emailConsent label for an address that bounces (Mailchimp "cleaned"): never emailed.
+    undeliverableConsentValue: string;
   };
-  // The tag scripts/renewal-opt-out.mjs gave Salesforce's Renewal Opt Out contacts.
-  renewalOptOutTag: string;
-  // Mailchimp interests a person must have ticked to get that kind of email; null = not checked.
-  renewalInterest: string | null;
-  welcomeInterest: string | null;
-  // Labels set per run at most; the rest wait for tomorrow (inside catchUpDays).
-  maxWritesPerRun: number;
+  // How the emails go out; all SVBC values, none in source.
+  email: {
+    from: string;
+    fromName: string;
+    replyTo: string;
+    // The one-click unsubscribe link is built on this origin.
+    unsubscribeBaseUrl: string;
+    // Sandbox only: the one address every send goes to. null in production.
+    sandboxSink: string | null;
+  };
+  // Emails sent per run at most (1 to 100), repairs of earlier sends included (they take from it
+  // first); the rest wait for tomorrow (inside catchUpDays). Label clears don't count. Each
+  // send costs about 6 subrequests (3 D1 statements, the send, the label, the timeline entry), and
+  // the daily cron shares its invocation, and Cloudflare's 1,000-subrequest limit, with
+  // renewal-due and the campaign reconcile.
+  maxSendsPerRun: number;
+  // The Monday custom activity each send's timeline entry is created as.
+  timelineActivityId: string;
+  // Where the Markdown copy files are on GitHub (a folder URL), for the staff page's links.
+  copySourceUrl: string;
 }
 
 export interface Env {
@@ -243,6 +268,11 @@ export interface Env {
   MONDAY_WEBHOOK_JWT_REQUIRED?: string;
   MAILCHIMP_API_KEY: string;
   MAILCHIMP_WEBHOOK_SECRET: string;
+  // Email Service binding for the stewardship emails (src/stewardship/send.ts); locked to one
+  // address in the sandbox (wrangler.jsonc).
+  EMAIL: SendEmail;
+  // Signs the one-click unsubscribe links in the stewardship emails.
+  STEWARDSHIP_UNSUBSCRIBE_SECRET: string;
   // Optional Slack incoming-webhook URL for dead-letter alerts (GL#37, src/alert.ts). Unset = the
   // DLQ consumer's console.error is the only signal.
   SLACK_WEBHOOK_URL?: string;

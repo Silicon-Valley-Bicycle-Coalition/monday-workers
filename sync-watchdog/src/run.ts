@@ -2,6 +2,7 @@ import { postToSlack } from './alert';
 import { cronSubjects, domainSubjects, queueSubjects, writeSwitchSubjects, type SubjectResult } from './checks';
 import type { CloudflareApi } from './cloudflare';
 import type { WatchdogConfig } from './config';
+import { mailchimpSubjects, type UsageSource } from './mailchimp';
 import { decide, markSent, type SubjectState } from './state';
 
 export interface RunDeps {
@@ -12,6 +13,7 @@ export interface RunDeps {
   slackWebhookUrl: string;
   now: Date;
   environment: 'production' | 'sandbox';
+  mailchimpUsage?: UsageSource;
 }
 
 const key = (subject: string) => `subject:${subject}`;
@@ -56,6 +58,7 @@ export async function runWatchdog(deps: RunDeps): Promise<void> {
     ...(await writeSwitchSubjects(cfg, flags)),
     ...(await queueSubjects(cfg, api)),
     ...(await domainSubjects(cfg, api)),
+    ...(await mailchimpSubjects(cfg.mailchimp, deps.mailchimpUsage, state, now)),
   ];
 
   const failed = results.filter((r) => r.health === 'check-failed');

@@ -550,17 +550,12 @@ export function createApp(deps: AppDeps) {
   //
   // The token arrives in the URL fragment (issue GL#61: in the query string it reached Workers
   // Logs, and a letter link lives up to 168 hours), so the server never sees it here; the page's
-  // script copies it into the form. A ?token= link is one sent before that change and still
-  // renders as before. Drop that branch once every such link has expired: letterLinkTtlHours
-  // after the GL#61 deploy.
+  // script copies it into the form. A ?token= in the query string is ignored: the last link sent
+  // that way expired around 2026-11-04.
   app.get('/auth/callback', async (c) => {
     const langParam = c.req.query('lang');
     const lang = langParam !== undefined && isLocale(langParam) ? langParam : null;
     const locale = lang ?? detectLocale(c);
-    const legacyToken = c.req.query('token');
-    if (legacyToken === '') {
-      return c.html(page(t(locale, 'title.error') + ' — ' + t(locale, 'site.title'), errorView('error.invalidLink', locale), locale));
-    }
 
     c.header('Cache-Control', NO_STORE);
     c.header('X-Robots-Tag', 'noindex');
@@ -571,11 +566,11 @@ export function createApp(deps: AppDeps) {
     c.header('Referrer-Policy', 'same-origin');
     // The page holds a live token in its DOM, so the one script that may run on it is ours.
     c.header('Content-Security-Policy', `${DEFAULT_CSP}; script-src '${await confirmLoginScriptHash()}'`);
-    // No footer language picker here: its `to` is pathname + search, which would copy a legacy
-    // link's ?token= into the /lang redirect URL (and this page's CSP blocks its inline handler
-    // anyway). The page already renders in the link's own `lang`.
+    // No footer language picker here: this page's CSP blocks its inline handler, and switching
+    // language would reload the page without the fragment's token. The page already renders in the
+    // link's own `lang`.
     return c.html(
-      page(t(locale, 'title.confirmLogin') + ' — ' + t(locale, 'site.title'), confirmLoginView(legacyToken ?? null, lang, locale, portalReturnPath(c.req.query('next'))), locale, {
+      page(t(locale, 'title.confirmLogin') + ' — ' + t(locale, 'site.title'), confirmLoginView(lang, locale, portalReturnPath(c.req.query('next'))), locale, {
         languagePicker: false,
       })
     );

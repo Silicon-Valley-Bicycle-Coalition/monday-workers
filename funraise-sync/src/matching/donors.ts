@@ -1,5 +1,6 @@
 import type { MondayClient } from '../monday/client';
 import { MondayApiError } from '../monday/graphql';
+import { spreadsheetSafe } from '../util/spreadsheetSafe';
 import type { FunraiseSyncConfig } from '../types';
 import { getPath } from '../util/getPath';
 
@@ -57,7 +58,7 @@ export async function matchDonor(
   // what the two lookups above pass (verified live against the sandbox People board 2026-09-17).
   const created = await mondayClient.createItem(
     donorsBoardId,
-    typeof donorName === 'string' && donorName.length > 0 ? donorName : 'Unknown Donor',
+    typeof donorName === 'string' && donorName.length > 0 ? spreadsheetSafe(donorName) : 'Unknown Donor',
     {
       ...(primaryEmail ? { [donorEmailColumn]: { email: primaryEmail, text: primaryEmail } } : {}),
       ...(externalId !== null
@@ -90,8 +91,8 @@ async function writeNames(
   if (first === '' && last === '') return;
   try {
     await mondayClient.changeColumnValues(boardId, itemId, {
-      ...(first !== '' ? { [donorFirstNameColumn]: first } : {}),
-      ...(last !== '' ? { [donorLastNameColumn]: last } : {}),
+      ...(first !== '' ? { [donorFirstNameColumn]: spreadsheetSafe(first) } : {}),
+      ...(last !== '' ? { [donorLastNameColumn]: spreadsheetSafe(last) } : {}),
     });
   } catch (err) {
     const detail = err instanceof MondayApiError ? `status ${err.httpStatus ?? '?'}, code ${err.code ?? '?'}` : 'not a Monday error';

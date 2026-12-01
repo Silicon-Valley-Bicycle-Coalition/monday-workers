@@ -1,15 +1,15 @@
-// The donor stewardship emails (docs/superpowers/specs/2026-11-19-monday-stewardship-sequences-design.md):
-// two welcome emails and three renewal reminders, sent by monday CRM Sequences. Monday enrolls a
-// person when their 🔒 Stewardship Email status changes to a Sequence's label; this decides, once a
-// day, which label each person on People should now carry.
+// The donor stewardship emails (docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md):
+// two welcome emails and three renewal reminders, sent by this Worker. Once a day this decides which
+// 🔒 Stewardship Email label each person on People should now carry, and so which email is due.
 //
 // The label is also the state: it records the last email set for this person, so a stage is set
 // once and a missed day is caught up (within catchUpDays) without sending anything twice. A renewal
 // label is cleared once the person renews, so next year's reminders start fresh.
 //
-// Pure: no I/O. Mailchimp's opt-outs are checked by the run, only for the people planned here.
+// Pure: no I/O. Member Emails Off, Do Not Solicit and an address that bounces are checked here.
 import { formatGiftAmount } from '../consumer/mapDonor';
 import { daysUntil } from '../renewalDue/plan';
+import type { StageKey } from './emails';
 
 export interface StewardshipLabels {
   welcomeDayAfter: string;
@@ -22,6 +22,9 @@ export interface StewardshipLabels {
 export interface StewardshipPerson {
   itemId: string;
   email: string;
+  firstName: string; // '' when blank
+  // The Member Emails Off checkbox: stops every welcome and renewal email.
+  memberEmailsOff: boolean;
   // The Stewardship Email label now ('' when blank).
   label: string;
   membershipStatus: string;
@@ -33,6 +36,8 @@ export interface StewardshipPerson {
   doNotSolicit: boolean;
   // The number column's text, '' when blank.
   lastGiftAmount: string;
+  // The Mailchimp consent label of the email column ('' when blank), kept by the consent sync.
+  emailConsent: string;
 }
 
 export interface StewardshipPlanOptions {
@@ -46,6 +51,8 @@ export interface StewardshipPlanOptions {
   catchUpDays: number;
   // Months to send the renewal reminders ahead of Member Until; 0 counts from Member Until itself.
   renewalMonthsEarly: number;
+  // The consent label that means the address bounces (Mailchimp "cleaned"): nobody is emailed at one.
+  undeliverableConsentValue: string;
 }
 
 // 'clear' blanks a renewal label after a renewal; it enrolls nothing.
@@ -56,19 +63,34 @@ export interface StewardshipWrite {
   email: string;
   label: string;
   kind: StewardshipKind;
+  // Which email; null for a clear.
+  stage: StageKey | null;
+  // Member Since for a welcome, Member Until for a renewal; '' for a clear. With itemId and stage,
+  // the key that keeps an email from going twice.
+  cycleKey: string;
+  // Raw column text from People, formatted for display where the email is rendered.
+  firstName: string;
+  lastGiftAmount: string;
+  memberUntil: string; // '' for a clear
+  // A clear only: the reminder the person last got before renewing (their label until now).
+  renewedAfter?: StageKey;
 }
 
 export interface StewardshipPlan {
   writes: StewardshipWrite[];
   // People due a welcome or renewal email but left out because no gift is on record.
   skippedNoGift: number;
+  // People due a welcome or renewal email but left out because Member Emails Off is ticked.
+  skippedOptOut: number;
+  // People due a welcome or renewal email but left out because their address bounces.
+  skippedUndeliverable: number;
 }
 
 // Days before the reminder date (Member Until less renewalMonthsEarly) each renewal reminder goes,
 // in sending order.
-const RENEWAL_DAYS = [21, 7, 0] as const;
+export const RENEWAL_DAYS = [21, 7, 0] as const;
 // Days after Member Since each welcome email goes.
-const WELCOME_DAYS = [1, 21] as const;
+export const WELCOME_DAYS = [1, 21] as const;
 
 // `date` (YYYY-MM-DD) less `months`, on the last day of the month when that month is shorter.
 // Anything else passes through, for daysUntil to reject.
@@ -79,8 +101,14 @@ function monthsBefore(date: string, months: number): string {
   return new Date(Date.UTC(y, m - 1 - months, Math.min(d, lastDay))).toISOString().slice(0, 10);
 }
 
+const RENEWAL_KEYS = ['renewal3Weeks', 'renewal1Week', 'renewalDayOf'] as const;
+
 function renewalStages(labels: StewardshipLabels): string[] {
-  return [labels.renewal3Weeks, labels.renewal1Week, labels.renewalDayOf];
+  return RENEWAL_KEYS.map((k) => labels[k]);
+}
+
+function write(p: StewardshipPerson, label: string, kind: StewardshipKind, stage: StageKey, cycleKey: string): StewardshipWrite {
+  return { itemId: p.itemId, email: p.email, label, kind, stage, cycleKey, firstName: p.firstName, lastGiftAmount: p.lastGiftAmount, memberUntil: p.memberUntil };
 }
 
 function planRenewal(p: StewardshipPerson, o: StewardshipPlanOptions): StewardshipWrite | null {
@@ -89,13 +117,15 @@ function planRenewal(p: StewardshipPerson, o: StewardshipPlanOptions): Stewardsh
   const days = daysUntil(monthsBefore(p.memberUntil, o.renewalMonthsEarly), o.today);
   if (Number.isNaN(days)) return null;
   // Renewed (the date moved past the first reminder): start the next cycle from a blank label.
-  if (current >= 0 && days > RENEWAL_DAYS[0]) return { itemId: p.itemId, email: p.email, label: '', kind: 'clear' };
+  if (current >= 0 && days > RENEWAL_DAYS[0]) {
+    return { itemId: p.itemId, email: p.email, label: '', kind: 'clear', stage: null, cycleKey: '', firstName: p.firstName, lastGiftAmount: p.lastGiftAmount, memberUntil: '', renewedAfter: RENEWAL_KEYS[current]! };
+  }
   if (p.email === '' || p.doNotSolicit || p.hasActiveRecurringGift) return null;
   if (p.membershipStatus !== o.activeStatusValue || p.membershipTier === o.lifetimeTierValue) return null;
   for (let s = 0; s < RENEWAL_DAYS.length; s += 1) {
     const due = RENEWAL_DAYS[s]!;
     if (days <= due && days >= Math.max(0, due - o.catchUpDays)) {
-      return s > current ? { itemId: p.itemId, email: p.email, label: stages[s]!, kind: 'renewal' } : null;
+      return s > current ? write(p, stages[s]!, 'renewal', RENEWAL_KEYS[s]!, p.memberUntil) : null;
     }
   }
   return null;
@@ -106,9 +136,9 @@ function planWelcome(p: StewardshipPerson, o: StewardshipPlanOptions): Stewardsh
   const since = -daysUntil(p.memberSince, o.today);
   if (Number.isNaN(since)) return null;
   const inWindow = (due: number) => since >= due && since <= due + o.catchUpDays;
-  if (p.label === '' && inWindow(WELCOME_DAYS[0])) return { itemId: p.itemId, email: p.email, label: o.labels.welcomeDayAfter, kind: 'welcome' };
+  if (p.label === '' && inWindow(WELCOME_DAYS[0])) return write(p, o.labels.welcomeDayAfter, 'welcome', 'welcomeDayAfter', p.memberSince);
   // The second only follows the first: someone who joined before launch gets neither.
-  if (p.label === o.labels.welcomeDayAfter && inWindow(WELCOME_DAYS[1])) return { itemId: p.itemId, email: p.email, label: o.labels.welcome3Weeks, kind: 'welcome' };
+  if (p.label === o.labels.welcomeDayAfter && inWindow(WELCOME_DAYS[1])) return write(p, o.labels.welcome3Weeks, 'welcome', 'welcome3Weeks', p.memberSince);
   return null;
 }
 
@@ -121,12 +151,17 @@ function hasGift(p: StewardshipPerson): boolean {
 export function planStewardship(people: readonly StewardshipPerson[], o: StewardshipPlanOptions): StewardshipPlan {
   const writes: StewardshipWrite[] = [];
   let skippedNoGift = 0;
+  let skippedOptOut = 0;
+  let skippedUndeliverable = 0;
   for (const p of people) {
-    const write = planRenewal(p, o) ?? planWelcome(p, o);
-    if (write === null) continue;
-    // A clear sends nothing, so it needs no gift.
-    if (write.kind !== 'clear' && !hasGift(p)) skippedNoGift += 1;
-    else writes.push(write);
+    const planned = planRenewal(p, o) ?? planWelcome(p, o);
+    if (planned === null) continue;
+    // A clear sends nothing, so it needs no gift and ignores Member Emails Off.
+    if (planned.kind === 'clear') writes.push(planned);
+    else if (!hasGift(p)) skippedNoGift += 1;
+    else if (p.memberEmailsOff) skippedOptOut += 1;
+    else if (p.emailConsent === o.undeliverableConsentValue) skippedUndeliverable += 1;
+    else writes.push(planned);
   }
-  return { writes, skippedNoGift };
+  return { writes, skippedNoGift, skippedOptOut, skippedUndeliverable };
 }
