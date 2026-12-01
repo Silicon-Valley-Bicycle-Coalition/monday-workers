@@ -7,7 +7,9 @@
 // Workers build with, and there's no root package.json to hang one shared config off. This is a
 // dependency-free scan instead, run in CI (`log-safety` job) over every Worker's src/.
 //
-// It flags, inside the arguments of console.{log,info,warn,error,debug,trace}(...), any
+// It flags, inside the arguments of any console output call (CONSOLE_METHODS, including
+// console.dir and console.table, and console[...](...)), and of calls through an alias declared
+// in the same file (`const log = console.log`, `const c = console`, `const { warn } = console`), any
 // identifier whose name contains "email" or "recipient", and any `.to`/`.cc`/`.bcc` property,
 // unless it sits inside a call to one of the ALLOWED_WRAPPERS, is only read for `.length`, or is
 // an object key.
@@ -27,7 +29,12 @@ import { fileURLToPath } from 'node:url';
 
 export const ALLOWED_WRAPPERS = ['memberId', 'redactEmails', 'errorText', 'redactPayload'];
 const SUPPRESS = /\/\/\s*log-safety:\s*allow\b/;
-const CONSOLE_CALL = /\bconsole\s*\.\s*(?:log|info|warn|error|debug|trace)\s*\(/g;
+// Console methods that print their arguments.
+export const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir', 'dirxml', 'table', 'assert', 'group', 'groupCollapsed', 'timeLog'];
+const METHOD = `(?:${CONSOLE_METHODS.join('|')})`;
+const IDENT = '[A-Za-z_$][\\w$]*';
+const NOT_IDENT = '(?<![\\w$])';
+const NOT_MEMBER = '(?<![\\w$.])';
 const EMAILISH_IDENTIFIER = /[A-Za-z_$][\w$]*/g;
 const EMAILISH_NAME = /email|recipient/i;
 const ADDRESS_PROPERTY = /\.\s*(?:to|cc|bcc)\b(?!\s*\()/g;
@@ -117,16 +124,54 @@ function blankAllowedWrappers(span) {
   return result;
 }
 
+const escapeNames = (names) => names.map((n) => n.replace(/\$/g, '\\$')).join('|');
+
+// Names in masked source that stand for the console object or for one of its output methods:
+// `const c = console`, `const log = console.log` (optionally `.bind(console)`), and
+// `const { log, warn: w } = console`.
+export function consoleAliases(masked) {
+  const objects = new Set(['console']);
+  const functions = new Set();
+  const decl = `\\b(?:const|let|var)\\s+`;
+  // Repeat so an alias of an alias (`const c = console; const d = c;`) resolves.
+  for (let changed = true; changed;) {
+    changed = false;
+    const objectNames = escapeNames([...objects]);
+    const add = (set, name) => { if (!set.has(name)) { set.add(name); changed = true; } };
+    for (const m of masked.matchAll(new RegExp(`${decl}(${IDENT})\\s*=\\s*(?:${objectNames})\\s*[;\\n]`, 'g'))) add(objects, m[1]);
+    for (const m of masked.matchAll(new RegExp(`${decl}(${IDENT})\\s*=\\s*(?:${objectNames})\\s*\\.\\s*${METHOD}\\b(?!\\s*\\()`, 'g'))) add(functions, m[1]);
+    for (const m of masked.matchAll(new RegExp(`${decl}\\{([^}]*)\\}\\s*=\\s*(?:${objectNames})\\b`, 'g'))) {
+      for (const part of m[1].split(',')) {
+        const [key, local] = part.split(':').map((s) => s.trim().split(/\s*=/)[0]);
+        if (new RegExp(`^${METHOD}$`).test(key)) add(functions, local || key);
+      }
+    }
+  }
+  return { objects, functions };
+}
+
+// Offsets of the opening `(` of every console output call in masked source, direct or aliased.
+function consoleCalls(masked) {
+  const { objects, functions } = consoleAliases(masked);
+  const objectNames = escapeNames([...objects]);
+  const patterns = [
+    // console.log(…), c.table(…); console[…](…) whatever the key (the literal is masked).
+    // globalThis.console.log(…) counts too, so a leading `.` is allowed here.
+    `${NOT_IDENT}(?:${objectNames})\\s*(?:\\.\\s*${METHOD}|\\[[^\\]]*\\])\\s*\\(`,
+  ];
+  if (functions.size > 0) patterns.push(`${NOT_MEMBER}(?:${escapeNames([...functions])})\\s*\\(`);
+  const call = new RegExp(patterns.join('|'), 'g');
+  return [...masked.matchAll(call)].map((m) => ({ index: m.index, open: m.index + m[0].length - 1 }));
+}
+
 // Finds console.* calls in one file's source. Returns [{ line, name }].
 export function findViolations(source) {
   const masked = maskLiterals(source);
   const lines = source.split('\n');
   const lineOf = (offset) => source.slice(0, offset).split('\n').length;
   const violations = [];
-  let call;
-  CONSOLE_CALL.lastIndex = 0;
-  while ((call = CONSOLE_CALL.exec(masked)) !== null) {
-    const open = call.index + call[0].length - 1;
+  for (const call of consoleCalls(masked)) {
+    const { open } = call;
     const close = matchingParen(masked, open);
     const line = lineOf(call.index);
     if (SUPPRESS.test(lines[line - 1] ?? '') || SUPPRESS.test(lines[line - 2] ?? '')) continue;

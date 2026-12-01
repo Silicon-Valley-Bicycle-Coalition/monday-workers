@@ -37,6 +37,33 @@ describe('findViolations', () => {
     assert.deepEqual(names('// log-safety: allow — local dev only\nconsole.log(params.to);'), []);
   });
 
+  it('covers console.dir, console.table and bracket access', () => {
+    assert.deepEqual(names('console.dir(contact.email);\nconsole.table([row.email]);\nconsole["log"](recipient);'), ['email', 'email', 'recipient']);
+  });
+
+  it('covers globalThis.console', () => {
+    assert.deepEqual(names('globalThis.console.warn(email);'), ['email']);
+  });
+
+  it('follows a console object alias, including an alias of an alias', () => {
+    assert.deepEqual(names('const c = console;\nconst d = c;\nc.log(email);\nd.table(params.to);'), ['email', '.to']);
+  });
+
+  it('follows a method alias, bound or not', () => {
+    assert.deepEqual(
+      names('const log = console.log;\nconst warn = console.warn.bind(console);\nlog(email);\nwarn(`x ${recipient}`);'),
+      ['email', 'recipient'],
+    );
+  });
+
+  it('follows a destructured method, renamed or not', () => {
+    assert.deepEqual(names('const { error, info: say } = console;\nerror(email);\nsay(email);'), ['email', 'email']);
+  });
+
+  it('does not treat a same-named method on another object as an alias call', () => {
+    assert.deepEqual(names('const log = console.log;\nlogger.log(email);\nconst x = console.log(1);\nx(email);'), []);
+  });
+
   it('is not thrown off by a regex literal containing quotes', () => {
     const source = "const P = /[^\\s\"'<>]+@x/g;\nconsole.error(`for ${email}`);";
     assert.deepEqual(findViolations(source), [{ line: 2, name: 'email' }]);
