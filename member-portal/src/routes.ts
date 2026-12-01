@@ -23,6 +23,8 @@ import { verifyLogin } from './auth/verifyLogin';
 import { verifyCode } from './auth/verifyCode';
 import type { CodeFailureStore } from './db/codeFailures';
 import { clientIpKey } from './clientIp';
+import type { MemberEmailsBinding } from './emailSettings/memberEmails';
+import { mountEmailSettings } from './emailSettings/routes';
 import { CODE_LENGTH } from './crypto/code';
 import type { VerifiedEmailStore } from './db/verifiedEmails';
 import { CONFIRM_LOGIN_SCRIPT, ORG_DONATE_URL, checkEmailView, confirmLoginView, errorView, loginFormView, page, unavailableView } from './views';
@@ -104,6 +106,10 @@ export interface AppDeps {
   // Set only by the sandbox and local entrypoints, never production's; `monday` must then be
   // wrapped in withTestAccounts so the session's test ids resolve.
   testAccounts?: boolean;
+  // mailchimp-sync's MemberEmails entrypoint (Env.MEMBER_EMAILS): the Member Emails Off setting
+  // and the check of an email link's token (src/emailSettings/). Absent, /email-settings is a 404
+  // and the member-emails switch isn't shown.
+  memberEmails?: MemberEmailsBinding;
 }
 
 // __Host- makes the browser reject any copy that isn't Secure, Path=/ and Domain-less, so a sibling
@@ -130,12 +136,22 @@ function isPlausibleEmail(email: string): boolean {
 // previously cached rendering of a page. Every authenticated, PII-bearing route sets this.
 const NO_STORE = 'private, no-store, max-age=0';
 
-// Shared by every authenticated route: resolves the session cookie to the donor item ids it
-// grants access to (and the address it signed in with), or null if there is no valid session.
-async function getSessionInfo(c: Context, deps: AppDeps): Promise<SessionInfo | null> {
+// The session the cookie names, whatever its scope, or null. Only the email-settings routes
+// (src/emailSettings/routes.ts) and getSessionInfo below read it: an 'email' session, opened by an
+// email's unsubscribe link, is good for those routes alone.
+export async function getEmailSession(c: Context, deps: AppDeps): Promise<SessionInfo | null> {
   const sessionToken = getCookie(c, SESSION_COOKIE);
   if (!sessionToken) return null;
   return deps.sessionStore.getSession(await sha256Hex(sessionToken), deps.now().toISOString());
+}
+
+// Shared by every authenticated route: resolves the session cookie to the donor item ids it
+// grants access to (and the address it signed in with), or null if there is no valid session.
+// An 'email'-scope session counts as none, so every route built on this (or getSessionDonorIds)
+// treats it as signed out, including routes added later.
+async function getSessionInfo(c: Context, deps: AppDeps): Promise<SessionInfo | null> {
+  const session = await getEmailSession(c, deps);
+  return session === null || session.scope !== 'full' ? null : session;
 }
 
 // The donor ids alone, for routes that don't need the address. Callers redirect to / (login) on null.
@@ -150,13 +166,13 @@ const noPeople = (donorItemIds: string[]): boolean => donorItemIds.length === 0;
 
 // Signs the browser in (link or code alike) and drops the request cookie: once either half of a
 // sign-in request has been used, the row it pointed at is claimed and the cookie unlocks nothing.
-function setSessionCookie(c: Context, sessionToken: string, deps: AppDeps): void {
+export function setSessionCookie(c: Context, sessionToken: string, deps: AppDeps, ttlHours: number = deps.config.auth.sessionTtlHours): void {
   setCookie(c, SESSION_COOKIE, sessionToken, {
     httpOnly: true,
     secure: true,
     sameSite: 'Lax',
     path: '/',
-    maxAge: deps.config.auth.sessionTtlHours * 3600,
+    maxAge: ttlHours * 3600,
   });
   deleteCookie(c, LOGIN_REQUEST_COOKIE, { secure: true, path: '/' });
 }
@@ -1137,6 +1153,11 @@ export function createApp(deps: AppDeps) {
     }
 
     return c.html(page(t(locale, 'title.verify') + ' — ' + t(locale, 'site.title'), verifyView(buildCardData(donor), locale), locale));
+  });
+
+  mountEmailSettings(app, deps, {
+    getEmailSession, setSessionCookie, signInRedirect, resolvePathLocale, changeSinks,
+    sessionToken: (c) => getCookie(c, SESSION_COOKIE),
   });
 
   app.post('/logout', async (c) => {

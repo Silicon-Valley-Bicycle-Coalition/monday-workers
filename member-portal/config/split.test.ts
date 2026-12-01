@@ -212,7 +212,12 @@ describe('wrangler.writer.jsonc', () => {
       { binding: 'MONDAY_AUTH', service, entrypoint: 'SyncToken' },
       { binding: 'MAILCHIMP_PREFS', service: mailchimp, entrypoint: 'PreferenceSync' },
     ]);
-    expect(p.services).toEqual([{ binding: 'MONDAY_AUTH', service, entrypoint: 'PortalToken' }]);
+    // The portal reads Monday (PortalToken) and reaches one setting through its own environment's
+    // mailchimp-sync: a person's Member Emails Off (MemberEmails), for the email-settings link.
+    expect(p.services).toEqual([
+      { binding: 'MONDAY_AUTH', service, entrypoint: 'PortalToken' },
+      { binding: 'MEMBER_EMAILS', service: mailchimp, entrypoint: 'MemberEmails' },
+    ]);
   });
 
   it('only the sandbox selects config/sandbox.json', () => {

@@ -147,6 +147,7 @@ export default {
           config.email.replyTo
         ),
         ipLimiter: { limit: (key: string) => env.LOGIN_RATE_LIMITER.limit({ key }) },
+        memberEmails: env.MEMBER_EMAILS,
         config,
         now,
         changeStore: new D1ChangeRequestStore(env.DB),

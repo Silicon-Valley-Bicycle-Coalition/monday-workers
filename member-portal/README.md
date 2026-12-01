@@ -368,6 +368,41 @@ Routing destination). A live login-link request for a real sandbox People record
   see only countable gifts. Both keys are deploy-blocking config, not gated: a portal that
   can't tell a Failed gift from a received one would overstate donors' deductible totals.
 
+## Email settings link (2026-11-30)
+
+The "Unsubscribe from member emails" link in SVBC's stewardship emails (sent by `mailchimp-sync`)
+can open the portal instead of a one-purpose page. Design:
+`docs/superpowers/specs/2026-11-30-unsubscribe-link-portal-session-design.md`.
+
+* **`GET /email-settings?t=<token>&e=<email>&lang=<locale>`** shows a form holding the token and
+  submits it. It checks nothing and opens no session: mail scanners fetch links.
+* **`POST /email-settings`** asks `mailchimp-sync` whose token it is (the `MEMBER_EMAILS` service
+  binding, entrypoint `MemberEmails`; the signing secret never leaves that Worker) and opens an
+  **email-scope session** for that one person, for `auth.emailSessionTtlHours` (1 hour).
+* **An email-scope session reaches `/:locale/portal/email-settings` and `POST /logout`, nothing
+  else.** `sessions.scope` (migration `0010`) is `full` or `email`; `getSessionInfo` in
+  `src/routes.ts` answers null for an `email` one, so every other route, including one added
+  later, treats it as signed out. Only the email-settings routes call `getEmailSession`. The link's
+  token never expires and travels with a forwarded email, so the session is no wider than what
+  the old unsubscribe page allowed.
+* **It can only opt out.** The page has two switches, Member emails and Newsletter, and shows
+  nothing personal (no name, no address). From an email session a switch that is off has On
+  disabled ("To turn emails back on, sign in."); a signed-in member can turn either back on.
+* A browser already signed in to a full session covering the person keeps it and lands on
+  `/:locale/portal/info#email-settings`, where the Profile tab has the same Member emails switch
+  per person. Any other session in the browser is replaced, never merged.
+* **Member emails** is `mailchimp-sync`'s Member Emails Off: an opt-out is saved there first and
+  always succeeds, even with Monday down or its writes held; turning back on can answer "try again
+  later". `mailchimp-sync`'s write switch governs it, not the portal's. **Newsletter** is the
+  Profile tab's Email preference (the change-request queue, then Mailchimp), and needs the
+  portal's writes `on`.
+* Without the binding (`deps.memberEmails` undefined) the routes are 404 and the Profile tab
+  shows no Member emails switch. `npm run dev:local` uses an in-memory stand-in: open
+  `/email-settings?t=1001.` followed by 43 letters.
+* Code: `src/emailSettings/`. Deploy `mailchimp-sync` before this Worker, and apply migration
+  `0010` to both D1 databases before the build that reads it
+  (`docs/runbooks/stewardship-emails.md`, "Turning on the portal link").
+
 ## Security notes
 
 * Session and magic-link tokens: 256 random bits from `crypto.getRandomValues` (not signed — there

@@ -27,6 +27,7 @@ const contact = {
 
 function data(overrides: Partial<InfoDoorData> = {}): InfoDoorData {
   return {
+    memberEmails: null,
     form: { donors: [contact], prefFields: ['emailOptOut'], employerField: 'off' },
     people: [jane],
     household: false,
@@ -133,7 +134,7 @@ describe('loadInfoDoor', () => {
     const verifiedEmailStore = { recordVerified: vi.fn(), verifiedFor: vi.fn(async () => new Set<string>()) };
     const config = { changeRequests: { boardId: null } };
     const result = await loadInfoDoor(
-      { donorItemIds: ['donor-1'], emailHash: null, orgGrants: [] },
+      { donorItemIds: ['donor-1'], emailHash: null, orgGrants: [], scope: 'full', linkStage: null },
       { monday, verifiedEmailStore, config } as never,
       'off'
     );
@@ -141,5 +142,24 @@ describe('loadInfoDoor', () => {
     expect(result!.people).toEqual([{ id: 'donor-1', name: 'Jane Donor', emails: [] }]);
     expect(monday.getDonorEmails).not.toHaveBeenCalled();
     expect(verifiedEmailStore.verifiedFor).not.toHaveBeenCalled();
+  });
+
+  describe('member emails', () => {
+    const session = { donorItemIds: ['donor-1', 'donor-2'], emailHash: null, orgGrants: [], scope: 'full' as const, linkStage: null };
+    const monday = () => ({ getDonorContactInfo: vi.fn(async (id: string) => ({ ...contact, id })), getDonorEmails: vi.fn() });
+    const base = { verifiedEmailStore: { recordVerified: vi.fn(), verifiedFor: vi.fn(async () => new Set<string>()) }, config: { changeRequests: { boardId: null } } };
+
+    it("reads each person's setting, and one failed read costs only that person's", async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const memberEmails = { state: vi.fn(async (id: string) => { if (id === 'donor-2') throw new Error('down'); return { off: true }; }) };
+      const result = await loadInfoDoor(session, { ...base, monday: monday(), memberEmails } as never, 'off');
+      expect(result!.memberEmails).toEqual({ 'donor-1': 'off', 'donor-2': 'unknown' });
+      expect(result!.people).toHaveLength(2);
+    });
+
+    it('is null without the binding', async () => {
+      const result = await loadInfoDoor(session, { ...base, monday: monday() } as never, 'off');
+      expect(result!.memberEmails).toBeNull();
+    });
   });
 });
