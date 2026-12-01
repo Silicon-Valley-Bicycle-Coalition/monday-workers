@@ -360,7 +360,7 @@ describe('the lapsed email', () => {
 
   it('sends no lapsed before day 7 or after day 60', () => {
     expect(plan([lapsed({ memberUntil: '2026-11-28' })], launch).writes).toEqual([]); // due 12-05
-    expect(plan([lapsed({ memberUntil: '2026-09-30' })], launch).writes).toEqual([]); // day 62
+    expect(plan([lapsed({ memberUntil: '2026-09-30' })], { ...launch, catchUpFrom: '2026-09-01' }).writes).toEqual([]); // day 62
     // Both ends are inclusive: day 7 and day 60.
     expect(stages(plan([lapsed({ memberUntil: '2026-11-24' })], launch))).toEqual([['1', 'lapsed', '2026-12-01']]);
     expect(stages(plan([lapsed({ memberUntil: '2026-10-02' })], { ...launch, catchUpFrom: '2026-09-01' }))).toEqual([['1', 'lapsed', '2026-10-09']]);

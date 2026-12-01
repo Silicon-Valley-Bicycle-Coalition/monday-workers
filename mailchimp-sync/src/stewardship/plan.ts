@@ -190,7 +190,8 @@ function planRenewal(p: StewardshipPerson, o: StewardshipPlanOptions): Stewardsh
 }
 
 // Unlike the other stages, not bounded by `from`: due from M + lapsedDaysAfter through
-// M + lapsedMaxDaysAfter whatever the window (but never for a Member Until before catchUpFrom), and once a term (the label, and the ledger's cycleKey).
+// M + lapsedMaxDaysAfter whatever the window (but never for a Member Until before catchUpFrom), and
+// once a term (the label, and the ledger's cycleKey).
 function planLapsed(p: StewardshipPerson, o: StewardshipPlanOptions): StewardshipWrite | null {
   if (p.membershipStatus !== o.lapsedStatusValue || p.label === o.labels.lapsed || !isDate(p.memberUntil)) return null;
   if (p.memberUntil < o.catchUpFrom) return null;
