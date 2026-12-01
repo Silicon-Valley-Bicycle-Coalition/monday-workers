@@ -59,7 +59,8 @@ The Markdown copy, staff page, saved opt-outs, bounce skips, suppression handlin
    this deploy stay under **Mailchimp email** (`8a429b81-…`), which the Journey send log (`journeyLog`,
    off) still uses. Don't delete it: that may remove those entries.
 3. **Leave Cloudflare's "Drop suppressed recipients" off** for `bikesiliconvalley.org` (Email Sending >
-   the domain > Settings). Off, a suppressed address makes the send throw `E_RECIPIENT_SUPPRESSED`,
+   the domain > Settings; checked off 2026-11-30 through the API, `drop_suppressed_recipients: false`,
+   on `mail.bikesiliconvalley.org` too). Off, a suppressed address makes the send throw `E_RECIPIENT_SUPPRESSED`,
    which the Worker records as "Not delivered" on the person's timeline. On, the send would look
    successful and nobody would know.
 4. **Check the unsubscribe headers are DKIM-signed.** Gmail's own unsubscribe button needs
