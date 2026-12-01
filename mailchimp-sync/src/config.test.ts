@@ -369,9 +369,10 @@ describe('validateConfig: consent', () => {
       firstName: 'fn', memberEmailsOff: 'meo',
     },
     plan: {
-      labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R1', renewal1Week: 'R2', renewalDayOf: 'R3' },
+      labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R1', renewal1Week: 'R2', renewalDayOf: 'R3', lapsed: 'L' },
       activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New', catchUpDays: 2, renewalMonthsEarly: 0, renewalMinGapDays: 3,
       welcomeMaxDaysLate: 60, catchUpFrom: '2026-11-01',
+      lapsedStatusValue: 'Lapsed', lapsedDaysAfter: 7, lapsedMaxDaysAfter: 60,
     },
     email: { from: 'membership@x.org', fromName: 'SVBC', replyTo: 'membership@x.org', unsubscribeBaseUrl: 'https://email.x.org', sandboxSink: null },
     maxSendsPerRun: 100,
@@ -407,6 +408,21 @@ describe('validateConfig: consent', () => {
       { ...s, plan: { ...s.plan, catchUpFrom: undefined } },
       { ...s, plan: { ...s.plan, catchUpFrom: '11/01/2026' } },
       { ...s, plan: { ...s.plan, catchUpFrom: '2026-02-30' } },
+      { ...s, plan: { ...s.plan, labels: { ...s.plan.labels, lapsed: undefined } } },
+      { ...s, plan: { ...s.plan, labels: { ...s.plan.labels, lapsed: '' } } },
+      { ...s, plan: { ...s.plan, labels: { ...s.plan.labels, lapsed: 'R3' } } },
+      { ...s, plan: { ...s.plan, lapsedStatusValue: undefined } },
+      { ...s, plan: { ...s.plan, lapsedStatusValue: '' } },
+      { ...s, plan: { ...s.plan, lapsedDaysAfter: undefined } },
+      { ...s, plan: { ...s.plan, lapsedDaysAfter: 0 } },
+      { ...s, plan: { ...s.plan, lapsedDaysAfter: 31 } },
+      { ...s, plan: { ...s.plan, lapsedDaysAfter: 7.5 } },
+      { ...s, plan: { ...s.plan, lapsedDaysAfter: '7' } },
+      { ...s, plan: { ...s.plan, lapsedMaxDaysAfter: undefined } },
+      { ...s, plan: { ...s.plan, lapsedMaxDaysAfter: 7 } },
+      { ...s, plan: { ...s.plan, lapsedMaxDaysAfter: 6 } },
+      { ...s, plan: { ...s.plan, lapsedMaxDaysAfter: 366 } },
+      { ...s, plan: { ...s.plan, lapsedMaxDaysAfter: 60.5 } },
       { ...s, columns: { ...s.columns, memberEmailsOff: undefined } },
       { ...s, columns: { ...s.columns, firstName: undefined } },
       { ...s, email: undefined },
@@ -428,6 +444,15 @@ describe('validateConfig: consent', () => {
       const raw = validRaw() as Record<string, unknown>;
       raw.stewardship = bad;
       expect(() => validateConfig(raw)).toThrow(/stewardship/);
+    }
+  });
+
+  it('accepts the lapsed days at their bounds', () => {
+    const s = stewardship();
+    for (const [lapsedDaysAfter, lapsedMaxDaysAfter] of [[1, 2], [30, 31], [7, 365]]) {
+      const raw = validRaw() as Record<string, unknown>;
+      raw.stewardship = { ...s, plan: { ...s.plan, lapsedDaysAfter, lapsedMaxDaysAfter } };
+      expect(validateConfig(raw).stewardship?.plan).toMatchObject({ lapsedDaysAfter, lapsedMaxDaysAfter });
     }
   });
 

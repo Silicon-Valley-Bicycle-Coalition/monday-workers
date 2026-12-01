@@ -8,7 +8,7 @@
 // A whole HTML document, as member-portal's email layout: lang, viewport and a <style> for dark mode
 // and narrow screens (clients that drop <style> still get the inline light styles).
 
-export type StageKey = 'welcomeDayAfter' | 'welcome3Weeks' | 'renewal3Weeks' | 'renewal1Week' | 'renewalDayOf';
+export type StageKey = 'welcomeDayAfter' | 'welcome3Weeks' | 'renewal3Weeks' | 'renewal1Week' | 'renewalDayOf' | 'lapsed';
 
 // Already formatted for display (see format.ts): lastGiftAmount like "$50.00" and memberUntil like
 // "Aug 12, 2026" go in as given. Every value is escaped here.

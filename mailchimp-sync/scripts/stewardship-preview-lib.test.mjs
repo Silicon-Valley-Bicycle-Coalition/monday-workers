@@ -36,9 +36,10 @@ describe('preview', () => {
   const settings = {
     columns,
     plan: {
-      labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R3', renewal1Week: 'R1', renewalDayOf: 'R0' },
+      labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R3', renewal1Week: 'R1', renewalDayOf: 'R0', lapsed: 'L' },
       activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New',
       catchUpDays: 2, renewalMonthsEarly: 0, renewalMinGapDays: 3, welcomeMaxDaysLate: 60, catchUpFrom: '2026-11-30',
+      lapsedStatusValue: 'Lapsed', lapsedDaysAfter: 7, lapsedMaxDaysAfter: 60,
     },
     maxSendsPerRun: 100,
   };
@@ -49,6 +50,10 @@ describe('preview', () => {
     expect(r.skippedNoGift).toBe(1);
     expect(r.summary.byStage).toEqual({ welcomeDayAfter: 1 });
     expect(JSON.stringify(r)).not.toContain('@');
+  });
+  it('counts the lapsed email, whatever the window', () => {
+    const items = [item({ ms: 'Lapsed', ty: 'Continuing', un: '2026-11-10' })];
+    expect(preview(items, settings, { today: '2026-11-30' }).summary.byStage).toEqual({ lapsed: 1 });
   });
   it('clamps a recent --from to today less catchUpDays, as the run does', () => {
     expect(preview([], settings, { today: '2026-11-30', from: '2026-11-30' }).from).toBe('2026-11-28');

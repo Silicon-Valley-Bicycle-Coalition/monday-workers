@@ -26,9 +26,11 @@ const settings: StewardshipConfig = {
     labels: {
       welcomeDayAfter: 'Welcome: day after', welcome3Weeks: 'Welcome: 3 weeks',
       renewal3Weeks: 'Renewal: 3 weeks before', renewal1Week: 'Renewal: 1 week before', renewalDayOf: 'Renewal: day of',
+      lapsed: 'Lapsed: 1 week after',
     },
     activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New', catchUpDays: 2, renewalMonthsEarly: 0, renewalMinGapDays: 3,
     welcomeMaxDaysLate: 60, catchUpFrom: '2026-11-01',
+    lapsedStatusValue: 'Lapsed', lapsedDaysAfter: 7, lapsedMaxDaysAfter: 60,
   },
   email: {
     from: 'membership@x.org', fromName: 'SVBC', replyTo: 'membership@x.org', unsubscribeBaseUrl: 'https://email.x.org', sandboxSink: null,
@@ -634,6 +636,9 @@ describe('emailValues', () => {
     expect(emailValues({ ...write, lastGiftAmount: '0' })).toBeNull();
     expect(emailValues({ ...write, kind: 'renewal', stage: 'renewal3Weeks', memberUntil: '' })).toBeNull();
     expect(emailValues({ ...write, kind: 'renewal', stage: 'renewal3Weeks', lastGiftAmount: '' })).not.toBeNull();
+    // The lapsed email is a renewal: it names Member Until.
+    expect(emailValues({ ...write, kind: 'renewal', stage: 'lapsed', memberUntil: '' })).toBeNull();
+    expect(emailValues({ ...write, kind: 'renewal', stage: 'lapsed', memberUntil: '2026-11-10' })).toMatchObject({ memberUntil: 'Nov 10, 2026' });
   });
 });
 

@@ -217,6 +217,7 @@ export interface StewardshipConfig {
       renewal3Weeks: string;
       renewal1Week: string;
       renewalDayOf: string;
+      lapsed: string;
     };
     activeStatusValue: string;
     lifetimeTierValue: string;
@@ -233,6 +234,12 @@ export interface StewardshipConfig {
     // YYYY-MM-DD: where the first run's window starts while there is no cursor yet (src/stewardship/
     // plan.ts windowFrom).
     catchUpFrom: string;
+    // Membership Status of someone whose membership ended: only they get the lapsed email.
+    lapsedStatusValue: string;
+    // The lapsed email goes this many days after Member Until (1 to 30), and no later than
+    // lapsedMaxDaysAfter (after lapsedDaysAfter, up to 365), whenever a run catches up.
+    lapsedDaysAfter: number;
+    lapsedMaxDaysAfter: number;
   };
   // How the emails go out; all SVBC values, none in source.
   email: {

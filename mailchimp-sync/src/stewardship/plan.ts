@@ -1,12 +1,15 @@
 // The donor stewardship emails (docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md):
-// two welcome emails and three renewal reminders, sent by this Worker. Once a day this decides which
-// 🔒 Stewardship Email label each person on People should now carry, and so which email is due.
+// two welcome emails, three renewal reminders and one after a membership lapses, sent by this
+// Worker. Once a day this decides which 🔒 Stewardship Email label each person on People should
+// now carry, and so which email is due.
 //
 // The label is also the state: it records the last email set for this person, so a stage is set
 // once and never twice. A run looks back over a window of due dates (`from` through today; see
 // windowFrom and docs/superpowers/specs/2026-11-30-stewardship-catch-up-and-lapsed-design.md) and
 // sends only the latest stage due in it, so a run after a gap catches up with one email, not a
-// burst. A renewal label is cleared once the person renews, so next year's reminders start fresh.
+// burst. The lapsed email ignores the window: it is due from lapsedDaysAfter to lapsedMaxDaysAfter
+// after Member Until. A renewal or lapsed label is cleared once the person renews, so next year's
+// reminders start fresh.
 //
 // Pure: no I/O. Member Emails Off (and Do Not Solicit) are checked here. Type imports only: a Node
 // script imports this file under type stripping.
@@ -18,6 +21,7 @@ export interface StewardshipLabels {
   renewal3Weeks: string;
   renewal1Week: string;
   renewalDayOf: string;
+  lapsed: string;
 }
 
 export interface StewardshipPerson {
@@ -59,9 +63,15 @@ export interface StewardshipPlanOptions {
   welcomeMaxDaysLate: number;
   // `${itemId}:${memberSince}` of each person whose welcome 1 was claimed late: they get no welcome 2.
   lateWelcomes: ReadonlySet<string>;
+  // Membership Status of someone whose membership ended; only they get the lapsed email.
+  lapsedStatusValue: string;
+  // Days after Member Until the lapsed email falls due, and the last day after it that it may go.
+  lapsedDaysAfter: number;
+  lapsedMaxDaysAfter: number;
 }
 
-// 'clear' blanks a renewal label after a renewal; it enrolls nothing.
+// 'clear' blanks a renewal or lapsed label after a renewal; it sends nothing. A lapsed email is a
+// 'renewal': it asks the person to renew and names Member Until.
 export type StewardshipKind = 'welcome' | 'renewal' | 'clear';
 
 export interface StewardshipWrite {
@@ -152,7 +162,7 @@ function planRenewal(p: StewardshipPerson, o: StewardshipPlanOptions): Stewardsh
   const current = stages.indexOf(p.label);
   const reminder = monthsBefore(p.memberUntil, o.renewalMonthsEarly);
   // Renewed (the date moved past the first reminder): start the next cycle from a blank label.
-  if (current >= 0 && daysUntil(reminder, o.today) > RENEWAL_DAYS[0]) {
+  if ((current >= 0 || p.label === o.labels.lapsed) && daysUntil(reminder, o.today) > RENEWAL_DAYS[0]) {
     return { itemId: p.itemId, email: p.email, label: '', kind: 'clear', stage: null, cycleKey: '', due: '', firstName: p.firstName, lastGiftAmount: p.lastGiftAmount, memberUntil: '' };
   }
   if (p.email === '' || p.doNotSolicit || p.hasActiveRecurringGift) return null;
@@ -174,6 +184,16 @@ function planRenewal(p: StewardshipPerson, o: StewardshipPlanOptions): Stewardsh
     return write(p, stages[s]!, 'renewal', RENEWAL_KEYS[s]!, p.memberUntil, due);
   }
   return null;
+}
+
+// Unlike the other stages, not bounded by `from`: due from M + lapsedDaysAfter through
+// M + lapsedMaxDaysAfter whatever the window, and once a term (the label, and the ledger's cycleKey).
+function planLapsed(p: StewardshipPerson, o: StewardshipPlanOptions): StewardshipWrite | null {
+  if (p.membershipStatus !== o.lapsedStatusValue || p.label === o.labels.lapsed || !isDate(p.memberUntil)) return null;
+  if (p.email === '' || p.doNotSolicit || p.hasActiveRecurringGift || p.membershipTier === o.lifetimeTierValue) return null;
+  const due = addDays(p.memberUntil, o.lapsedDaysAfter);
+  if (!inRange(o.today, due, addDays(p.memberUntil, o.lapsedMaxDaysAfter))) return null;
+  return write(p, o.labels.lapsed, 'renewal', 'lapsed', p.memberUntil, due);
 }
 
 function planWelcome(p: StewardshipPerson, o: StewardshipPlanOptions): StewardshipWrite | null {
@@ -228,7 +248,8 @@ export function planStewardship(people: readonly StewardshipPerson[], o: Steward
   let skippedNoGift = 0;
   let skippedOptOut = 0;
   for (const p of people) {
-    const planned = planRenewal(p, o) ?? planWelcome(p, o);
+    // A Lapsed status is never Active, so at most one of renewal and lapsed applies.
+    const planned = planRenewal(p, o) ?? planLapsed(p, o) ?? planWelcome(p, o);
     if (planned === null) continue;
     // A clear sends nothing, so it needs no gift and ignores Member Emails Off. Volunteering earns a
     // membership too, and every email thanks the person for a gift or asks them to renew one.

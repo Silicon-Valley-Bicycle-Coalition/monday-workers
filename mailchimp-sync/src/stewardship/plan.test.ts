@@ -8,6 +8,7 @@ const LABELS = {
   renewal3Weeks: 'Renewal: 3 weeks before',
   renewal1Week: 'Renewal: 1 week before',
   renewalDayOf: 'Renewal: day of',
+  lapsed: 'Lapsed: 1 week after',
 };
 const opts: StewardshipPlanOptions = {
   today: '2026-12-01',
@@ -21,6 +22,9 @@ const opts: StewardshipPlanOptions = {
   from: '2026-11-29',
   welcomeMaxDaysLate: 60,
   lateWelcomes: new Set(),
+  lapsedStatusValue: 'Lapsed',
+  lapsedDaysAfter: 7,
+  lapsedMaxDaysAfter: 60,
 };
 const person = (over: Partial<StewardshipPerson> = {}): StewardshipPerson => ({
   itemId: '1',
@@ -326,6 +330,78 @@ describe('sendOrder', () => {
     ];
     expect(sendOrder(writes, o).map((x) => x.itemId)).toEqual(['onTime1', 'clear', 'onTime2', 'lateRenewal2', 'lateWelcome', 'lateRenewal']);
     expect(writes[0]!.itemId).toBe('lateRenewal'); // not sorted in place
+  });
+});
+
+describe('the lapsed email', () => {
+  const launch: StewardshipPlanOptions = { ...opts, today: '2026-12-01', from: '2026-11-01', renewalMonthsEarly: 1 };
+  const lapsed = (over: Partial<StewardshipPerson> = {}) => person({ membershipStatus: 'Lapsed', memberUntil: '2026-11-10', ...over });
+
+  it('sends lapsed 7 days after Member Until, whatever the window', () => {
+    expect(stages(plan([person({ membershipStatus: 'Lapsed', memberUntil: '2026-11-10' })], { ...launch, from: '2026-11-29' }))).toEqual([['1', 'lapsed', '2026-11-17']]);
+  });
+
+  it('writes the lapsed label as a renewal, keyed on Member Until', () => {
+    expect(plan([lapsed()]).writes).toEqual([{
+      itemId: '1', email: 'a@x.org', label: LABELS.lapsed, kind: 'renewal', stage: 'lapsed', cycleKey: '2026-11-10', due: '2026-11-17', firstName: 'Ada', lastGiftAmount: '50', memberUntil: '2026-11-10',
+    }]);
+  });
+
+  it('sends no lapsed before day 7 or after day 60', () => {
+    expect(plan([lapsed({ memberUntil: '2026-11-28' })], launch).writes).toEqual([]); // due 12-05
+    expect(plan([lapsed({ memberUntil: '2026-09-30' })], launch).writes).toEqual([]); // day 62
+    // Both ends are inclusive: day 7 and day 60.
+    expect(stages(plan([lapsed({ memberUntil: '2026-11-24' })], launch))).toEqual([['1', 'lapsed', '2026-12-01']]);
+    expect(stages(plan([lapsed({ memberUntil: '2026-10-02' })], launch))).toEqual([['1', 'lapsed', '2026-10-09']]);
+  });
+
+  it('follows the configured days', () => {
+    expect(plan([lapsed({ memberUntil: '2026-11-28' })], { lapsedDaysAfter: 3 }).writes[0]).toMatchObject({ stage: 'lapsed', due: '2026-12-01' });
+    expect(plan([lapsed({ memberUntil: '2026-10-02' })], { lapsedMaxDaysAfter: 59 }).writes).toEqual([]);
+  });
+
+  it('sends lapsed once: not to someone already labelled lapsed', () => {
+    expect(plan([lapsed({ label: LABELS.lapsed })], launch).writes).toEqual([]);
+  });
+
+  it('follows any earlier label: a renewal reminder or a welcome', () => {
+    for (const label of [LABELS.renewal3Weeks, LABELS.renewal1Week, LABELS.renewalDayOf, LABELS.welcomeDayAfter]) {
+      expect(stages(plan([lapsed({ label })], launch))).toEqual([['1', 'lapsed', '2026-11-17']]);
+    }
+  });
+
+  it('skips a lapsed person who is Lifetime, recurring, Do Not Solicit, opted out or giftless', () => {
+    expect(plan([
+      lapsed({ membershipTier: 'Lifetime' }),
+      lapsed({ itemId: '2', hasActiveRecurringGift: true }),
+      lapsed({ itemId: '3', doNotSolicit: true }),
+      lapsed({ itemId: '4', email: '' }),
+    ], launch)).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0 });
+    expect(plan([lapsed({ memberEmailsOff: true })], launch)).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 1 });
+    expect(plan([lapsed({ lastGiftAmount: '' })], launch)).toEqual({ writes: [], skippedNoGift: 1, skippedOptOut: 0 });
+  });
+
+  it('is for Lapsed status only, and needs a real Member Until', () => {
+    for (const membershipStatus of ['Active', 'Inactive', '']) expect(plan([lapsed({ membershipStatus })], launch).writes).toEqual([]);
+    for (const memberUntil of ['', '2026-02-30', 'soon']) expect(plan([lapsed({ memberUntil })], launch).writes).toEqual([]);
+  });
+
+  it('clears a lapsed label after a renewal', () => {
+    const renewed = person({ label: LABELS.lapsed, memberUntil: '2027-12-01' });
+    expect(plan([renewed], launch).writes).toEqual([{
+      itemId: '1', email: 'a@x.org', label: '', kind: 'clear', stage: null, cycleKey: '', due: '', firstName: 'Ada', lastGiftAmount: '50', memberUntil: '',
+    }]);
+    // Still lapsed, Member Until in the past: the label stays.
+    expect(plan([lapsed({ label: LABELS.lapsed, memberUntil: '2026-09-01' })], launch).writes).toEqual([]);
+  });
+
+  it('sends no renewal reminder to a Lapsed status', () => {
+    // Each would be due on a normal day for an Active member.
+    expect(plan([
+      lapsed({ memberUntil: '2026-12-22' }),
+      lapsed({ itemId: '2', memberUntil: '2026-12-08', label: LABELS.renewal3Weeks }),
+      lapsed({ itemId: '3', memberUntil: '2026-12-01', label: LABELS.renewal1Week }),
+    ]).writes).toEqual([]);
   });
 });
 
