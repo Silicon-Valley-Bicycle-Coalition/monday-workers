@@ -36,7 +36,8 @@ interface Stage {
   alt: string;
   band: string[];
   // The inbox preview line shown after the subject; hidden in the email itself.
-  preheader: string;
+  // May merge a value (the lapsed email names Member Until).
+  preheader: string | ((v: EmailValues) => string);
   body: (v: EmailValues) => string[];
   postscript?: string[];
 }
@@ -235,6 +236,28 @@ const STAGES: Stage[] = [
       p(`${THANKS} ${ALONGSIDE}`),
     ],
   },
+  {
+    key: 'lapsed',
+    slug: 'lapsed',
+    sequence: 'Lapsed: 1 week after',
+    subject: 'We Miss You on the Road—Renew Your Support of SVBC',
+    campaign: 'membership-lapsed',
+    // TODO(Felicia): replace with her pick (a placeholder reused from welcome 1).
+    photo: 'group-ride-fee632d7804e237c.jpg',
+    alt: 'A large group of people on bikes setting off together on a community ride.',
+    band: ['Safer streets don’t build themselves.', 'Renew your support of SVBC'],
+    preheader: (v) => `Your SVBC membership ended on ${v.memberUntil}. Renew today to keep safer streets moving forward.`,
+    body: (v) => [
+      p(`Thank you for standing with the Silicon Valley Bicycle Coalition. Your annual support of SVBC ended on ${strong(v.memberUntil)}, and we’d love to keep you with us.`),
+      p(`Your last gift of ${strong(v.lastGiftAmount)} helped advocate for protected bike lanes and safer crossings, teach kids and adults to ride with confidence, and bring neighbors together on rides across San Mateo and Santa Clara Counties.`),
+      p('That work doesn’t pause. Cities across our region are deciding on budgets and street designs right now, and a strong community of supporters is what lets SVBC show up for every one of those decisions.'),
+      p(`${strong(`${link(SUPPORT, 'Your support today makes this work possible')}.`)} Renewing takes just a minute.`, '0 0 24px'),
+      RENEW_BUTTON,
+      panel('The Impact of Giving:', `Explore ${WHY}`, `Discover ${PERKS}`),
+      p('Already renewed? Thank you! Gifts by mail can take a few days to reach us, so please disregard this note.'),
+      p(`${THANKS} ${ALONGSIDE}`),
+    ],
+  },
 ];
 
 // The stages in send order, for the preview script.
@@ -312,7 +335,7 @@ export function renderStewardshipEmail(stage: StageKey, values: EmailValues): Re
   const withUtm = (text: string): string =>
     text.replaceAll(UTM, `utm_source=membership&amp;utm_medium=email&amp;utm_campaign=${email.campaign}`);
   // Hidden preview text; the &zwnj;&nbsp; run keeps clients from padding the preview with body text.
-  const preheader = `<div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">${email.preheader}${'&zwnj;&nbsp;'.repeat(60)}</div>`;
+  const preheader = `<div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">${typeof email.preheader === 'function' ? email.preheader(v) : email.preheader}${'&zwnj;&nbsp;'.repeat(60)}</div>`;
   const html = withUtm(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${email.subject}</title><style>${STYLE}</style></head><body style="margin:0; padding:0;">${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="em-wrap" style="background:#F0EBE8;"><tr><td align="center" style="padding:24px 16px;">${table('max-width:560px;', rows)}</td></tr></table></body></html>`,
   );

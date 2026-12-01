@@ -1,4 +1,4 @@
-// Writes the five stewardship emails as HTML previews, with sample values, to
+// Writes the six stewardship emails as HTML previews, with sample values, to
 // docs/email-branding/stewardship/. The copy and layout live in
 // mailchimp-sync/src/stewardship/emails.ts, which the mailchimp-sync Worker renders per donor when
 // it sends (docs/runbooks/stewardship-emails.md). Edit it there, then run

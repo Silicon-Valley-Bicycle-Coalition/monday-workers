@@ -444,6 +444,23 @@ describe('runStewardship', () => {
     expect((await rows()).find((r) => r.item_id === '4')?.error).toBe('E_RECIPIENT_SUPPRESSED');
   });
 
+  it('sends a lapsed email end to end: claim, send, label, timeline entry', async () => {
+    const lapsed: StewardshipPerson = { ...base, itemId: '9', email: 'lapsed@x.org', membershipStatus: 'Lapsed', memberUntil: '2026-11-24' };
+    const m = monday([lapsed]);
+    const email = binding();
+    const summary = await runStewardship(gate('on'), deps(m, { email }));
+    expect(summary).toMatchObject({ planned: 1, renewal: 1, sent: 1, failed: 0 });
+    expect(sentTo(email)).toEqual(['lapsed@x.org']);
+    const [msg] = email.send.mock.calls.map(([x]) => x);
+    expect(msg!.subject).toBe('We Miss You on the Road—Renew Your Support of SVBC');
+    expect(msg!.text).toContain('Nov 24, 2026');
+    expect(m.writeLabel.mock.calls.map(([, w]) => [w.itemId, w.label])).toEqual([['9', 'Lapsed: 1 week after']]);
+    expect(m.createTimelineItem.mock.calls.map(([e]) => e)).toEqual([
+      { itemId: '9', customActivityId: 'activity-1', title: 'We Miss You on the Road—Renew Your Support of SVBC', summary: 'Lapsed: 1 week after', content: '', timestamp: SENT_AT },
+    ] satisfies TimelineEntry[]);
+    expect(await rows()).toEqual([{ item_id: '9', stage: 'lapsed', cycle_key: '2026-11-24', state: 'written', attempts: 1, error: null }]);
+  });
+
   describe('the cursor', () => {
     // Reminders a month ahead of Member Until: this person's day-of reminder fell due 2026-11-20.
     const early: StewardshipConfig = { ...settings, plan: { ...settings.plan, renewalMonthsEarly: 1 } };
