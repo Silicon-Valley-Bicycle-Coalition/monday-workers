@@ -127,12 +127,13 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: svbc-bike-lanes/package.json
+      # No dependency cache here: the build job runs install scripts and saves the pnpm store, so a
+      # restored store would let code from that job reach the one that holds the token.
       - if: ${{ steps.gate.outputs.skip != 'true' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.23'
-          cache: pnpm
-          cache-dependency-path: svbc-bike-lanes/pnpm-lock.yaml
+          package-manager-cache: false
       - if: ${{ steps.gate.outputs.skip != 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
