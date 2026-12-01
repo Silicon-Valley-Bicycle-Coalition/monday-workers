@@ -714,12 +714,19 @@ describe('runStewardship', () => {
       expect(await readLastGoodDay(env.DB)).toBe('2026-11-30');
     });
 
-    it('keeps the cursor after a rejected send', async () => {
+    it('keeps the cursor after a rejected send that a later run will retry', async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-30', 'x');
+      const email = binding();
+      email.send.mockRejectedValueOnce(sendError('E_DELIVERY_FAILED'));
+      expect(await runStewardship(gate('on'), deps(monday(), { email }))).toMatchObject({ rejected: 1, sent: 1, deferred: 0, cursorAdvanced: false });
+      expect(await readLastGoodDay(env.DB)).toBe('2026-11-30');
+    });
+
+    it("a suppressed send doesn't hold the cursor", async () => {
       await advanceLastGoodDay(env.DB, '2026-11-30', 'x');
       const email = binding();
       email.send.mockRejectedValueOnce(sendError('E_RECIPIENT_SUPPRESSED'));
-      expect(await runStewardship(gate('on'), deps(monday(), { email }))).toMatchObject({ rejected: 1, sent: 1, deferred: 0, cursorAdvanced: false });
-      expect(await readLastGoodDay(env.DB)).toBe('2026-11-30');
+      expect(await runStewardship(gate('on'), deps(monday(), { email }))).toMatchObject({ rejected: 1, suppressed: 1, sent: 1, deferred: 0, cursorAdvanced: true });
     });
 
     it('keeps the cursor after a send of unknown outcome stops the run', async () => {

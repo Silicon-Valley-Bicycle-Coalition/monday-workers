@@ -80,12 +80,14 @@ export async function markRenewed(db: D1Database, itemId: string, nowISO: string
 }
 
 /** The send threw. Only a pending row moves to failed; `error` must not contain an email address. */
-export async function markFailed(db: D1Database, key: SendKey, error: string): Promise<void> {
-  await db
+export async function markFailed(db: D1Database, key: SendKey, error: string): Promise<number | null> {
+  const row = await db
     .prepare(`UPDATE stewardship_sends SET state = 'failed', error = ?4
-              WHERE item_id = ?1 AND stage = ?2 AND cycle_key = ?3 AND state = 'pending'`)
+              WHERE item_id = ?1 AND stage = ?2 AND cycle_key = ?3 AND state = 'pending'
+              RETURNING attempts`)
     .bind(key.itemId, key.stage, key.cycleKey, error)
-    .run();
+    .first<{ attempts: number }>();
+  return row?.attempts ?? null;
 }
 
 /**

@@ -45,7 +45,7 @@ import { todayIn } from '../renewalDue/plan';
 import { classifySendError, sendErrorCode } from '../email/sendErrors';
 import { sandboxEmailBinding } from '../email/sandboxBinding';
 import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
-import { claimSend, markFailed, markRenewed, markUndeliverable, markSent, markWritten, releaseClaim, stuckSends, unwrittenSends, welcomeClaims, type SendKey } from '../db/stewardshipSends';
+import { claimSend, MAX_SEND_ATTEMPTS, markFailed, markRenewed, markUndeliverable, markSent, markWritten, releaseClaim, stuckSends, unwrittenSends, welcomeClaims, type SendKey } from '../db/stewardshipSends';
 import { advanceLastGoodDay, readLastGoodDay } from '../db/stewardshipState';
 import { markUnsubscribeApplied, markUnsubscribeLogged, openUnsubscribes, unappliedUnsubscribeItems, type UnsubscribeRow } from '../db/stewardshipUnsubscribes';
 import { addDays, isDate, planStewardship, sendOrder, windowFrom, type StewardshipPerson, type StewardshipWrite } from './plan';
@@ -562,7 +562,6 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
       const error = sendErrorCode(err) ?? errName(err);
       if (kind === 'rejected') {
         summary.rejected += 1;
-        retryable += 1;
         logError('stewardship-send-rejected', { itemId: write.itemId, stage, error });
         if (error === SUPPRESSED) {
           summary.suppressed += 1;
@@ -572,7 +571,12 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
             logError('stewardship-write-failed', { itemId: write.itemId, stage, error: errName(e) }));
           continue;
         }
-        await markFailed(deps.db, key, error).catch((e: unknown) => logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(e) }));
+        const attempts = await markFailed(deps.db, key, error).catch((e: unknown) => {
+          logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(e) });
+          return null;
+        });
+        // A rejection on the last allowed attempt is never retried, so it doesn't hold the cursor.
+        if (attempts === null || attempts < MAX_SEND_ATTEMPTS) retryable += 1;
         continue;
       }
       if (kind === 'stop') {
