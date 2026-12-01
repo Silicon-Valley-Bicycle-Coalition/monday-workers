@@ -30,8 +30,14 @@ when a Worker directory isn't listed). `ci-ok` and `checks` are the required che
 
 - CI checks: `check-log-safety.mjs` fails on `console.*()` calls that could log an email address
   (the pre-commit hook also runs it with `--staged`; by hand, `node scripts/check-log-safety.mjs`),
-  `check-worker-flags.mjs`, `check-monday-auth-bindings.mjs` and `check-rate-limit-namespaces.mjs`
-  (every `ratelimits[].namespace_id` unique across `wrangler*.jsonc`; GL#113).
+  `check-worker-flags.mjs`, `check-monday-auth-bindings.mjs`, `check-rate-limit-namespaces.mjs`
+  (every `ratelimits[].namespace_id` unique across `wrangler*.jsonc`; GL#113) and
+  `check-wrangler-configs.mjs` (a Worker's config is `<worker>/wrangler*.jsonc` only, never
+  `wrangler.json` or `wrangler.toml`, which Wrangler would read first or instead; every workflow
+  `wrangler deploy` passes `-c`).
+- `.github/CODEOWNERS` gives a second account (`dwk-svbc`) the review on what decides a deploy:
+  `.github/`, `scripts/`, `.githooks/`, every Wrangler config, and every `package.json`,
+  `package-lock.json` and `.npmrc`. A dependency change, Dependabot's included, waits for it.
 - Operator tools, not CI checks: `flags.mjs`, `mark-read-only-columns.mjs`,
   `check-donation-form.mjs`, `check-monday-token-scope.mjs` (which workspaces a Monday token can
   really reach, GL#18), `make-boards-private.mjs`, `windfall-board.mjs` (runbook:
