@@ -34,6 +34,7 @@ function row(overrides: Partial<AttendeeRow> = {}): AttendeeRow {
 function setup(opts: { att?: EventbriteAttendee | null; row?: AttendeeRow; order?: unknown; monday?: Partial<MondayClient>; cfg?: typeof config } = {}) {
   const mondayClient: MondayClient = {
     findItemByColumnValue: vi.fn().mockResolvedValue(null),
+    findItemsByColumnValues: vi.fn().mockResolvedValue([]),
     createItem: vi.fn().mockResolvedValue({ id: 'p-1' }),
     changeColumnValues: vi.fn().mockResolvedValue(undefined),
     getItems: vi.fn().mockResolvedValue([]),
