@@ -68,6 +68,13 @@ export interface StewardshipMonday {
   setMemberEmailsOff(settings: StewardshipConfig, itemId: string): Promise<void>;
 }
 
+// The one person's Member Emails Off setting, read and cleared for the member portal
+// (memberEmails.ts); the daily run needs neither.
+export interface MemberEmailsMonday {
+  setMemberEmailsOn(settings: StewardshipConfig, itemId: string): Promise<void>;
+  readMemberEmailsOff(settings: StewardshipConfig, itemId: string): Promise<boolean>;
+}
+
 export type StewardshipRunMonday = StewardshipMonday & {
   createTimelineItem(entry: TimelineEntry): Promise<string>;
   // The Stewardship Email column's status labels, by text.
@@ -652,7 +659,7 @@ const PAGE = 500;
 const ITEM_FIELDS = 'cursor items { id column_values(ids: $columnIds) { id text ... on EmailValue { email } } }';
 interface ItemsPage { cursor: string | null; items: { id: string; column_values: { id: string; text: string | null; email?: string | null }[] }[] }
 
-export function createStewardshipMonday(request: StewardshipRequest): StewardshipRunMonday {
+export function createStewardshipMonday(request: StewardshipRequest): StewardshipRunMonday & MemberEmailsMonday {
   return {
     async readPeople(settings) {
       const c = settings.columns;
@@ -719,6 +726,22 @@ export function createStewardshipMonday(request: StewardshipRequest): Stewardshi
         'mutation ($b: ID!, $i: ID!, $v: JSON!) { change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id } }',
         { b: settings.boardId, i: itemId, v: JSON.stringify({ [settings.columns.memberEmailsOff]: { checked: 'true' } }) },
       );
+    },
+    async setMemberEmailsOn(settings, itemId) {
+      // null clears a checkbox; { checked: 'false' } is not a value Monday accepts.
+      await request(
+        'mutation ($b: ID!, $i: ID!, $v: JSON!) { change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id } }',
+        { b: settings.boardId, i: itemId, v: JSON.stringify({ [settings.columns.memberEmailsOff]: null }) },
+      );
+    },
+    async readMemberEmailsOff(settings, itemId) {
+      const data = await request<{ items: { column_values: { id: string; text: string | null }[] }[] }>(
+        'query ($i: [ID!], $c: [String!]) { items(ids: $i) { column_values(ids: $c) { id text } } }',
+        { i: [itemId], c: [settings.columns.memberEmailsOff] },
+      );
+      const item = data.items?.[0];
+      if (item === undefined) throw new Error(`stewardship: person ${itemId} is not readable`);
+      return (item.column_values[0]?.text ?? '').trim() !== '';
     },
     async createTimelineItem(entry) {
       const data = await request<{ create_timeline_item: { id: string } }>(

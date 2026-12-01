@@ -964,6 +964,27 @@ describe('createStewardshipMonday', () => {
     expect(vars.i).toBe('9');
     expect(JSON.parse(vars.v)).toEqual({ off: { checked: 'true' } });
   });
+
+  it('setMemberEmailsOn clears the checkbox with null', async () => {
+    const request = vi.fn(async () => ({ change_multiple_column_values: { id: '9' } }));
+    await createStewardshipMonday(request as unknown as GraphQLRequest).setMemberEmailsOn(settings, '9');
+    const [query, vars] = request.mock.calls[0] as unknown as [string, { b: number; i: string; v: string }];
+    expect(query).toContain('change_multiple_column_values');
+    expect(vars).toMatchObject({ b: 100, i: '9' });
+    expect(JSON.parse(vars.v)).toEqual({ off: null });
+  });
+
+  it.each([['v', true], ['', false], [null, false]] as const)('readMemberEmailsOff reads the checkbox text %j as %s', async (text, expected) => {
+    const request = vi.fn(async () => ({ items: [{ column_values: [{ id: 'off', text }] }] }));
+    expect(await createStewardshipMonday(request as unknown as GraphQLRequest).readMemberEmailsOff(settings, '9')).toBe(expected);
+    const [, vars] = request.mock.calls[0] as unknown as [string, { i: string[]; c: string[] }];
+    expect(vars).toEqual({ i: ['9'], c: ['off'] });
+  });
+
+  it('readMemberEmailsOff throws when the person is not readable', async () => {
+    const request = vi.fn(async () => ({ items: [] }));
+    await expect(createStewardshipMonday(request as unknown as GraphQLRequest).readMemberEmailsOff(settings, '9')).rejects.toThrow('not readable');
+  });
 });
 
 describe('unsubscribeEntry', () => {
