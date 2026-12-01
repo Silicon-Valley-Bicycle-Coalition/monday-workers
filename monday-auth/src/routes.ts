@@ -100,26 +100,30 @@ export function createApp(deps: RouteDeps): Hono {
   };
   const app = new Hono();
 
+  // Caps requests per client IP. Fails open if the limiter itself errors: it's a brake, not the
+  // gate (keyMatches is).
+  const overLimit = async (c: Context): Promise<boolean> => {
+    if (!env.REQUEST_RATE_LIMITER) return false;
+    const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
+    const { success } = await env.REQUEST_RATE_LIMITER.limit({ key: ip }).catch(() => ({ success: true }));
+    return !success;
+  };
+
   // Unauthenticated, so status only: no token, no error text, no expiry or refresh-error times
   // (those are in D1 and the cron's logs), and whether alerts can be sent (never the webhook URL).
+  // It reads the status column alone, never a token column, and shares the limiter below.
   app.get('/health', async (c) => {
-    type AppHealth = { app: AppKey; status: 'ok' | 'needs_consent' | 'missing' };
-    const apps: AppHealth[] = [];
-    for (const key of Object.keys(APPS) as AppKey[]) {
-      const row = await store.get(key);
-      apps.push({ app: key, status: row === null ? 'missing' : row.status });
-    }
+    if (await overLimit(c)) return c.text('too many requests; wait a minute', 429);
+    const statuses = await store.statuses();
+    const apps = (Object.keys(APPS) as AppKey[]).map((key) => ({ app: key, status: statuses.get(key) ?? ('missing' as const) }));
     return c.json({ alerts: env.SLACK_WEBHOOK_URL ? 'configured' : 'unconfigured', apps });
   });
 
-  // Caps attempts per client IP so a START_KEY can't be guessed online: every POST under /oauth/*,
-  // and the GET callback, which writes D1 on every hit. Fails open if the limiter itself errors:
-  // it's a brake, not the gate (keyMatches is).
+  // So a START_KEY can't be guessed online: every POST under /oauth/*, and the GET callback, which
+  // writes D1 on every hit.
   app.use('/oauth/*', async (c, next) => {
-    if (env.REQUEST_RATE_LIMITER && (c.req.method === 'POST' || c.req.path === '/oauth/callback')) {
-      const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
-      const { success } = await env.REQUEST_RATE_LIMITER.limit({ key: ip }).catch(() => ({ success: true }));
-      if (!success) return c.text('too many attempts; wait a minute', 429);
+    if ((c.req.method === 'POST' || c.req.path === '/oauth/callback') && (await overLimit(c))) {
+      return c.text('too many attempts; wait a minute', 429);
     }
     await next();
   });
