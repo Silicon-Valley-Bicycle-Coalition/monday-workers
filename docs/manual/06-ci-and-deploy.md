@@ -212,6 +212,15 @@ deploy is for first deploys and emergencies; the next merge that touches it depl
 it. Each Worker's README has a "Deploy" section with
 its specific steps (secrets, webhooks, one-time setup). Its chapter here summarizes them.
 
+**From a cloud session whose proxy injects the Cloudflare token** (a Claude Code cloud
+environment with a network secret for `api.cloudflare.com`, and `CLOUDFLARE_API_TOKEN` set to a
+placeholder), Workers without static assets deploy normally. A Worker with an `assets` block
+(`member-map`, `svbc-bike-lanes`) fails with `POST …/workers/assets/upload -> 401 Unauthorized`:
+wrangler sends that upload a short-lived upload token in the `Authorization` header, and the proxy
+replaces it with the API token. Deploy those from a machine where wrangler holds the token itself
+(seen 2026-11-30). The token is account-owned, so check it with
+`/accounts/<account id>/tokens/verify`; `/user/tokens/verify` reports it invalid.
+
 ### Order matters for a few Workers
 
 - **`monday-auth` before anything that uses it.** A new consumer's service binding fails to
