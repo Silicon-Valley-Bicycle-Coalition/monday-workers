@@ -151,9 +151,11 @@ npx wrangler queues create svbc-member-map-refresh-sandbox
 npm run deploy:sandbox
 ```
 
-The sandbox resources exist (2026-11-03) and the `deploy-sandbox` job in `workers.yml`
-redeploys the sandbox on each merge to `main` that touches `member-map/`. Production has no CI
-deploy job.
+The sandbox resources exist (2026-11-03). Each merge to `main` that touches `member-map/`
+redeploys the sandbox (`deploy-sandbox` in `workers.yml`) and then production
+(`deploy-production`, from member-map's `production` entry in `.github/workers.json`). A hand
+deploy from a cloud session whose proxy injects the Cloudflare token fails on the static-asset
+upload (401); see "Deploying a Worker by hand" in `docs/manual/06-ci-and-deploy.md`.
 
 Then, signed in through Access in a browser on `map.sandbox.bikesiliconvalley.org`, trigger the
 first snapshot with the **Refresh now** button on the page's "No data yet" screen, or with
