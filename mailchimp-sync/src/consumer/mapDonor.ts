@@ -47,6 +47,14 @@ export function buildMergeFields(donor: DonorRecord, config: Config): Record<str
     };
   }
 
+  // The city alone, in the text field staff build city segments on. It needs no full address, so
+  // it reaches far more contacts than ADDRESS. A blank Monday city is left out, not sent as '':
+  // the signup form fills the same field, and a blank here must not clear the person's own answer.
+  const city = donor.city.trim();
+  if (fields.city && city !== '') {
+    mergeFields[fields.city] = city;
+  }
+
   return mergeFields;
 }
 

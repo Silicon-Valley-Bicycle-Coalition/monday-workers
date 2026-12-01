@@ -55,6 +55,7 @@
       "membershipTier": "MTIER",
       "membershipStatus": "MSTATUS",
       "address": "ADDRESS",
+      "city": "MMERGE25",
       "totalGiven": "TOTALGIVE",
       "lastGiftAmount": "LASTGIFT"
     },

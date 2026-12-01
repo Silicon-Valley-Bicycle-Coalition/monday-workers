@@ -794,6 +794,14 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
   from every sync. Discovered provisioning the sandbox audience 2026-09-22; use the 9-char
   tags above instead. **Production: created 2026-10-30** through the API, with the sandbox
   audience's types (dates `MM/DD/YYYY`, `TOTALGIVE` a number, all non-public).
+* **City** (type: Text, tag `MMERGE25` in both audiences) gets the People **City** column alone,
+  as `mailchimp.mergeFields.city` (null or absent = not sent). It is the field staff build city
+  segments on and the one the signup form fills. It needs no full address, so it reaches contacts
+  `ADDRESS` can't: counted 2026-12-01, 2,790 of 22,926 subscribed contacts had an `ADDRESS` and
+  16,949 a City. A blank Monday city is left out of the payload, so it never clears what someone
+  typed on the form. Like every other field, it is sent on the person's next synced change.
+  `scripts/backfill-city.mjs` sets it for everyone else (dry run by default; run on production
+  2026-12-01: 698 contacts written).
 * **`LASTGIFT`** (type: Text, non-public) holds the donor's most recent gift as email copy, e.g.
   `$1,250` (whole dollars drop the cents), for the welcome email's "Thank you for your generous
   gift of `*|LASTGIFT|*`". It comes from People's **Last Gift Amount** column

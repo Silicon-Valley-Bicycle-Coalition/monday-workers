@@ -345,6 +345,10 @@ export function validateConfig(raw: unknown): Config {
   if (lastGiftTag !== undefined && lastGiftTag !== null && (typeof lastGiftTag !== 'string' || lastGiftTag === '')) {
     throw new Error('config: "mailchimp.mergeFields.lastGiftAmount" must be a merge tag or null');
   }
+  const cityTag = mergeFields.city;
+  if (cityTag !== undefined && cityTag !== null && (typeof cityTag !== 'string' || cityTag === '')) {
+    throw new Error('config: "mailchimp.mergeFields.city" must be a merge tag or null');
+  }
   const tags = requireObject(mailchimp.tags, 'mailchimp.tags');
   requireStringKeys(tags, REQUIRED_TAGS, 'mailchimp.tags');
   if (typeof mailchimp.nearbyTagPrefix !== 'string' || mailchimp.nearbyTagPrefix === '') {
