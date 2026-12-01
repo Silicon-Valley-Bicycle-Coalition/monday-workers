@@ -152,6 +152,20 @@ describe('validateConfig', () => {
     }
   });
 
+  it('treats the city merge field as optional, but a present value must be a merge tag or null', () => {
+    const withCity = (value: unknown) => {
+      const raw = validRaw();
+      (raw.mailchimp.mergeFields as Record<string, unknown>).city = value;
+      return raw;
+    };
+    expect(validateConfig(validRaw()).mailchimp.mergeFields.city).toBeUndefined();
+    expect(validateConfig(withCity('MMERGE25')).mailchimp.mergeFields.city).toBe('MMERGE25');
+    expect(validateConfig(withCity(null)).mailchimp.mergeFields.city).toBeNull();
+    for (const bad of ['', 5]) {
+      expect(() => validateConfig(withCity(bad))).toThrow('config: "mailchimp.mergeFields.city" must be a merge tag or null');
+    }
+  });
+
   it('accepts a null or string monday.columns.state and rejects anything else', () => {
     const withState = (value: unknown) => {
       const raw = validRaw();

@@ -12,6 +12,9 @@ export interface MailchimpMergeFieldsConfig {
   // A text merge field holding the donor's most recent gift as "$1,250" (for "Thank you for your
   // gift of *|LASTGIFT|*"). null or absent = not synced. Create the field in the audience first.
   lastGiftAmount?: string | null;
+  // A text merge field holding the city alone, for city segments: the audience's own City field,
+  // which the signup form also fills. null or absent = not synced.
+  city?: string | null;
 }
 
 export interface MailchimpTagsConfig {
