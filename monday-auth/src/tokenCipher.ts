@@ -8,15 +8,12 @@
 // it, someone who can write D1 but lacks the key could move the sync app's pair into the portal
 // row.
 //
-// `enc:v1:` values bound only the column name. They still decrypt, so the rows written before v2
-// keep working, and D1AppTokenStore.get() rewrites each as v2 the first time it reads it. Remove
-// the v1 branch once no row starts with `enc:v1:`: while it is accepted, the move above still
-// works for a v1 ciphertext.
-//
-// A value without either prefix is refused: the plaintext rows written before GL#104 were all gone
-// by 2026-11-30, and accepting one would let someone who can write D1 plant a token.
+// Any other value is refused. `enc:v1:` values bound only the column name, so one could be moved
+// between rows; every row in both environments was v2 by 2026-12-01 and the v1 branch came out
+// then. The plaintext rows written before GL#104 were all gone by 2026-11-30, and accepting one
+// would let someone who can write D1 plant a token. A row restored from a D1 backup older than
+// those dates no longer reads: re-run the consent flow for that app.
 const PREFIX = 'enc:v2:';
-const LEGACY_PREFIX = 'enc:v1:';
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
 
@@ -33,11 +30,6 @@ export interface TokenBinding {
 // JSON of a fixed-order array, so no field's content can be mistaken for a separator.
 function additionalData(b: TokenBinding): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(JSON.stringify(['v2', b.environment, b.app, b.authorizedUserId, b.column]));
-}
-
-// True for a value saved before v2, which get() should rewrite.
-export function isLegacyCiphertext(stored: string): boolean {
-  return stored.startsWith(LEGACY_PREFIX);
 }
 
 const KEY_HELP = 'TOKEN_ENC_KEY must be 32 bytes of base64 (`openssl rand -base64 32`)';
@@ -77,14 +69,13 @@ export class TokenCipher {
 
   async decrypt(stored: string, binding: TokenBinding): Promise<string> {
     const { column } = binding;
-    const legacy = isLegacyCiphertext(stored);
-    if (!legacy && !stored.startsWith(PREFIX)) {
-      throw new Error(`monday-auth: stored ${column} is not encrypted — re-run the consent flow`);
+    if (!stored.startsWith(PREFIX)) {
+      throw new Error(`monday-auth: stored ${column} is not an enc:v2 value — re-run the consent flow`);
     }
     try {
       const [iv, ciphertext] = stored.slice(PREFIX.length).split(':');
       const plaintext = await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: fromBase64(iv!), additionalData: legacy ? new TextEncoder().encode(column) : additionalData(binding) },
+        { name: 'AES-GCM', iv: fromBase64(iv!), additionalData: additionalData(binding) },
         this.key,
         fromBase64(ciphertext!)
       );

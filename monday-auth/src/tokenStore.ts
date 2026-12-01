@@ -1,5 +1,5 @@
 import type { AppKey } from './apps';
-import { TokenCipher, isLegacyCiphertext, type TokenBinding, type TokenColumn } from './tokenCipher';
+import { TokenCipher, type TokenBinding, type TokenColumn } from './tokenCipher';
 
 export interface StoredAppToken {
   app: AppKey;
@@ -96,16 +96,6 @@ export class D1AppTokenStore {
     const refreshBinding = this.binding(app, row.authorized_user_id, 'refresh_token');
     const accessToken = await cipher.decrypt(row.access_token, accessBinding);
     const refreshToken = await cipher.decrypt(row.refresh_token, refreshBinding);
-    // One-time upgrade of a pair saved before the binding existed. It swaps only the two
-    // ciphertexts, and only if they are still the ones just read, so it can't undo a refresh or a
-    // consent that landed meanwhile; the version stays, since the tokens themselves are the same.
-    if (isLegacyCiphertext(row.access_token) || isLegacyCiphertext(row.refresh_token)) {
-      const result = await this.db
-        .prepare('UPDATE oauth_tokens SET access_token = ?1, refresh_token = ?2 WHERE app = ?3 AND access_token = ?4 AND refresh_token = ?5')
-        .bind(await cipher.encrypt(accessToken, accessBinding), await cipher.encrypt(refreshToken, refreshBinding), app, row.access_token, row.refresh_token)
-        .run();
-      if (result.meta.changes === 1) console.log(`monday-auth: re-encrypted the ${app} token row with its app, user and environment bound`);
-    }
     return {
       app: row.app,
       accessToken,
