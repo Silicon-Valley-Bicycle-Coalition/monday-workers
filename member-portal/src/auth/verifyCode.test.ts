@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { verifyCode, MAX_CODE_ATTEMPTS } from './verifyCode';
+import { verifyCode, MAX_CODE_ATTEMPTS, resetGlobalFailureAlert } from './verifyCode';
 import { sha256Hex } from '../crypto/hash';
 import * as hash from '../crypto/hash';
 import type { MagicLinkTokenStore } from '../db/tokens';
@@ -31,7 +31,10 @@ async function setup(opts: { attempt?: boolean; failures?: number; claim?: boole
   return { deps, tokenStore, codeFailureStore, sessionStore };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  resetGlobalFailureAlert();
+});
 
 describe('verifyCode', () => {
   it('returns null and claims nothing when there is no usable row (unknown, expired, used, or out of tries)', async () => {
@@ -111,14 +114,28 @@ describe('verifyCode', () => {
       expect(s.codeFailureStore.countSince).not.toHaveBeenCalled();
     });
 
-    it('logs one error when the hour reaches the threshold and at each multiple, not in between', async () => {
+    it('logs when the hour is at or over the threshold, never below it', async () => {
       const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      for (const [count, logs] of [[49, false], [50, true], [51, false], [100, true]] as const) {
+      for (const [count, logs] of [[49, false], [50, true], [73, true]] as const) {
+        resetGlobalFailureAlert();
         errorSpy.mockClear();
         const s = await setup({ globalFailures: count });
         expect(await verifyCode(REQUEST_ID, '00000000', s.deps)).toBeNull();
         expect(errorSpy.mock.calls.length).toBe(logs ? 1 : 0);
         if (logs) expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining(`${count} wrong sign-in codes across all addresses`));
+      }
+    });
+
+    // Concurrent guesses can skip any particular count, so the alert can't hinge on hitting one.
+    it('logs once per interval while the spike lasts, then again after it', async () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      let at = new Date('2026-08-22T12:00:00.000Z').getTime();
+      for (const [advanceMs, logs] of [[0, true], [60_000, false], [9 * 60_000, true], [60_000, false]] as const) {
+        at += advanceMs;
+        errorSpy.mockClear();
+        const s = await setup({ globalFailures: 120 });
+        await verifyCode(REQUEST_ID, '00000000', { ...s.deps, now: () => new Date(at) });
+        expect(errorSpy.mock.calls.length).toBe(logs ? 1 : 0);
       }
     });
 

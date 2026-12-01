@@ -56,15 +56,25 @@ export async function verifyCode(requestId: string, code: string, deps: VerifyCo
 
 // The per-address cap stops guessing one address's code; this watches for guessing spread across
 // many addresses. It runs on every refusal, with or without a row, so it adds the same D1 read to
-// both and keeps the enumeration guard's timing uniform. Log-only: one console.error (which
-// Workers Observability raises as an issue) when the hour's count reaches the threshold, then
-// again at each further multiple of it, so a sustained spike doesn't log on every guess. A failed
-// count is logged and the refusal stands.
+// both and keeps the enumeration guard's timing uniform. Log-only: while the last hour's count is
+// at or over the threshold, a refusal logs one console.error (which Workers Observability raises
+// as an issue), at most once per ALERT_INTERVAL_MS per isolate, so a sustained spike doesn't log on
+// every guess but can't slip past the threshold unlogged either. A failed count is logged and the
+// refusal stands.
+export const ALERT_INTERVAL_MS = 10 * 60_000;
+let lastAlertAt = Number.NEGATIVE_INFINITY;
+
+// Tests only: forget the last alert time.
+export function resetGlobalFailureAlert(): void {
+  lastAlertAt = Number.NEGATIVE_INFINITY;
+}
+
 async function alertOnGlobalFailures(deps: VerifyCodeDeps, now: Date): Promise<void> {
   const threshold = deps.codeFailuresGlobalHourlyAlert;
   try {
     const count = await deps.codeFailureStore.countSince(new Date(now.getTime() - 3_600_000).toISOString());
-    if (count >= threshold && count % threshold === 0) {
+    if (count >= threshold && now.getTime() - lastAlertAt >= ALERT_INTERVAL_MS) {
+      lastAlertAt = now.getTime();
       console.error(
         `member-portal sign-in alert: ${count} wrong sign-in codes across all addresses in the last hour ` +
           `(alert threshold ${threshold}); see member-portal/README.md, "Sign-in alert"`
