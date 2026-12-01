@@ -90,11 +90,12 @@ export async function releaseClaim(db: D1Database, key: SendKey): Promise<void> 
     .run();
 }
 
-/** Sent emails whose Monday write-back is still owed, oldest first. */
-export async function unwrittenSends(db: D1Database, limit: number): Promise<SendRow[]> {
+/** Sent emails whose Monday write-back is still owed, oldest first, leaving out `skipStages`. */
+export async function unwrittenSends(db: D1Database, limit: number, skipStages: readonly string[] = []): Promise<SendRow[]> {
+  const skip = skipStages.length === 0 ? '' : ` AND stage NOT IN (${skipStages.map((_, i) => `?${i + 2}`).join(', ')})`;
   const { results } = await db
-    .prepare(`SELECT * FROM stewardship_sends WHERE state = 'sent' ORDER BY sent_at, item_id LIMIT ?1`)
-    .bind(limit)
+    .prepare(`SELECT * FROM stewardship_sends WHERE state = 'sent'${skip} ORDER BY sent_at, item_id LIMIT ?1`)
+    .bind(limit, ...skipStages)
     .all<RawRow>();
   return results.map(toRow);
 }

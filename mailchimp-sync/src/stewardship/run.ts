@@ -22,6 +22,12 @@
 //   1 + catchUpDays days after Member Since are late, and get no welcome 2; if those claims can't
 //   be read, no welcome 2 goes that run.
 // - No unsubscribe secret: nothing is sent (an email without a working opt-out must not go out).
+// - Missing label: each run first reads the Stewardship Email column's labels. Monday's
+//   change_multiple_column_values won't create one, so a stage whose configured label isn't on the
+//   board would send and then fail its label write every day. Such a stage is held back
+//   (`stewardship-label-missing`, `skippedLabelMissing`): its repairs wait, a lapsed email is
+//   dropped for the day (it ignores the cursor, so it goes once the label exists), and any other
+//   stage's sends are deferred, holding the cursor so they catch up then. A failed read runs as before.
 // - Logs carry item ids, stages, counts and error names or codes only, never an address or name.
 import { runDisposition, type WriteMode } from '../flags';
 import type { BatchSkipContext } from '../writeSwitch';
@@ -52,7 +58,11 @@ export interface StewardshipMonday {
   setMemberEmailsOff(settings: StewardshipConfig, itemId: string): Promise<void>;
 }
 
-export type StewardshipRunMonday = StewardshipMonday & { createTimelineItem(entry: TimelineEntry): Promise<string> };
+export type StewardshipRunMonday = StewardshipMonday & {
+  createTimelineItem(entry: TimelineEntry): Promise<string>;
+  // The Stewardship Email column's status labels, by text.
+  readLabels(settings: StewardshipConfig): Promise<string[]>;
+};
 
 export interface StewardshipDeps {
   settings: StewardshipConfig | null;
@@ -73,10 +83,15 @@ export interface StewardshipSummary {
   planned: number;
   // Due an email but with no gift on record, so left out of `planned`.
   skippedNoGift: number;
-  // Emails sent (or, under off, that would be) and labels cleared.
+  // Emails sent (or, under off, that would be) and labels cleared. `renewal` is the reminders
+  // only; the lapsed email counts under `lapsed`.
   welcome: number;
   renewal: number;
+  lapsed: number;
   cleared: number;
+  // Sends held back because their stage's label isn't on the board. A lapsed one is only counted
+  // here; any other is also in `deferred`, so it holds the cursor.
+  skippedLabelMissing: number;
   // Due an email but with Member Emails Off ticked, so left out of `planned`.
   skippedOptOut: number;
   // Emails the provider accepted this run.
@@ -130,6 +145,8 @@ export function emailValues(write: StewardshipWrite): Omit<EmailValues, 'unsubsc
   };
   if (write.kind === 'welcome' && values.lastGiftAmount === '') return null;
   if (write.kind === 'renewal' && values.memberUntil === '') return null;
+  // The lapsed email names the last gift too (the plan leaves out anyone without one).
+  if (write.stage === 'lapsed' && values.lastGiftAmount === '') return null;
   return values;
 }
 
@@ -137,6 +154,21 @@ function stageInfo(stage: StageKey): { subject: string; sequence: string } {
   const info = STEWARDSHIP_STAGES.find((s) => s.key === stage);
   if (info === undefined) throw new Error(`stewardship: unknown stage ${stage}`);
   return info;
+}
+
+// The summary counter a send goes under.
+const sendCounter = (write: StewardshipWrite): 'welcome' | 'renewal' | 'lapsed' =>
+  write.stage === 'lapsed' ? 'lapsed' : write.kind === 'welcome' ? 'welcome' : 'renewal';
+
+// A status column's label texts, from its settings_str: Monday's classic `{"labels":{"0":"…"}}`
+// map, or an array of strings or `{label}`/`{name}` objects. Throws on unreadable settings.
+export function statusLabels(settingsStr: string): string[] {
+  const parsed = JSON.parse(settingsStr) as { labels?: unknown } | null;
+  const labels = parsed?.labels ?? {};
+  const list: unknown[] = Array.isArray(labels)
+    ? labels.map((l: unknown) => (typeof l === 'string' ? l : (l as { label?: unknown; name?: unknown } | null)?.label ?? (l as { name?: unknown } | null)?.name))
+    : typeof labels === 'object' && labels !== null ? Object.values(labels) : [];
+  return list.filter((l): l is string => typeof l === 'string' && l.trim() !== '');
 }
 
 const writeSendLabel = (deps: StewardshipDeps, settings: StewardshipConfig, key: SendKey) =>
@@ -160,7 +192,8 @@ async function writeBack(deps: StewardshipDeps, settings: StewardshipConfig, key
 export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDeps): Promise<StewardshipSummary> {
   const { settings } = deps;
   const summary: StewardshipSummary = {
-    outcome: 'done', mode: gate.mode, people: 0, planned: 0, skippedNoGift: 0, welcome: 0, renewal: 0, cleared: 0, skippedOptOut: 0,
+    outcome: 'done', mode: gate.mode, people: 0, planned: 0, skippedNoGift: 0, welcome: 0, renewal: 0, lapsed: 0, cleared: 0,
+    skippedLabelMissing: 0, skippedOptOut: 0,
     sent: 0, rejected: 0, stuck: 0, repaired: 0, gone: 0, failed: 0, deferred: 0, dryRun: false,
     windowFrom: '', late: 0, cursorAdvanced: false,
   };
@@ -186,13 +219,28 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   const clock = deps.now ?? (() => new Date());
   const isoNow = () => clock().toISOString();
 
+  // Stages whose configured label isn't on the board: their label write would fail after the
+  // email went, so they wait. A failed read holds nothing back (not worth stopping every email).
+  const missingStages = new Set<StageKey>();
+  try {
+    const onBoard = new Set(await deps.monday.readLabels(settings));
+    for (const [stage, label] of Object.entries(settings.plan.labels) as [StageKey, string][]) {
+      if (onBoard.has(label)) continue;
+      missingStages.add(stage);
+      logError('stewardship-label-missing', { stage });
+    }
+  } catch (err) {
+    logError('stewardship-labels-read-failed', { error: errName(err) });
+  }
+
   // Repair first: sends whose label or timeline write failed on an earlier run. Each repair
-  // attempted spends one of maxSendsPerRun (its subrequests are most of a send's).
+  // attempted spends one of maxSendsPerRun (its subrequests are most of a send's). A stage whose
+  // label is missing stays owed, unread, until it exists.
   let sendBudget = settings.maxSendsPerRun;
   if (!summary.dryRun) {
     let owed: Awaited<ReturnType<typeof unwrittenSends>> = [];
     try {
-      owed = await unwrittenSends(deps.db, settings.maxSendsPerRun);
+      owed = await unwrittenSends(deps.db, settings.maxSendsPerRun, [...missingStages]);
     } catch (err) {
       logError('stewardship-repair-failed', { error: errName(err) });
     }
@@ -282,16 +330,23 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
 
   // Clears always run (one label write each, bounded by the plan); sends get what the repairs
   // left of maxSendsPerRun, on-time first and then late by soonest limit (plan.ts sendOrder), and
-  // the rest wait for tomorrow.
+  // the rest wait for tomorrow. A send whose label is missing waits too; a lapsed one is dropped
+  // instead of deferred, since it ignores the cursor and holding the cursor would hold every stage.
   let sendsLeft = Math.max(sendBudget, 0);
+  let droppedLapsed = 0;
   const work = sendOrder(writes, { today, catchUpDays, welcomeMaxDaysLate: p.welcomeMaxDaysLate, lapsedMaxDaysAfter: p.lapsedMaxDaysAfter }).filter((w) => {
     if (w.kind === 'clear' || w.stage === null) return true;
+    if (missingStages.has(w.stage)) {
+      summary.skippedLabelMissing += 1;
+      if (w.stage === 'lapsed') droppedLapsed += 1;
+      return false;
+    }
     if (welcomeReadFailed && w.stage === 'welcome3Weeks') return false;
     if (sendsLeft === 0) return false;
     sendsLeft -= 1;
     return true;
   });
-  summary.deferred = writes.length - work.length;
+  summary.deferred = writes.length - work.length - droppedLapsed;
   // Sends this run that a later run will try again (rejected, or failed to render): they hold the
   // cursor. A missing merge value or a send of unknown outcome is never retried, so doesn't.
   let retryable = 0;
@@ -326,7 +381,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
       continue;
     }
     if (summary.dryRun) {
-      summary[write.kind] += 1;
+      summary[sendCounter(write)] += 1;
       countLate(write);
       log('stewardship-would-send', { itemId: write.itemId, stage });
       continue;
@@ -389,7 +444,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
 
     const sentAt = isoNow();
     summary.sent += 1;
-    summary[write.kind] += 1;
+    summary[sendCounter(write)] += 1;
     countLate(write);
     log('stewardship-sent', { itemId: write.itemId, stage });
     try {
@@ -484,6 +539,15 @@ export function createStewardshipMonday(request: StewardshipRequest): Stewardshi
         page = next.next_items_page;
       }
       return people;
+    },
+    async readLabels(settings) {
+      const data = await request<{ boards: { columns: { settings_str: string }[] }[] }>(
+        'query ($b: [ID!], $c: [String!]) { boards(ids: $b) { columns(ids: $c) { settings_str } } }',
+        { b: [settings.boardId], c: [settings.columns.label] },
+      );
+      const column = data.boards?.[0]?.columns?.[0];
+      if (column === undefined) throw new Error(`stewardship: board ${settings.boardId} has no column "${settings.columns.label}"`);
+      return statusLabels(column.settings_str);
     },
     async writeLabel(settings, write) {
       // A label by its text; an empty string clears the column.

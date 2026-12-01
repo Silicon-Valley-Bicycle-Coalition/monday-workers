@@ -57,7 +57,7 @@ const people: StewardshipPerson[] = [
 ];
 
 type FakeMonday = StewardshipRunMonday & {
-  readPeople: ReturnType<typeof vi.fn>; writeLabel: ReturnType<typeof vi.fn>; createTimelineItem: ReturnType<typeof vi.fn>;
+  readPeople: ReturnType<typeof vi.fn>; writeLabel: ReturnType<typeof vi.fn>; createTimelineItem: ReturnType<typeof vi.fn>; readLabels: ReturnType<typeof vi.fn>;
 };
 // A stateful board: a written label is what the next run reads back.
 const monday = (from: StewardshipPerson[] = people): FakeMonday => {
@@ -70,6 +70,8 @@ const monday = (from: StewardshipPerson[] = people): FakeMonday => {
     }),
     setMemberEmailsOff: vi.fn(async () => undefined),
     createTimelineItem: vi.fn(async () => 'timeline-1'),
+    // Every configured label exists on the board.
+    readLabels: vi.fn(async (s: StewardshipConfig) => Object.values(s.plan.labels)),
   };
 };
 const binding = () => ({ send: vi.fn(async (_m: EmailMessageBuilder) => ({ messageId: 'm' })) });
@@ -449,7 +451,7 @@ describe('runStewardship', () => {
     const m = monday([lapsed]);
     const email = binding();
     const summary = await runStewardship(gate('on'), deps(m, { email }));
-    expect(summary).toMatchObject({ planned: 1, renewal: 1, sent: 1, failed: 0 });
+    expect(summary).toMatchObject({ planned: 1, lapsed: 1, renewal: 0, sent: 1, failed: 0 });
     expect(sentTo(email)).toEqual(['lapsed@x.org']);
     const [msg] = email.send.mock.calls.map(([x]) => x);
     expect(msg!.subject).toBe('We Miss You on the Road—Renew Your Support of SVBC');
@@ -467,6 +469,96 @@ describe('runStewardship', () => {
     const email = binding();
     expect(await runStewardship(gate('on'), deps(monday([lapsed]), { email }))).toMatchObject({ sent: 1, late: 0 });
     expect(sentTo(email)).toEqual(['lapsed@x.org']);
+  });
+
+  describe('a configured label missing from the board', () => {
+    const lapsed: StewardshipPerson = { ...base, itemId: '9', email: 'lapsed@x.org', membershipStatus: 'Lapsed', memberUntil: '2026-11-24' };
+    const without = (...missing: string[]) => vi.fn(async (s: StewardshipConfig) => Object.values(s.plan.labels).filter((l) => !missing.includes(l)));
+
+    it('sends no lapsed email without the lapsed label, sends the rest and still advances the cursor', async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-30', 'x');
+      const m = monday([base, lapsed]);
+      m.readLabels = without('Lapsed: 1 week after');
+      const email = binding();
+      const logs = captureLogs();
+      try {
+        expect(await runStewardship(gate('on'), deps(m, { email }))).toMatchObject({
+          sent: 1, renewal: 1, lapsed: 0, skippedLabelMissing: 1, deferred: 0, cursorAdvanced: true,
+        });
+        expect(logs.events().filter((e) => e.event === 'stewardship-label-missing')).toEqual([expect.objectContaining({ stage: 'lapsed' })]);
+        expect(logs.lines().join('\n')).not.toContain('@');
+      } finally {
+        logs.restore();
+      }
+      expect(sentTo(email)).toEqual(['due@x.org']);
+      expect((await rows()).map((r) => r.item_id)).toEqual(['1']);
+      expect(await readLastGoodDay(env.DB)).toBe('2026-12-01');
+    });
+
+    it('defers a reminder whose label is missing, holding the cursor, and sends the others', async () => {
+      await advanceLastGoodDay(env.DB, '2026-11-30', 'x');
+      const m = monday();
+      m.readLabels = without('Renewal: 3 weeks before');
+      const email = binding();
+      const logs = captureLogs();
+      try {
+        expect(await runStewardship(gate('on'), deps(m, { email }))).toMatchObject({
+          sent: 1, welcome: 1, renewal: 0, cleared: 1, skippedLabelMissing: 1, deferred: 1, cursorAdvanced: false,
+        });
+      } finally {
+        logs.restore();
+      }
+      expect(sentTo(email)).toEqual(['new@x.org']);
+      expect(await readLastGoodDay(env.DB)).toBe('2026-11-30');
+
+      // Once the label is on the board, the next run sends it.
+      m.readLabels = without();
+      const next = binding();
+      expect(await runStewardship(gate('on'), deps(m, { email: next }))).toMatchObject({ sent: 1, skippedLabelMissing: 0, cursorAdvanced: true });
+      expect(sentTo(next)).toEqual(['due@x.org']);
+    });
+
+    it('skips a repair whose label is missing without spending the send budget', async () => {
+      await env.DB.prepare(
+        `INSERT INTO stewardship_sends (item_id, stage, cycle_key, state, attempts, created_at, sent_at) VALUES ('9', 'lapsed', '2026-11-24', 'sent', 1, ?1, ?1)`,
+      ).bind(SENT_AT).run();
+      const m = monday([base]);
+      m.readLabels = without('Lapsed: 1 week after');
+      const email = binding();
+      const logs = captureLogs();
+      try {
+        expect(await runStewardship(gate('on'), deps(m, { email, settings: { ...settings, maxSendsPerRun: 1 } }))).toMatchObject({ repaired: 0, failed: 0, sent: 1 });
+      } finally {
+        logs.restore();
+      }
+      expect(sentTo(email)).toEqual(['due@x.org']);
+      expect(m.writeLabel.mock.calls.map(([, w]) => w.itemId)).toEqual(['1']);
+      expect((await rows()).find((r) => r.item_id === '9')).toMatchObject({ state: 'sent' });
+    });
+
+    it('holds back would-sends under off too', async () => {
+      const m = monday([base, lapsed]);
+      m.readLabels = without('Lapsed: 1 week after');
+      const logs = captureLogs();
+      try {
+        expect(await runStewardship(gate('off'), deps(m))).toMatchObject({ dryRun: true, renewal: 1, lapsed: 0, skippedLabelMissing: 1, cursorAdvanced: true });
+      } finally {
+        logs.restore();
+      }
+    });
+
+    it('on a failed label read, logs it and runs as before', async () => {
+      const m = monday([base, lapsed]);
+      m.readLabels = vi.fn(async () => { throw new Error('boom'); });
+      const email = binding();
+      const logs = captureLogs();
+      try {
+        expect(await runStewardship(gate('on'), deps(m, { email }))).toMatchObject({ sent: 2, renewal: 1, lapsed: 1, skippedLabelMissing: 0, cursorAdvanced: true });
+        expect(logs.events().filter((e) => e.event === 'stewardship-labels-read-failed')).toEqual([expect.objectContaining({ error: 'Error' })]);
+      } finally {
+        logs.restore();
+      }
+    });
   });
 
   describe('the cursor', () => {
@@ -665,6 +757,10 @@ describe('emailValues', () => {
     expect(emailValues({ ...write, kind: 'renewal', stage: 'lapsed', memberUntil: '' })).toBeNull();
     expect(emailValues({ ...write, kind: 'renewal', stage: 'lapsed', memberUntil: '2026-11-10' })).toMatchObject({ memberUntil: 'Nov 10, 2026' });
   });
+  it('is null for a lapsed email with no gift, which it names', () => {
+    expect(emailValues({ ...write, kind: 'renewal', stage: 'lapsed', memberUntil: '2026-11-10', lastGiftAmount: '' })).toBeNull();
+    expect(emailValues({ ...write, kind: 'renewal', stage: 'lapsed', memberUntil: '2026-11-10', lastGiftAmount: '0' })).toBeNull();
+  });
 });
 
 describe('createStewardshipMonday', () => {
@@ -707,6 +803,27 @@ describe('createStewardshipMonday', () => {
     expect(query).toContain('create_timeline_item');
     expect(vars).toEqual(entry);
     expect(options).toEqual({ idempotent: false });
+  });
+
+  it('reads the Stewardship Email column\'s labels from settings_str', async () => {
+    const request = vi.fn(async () => ({ boards: [{ columns: [{ settings_str: JSON.stringify({ labels: { 0: 'Welcome: day after', 5: 'Lapsed: 1 week after' }, labels_colors: {} }) }] }] }));
+    expect(await createStewardshipMonday(request as unknown as GraphQLRequest).readLabels(settings)).toEqual(['Welcome: day after', 'Lapsed: 1 week after']);
+    const [query, vars] = request.mock.calls[0] as unknown as [string, Record<string, unknown>];
+    expect(query).toContain('settings_str');
+    expect(vars).toEqual({ b: [100], c: ['label'] });
+  });
+
+  it('reads labels from an array shape too: strings, {label} or {name}', async () => {
+    const settingsStr = JSON.stringify({ labels: ['Welcome: day after', { id: 1, label: 'Renewal: day of' }, { id: 2, name: 'Lapsed: 1 week after' }, { id: 3 }, ''] });
+    const request = vi.fn(async () => ({ boards: [{ columns: [{ settings_str: settingsStr }] }] }));
+    expect(await createStewardshipMonday(request as unknown as GraphQLRequest).readLabels(settings)).toEqual(['Welcome: day after', 'Renewal: day of', 'Lapsed: 1 week after']);
+  });
+
+  it('fails loudly when the label column or its settings are missing', async () => {
+    const none = vi.fn(async () => ({ boards: [{ columns: [] }] }));
+    await expect(createStewardshipMonday(none as unknown as GraphQLRequest).readLabels(settings)).rejects.toThrow('has no column');
+    const bad = vi.fn(async () => ({ boards: [{ columns: [{ settings_str: 'not json' }] }] }));
+    await expect(createStewardshipMonday(bad as unknown as GraphQLRequest).readLabels(settings)).rejects.toThrow();
   });
 
   it('ticks the Member Emails Off checkbox', async () => {
