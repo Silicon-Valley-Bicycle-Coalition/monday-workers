@@ -1,5 +1,6 @@
 import type { MondayClient } from '../monday/client';
 import type { BenevityImportConfig, RetryColumnConfig } from '../types';
+import { spreadsheetSafe } from '../util/spreadsheetSafe';
 
 export interface WorklistItemInput {
   // Stable identity of what the item stands for: the row's Transaction ID, or a block key (see
@@ -62,11 +63,11 @@ export async function ensureWorklistItem(
 
   const created = await mondayClient.createItem(
     boardId,
-    input.name || input.company || 'Benevity row needs review',
+    spreadsheetSafe(input.name || input.company || 'Benevity row needs review'),
     {
       [worklistColumns.reason]: input.reason,
       ...emailColumnValue(worklistColumns.email, input.email),
-      [worklistColumns.company]: input.company,
+      [worklistColumns.company]: spreadsheetSafe(input.company),
       [worklistColumns.amount]: input.amount,
       [worklistColumns.date]: { date: input.date },
       ...(worklistKeyColumn ? { [worklistKeyColumn]: input.key } : {}),
