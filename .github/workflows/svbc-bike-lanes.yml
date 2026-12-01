@@ -8,6 +8,10 @@
 # on main is only the seed used when the branch doesn't exist yet. The build job is read-only;
 # the snapshot passes as an artifact to `record-history`, the one job allowed to push.
 #
+# Three jobs, so no credential shares a job with the project's dependencies: `build` runs npm and
+# the site's code with no secret and no write token, `deploy` holds the Cloudflare token and runs
+# only Wrangler on the built files, and `record-history` holds the repository write token.
+#
 # Deploy: gated on the CLOUDFLARE_API_TOKEN secret of the `svbc-bike-lanes` GitHub environment
 # (restrict it to `main`), so the workflow stays inert until that secret exists. Mint the token
 # with only Workers Editor scoped to the svbc-bike-lanes Worker and Workers Routes:
@@ -38,11 +42,11 @@ env:
   HISTORY_FILE: svbc-bike-lanes/_data/history.json
 
 jobs:
-  # Read-only: installs dependencies, builds and deploys with no repository write token in reach.
-  # The history branch is public, so fetching it needs no credentials.
-  build-deploy:
+  # Read-only and without the environment: installs dependencies (install scripts on), tests and
+  # builds with no deploy token and no repository write token in reach. The history branch is
+  # public, so fetching it needs no credentials.
+  build:
     runs-on: ubuntu-latest
-    environment: svbc-bike-lanes
     permissions:
       contents: read
     outputs:
@@ -75,6 +79,34 @@ jobs:
       - working-directory: svbc-bike-lanes
         run: npm run build
 
+      - name: Hand the built site to the deploy job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: svbc-bike-lanes-site
+          path: svbc-bike-lanes/_site
+          if-no-files-found: error
+          retention-days: 1
+
+      # Push deploys don't record a snapshot, so the history keeps one point a week.
+      - name: Hand the snapshot to the history job
+        if: ${{ github.event_name != 'push' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: svbc-bike-lanes-history
+          path: ${{ env.HISTORY_FILE }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # The only job with the Cloudflare token. It runs none of the site's code: the built files arrive
+  # as an artifact, and the install skips every package's install scripts, so only Wrangler (pinned
+  # by the lockfile) runs beside the token.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: svbc-bike-lanes
+    permissions:
+      contents: read
+    steps:
       - name: Skip the deploy when no token is configured
         id: gate
         env:
@@ -85,25 +117,34 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
       - if: ${{ steps.gate.outputs.skip != 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: ${{ steps.gate.outputs.skip != 'true' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.23'
+          cache: npm
+          cache-dependency-path: svbc-bike-lanes/package-lock.json
+      - if: ${{ steps.gate.outputs.skip != 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: svbc-bike-lanes-site
+          path: svbc-bike-lanes/_site
+      - if: ${{ steps.gate.outputs.skip != 'true' }}
+        working-directory: svbc-bike-lanes
+        run: npm ci --ignore-scripts
+      - if: ${{ steps.gate.outputs.skip != 'true' }}
         working-directory: svbc-bike-lanes
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx wrangler deploy -c wrangler.jsonc
 
-      # Pushes deploys don't record a snapshot, so the history keeps one point a week.
-      - name: Hand the snapshot to the history job
-        if: ${{ github.event_name != 'push' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: svbc-bike-lanes-history
-          path: ${{ env.HISTORY_FILE }}
-          if-no-files-found: error
-          retention-days: 1
-
   # The only job with write access: commits the snapshot the build produced to the history branch.
   # It runs no project code, so the write token never shares a job with npm.
   record-history:
-    needs: build-deploy
+    # After the deploy, so a snapshot is recorded only for a site that went out.
+    needs: [build, deploy]
     if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-latest
     permissions:
@@ -119,7 +160,7 @@ jobs:
           path: ${{ runner.temp }}/history
       - name: Commit the snapshot to the history branch
         env:
-          PARENT: ${{ needs.build-deploy.outputs.parent }}
+          PARENT: ${{ needs.build.outputs.parent }}
           SNAPSHOT: ${{ runner.temp }}/history/history.json
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com

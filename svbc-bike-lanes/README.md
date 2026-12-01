@@ -75,6 +75,8 @@ The site is a [static-assets-only Cloudflare Worker](https://developers.cloudfla
 | Push to `main` touching `svbc-bike-lanes/` | Yes | No |
 | Manual (Actions → svbc-bike-lanes → Run workflow) | Yes | Yes |
 
+The workflow keeps credentials away from the site's dependencies with three jobs. `build` installs, tests and builds with no secret. `deploy` takes the built `_site` as an artifact and runs only Wrangler (installed with `--ignore-scripts`) beside the Cloudflare token. `record-history` pushes the snapshot and runs no project code.
+
 The deploy uses `CLOUDFLARE_API_TOKEN`, a secret of the GitHub `svbc-bike-lanes` environment. Restrict that environment to the `main` branch, and mint it as an account API token with two policies: **Workers → Specified Workers → `svbc-bike-lanes`** with the **Editor** role (the dashboard lists it as "Individual Workers Editor"), and **Zone → `bikesiliconvalley.org` → Workers Routes: Write** (custom domains don't support per-Worker roles yet). Don't start from the dashboard's "Edit Cloudflare Workers" template, which adds account-wide grants including log access to every Worker. Creating the Worker needs Workers Admin, so the first deploy is by hand. Until the secret exists the workflow builds and records history but skips the deploy, with a notice in the run summary.
 
 Don't also connect the Worker to Workers Builds: that would be a second deploy path, and it has no weekly schedule.
