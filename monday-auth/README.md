@@ -28,7 +28,7 @@ Each consumer Worker binds to one entrypoint, so its binding decides which app i
 |---|---|---|
 | `PortalToken` | `portal` | `member-portal` |
 | `SyncToken` | `sync` | `funraise-sync`, `donation-rollups`, `dtd-sync`, `mailchimp-sync`, `benevity-import`, `eventbrite-sync`, `people-reclassification`, `bp-feedback-notify`, `quickbooks-sync`, `member-portal-writer`, `nearby-search`, `contact-roles`, `impact-attribution` |
-| `ReadOnlyToken` | `readonly` | `monday-backup`, `report-digests`, `member-map` |
+| `ReadOnlyToken` | `readonly` | `monday-backup`, `report-digests`, `member-map`, `sync-watchdog` |
 
 Each exposes `token(rejected?)`, which returns the app's current access token (pass the token that
 got a 401 as `rejected` to force a refresh).

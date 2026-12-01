@@ -7,6 +7,8 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    // src/forms.ts imports scripts/lib/donation-form.mjs, typed from its JavaScript.
+    "allowJs": true,
     "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
   },
   "include": ["src", "config", "test", "worker-configuration.d.ts"]

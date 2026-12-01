@@ -11,6 +11,16 @@ describe('validateConfig', () => {
     expect(() => validateConfig(sandbox)).not.toThrow();
   });
 
+  it('accepts a donationForm with only a name, and rejects a token in config', () => {
+    const c = base();
+    c.donationForm = { name: 'enter-a-gift' };
+    expect(() => validateConfig(c)).not.toThrow();
+    c.donationForm = { name: 'enter-a-gift', token: 'f'.repeat(32) };
+    expect(() => validateConfig(c)).toThrow(/DONATION_FORM_TOKEN/);
+    c.donationForm = { name: 'Enter a gift' };
+    expect(() => validateConfig(c)).toThrow(/donationForm.name/);
+  });
+
   it('rejects a missing accountId', () => {
     const c = base();
     delete c.accountId;

@@ -18,7 +18,7 @@ export type Decision = {
 
 const REMINDER_MS = 24 * 60 * 60 * 1000;
 
-// repostOnNewDetail: a subject whose detail is stable while nothing changes (domains:) posts again
+// repostOnNewDetail: a subject whose detail is stable while nothing changes (domains:, form:) posts again
 // as soon as the detail differs, not only after a day. Off for subjects whose detail drifts every
 // run (a queue's count and age).
 export function decide(

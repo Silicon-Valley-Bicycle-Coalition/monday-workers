@@ -182,8 +182,9 @@ lists all of its board's columns, visible by default, so a column a Worker adds 
 rollup, an integration id, `contact-roles`' `Contacts`) appears on the form and staff can overwrite it. A new form view also
 defaults to public, with "Require login" off. When you add a column to the Donations board, or
 create a form view, hide the new question in the form editor and run
-`node scripts/check-donation-form.mjs --form <token>` (token from the share link; production
-`567223ac739c23567e56e9057d81dbf5`, sandbox v4 `2325fd7745d3a2d425086d38358e4bd5`). The visible
+`node scripts/check-donation-form.mjs --form <token>` (token from the form's share link; never
+commit it, as this repo is public and the token is the whole link). `sync-watchdog` runs the same
+check hourly as its `form:enter-a-gift` subject, from its `DONATION_FORM_TOKEN` secret. The visible
 set is `EXPECTED_QUESTIONS` in `scripts/lib/donation-form.mjs`, and `SHOWN_FOR` there names the questions
 that depend on Status: a **Pledged** gift has a Pledge Date and a blank Date until it is paid, which
 keeps it out of every rollup (design: `docs/superpowers/specs/2026-11-24-pledges-and-invoices-design.md`).
@@ -210,7 +211,7 @@ them. Design: `docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
 missing key or any other value = `off`, KV read error = `unknown`, which acts like `hold`). The
 Workers that carry it are `IN_SCOPE` in `scripts/check-worker-flags.mjs`; `svbc-calendars`,
 `monday-auth`, `member-map` (which only reads Monday) and `sync-watchdog` (which only reads
-`FLAGS` and posts to Slack) don't. `member-portal/src/flags.ts` is
+`FLAGS` and the "Enter a gift" form, and posts to Slack) don't. `member-portal/src/flags.ts` is
 canonical; every other in-scope Worker holds a byte-identical `src/flags.ts`, enforced by the
 `worker-flags-copies` step of `checks.yml` (`node scripts/check-worker-flags.mjs --strict`, which also checks the
 FLAGS KV ids match across `wrangler.jsonc` files). Same rule as `graphql.ts`: edit the canonical

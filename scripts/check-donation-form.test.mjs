@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseArgs } from './check-donation-form.mjs';
 
-const TOKEN = '567223ac739c23567e56e9057d81dbf5';
+const TOKEN = 'f'.repeat(32); // a made-up form token
 
 describe('parseArgs', () => {
   it('collects one or more form tokens', () => {

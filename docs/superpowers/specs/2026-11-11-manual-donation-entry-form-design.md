@@ -101,7 +101,7 @@ I added a **Form** view to the sandbox Donations board (view 291635597) in the M
 
 ## Sandbox build and test results (2026-11-11)
 
-The sandbox form (token `2325fd7745d3a2d425086d38358e4bd5`) is configured: 28 integration-owned
+The sandbox form (token in its share link) is configured: 28 integration-owned
 and legacy questions hidden; visible are Name, Amount\*, Date received\* (defaults to today),
 Status\*, Gift Type\* (default `Donation`), Anonymous Donor, Payment Method (default
 `Cash/Check`), Check/Reference Number, Donor, Campaign ("Thank you already sent?" was hidden on 2026-11-12). Login is
@@ -249,7 +249,7 @@ a Worker; not justified yet.
 ## Production build (2026-11-11)
 
 Form view added to the production **Donations** board (18437909794, workspace Donors & Contacts),
-view 291640300, token `567223ac739c23567e56e9057d81dbf5`. Same configuration as the sandbox, with
+view 291640300, token in its share link. Same configuration as the sandbox, with
 the production column ids, plus:
 
 - **Require login was OFF by default on this form** ("public and available to anyone with the
