@@ -413,6 +413,26 @@ describe('processLetterSendBatch', () => {
     expect(message.retry).not.toHaveBeenCalled();
   });
 
+  it('marks skipped, without a send or a sign-in token, when the email on file is not an address', async () => {
+    const monday = { ...fakeMonday(), getDonorContactInfo: vi.fn().mockResolvedValue({
+      id: 'donor-1', name: 'Jane Example', email: 'Jane (work)', address: '1 Old St', phone: '555-0100',
+    }) } as unknown as MondayClient;
+    const store = fakeStore(row);
+    const tokenStore = fakeTokenStore();
+    const emailSender = fakeEmailSender();
+    const message = makeMessage(42);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await processLetterSendBatch([message], { orgStore: fakeOrgStore(), store, monday, tokenStore, emailSender, config, now: () => new Date('2026-08-24T10:00:00.000Z') });
+
+    expect(emailSender.sendLetterReadyEmail).not.toHaveBeenCalled();
+    expect(tokenStore.createToken).not.toHaveBeenCalled();
+    expect(store.markSkipped).toHaveBeenCalledWith(42, expect.any(String));
+    expect(message.ack).toHaveBeenCalled();
+    expect(error.mock.calls.join('\n')).not.toContain('Jane (work)');
+    error.mockRestore();
+  });
+
   it('retries when the row is missing (DLQ makes it visible)', async () => {
     const message = makeMessage(999);
     await processLetterSendBatch([message], { orgStore: fakeOrgStore(), store: fakeStore(null), monday: fakeMonday(), tokenStore: fakeTokenStore(), emailSender: fakeEmailSender(), config, now: () => new Date() });

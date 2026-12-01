@@ -38,6 +38,7 @@ import { isTestOrgWorkEmail } from './testAccounts/testOrgs';
 import { discardingChangeQueue, discardingChangeStore, isTestSession } from './testAccounts/testAccountClient';
 import { sha256Base64, sha256Hex } from './crypto/hash';
 import { secretsMatch } from './crypto/secretsMatch';
+import { isPlausibleEmail } from './email/plausibleEmail';
 import {
   changeRequestsEnabled,
   employerAnswerEnabled,
@@ -113,17 +114,6 @@ const SESSION_COOKIE = '__Host-session';
 // bound to, so a code read off someone else's screen or mail is useless without it.
 export const LOGIN_REQUEST_COOKIE = '__Host-login-request';
 export const WEBHOOK_SECRET_HEADER = 'X-Webhook-Secret';
-
-// Conservative email plausibility check: rejects whitespace, quotes, and backslashes (the
-// characters that would let a value break out of a GraphQL string literal), and requires an
-// "@" plus at least one "." in the domain part. This is intentionally not full RFC 5322
-// validation — it only needs to be strict enough to keep attacker input inert downstream.
-const EMAIL_PATTERN = /^[^\s@"'\\]+@[^\s@"'\\]+\.[^\s@"'\\]+$/;
-const MAX_EMAIL_LENGTH = 254; // RFC 5321 max mailbox length
-
-function isPlausibleEmail(email: string): boolean {
-  return email.length > 0 && email.length <= MAX_EMAIL_LENGTH && EMAIL_PATTERN.test(email);
-}
 
 // Donor PII must never be servable from browser cache/bfcache/history after logout on a
 // shared machine — the server-side session deletion in POST /logout doesn't evict a

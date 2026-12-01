@@ -1130,6 +1130,31 @@ describe('HttpMondayClient.getDonorContactInfo', () => {
     await expect(client.getDonorContactInfo('missing')).rejects.toThrow('not found');
   });
 
+  // The letter and statement emails go to this address, so it must be the one sign-in matches,
+  // not the email column's display label.
+  it("reads the email column's address, not its display text", async () => {
+    const client = makeClient({
+      data: {
+        items: [
+          {
+            id: 'donor-1',
+            name: 'Jane Example',
+            column_values: [
+              { id: 'email_col', text: 'old@example.org', value: JSON.stringify({ email: 'jane@example.org', text: 'old@example.org' }) },
+              { id: 'addr_col', text: '1 Old St', value: null },
+              { id: 'phone_col', text: '555-0100', value: null },
+            ],
+          },
+        ],
+      },
+    });
+
+    const info = await client.getDonorContactInfo('donor-1');
+
+    expect(info.email).toBe('jane@example.org');
+    expect(info.address).toBe('1 Old St');
+  });
+
   it('includes preferredLanguage alongside address/email/phone', async () => {
     const client = makeClient({
       data: {
