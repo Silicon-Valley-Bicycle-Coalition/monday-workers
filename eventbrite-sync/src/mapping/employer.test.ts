@@ -73,4 +73,32 @@ describe('employerAnswerFrom, with a pledge event', () => {
     a.answers!.push({ question_id: '123', question: 'Organization', type: 'text', answer: ' ' });
     expect(employerAnswerFrom(a, mapped)).toBeNull();
   });
+
+  describe('a dropdown of employers with an Other follow-up', () => {
+    const dropdown = {
+      ...mapped,
+      questions: { ...mapped.questions, '124': 'employer' as const },
+      choices: { ...mapped.choices, 'Other / Otro ': 'Other', 'Retired / Jubilado(a)': 'Retired' },
+    };
+    const answers = (picked: string, typed?: string): EventbriteAttendee => {
+      const a = attendee('Where do you work?', picked, 'dropdown', '123');
+      if (typed !== undefined) a.answers!.push({ question_id: '124', question: 'Which employer?', type: 'text', answer: typed });
+      return a;
+    };
+
+    it('reads a listed employer as chosen', () => expect(employerAnswerFrom(answers('Google'), dropdown)).toBe('Google'));
+
+    it('reads the typed answer when Other is chosen', () => {
+      expect(employerAnswerFrom(answers('Other / Otro', ' Acme Robotics '), dropdown)).toBe('Acme Robotics');
+    });
+
+    it('is null when Other is chosen and nothing is typed', () => {
+      expect(employerAnswerFrom(answers('Other / Otro'), dropdown)).toBeNull();
+      expect(employerAnswerFrom(answers('Other / Otro', '  '), dropdown)).toBeNull();
+    });
+
+    it('gives a fixed choice its configured label', () => {
+      expect(employerAnswerFrom(answers('Retired / Jubilado(a)'), dropdown)).toBe('Retired');
+    });
+  });
 });

@@ -84,7 +84,7 @@ function canLabel(answer: string, field: PledgeField, type: string | null | unde
 }
 
 // By trimmed text: Eventbrite's choices carry stray spaces, and a joined answer's spacing varies.
-function mappedChoice(choice: string, event: PledgeEventConfig): string | undefined {
+export function mappedChoice(choice: string, event: PledgeEventConfig): string | undefined {
   const key = Object.keys(event.choices).find((k) => k.trim() === choice.trim());
   return key === undefined ? undefined : event.choices[key];
 }
