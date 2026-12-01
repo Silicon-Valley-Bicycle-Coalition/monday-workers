@@ -1,4 +1,4 @@
-import { TokenCipher } from './tokenCipher';
+import { TokenCipher, type TokenBinding, type TokenColumn } from './tokenCipher';
 
 export interface QbTokens {
   realmId: string;
@@ -39,10 +39,17 @@ interface D1TokenRecord {
 export class D1TokenStore implements TokenStore {
   private cipher: Promise<TokenCipher> | null = null;
 
+  // `environment` is bound into every ciphertext with the company's realm id, so a pair only
+  // decrypts for the company and the environment it was saved for.
   constructor(
     private db: D1Database,
-    private encryptionKey: string | undefined
+    private encryptionKey: string | undefined,
+    private environment: string
   ) {}
+
+  private binding(realmId: string, column: TokenColumn): TokenBinding {
+    return { environment: this.environment, realmId, column };
+  }
 
   private loadCipher(): Promise<TokenCipher> {
     this.cipher ??= TokenCipher.load(this.encryptionKey);
@@ -56,9 +63,9 @@ export class D1TokenStore implements TokenStore {
     return record?.realm_id ?? null;
   }
 
-  // Loads the key before anything else, even for a row that is still plaintext. Every refresh starts
-  // here, and it must fail now rather than at the save: by then Intuit may have rotated the refresh
-  // token, and a pair that can't be saved is lost.
+  // Loads the key before anything else. Every refresh starts here, and it must fail now rather
+  // than at the save: by then Intuit may have rotated the refresh token, and a pair that can't be
+  // saved is lost.
   async getTokens(): Promise<StoredQbTokens | null> {
     const cipher = await this.loadCipher();
     const record = await this.db
@@ -69,8 +76,8 @@ export class D1TokenStore implements TokenStore {
     if (record === null) return null;
     return {
       realmId: record.realm_id,
-      accessToken: await cipher.decrypt(record.access_token, 'access_token'),
-      refreshToken: await cipher.decrypt(record.refresh_token, 'refresh_token'),
+      accessToken: await cipher.decrypt(record.access_token, this.binding(record.realm_id, 'access_token')),
+      refreshToken: await cipher.decrypt(record.refresh_token, this.binding(record.realm_id, 'refresh_token')),
       accessTokenExpiresAt: record.access_token_expires_at,
       version: record.version,
     };
@@ -78,8 +85,8 @@ export class D1TokenStore implements TokenStore {
 
   async saveTokens(tokens: QbTokens): Promise<void> {
     const cipher = await this.loadCipher();
-    const accessToken = await cipher.encrypt(tokens.accessToken, 'access_token');
-    const refreshToken = await cipher.encrypt(tokens.refreshToken, 'refresh_token');
+    const accessToken = await cipher.encrypt(tokens.accessToken, this.binding(tokens.realmId, 'access_token'));
+    const refreshToken = await cipher.encrypt(tokens.refreshToken, this.binding(tokens.realmId, 'refresh_token'));
     await this.db
       .prepare(
         `INSERT INTO qb_oauth_tokens (id, realm_id, access_token, refresh_token, access_token_expires_at, updated_at, version)
@@ -111,9 +118,10 @@ export class D1TokenStore implements TokenStore {
   }
 
   async saveRefreshedTokens(tokens: QbTokens, expectedVersion: number, leaseToken: string): Promise<boolean> {
+    // Bound to, and only written over, the company the refresh was for.
     const cipher = await this.loadCipher();
-    const accessToken = await cipher.encrypt(tokens.accessToken, 'access_token');
-    const refreshToken = await cipher.encrypt(tokens.refreshToken, 'refresh_token');
+    const accessToken = await cipher.encrypt(tokens.accessToken, this.binding(tokens.realmId, 'access_token'));
+    const refreshToken = await cipher.encrypt(tokens.refreshToken, this.binding(tokens.realmId, 'refresh_token'));
     const result = await this.db
       .prepare(
         `UPDATE qb_oauth_tokens SET
@@ -124,9 +132,9 @@ export class D1TokenStore implements TokenStore {
            version = version + 1,
            refresh_lease_token = NULL,
            refresh_lease_until = NULL
-         WHERE id = 1 AND version = ?5 AND refresh_lease_token = ?6`
+         WHERE id = 1 AND version = ?5 AND refresh_lease_token = ?6 AND realm_id = ?7`
       )
-      .bind(accessToken, refreshToken, tokens.accessTokenExpiresAt, new Date().toISOString(), expectedVersion, leaseToken)
+      .bind(accessToken, refreshToken, tokens.accessTokenExpiresAt, new Date().toISOString(), expectedVersion, leaseToken, tokens.realmId)
       .run();
     return result.meta.changes === 1;
   }

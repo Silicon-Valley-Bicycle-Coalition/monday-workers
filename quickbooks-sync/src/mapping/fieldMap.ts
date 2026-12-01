@@ -1,4 +1,5 @@
 import type { EntityType, QuickbooksSyncConfig } from '../types';
+import { spreadsheetSafe } from '../util/spreadsheetSafe';
 
 export function getPath(obj: Record<string, unknown>, path: string): unknown {
   return path.split('.').reduce<unknown>((acc, key) => {
@@ -20,6 +21,16 @@ function setPath(obj: Record<string, unknown>, path: string, value: unknown): vo
   cursor[parts[parts.length - 1]!] = value;
 }
 
+// Monday column ids start with their type (`text_mm7nwjfb`, `long_text4`, `text`). QuickBooks
+// free text bound for a text column goes through spreadsheetSafe; email, phone, date and number
+// columns keep their own shapes (a phone number may rightly start with "+").
+const TEXT_COLUMN_ID = /^(long_)?text/;
+
+// The Monday item name for a QuickBooks record, made safe for a spreadsheet export.
+export function mondayItemName(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.length > 0 ? spreadsheetSafe(value) : fallback;
+}
+
 export function mapQbToMondayColumns(
   entityType: EntityType,
   qbRecord: Record<string, unknown>,
@@ -30,7 +41,7 @@ export function mapQbToMondayColumns(
   for (const [qbField, mondayColumnId] of Object.entries(fields)) {
     const value = getPath(qbRecord, qbField);
     if (value === undefined) continue;
-    result[mondayColumnId] = value;
+    result[mondayColumnId] = typeof value === 'string' && TEXT_COLUMN_ID.test(mondayColumnId) ? spreadsheetSafe(value) : value;
   }
   return result;
 }

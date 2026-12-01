@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mapQbToMondayColumns, mapMondayToQbCustomerFields, mondayCellScalar } from './fieldMap';
+import { mapQbToMondayColumns, mapMondayToQbCustomerFields, mondayCellScalar, mondayItemName } from './fieldMap';
 import type { QuickbooksSyncConfig } from '../types';
 
 const config: QuickbooksSyncConfig = {
@@ -28,6 +28,21 @@ describe('mapQbToMondayColumns', () => {
   it('maps mapped fields to their Monday column ids', () => {
     const result = mapQbToMondayColumns('customer', { DisplayName: 'Acme Co' }, config);
     expect(result).toEqual({ text_col: 'Acme Co' });
+  });
+
+  it('marks formula-like QuickBooks text as text, in text columns only', () => {
+    expect(mapQbToMondayColumns('customer', { DisplayName: '=HYPERLINK("https://x.test")', PrimaryEmailAddr: { Address: '+tag@example.org' } }, config)).toEqual({
+      text_col: `'=HYPERLINK("https://x.test")`,
+      email_col: '+tag@example.org',
+    });
+    expect(mapQbToMondayColumns('invoice', { DocNumber: '-1001', TotalAmt: -25 }, config)).toEqual({ text_col: "'-1001", numeric_col: -25 });
+  });
+
+  it('builds a spreadsheet-safe item name, falling back to the QuickBooks id', () => {
+    expect(mondayItemName('@Acme', '60')).toBe("'@Acme");
+    expect(mondayItemName('Acme Co', '60')).toBe('Acme Co');
+    expect(mondayItemName('', '60')).toBe('60');
+    expect(mondayItemName(undefined, '60')).toBe('60');
   });
 
   it('drops any field not present in columnMap', () => {
