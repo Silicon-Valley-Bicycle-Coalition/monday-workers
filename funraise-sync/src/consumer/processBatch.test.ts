@@ -149,6 +149,22 @@ describe('processFunraiseQueueBatch', () => {
     expect(message.retry).toHaveBeenCalled();
   });
 
+  it('logs the failure\'s class only, and keeps the full text on the row', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const eventStore = fakeStore(eventRow({ matchedDonorItemId: '7' }));
+    const mondayClient: MondayClient = {
+      findItemByColumnValue: vi.fn(),
+      createItem: vi.fn().mockRejectedValue(new Error('monday API: invalid value for "Jordan Rivera"')),
+      changeColumnValues: vi.fn(),
+    };
+    await processFunraiseQueueBatch([fakeMessage()], { eventStore, mondayClient, config });
+    const logged = error.mock.calls.map(([line]) => String(line)).join('\n');
+    error.mockRestore();
+    expect(logged).toContain('failed to process transaction "txn-1": Error');
+    expect(logged).not.toContain('Jordan Rivera');
+    expect(eventStore.updateStatusByEntity).toHaveBeenCalledWith('transaction', 'txn-1', 'failed', { error: 'monday API: invalid value for "Jordan Rivera"' });
+  });
+
   it('uses the description field as the item name when present', async () => {
     const eventStore = fakeStore(
       eventRow({ matchedDonorItemId: '7', rawPayload: JSON.stringify({ amount: 50, description: 'Monthly gift' }) })

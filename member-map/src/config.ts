@@ -53,6 +53,15 @@ function httpsUrl(o: Json, key: string, path: string): string {
 // Bare lowercase domain, matched exactly against the part after an address's last @.
 const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
+// The Access team domain is where the signing keys are fetched from, so it must be Cloudflare's:
+// https://<team>.cloudflareaccess.com and nothing after it. A typo or an edited config can't then
+// point the key lookup at another host.
+const ACCESS_TEAM_DOMAIN = /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com\/?$/;
+function accessTeamDomain(value: string): string {
+  if (value !== '' && !ACCESS_TEAM_DOMAIN.test(value)) throw new Error('config: access.teamDomain must be https://<team>.cloudflareaccess.com');
+  return value;
+}
+
 export function validateConfig(raw: unknown): MapConfig {
   const root = obj(raw, 'config');
 
@@ -62,7 +71,7 @@ export function validateConfig(raw: unknown): MapConfig {
   const geocoder = obj(root.geocoder, 'geocoder');
   const access = obj(root.access, 'access');
 
-  const teamDomain = typeof access.teamDomain === 'string' && access.teamDomain === '' ? '' : httpsUrl(access, 'teamDomain', 'access');
+  const teamDomain = accessTeamDomain(typeof access.teamDomain === 'string' && access.teamDomain === '' ? '' : httpsUrl(access, 'teamDomain', 'access'));
   const allowedEmailDomain = str(access, 'allowedEmailDomain', 'access');
   if (!DOMAIN.test(allowedEmailDomain)) throw new Error('config: access.allowedEmailDomain must be a lowercase domain, without @');
   if (typeof access.aud !== 'string') throw new Error('config: access.aud must be a string');
