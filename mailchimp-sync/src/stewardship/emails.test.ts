@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { renderStewardshipEmail, type EmailValues, type StageKey } from './emails';
+import { renderStewardshipEmail } from './copy';
+import type { EmailValues, StageKey } from './emails';
 
 const STAGES: { stage: StageKey; subject: string; campaign: string }[] = [
   { stage: 'welcomeDayAfter', subject: 'You’re Making a Difference—Welcome to SVBC!', campaign: 'new-member-welcome-1' },

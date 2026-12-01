@@ -25,6 +25,8 @@ import { CONSENT_CRON, runConsentSync } from './consent/run';
 import { runRenewalDue } from './renewalDue/run';
 import { createStewardshipMonday, runStewardship, stewardshipEmailBinding } from './stewardship/run';
 import { createUnsubscribeApp } from './stewardship/unsubscribe';
+import { markUnsubscribeApplied, recordUnsubscribe } from './db/stewardshipUnsubscribes';
+import { createStaffPageApp } from './stewardship/staffPage';
 import { JOURNEY_LOG_CRON, runJourneyLog } from './journeyLog/run';
 import { createJourneyLogMonday } from './journeyLog/monday';
 import { listJourneyEmails, readAddress, readSendTime, readSentTo } from './journeyLog/mailchimp';
@@ -86,6 +88,8 @@ export function stewardshipUnsubscribeApp(config: Config, env: Env): Hono | null
     secret: env.STEWARDSHIP_UNSUBSCRIBE_SECRET,
     environment: environmentOf(env),
     writeMode: () => readWriteMode(env, WORKER),
+    recordUnsubscribe: (itemId, stage) => recordUnsubscribe(env.DB, itemId, stage, new Date().toISOString()),
+    markApplied: (itemId) => markUnsubscribeApplied(env.DB, itemId, new Date().toISOString()),
     setMemberEmailsOff: (itemId) => {
       // A person is waiting on the page: two quick attempts, then the page says try again.
       const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 2, requestTimeoutMs: 10_000 });
@@ -132,6 +136,8 @@ export default {
       // Rate-limited above like every other route.
       const unsubscribe = stewardshipUnsubscribeApp(config, env);
       if (unsubscribe !== null) app.route('/', unsubscribe);
+      // The staff page: what each email says and who gets it (no personal data).
+      if (config.stewardship !== null) app.route('/', createStaffPageApp(config.stewardship));
       return app.fetch(request, env, ctx);
     });
   },

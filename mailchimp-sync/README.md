@@ -457,51 +457,71 @@ required) gets no welcome or renewal email. The label is still cleared after a r
 and left out that way as `skippedNoGift`. Felicia may later want separate copy for them.
 
 Nobody with **Member Emails Off** or **Do Not Solicit** ticked, or without a Personal
-Email. Member Emails Off is the opt-out for these five emails and nothing else reads it: the member
+Email, or whose Personal Email bounces: its Mailchimp consent column (`columns.emailConsent`, kept by
+the consent sync) reads `plan.undeliverableConsentValue` (`Cleaned`); logged as `skippedUndeliverable`. Member Emails Off is the opt-out for these five emails and nothing else reads it: the member
 portal's membership-emails switch reads and writes the same column, so its name and meaning are a
-contract between the two Workers. Mailchimp is not checked: someone unsubscribed from the newsletter,
-or not in the audience, still gets member mail. Do Not Solicit stops them because the renewals ask
+contract between the two Workers. Mailchimp unsubscribes are deliberately not checked: someone
+unsubscribed from the newsletter, or not in the audience, still gets member mail. These emails are
+about the person's own membership and carry their own unsubscribe, and the unsubscribe page says the
+newsletter is separate; staff answering a complaint can point to that. Do Not Solicit stops them because the renewals ask
 for a gift. Member Emails Off is deliberately not in `MARKED_COLUMNS`, since staff and the portal set it.
 
 **Sending, never twice.** For each email due, in order: insert a `pending` row in D1
 `stewardship_sends` (migration `0010`, key `(item_id, stage, cycle_key)`; `cycle_key` is Member Since
 for welcomes and Member Until for renewals, so next year's renewal is a new row), render the email
-(`src/stewardship/emails.ts`, the only copy of the words), send it through the `EMAIL` binding, mark the
-row `sent`, set the 🔒 Stewardship Email label, add a timeline entry ("Mailchimp email" custom activity,
-`stewardship.timelineActivityId`; title the subject, no body, no address), and record it written. An
+(`src/stewardship/copy/*.md` for the words, `emails.ts` for the layout), send it through the `EMAIL`
+binding, mark the row `sent` with the copy's version (`copy_version`, migration `0011`), set the 🔒
+Stewardship Email label, add a timeline entry (custom activity "Member email", `stewardship.timelineActivityId`; title
+the subject; content the preview line, the gift amount or Member Until it was filled with, the copy
+version and a link to the staff page's preview; no address), and record it written. An
 existing row means skip. A send whose outcome is unknown (a timeout after the call) stays `pending`,
 is never retried and is logged every run as `stewardship-stuck`. A send that succeeded but whose label
 or timeline write failed is repaired at the start of the next run from the `sent` row. A `failed` row is
 retried only while the plan still picks that stage (inside `catchUpDays`). A sender, quota or account error
-stops the run without costing anyone an attempt. At most `stewardship.maxSendsPerRun` (100) per run,
+stops the run without costing anyone an attempt. `E_RECIPIENT_SUPPRESSED` (the address is on
+Cloudflare's suppression list after a hard bounce or a spam complaint) is final: the row is failed with
+no attempts left, and the timeline gets "Not delivered: <subject>" so staff can check the address. At most `stewardship.maxSendsPerRun` (100) per run,
 repairs included: they go first and take from the same budget, and the sends get what is left. Label
 clears don't count against it.
 A missed day is caught up within `plan.catchUpDays` (2); day-of is never sent after the date. A
-renewal label is cleared once the person renews, so next year's reminders start fresh; this is a
-label change only. Someone who renews between reminders gets no further one: each email is decided
+renewal label is cleared once the person renews, so next year's reminders start fresh. When it is
+cleared after at least one reminder was sent, the run marks those ledger rows `renewed_at` and adds a
+"Renewed after a reminder" timeline entry naming the last reminder. Someone who renews between reminders gets no further one: each email is decided
 on its own day.
 
-**The emails.** Subject lines, HTML and plain text come from `emails.ts`, with First Name ("Dear Friend,"
-when blank), Last Gift Amount and Member Until merged in. Links carry `utm_source=membership`,
+**The emails.** The words are Markdown, one file per email in `src/stewardship/copy/` plus
+`signature.md` (format: `copy/README.md`), imported as text (`rules` in `wrangler.jsonc`) and parsed
+when the Worker starts, so a malformed file fails the tests, never a send. `emails.ts` holds the
+layout and parser; First Name ("Dear Friend," when blank), Last Gift Amount and Member Until go in as
+`{{firstName}}`, `{{lastGiftAmount}}`, `{{memberUntil}}`. Each email's version is a hash of its file
+and the signature. Links carry `utm_source=membership`,
 `utm_medium=email` and a per-email `utm_campaign`; there is no open or click tracking. Each has the
 footer link "Unsubscribe from member emails" and the headers `List-Unsubscribe: <https://...>` and
 `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. `scripts/build-stewardship-emails.mjs` writes
 previews with sample values to `docs/email-branding/stewardship/`; a test fails when they drift.
 
-**Write switch.** `off` plans and logs `stewardship-would-send` (no D1 row, no send, no Monday
-write); `hold`/`unknown` skip the day; `on` sends. Separately, `stewardship.send: false` stops the
-run outright (it logs `stewardship-sending-off` and nothing else) while the unsubscribe page stays up.
+**Staff page** (`src/stewardship/staffPage.ts`, `/stewardship/emails` on the same host). Lists each
+email with when it goes and to whom (worded from `plan.ts` and the config, so it can't drift), the
+subject, preview line, campaign and copy version, and links to the preview
+(`/stewardship/emails/<slug>`, sample values) and to the Markdown file on GitHub
+(`stewardship.copySourceUrl`). No personal data; noindex.
+
+**Write switch.** `off` plans and logs `stewardship-would-send` (no send, no label, no ledger row);
+`hold`/`unknown` skip the day; `on` sends. Under `on` and `off` the run first finishes open opt-outs
+(below): they only ever stop mail. Separately, `stewardship.send: false` stops the run after the
+opt-outs (it logs `stewardship-sending-off`) while the unsubscribe page stays up.
 
 **Unsubscribe route** (`src/stewardship/unsubscribe.ts`, `/stewardship/unsubscribe?t=<token>`). `GET`
 shows a one-button confirm page and never changes anything, since link scanners fetch links. `POST`
-(the page's form, or a mail app's one-click) ticks Member Emails Off on the item, and the newsletter
-is untouched. The token is `<item id>.<HMAC-SHA256>` signed with `STEWARDSHIP_UNSUBSCRIBE_SECRET`,
+(the page's form, or a mail app's one-click) first saves the opt-out in D1 `stewardship_unsubscribes`
+(migration `0011`), then ticks Member Emails Off on the item; the newsletter is untouched. The token is `<item id>.<HMAC-SHA256>` signed with `STEWARDSHIP_UNSUBSCRIBE_SECRET`,
 no expiry, no address in it. A forged token is a 400. It fails closed: with no secret every request
-is a 503. Only the `POST` reads the write switch; `GET` always shows the page. Under
-`hold`/`unknown` the `POST` answers 503 without writing, and so does a failed Monday write; `on` and
-`off` both write. A 503 loses the opt-out unless it is tried again: a person can click again, but a
-mail provider's one-click POST is not obliged to retry. After a hold, look for
-`stewardship-unsubscribe` lines with `outcome` `held` or `write-failed`. The route shares the request rate limit (60 a minute per IP) with the
+is a 503. Only the `POST` reads the write switch; `GET` always shows the page. Once the D1 row
+exists the answer is "unsubscribed": under `hold`/`unknown` Monday isn't called, and a failed Monday
+write is left for the daily run, which ticks the box, adds an "Unsubscribed from member emails"
+timeline entry naming the email the link came from (`e=<slug>` on the link, unsigned, for the record
+only), and treats the person as opted out until then. Only a failed D1 write answers 503, since then
+nothing was saved. The route shares the request rate limit (60 a minute per IP) with the
 webhooks, so one-click POSTs from a mail provider's shared address count against it. Workers Logs
 record request URLs, which include the `?t=` token. That is accepted: a token can only unsubscribe
 its own item.
@@ -518,11 +538,12 @@ so use it only before the first send; every key below is required except `sandbo
 
 - `send` (boolean: `false` stops the daily run and keeps the unsubscribe page), `boardId`, `columns` (`email`, `label`, `membershipStatus`, `membershipTier`, `memberType`,
   `memberSince`, `memberUntil`, `hasActiveRecurringGift`, `doNotSolicit`, `lastGiftAmount`,
-  `firstName`, `memberEmailsOff`), `plan` (`labels`, `activeStatusValue`, `lifetimeTierValue`,
-  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`).
+  `firstName`, `memberEmailsOff`, `emailConsent`), `plan` (`labels`, `activeStatusValue`, `lifetimeTierValue`,
+  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`, `undeliverableConsentValue`).
 - `email.from`, `email.fromName`, `email.replyTo`, `email.unsubscribeBaseUrl`, and
   `email.sandboxSink` (the sandbox's one allowed address; `null` in production).
-- `timelineActivityId`, `maxSendsPerRun` (1 to 100; repairs and sends share it, clears don't).
+- `timelineActivityId`, `maxSendsPerRun` (1 to 100; opt-outs, repairs and sends share it, clears
+  don't), `copySourceUrl` (the copy folder on GitHub, for the staff page).
 - Removed: `renewalOptOutTag`, `renewalInterest`, `welcomeInterest`, `maxWritesPerRun`. A config that
   still holds them fails validation.
 
