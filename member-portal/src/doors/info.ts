@@ -42,7 +42,7 @@ const NO_EMAILS: DonorEmails = { personal: '', household: '', personalConsent: '
 // writer applies a choice within moments, but Mailchimp's side reaches Personal Email Consent only
 // on mailchimp-sync's hourly run, and a reload in between mustn't show the old choice. A failed
 // read keeps Monday's value.
-async function withPendingPreferences(donors: DonorContactInfo[], deps: InfoDeps): Promise<DonorContactInfo[]> {
+export async function withPendingPreferences(donors: DonorContactInfo[], deps: InfoDeps): Promise<DonorContactInfo[]> {
   const sinceISO = preferenceWindowStart(deps.now(), deps.config.changeRequests.dedupeWindowHours);
   const fields = configuredPrefFields(deps.config);
   try {

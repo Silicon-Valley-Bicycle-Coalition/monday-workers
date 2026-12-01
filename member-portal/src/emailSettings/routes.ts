@@ -10,6 +10,12 @@
 //   A browser already signed in to a full session covering the person keeps it instead.
 // - The token rides in the query string, not the fragment as the sign-in link's does (GL#61), so
 //   the page works without scripts; it opens email settings only.
+// - GET/POST /:locale/portal/email-settings is the page itself: Member emails (mailchimp-sync's
+//   Member Emails Off, through the MEMBER_EMAILS binding) and Newsletter (the same change-request
+//   path as the Profile tab's email preference). The only portal routes an 'email' session
+//   reaches; a full session may use them too. It names nobody and shows no address.
+// - Turning member emails off always saves (mailchimp-sync records it first, whatever its write
+//   switch or Monday is doing). Turning them back on, and the newsletter, can answer "try later".
 // - Logs carry the item id, stage and outcome: never the token.
 import type { Context, Hono } from 'hono';
 import { clientIpKey } from '../clientIp';
@@ -22,13 +28,25 @@ import { t } from '../i18n/t';
 import type { AppDeps } from '../routes';
 import { DEFAULT_CSP } from '../securityHeaders';
 import { errorView, page } from '../views';
+import type { WriteMode } from '../flags';
+import { changeRequestsEnabled, configuredPrefFields } from '../config';
+import { submitPreferences } from '../changeRequests/submitPreferences';
+import type { SubmitDeps } from '../changeRequests/submitChangeRequest';
+import { withPendingPreferences } from '../doors/info';
+import { errorText } from '../logSafe';
 import { isTokenShaped, stageSlug } from './memberEmails';
-import { EMAIL_LINK_SCRIPT, emailLinkErrorView, emailLinkView } from './views';
+import { EMAIL_LINK_SCRIPT, emailLinkErrorView, emailLinkView, emailSettingsView, type EmailSettingsData, type EmailSettingsSaved } from './views';
 
 // What these routes borrow from routes.ts, passed in so this file imports only types from it.
 export interface EmailSettingsHelpers {
   getEmailSession(c: Context, deps: AppDeps): Promise<SessionInfo | null>;
   setSessionCookie(c: Context, sessionToken: string, deps: AppDeps, ttlHours?: number): void;
+  // The raw session cookie, for the per-session rate-limit key.
+  sessionToken(c: Context): string | undefined;
+  signInRedirect(c: Context): Response;
+  resolvePathLocale(c: Context): Locale;
+  // The change-request store and queue for these people (routes.ts changeSinks).
+  changeSinks(donorItemIds: string[], mode: WriteMode): Pick<SubmitDeps, 'store' | 'queue'>;
 }
 
 const NO_STORE = 'private, no-store, max-age=0';
@@ -117,5 +135,133 @@ export function mountEmailSettings(app: Hono, deps: AppDeps, helpers: EmailSetti
     helpers.setSessionCookie(c, sessionToken, deps, ttlHours);
     log('log', 'email-session', { itemId, stage });
     return c.redirect(`/${lang ?? locale}/portal/email-settings`, 303);
+  });
+
+  // The newsletter choice, or 'unavailable' when it can't be shown or changed: change requests
+  // off, the preference's column not configured, the portal's writes not on, or the person's
+  // record unreadable. Reads the same effective state as the Profile tab (a choice saved a moment
+  // ago shows at once, before Mailchimp and Monday catch up).
+  const newsletterEnabled = (): boolean => changeRequestsEnabled(deps.config) && configuredPrefFields(deps.config).includes('emailOptOut');
+  async function newsletterState(donorItemId: string, mode: WriteMode): Promise<EmailSettingsData['newsletter']> {
+    if (!newsletterEnabled() || mode !== 'on') return 'unavailable';
+    try {
+      const [contact] = await withPendingPreferences([await deps.monday.getDonorContactInfo(donorItemId)], deps);
+      if (contact === undefined || contact.emailOptOut === null) return 'unavailable';
+      return contact.emailOptOut === true ? 'off' : 'on';
+    } catch (err) {
+      console.error(`member-portal email settings newsletter read failed for donor "${donorItemId}": ${errorText(err)}`);
+      return 'unavailable';
+    }
+  }
+  async function memberEmailsState(memberEmails: NonNullable<AppDeps['memberEmails']>, donorItemId: string): Promise<EmailSettingsData['memberEmails']> {
+    try {
+      return (await memberEmails.state(donorItemId)).off ? 'off' : 'on';
+    } catch (err) {
+      console.error(`member-portal email settings member-emails read failed for donor "${donorItemId}": ${errorText(err)}`);
+      return 'unknown';
+    }
+  }
+  const settingsPage = (c: Context, locale: Locale, data: EmailSettingsData, saved: EmailSettingsSaved = {}, status: 200 | 503 = 200) =>
+    c.html(page(title(locale), emailSettingsView(data, locale, saved), locale, { authenticated: !data.limited }), status);
+
+  app.get('/:locale/portal/email-settings', async (c) => {
+    const memberEmails = deps.memberEmails;
+    if (memberEmails === undefined) return c.notFound();
+    const locale = helpers.resolvePathLocale(c);
+    const session = await helpers.getEmailSession(c, deps);
+    if (session === null) return helpers.signInRedirect(c);
+    c.header('Cache-Control', NO_STORE);
+    // A household (or an organization-only session) has the switch per person on the Profile tab.
+    if (session.donorItemIds.length !== 1) return c.redirect(session.donorItemIds.length === 0 ? `/${locale}/portal` : `/${locale}/portal/info#email-settings`);
+    const donorItemId = session.donorItemIds[0]!;
+    const { mode } = await deps.writeGate();
+    const [members, newsletter] = await Promise.all([memberEmailsState(memberEmails, donorItemId), newsletterState(donorItemId, mode)]);
+    return settingsPage(c, locale, { donorItemId, memberEmails: members, newsletter, limited: session.scope === 'email' });
+  });
+
+  app.post('/:locale/portal/email-settings', async (c) => {
+    const memberEmails = deps.memberEmails;
+    if (memberEmails === undefined) return c.notFound();
+    const locale = helpers.resolvePathLocale(c);
+    const session = await helpers.getEmailSession(c, deps);
+    if (session === null) return helpers.signInRedirect(c);
+    c.header('Cache-Control', NO_STORE);
+    const limited = session.scope === 'email';
+    const rateLimited = () => c.html(page(t(locale, 'title.error') + ' — ' + t(locale, 'site.title'), errorView('error.rateLimited', locale), locale, { authenticated: !limited }), 429);
+
+    // The preference forms' abuse budget (routes.ts): per IP and per session.
+    if (!(await deps.ipLimiter.limit(`change:${clientIpKey(c.req.header('cf-connecting-ip'))}`)).success) return rateLimited();
+    if (!(await deps.ipLimiter.limit(`change:s:${await sha256Hex(helpers.sessionToken(c) ?? '')}`)).success) return rateLimited();
+
+    const body = await c.req.parseBody();
+    const wantsJson = (c.req.header('Accept') ?? '').includes('application/json');
+    const donorItemId = typeof body.donorItemId === 'string' ? body.donorItemId : '';
+    if (!session.donorItemIds.includes(donorItemId)) {
+      return wantsJson ? c.json({ error: 'invalid' }, 400) : c.html(page(title(locale), emailLinkErrorView('emailLink.failed', locale), locale, { authenticated: !limited }), 400);
+    }
+    const choice = (value: unknown): 'on' | 'off' | null => (value === 'on' || value === 'off' ? value : null);
+    const wantMembers = choice(body.memberEmails);
+    const wantNewsletter = choice(body.newsletter);
+
+    // Member emails. Only a change is written: the form posts every switch each time, and an
+    // opt-out repeated would add a second timeline entry. With the current setting unreadable the
+    // request is carried out as asked.
+    const saved: EmailSettingsSaved = {};
+    let members: EmailSettingsData['memberEmails'] | null = null;
+    let membersResult: 'off' | 'on' | 'held' | undefined;
+    if (wantMembers !== null) {
+      members = await memberEmailsState(memberEmails, donorItemId);
+      if (members === wantMembers) {
+        membersResult = wantMembers;
+      } else if (wantMembers === 'off') {
+        try {
+          await memberEmails.turnOff(donorItemId, limited ? session.linkStage : null, limited ? 'link' : 'portal');
+        } catch (err) {
+          console.error(`member-portal email settings opt-out failed for donor "${donorItemId}": ${errorText(err)}`);
+          return wantsJson ? c.json({ error: 'failed' }, 503) : c.html(page(title(locale), emailLinkErrorView('emailLink.failed', locale), locale, { authenticated: !limited }), 503);
+        }
+        membersResult = saved.memberEmails = members = 'off';
+      } else {
+        let result: 'on' | 'held';
+        try {
+          result = await memberEmails.turnOn(donorItemId);
+        } catch (err) {
+          console.error(`member-portal email settings opt-in failed for donor "${donorItemId}": ${errorText(err)}`);
+          result = 'held';
+        }
+        membersResult = saved.memberEmails = result;
+        if (result === 'on') members = 'on';
+      }
+      log(membersResult === 'held' ? 'warn' : 'log', 'member-emails', { itemId: donorItemId, result: membersResult, changed: saved.memberEmails !== undefined, scope: session.scope });
+    }
+
+    // Newsletter: the Profile tab's email preference, and nothing else from the body.
+    const { mode } = await deps.writeGate();
+    let newsletterResult: string | undefined;
+    if (wantNewsletter !== null) {
+      if (!newsletterEnabled() || mode !== 'on') {
+        newsletterResult = 'unavailable';
+      } else {
+        const result = await submitPreferences(session.donorItemIds, { donorItemId, prefs: { emailOptOut: wantNewsletter === 'off' } }, {
+          monday: deps.monday,
+          ...helpers.changeSinks(session.donorItemIds, mode),
+          dedupeWindowHours: deps.config.changeRequests.dedupeWindowHours,
+          now: deps.now,
+        });
+        newsletterResult = result.kind;
+        if (result.kind === 'submitted') saved.newsletter = true;
+      }
+    }
+
+    const held = membersResult === 'held';
+    if (wantsJson) {
+      // 503 for a held opt-in: the tab script then submits the form for real, and the page says so.
+      return c.json({ ...(membersResult === undefined ? {} : { memberEmails: membersResult }), ...(newsletterResult === undefined ? {} : { newsletter: newsletterResult }) }, held ? 503 : 200);
+    }
+    const [membersNow, newsletterNow] = await Promise.all([
+      members ?? memberEmailsState(memberEmails, donorItemId),
+      newsletterState(donorItemId, mode),
+    ]);
+    return settingsPage(c, locale, { donorItemId, memberEmails: membersNow, newsletter: newsletterNow, limited }, saved, held ? 503 : 200);
   });
 }

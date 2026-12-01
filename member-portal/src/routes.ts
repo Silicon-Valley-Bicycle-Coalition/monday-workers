@@ -1155,7 +1155,10 @@ export function createApp(deps: AppDeps) {
     return c.html(page(t(locale, 'title.verify') + ' — ' + t(locale, 'site.title'), verifyView(buildCardData(donor), locale), locale));
   });
 
-  mountEmailSettings(app, deps, { getEmailSession, setSessionCookie });
+  mountEmailSettings(app, deps, {
+    getEmailSession, setSessionCookie, signInRedirect, resolvePathLocale, changeSinks,
+    sessionToken: (c) => getCookie(c, SESSION_COOKIE),
+  });
 
   app.post('/logout', async (c) => {
     const sessionToken = getCookie(c, SESSION_COOKIE);

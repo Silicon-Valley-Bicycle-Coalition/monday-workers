@@ -9,6 +9,7 @@ import { D1LoginAttemptStore } from './db/loginAttempts';
 import { D1ChangeRequestStore } from './db/changeRequests';
 import { D1CardTokenStore } from './db/cardTokens';
 import { FakeMondayClient } from './monday/fakeClient';
+import type { MemberEmailsBinding } from './emailSettings/memberEmails';
 import { withTestAccounts } from './testAccounts/testAccountClient';
 import { ConsoleEmailSender } from './email/devEmail';
 import { processChangeQueueBatch } from './changeRequests/processBatch';
@@ -40,6 +41,23 @@ const LOCAL_LETTER_WEBHOOK_SECRET = 'local-preview-secret';
 // No FLAGS binding here: every sink is already a fake, so the write switch is pinned `on`.
 const LOCAL_GATE: BatchSkipContext = { worker: WORKER, environment: 'production', mode: 'on', logLevel: 'normal', piiKeys: MEMBER_PORTAL_PII_KEYS };
 
+// In-memory stand-in for mailchimp-sync's MemberEmails entrypoint, so the email-settings link and
+// page can be previewed offline: any token-shaped link counts as signed for the id before its dot
+// (e.g. /email-settings?t=donor-id.<43 characters> won't pass the shape check; use a numeric id).
+const localMemberEmailsOff = new Set<string>();
+const localMemberEmails: MemberEmailsBinding = {
+  verify: async (token) => token.split('.')[0] ?? null,
+  state: async (itemId) => ({ off: localMemberEmailsOff.has(itemId) }),
+  turnOff: async (itemId) => {
+    localMemberEmailsOff.add(itemId);
+    return 'saved';
+  },
+  turnOn: async (itemId) => {
+    localMemberEmailsOff.delete(itemId);
+    return 'on';
+  },
+};
+
 function buildApp(env: LocalEnv) {
   const config = validateConfig(rawConfig);
   return createApp({
@@ -62,6 +80,7 @@ function buildApp(env: LocalEnv) {
     letterWebhookSecret: LOCAL_LETTER_WEBHOOK_SECRET,
     cardTokenStore: new D1CardTokenStore(env.DB),
     writeGate: async () => LOCAL_GATE,
+    memberEmails: localMemberEmails,
   });
 }
 
