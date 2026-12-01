@@ -42,6 +42,43 @@ describe('CloudflareEmailSender', () => {
     expect(message.html).toContain('&lt;b&gt;Fall&lt;/b&gt; &amp; Winter');
   });
 
+  // The event name is free text from the request board, sent under SVBC's name to an address on
+  // the same item: it must not be able to carry a link or a long message of its own.
+  it('uses a generic phrase in the subject and both bodies when the event name carries a link', async () => {
+    const binding = fakeBinding();
+    const sender = new CloudflareEmailSender(binding, 'noreply@mail.bikesiliconvalley.org', 'SVBC Bike Valet', LOGO_URL);
+
+    await sender.sendFeedbackRequestEmail({
+      to: 'organizer@example.org',
+      eventName: 'Gala. Action required: confirm at https://example.test/pay',
+      feedbackFormUrl: 'https://forms.monday.com/forms/abc',
+    });
+
+    const message = binding.send.mock.calls[0]![0];
+    expect(message.subject).toBe("How did SVBC's Bike Valet do at your event?");
+    for (const part of [message.subject, message.html, message.text]) {
+      expect(part).not.toContain('example.test');
+      expect(part).not.toContain('Action required');
+    }
+    expect(message.text).toContain('https://forms.monday.com/forms/abc');
+  });
+
+  it('caps a long event name in the subject and both bodies', async () => {
+    const binding = fakeBinding();
+    const sender = new CloudflareEmailSender(binding, 'noreply@mail.bikesiliconvalley.org', 'SVBC Bike Valet', LOGO_URL);
+    const tail = 'this sentence is far past the cap';
+
+    await sender.sendFeedbackRequestEmail({
+      to: 'organizer@example.org',
+      eventName: `${'Festival '.repeat(40)}${tail}`,
+      feedbackFormUrl: 'https://forms.monday.com/forms/abc',
+    });
+
+    const message = binding.send.mock.calls[0]![0];
+    expect(message.subject.length).toBeLessThan(170);
+    for (const part of [message.subject, message.html, message.text]) expect(part).not.toContain(tail);
+  });
+
   it('wraps the body in the shared branded layout', async () => {
     const binding = fakeBinding();
     const sender = new CloudflareEmailSender(binding, 'noreply@mail.bikesiliconvalley.org', 'SVBC Bike Valet', LOGO_URL);

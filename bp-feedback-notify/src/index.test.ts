@@ -131,14 +131,26 @@ describe('POST /webhook/bp-feedback', () => {
   });
 
   it('keeps a CR/LF in the board\'s event name out of the Subject', async () => {
-    readFeedbackItem.mockResolvedValue({ ...BOARD_ITEM, eventName: 'Fall Festival\r\nBcc: everyone@example.com' });
+    readFeedbackItem.mockResolvedValue({ ...BOARD_ITEM, eventName: 'Fall Festival\r\nSecond line' });
     const env = fakeEnv();
     const res = await app.request(post(VALID_BODY), undefined, env, fakeCtx());
 
     expect(res.status).toBe(200);
     const sent = (env.EMAIL.send as ReturnType<typeof vi.fn>).mock.calls[0]![0];
     expect(sent.subject).not.toMatch(/[\r\n]/);
-    expect(sent.subject).toContain('Fall Festival Bcc: everyone@example.com');
+    expect(sent.subject).toContain('Fall Festival Second line');
+  });
+
+  it('sends with a generic phrase, not the board\'s text, when the event name carries an address or link', async () => {
+    readFeedbackItem.mockResolvedValue({ ...BOARD_ITEM, eventName: 'Fall Festival\r\nBcc: everyone@example.com' });
+    const env = fakeEnv();
+    const res = await app.request(post(VALID_BODY), undefined, env, fakeCtx());
+
+    expect(res.status).toBe(200);
+    const sent = (env.EMAIL.send as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(sent.subject).toBe("How did SVBC's Bike Valet do at your event?");
+    expect(sent.text).not.toContain('everyone@example.com');
+    expect(sent.html).not.toContain('everyone@example.com');
   });
 
   it.each(['not-found', 'wrong-board'] as const)('%s: 404, no send, no status write-back', async (kind) => {

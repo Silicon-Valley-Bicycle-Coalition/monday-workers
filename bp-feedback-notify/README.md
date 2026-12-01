@@ -39,7 +39,9 @@ email with the feedback form link.
    configured board (404, nothing sent, nothing written back) and an item with no single valid
    address (422, `Send Failed` written back when `sendStatus` is set). A failed Monday read
    answers 502 so monday retries. Control characters in the event name are collapsed to a space
-   before it reaches the Subject.
+   before it reaches the Subject, a name over 120 characters is cut there, and a name carrying a
+   link or an address is replaced by "your event" (`src/email/eventName.ts`), so the only link
+   in the email is the feedback form's.
 5. It sends the organizer an email with the feedback form link via Cloudflare Email Sending.
 
 The sandbox board, `BP Request Form (sandbox)` (`18441421707`, CRM Sandbox v4 workspace, made
