@@ -119,6 +119,11 @@ Examples, launch day 2026-12-01 with `catchUpFrom` 2026-11-01, `renewalMonthsEar
 - S 2026-11-12, New → **Welcome: day after** (late); welcome 2 never follows a late welcome 1.
 - S 2026-11-29, New → **Welcome: day after**; welcome 2 on 12-20 as normal.
 
+**No two reminders a day or two apart** (David, 2026-11-30): when the latest due renewal reminder is
+late and the next reminder is due within `renewalMinGapDays` (3) days, nothing is sent that run; the
+next reminder goes on its own date instead. On-time reminders are at least 7 days apart, so a normal
+day is unaffected. Day-of is never held (the next email, lapsed, is more than a month away).
+
 **Welcome 2 after a late welcome 1** (my call): a welcome 1 sent later than `catchUpDays` ends that
 person's welcomes. Welcome 2 is a follow-up and, sent days after the first, it would be two emails
 close together, against the anti-goal. The label alone can't tell late from on time, so the run
