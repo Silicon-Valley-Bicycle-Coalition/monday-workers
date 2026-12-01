@@ -38,11 +38,13 @@ describe('sendStewardshipEmail', () => {
     expect(sent.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
   });
 
-  it('tags the message with a Feedback-ID naming the email, for Gmail Postmaster Tools', async () => {
+  // Email Service generates Feedback-ID itself and rejects the whole send (E_VALIDATION_ERROR) when
+  // a message sets it: production's first run, 2026-12-01, lost all 100 sends that way.
+  it('sets only headers Email Service accepts: no Feedback-ID', async () => {
     const binding = fakeBinding();
     await sendStewardshipEmail(binding, email, 'member@example.org', rendered, url);
     const sent = binding.send.mock.calls[0]![0] as EmailMessageBuilder;
-    expect(sent.headers?.['Feedback-ID']).toBe('membership-renewal-3wk:stewardship');
+    expect(Object.keys(sent.headers ?? {}).sort()).toEqual(['List-Unsubscribe', 'List-Unsubscribe-Post']);
   });
 
   it('takes sender values from config, not source', async () => {

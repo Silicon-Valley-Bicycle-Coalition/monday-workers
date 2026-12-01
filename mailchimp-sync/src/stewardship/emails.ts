@@ -41,7 +41,7 @@ export interface RenderedEmail {
   subject: string;
   html: string;
   text: string;
-  // The email's campaign name, as in its UTM tags and the Feedback-ID header.
+  // The email's campaign name, as in its UTM tags.
   campaign: string;
 }
 

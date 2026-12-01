@@ -8,7 +8,7 @@ export async function sendStewardshipEmail(
   binding: SendEmail,
   email: StewardshipConfig['email'],
   to: string,
-  rendered: { subject: string; html: string; text: string; campaign: string },
+  rendered: { subject: string; html: string; text: string },
   unsubscribeUrl: string,
 ): Promise<void> {
   await binding.send({
@@ -21,9 +21,8 @@ export async function sendStewardshipEmail(
     headers: {
       'List-Unsubscribe': `<${unsubscribeUrl}>`,
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-      // Gmail Postmaster Tools reports spam rates per Feedback-ID, so each email can be told apart.
-      // Fields run general to specific, the last naming the sender stream.
-      'Feedback-ID': `${rendered.campaign}:stewardship`,
+      // No Feedback-ID: Email Service generates that header itself and rejects a send that sets
+      // one (E_VALIDATION_ERROR; REST code 10202). Its header reference lists what a message may set.
     },
   });
 }
