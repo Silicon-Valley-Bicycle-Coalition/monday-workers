@@ -223,9 +223,17 @@ export class HttpEventbriteClient implements EventbriteClient, EventbriteOrderLi
 
   // 401/403 name the token; any other non-2xx, or a body that isn't a JSON object, throws. A 4xx
   // about the request itself is a TerminalError (GL#75): the consumer acks it instead of retrying.
+  // A 401 stays retryable: the token itself was rejected (revoked, rotated, unset), which fails
+  // every request alike, so it is an outage of the integration, and fixing the secret heals the
+  // whole backlog that acking would drop. A 403 is Eventbrite refusing this one resource to a token
+  // it accepted (another organization's event or order), which no retry changes, so it is
+  // terminal. 429 and 5xx stay retryable.
   private async readJson(what: string, res: Response): Promise<object> {
-    if (res.status === 401 || res.status === 403) {
-      throw new Error(`eventbrite api: ${what} failed with HTTP ${res.status} — check EVENTBRITE_PRIVATE_TOKEN and that it belongs to the organization that owns the event`);
+    if (res.status === 401) {
+      throw new Error(`eventbrite api: ${what} failed with HTTP 401 — check EVENTBRITE_PRIVATE_TOKEN`);
+    }
+    if (res.status === 403) {
+      throw new TerminalError(`eventbrite api: ${what} failed with HTTP 403 — check EVENTBRITE_PRIVATE_TOKEN belongs to the organization that owns the event`);
     }
     if (isTerminalHttpStatus(res.status)) {
       throw new TerminalError(`eventbrite api: ${what} failed with HTTP ${res.status}`);

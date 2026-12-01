@@ -411,20 +411,43 @@ describe('fetch — stewardship unsubscribe', () => {
       const body = JSON.parse(init.body as string) as { variables: { i: string; v: string } };
       expect(body.variables.i).toBe('42');
       expect(JSON.parse(body.variables.v)).toEqual({ [MEMBER_EMAILS_OFF]: { checked: 'true' } });
+      const row = await testEnv.DB.prepare('SELECT applied_at FROM stewardship_unsubscribes WHERE item_id = ?1').bind('42').first<{ applied_at: string | null }>();
+      expect(row?.applied_at).not.toBeNull();
     } finally {
       vi.unstubAllGlobals();
       log.mockRestore();
     }
   });
 
-  it('holds (503, no Monday call) while the write switch is on hold', async () => {
+  it('serves the staff page and each email preview, with no personal data and noindex', async () => {
+    const index = await worker.fetch(new Request('https://email.example.org/stewardship/emails'), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
+    expect(index.status).toBe(200);
+    expect(index.headers.get('X-Robots-Tag')).toBe('noindex');
+    const html = await index.text();
+    for (const name of ['Welcome: day after', 'Welcome: 3 weeks', 'Renewal: 3 weeks before', 'Renewal: 1 week before', 'Renewal: day of', 'Lapsed: 1 week after']) expect(html).toContain(name);
+    // The lapsed email's rule and preview line, worded from the sandbox config.
+    expect(html).toContain("7 days after Member Until, to people whose Membership Status is Lapsed, who aren't Lifetime");
+    expect(html).toContain('once per membership term. If late, it can still go up to 60 days after Member Until. Only for a Member Until on or after 2026-11-20.');
+    expect(html).toContain('Your SVBC membership ended on [Member Until]. Renew today');
+    const preview = await worker.fetch(new Request('https://email.example.org/stewardship/emails/renewal-day-of'), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
+    expect(preview.status).toBe(200);
+    expect(await preview.text()).toContain('Dear Jordan,');
+    const lapsedPreview = await worker.fetch(new Request('https://email.example.org/stewardship/emails/lapsed'), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
+    expect(await lapsedPreview.text()).toContain('ended on <strong>Nov 20, 2026</strong>');
+    const missing = await worker.fetch(new Request('https://email.example.org/stewardship/emails/nope'), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
+    expect(missing.status).toBe(404);
+  });
+
+  it('saves the opt-out in D1 and answers unsubscribed, with no Monday call, while the write switch is on hold', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      const res = await worker.fetch(oneClick(await unsubscribeToken(SECRET, '42')), fakeEnv({ ENVIRONMENT: 'sandbox', FLAGS: flags('hold') }), {} as ExecutionContext);
-      expect(res.status).toBe(503);
+      const res = await worker.fetch(oneClick(await unsubscribeToken(SECRET, '4242')), fakeEnv({ ENVIRONMENT: 'sandbox', FLAGS: flags('hold') }), {} as ExecutionContext);
+      expect(res.status).toBe(200);
       expect(fetchMock).not.toHaveBeenCalled();
+      const row = await testEnv.DB.prepare('SELECT applied_at FROM stewardship_unsubscribes WHERE item_id = ?1').bind('4242').first<{ applied_at: string | null }>();
+      expect(row).toEqual({ applied_at: null });
     } finally {
       vi.unstubAllGlobals();
       warn.mockRestore();

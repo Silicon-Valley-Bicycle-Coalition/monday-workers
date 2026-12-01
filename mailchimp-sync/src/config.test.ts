@@ -366,17 +366,19 @@ describe('validateConfig: consent', () => {
     columns: {
       email: 'e', label: 'l', membershipStatus: 'ms', membershipTier: 't', memberType: 'mt',
       memberSince: 's', memberUntil: 'u', hasActiveRecurringGift: 'r', doNotSolicit: 'd', lastGiftAmount: 'g',
-      firstName: 'fn', memberEmailsOff: 'meo',
+      firstName: 'fn', memberEmailsOff: 'meo', emailConsent: 'ec',
     },
     plan: {
       labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R1', renewal1Week: 'R2', renewalDayOf: 'R3', lapsed: 'L' },
       activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New', catchUpDays: 2, renewalMonthsEarly: 0, renewalMinGapDays: 3,
       welcomeMaxDaysLate: 60, catchUpFrom: '2026-11-01',
       lapsedStatusValue: 'Lapsed', lapsedDaysAfter: 7, lapsedMaxDaysAfter: 60,
+      undeliverableConsentValue: 'Cleaned',
     },
     email: { from: 'membership@x.org', fromName: 'SVBC', replyTo: 'membership@x.org', unsubscribeBaseUrl: 'https://email.x.org', sandboxSink: null },
     maxSendsPerRun: 100,
     timelineActivityId: 'activity-1',
+    copySourceUrl: 'https://github.com/x/y/blob/main/copy',
   });
 
   it('reads stewardship, off when absent or null', () => {
@@ -437,6 +439,10 @@ describe('validateConfig: consent', () => {
       { ...s, maxSendsPerRun: 101 },
       { ...s, timelineActivityId: '' },
       { ...s, timelineActivityId: undefined },
+      { ...s, columns: { ...s.columns, emailConsent: undefined } },
+      { ...s, plan: { ...s.plan, undeliverableConsentValue: '' } },
+      { ...s, copySourceUrl: undefined },
+      { ...s, copySourceUrl: 'http://github.com/x' },
       { ...s, send: undefined },
       { ...s, send: 'true' },
       { ...s, send: 1 },

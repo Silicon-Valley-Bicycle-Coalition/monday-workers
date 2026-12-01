@@ -209,6 +209,8 @@ export interface StewardshipConfig {
     firstName: string;
     // The checkbox that stops every member email (welcome and renewal).
     memberEmailsOff: string;
+    // The Mailchimp consent column of the `email` column (consent sync, the `consent` block).
+    emailConsent: string;
   };
   plan: {
     labels: {
@@ -240,6 +242,8 @@ export interface StewardshipConfig {
     // lapsedMaxDaysAfter (after lapsedDaysAfter, up to 365), whenever a run catches up.
     lapsedDaysAfter: number;
     lapsedMaxDaysAfter: number;
+    // The emailConsent label for an address that bounces (Mailchimp "cleaned"): never emailed.
+    undeliverableConsentValue: string;
   };
   // How the emails go out; all SVBC values, none in source.
   email: {
@@ -257,8 +261,10 @@ export interface StewardshipConfig {
   // the daily cron shares its invocation, and Cloudflare's 1,000-subrequest limit, with
   // renewal-due and the campaign reconcile.
   maxSendsPerRun: number;
-  // The Monday custom activity ("Mailchimp email") each send's timeline entry is created as.
+  // The Monday custom activity each send's timeline entry is created as.
   timelineActivityId: string;
+  // Where the Markdown copy files are on GitHub (a folder URL), for the staff page's links.
+  copySourceUrl: string;
 }
 
 export interface Env {

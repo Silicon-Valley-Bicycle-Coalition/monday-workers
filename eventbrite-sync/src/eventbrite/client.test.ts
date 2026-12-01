@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { HttpEventbriteClient } from './client';
 import { testOrder } from '../test/testConfig';
-import { TerminalError } from '../errors';
+import { isTerminalError, TerminalError } from '../errors';
 
 function response(status: number, body: unknown) {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response;
@@ -27,8 +27,21 @@ describe('HttpEventbriteClient', () => {
   });
 
   it('throws a token-naming error on 401/403', async () => {
-    const client = new HttpEventbriteClient('https://www.eventbriteapi.com/v3', 'tok', vi.fn().mockResolvedValue(response(401, {})));
-    await expect(client.getOrder('1')).rejects.toThrow('EVENTBRITE_PRIVATE_TOKEN');
+    for (const status of [401, 403]) {
+      const client = new HttpEventbriteClient('https://www.eventbriteapi.com/v3', 'tok', vi.fn().mockResolvedValue(response(status, {})));
+      await expect(client.getOrder('1'), String(status)).rejects.toThrow('EVENTBRITE_PRIVATE_TOKEN');
+    }
+  });
+
+  it('makes a 403 on one resource terminal, and keeps a rejected token (401) retryable', async () => {
+    const forbidden = new HttpEventbriteClient('https://www.eventbriteapi.com/v3', 'tok', vi.fn().mockResolvedValue(response(403, {})));
+    const err403 = await forbidden.getAttendee('1', '2').catch((e: unknown) => e);
+    expect(err403).toBeInstanceOf(TerminalError);
+    expect(isTerminalError(err403)).toBe(true);
+    const rejected = new HttpEventbriteClient('https://www.eventbriteapi.com/v3', 'tok', vi.fn().mockResolvedValue(response(401, {})));
+    const err401 = await rejected.getAttendee('1', '2').catch((e: unknown) => e);
+    expect(err401).not.toBeInstanceOf(TerminalError);
+    expect(isTerminalError(err401)).toBe(false);
   });
 
   it('throws on 429 and 5xx so the queue retries', async () => {
@@ -38,10 +51,10 @@ describe('HttpEventbriteClient', () => {
     }
   });
 
-  it('throws a TerminalError on a 4xx that is about the request itself (#75), but not on 401/403/429', async () => {
+  it('throws a TerminalError on a 4xx that is about the request itself (#75), but not on 401/429/5xx', async () => {
     const terminal = new HttpEventbriteClient('https://www.eventbriteapi.com/v3', 'tok', vi.fn().mockResolvedValue(response(400, {})));
     await expect(terminal.getOrder('1')).rejects.toBeInstanceOf(TerminalError);
-    for (const status of [401, 403, 429, 503]) {
+    for (const status of [401, 429, 500, 503]) {
       const client = new HttpEventbriteClient('https://www.eventbriteapi.com/v3', 'tok', vi.fn().mockResolvedValue(response(status, {})));
       await expect(client.getOrder('1'), String(status)).rejects.not.toBeInstanceOf(TerminalError);
     }

@@ -1,0 +1,11 @@
+# Changes here need an approving review from a code owner before they merge into main (the
+# ruleset's "Require review from Code Owners"). These paths decide what CI runs, what it deploys
+# and with which bindings, so a stolen session alone can't change them. Ordinary Worker source
+# still merges on green checks.
+#
+# The owner is a second account, not the one that opens pull requests: GitHub never counts an
+# author's own approval.
+/.github/                 @dwk-svbc
+/scripts/                 @dwk-svbc
+/.githooks/               @dwk-svbc
+**/wrangler*.jsonc        @dwk-svbc

@@ -9,6 +9,7 @@ const config = testConfig();
 function fakeMondayClient(overrides: Partial<MondayClient> = {}): MondayClient {
   return {
     findItemByColumnValue: vi.fn().mockResolvedValue(null),
+    findItemsByColumnValues: vi.fn().mockResolvedValue([]),
     createItem: vi.fn().mockResolvedValue({ id: 'new-item' }),
     changeColumnValues: vi.fn().mockResolvedValue(undefined),
     getItems: vi.fn(), postUpdate: vi.fn(), createTimelineItem: vi.fn(),

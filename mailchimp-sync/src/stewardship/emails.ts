@@ -1,7 +1,9 @@
-// The six stewardship emails (docs/runbooks/stewardship-emails.md), the single source of their
-// copy. The daily run renders them per donor; scripts/build-stewardship-emails.mjs renders them
-// with sample values into docs/email-branding/stewardship/ as previews. They follow
-// docs/design-system (EmailLayout).
+// The six stewardship emails (docs/runbooks/stewardship-emails.md): the layout, and the parser for
+// their copy. The copy itself is Markdown, one file per email in ./copy (format: copy/README.md),
+// so staff can read and propose changes to it without reading code. ./copy.ts loads those files
+// into the Worker; scripts/build-stewardship-emails.mjs reads them from disk and renders previews
+// with sample values into docs/email-branding/stewardship/. The layout follows docs/design-system
+// (EmailLayout).
 //
 // No imports and strip-only TypeScript (no enums, namespaces or parameter properties): the script
 // loads this file through Node's type stripping, which can't resolve extensionless imports.
@@ -19,27 +21,26 @@ export interface EmailValues {
   unsubscribeUrl: string;
 }
 
+// The six emails in send order: what code relies on. Everything a reader sees is in ./copy.
+export const STEWARDSHIP_STAGES: readonly { key: StageKey; slug: string; sequence: string }[] = [
+  // `sequence` is the monday Sequence each email replaced (the lapsed email is new), and the name
+  // the runbook and labels use.
+  { key: 'welcomeDayAfter', slug: 'welcome-day-after', sequence: 'Welcome: day after' },
+  { key: 'welcome3Weeks', slug: 'welcome-3-weeks', sequence: 'Welcome: 3 weeks' },
+  { key: 'renewal3Weeks', slug: 'renewal-3-weeks', sequence: 'Renewal: 3 weeks before' },
+  { key: 'renewal1Week', slug: 'renewal-1-week', sequence: 'Renewal: 1 week before' },
+  { key: 'renewalDayOf', slug: 'renewal-day-of', sequence: 'Renewal: day of' },
+  { key: 'lapsed', slug: 'lapsed', sequence: 'Lapsed: 1 week after' },
+];
+
+// Per-email sample values for the previews (the staff page and scripts/build-stewardship-emails.mjs),
+// over the shared ones: the lapsed email goes after Member Until, so its sample date is in the past.
+export const STAGE_SAMPLE_VALUES: Partial<Record<StageKey, Partial<EmailValues>>> = { lapsed: { memberUntil: 'Nov 20, 2026' } };
+
 export interface RenderedEmail {
   subject: string;
   html: string;
   text: string;
-}
-
-interface Stage {
-  key: StageKey;
-  slug: string;
-  // The monday Sequence this email replaced, and the name the runbook still uses.
-  sequence: string;
-  subject: string;
-  campaign: string;
-  photo: string;
-  alt: string;
-  band: string[];
-  // The inbox preview line shown after the subject; hidden in the email itself.
-  // May merge a value (the lapsed email names Member Until).
-  preheader: string | ((v: EmailValues) => string);
-  body: (v: EmailValues) => string[];
-  postscript?: string[];
 }
 
 // Copied from dtd-sync/src/email/escapeHtml.ts: trivial enough to duplicate rather than import.
@@ -53,8 +54,6 @@ function escapeHtml(value: string): string {
 }
 
 const SITE = 'https://bikesiliconvalley.org';
-const SUPPORT = `${SITE}/join-and-support`;
-const VOLUNTEER = `${SUPPORT}/volunteer-with-svbc`;
 // Hosted by member-portal, and the R2 bucket svbc-email-images.
 const LOGO = 'https://member.bikesiliconvalley.org/email/logo.png';
 const PHOTOS = 'https://images.bikesiliconvalley.org/email';
@@ -81,14 +80,13 @@ const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif";
 const UTM = '@UTM@';
 
 const p = (text: string, margin = '0 0 16px'): string => `<p style="margin:${margin};">${text}</p>`;
-const strong = (text: string): string => `<strong>${text}</strong>`;
 const link = (url: string, text: string): string =>
   `<a class="em-link" href="${url}?${UTM}" style="color:#303030; text-decoration:underline; text-underline-offset:0.2em;">${text}</a>`;
 const table = (style: string, body: string): string =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${style}">${body}</table>`;
 
 // A sand box under an h2, so screen readers can jump between them.
-const panel = (title: string, ...paragraphs: string[]): string => {
+const panel = (title: string, paragraphs: string[]): string => {
   const heading = `<h2 style="margin:0 0 12px; font-size:16px; line-height:1.5; font-weight:700;">${title}</h2>`;
   const body = heading + paragraphs.map((text, i) => p(text, i === paragraphs.length - 1 ? '0' : '0 0 12px')).join('');
   return table(
@@ -97,172 +95,229 @@ const panel = (title: string, ...paragraphs: string[]): string => {
   );
 };
 
-const RENEW_BUTTON = `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 32px;"><tr><td style="background:#FFC20E; border-radius:300px; text-align:center;"><a href="${SUPPORT}/how-to-make-a-gift?${UTM}" style="display:inline-block; padding:16px 20.8px; color:#000000; font-family:${FONT}; font-size:16px; font-weight:400; line-height:1.25; text-decoration:none;">Renew Your Gift Today</a></td></tr></table>`;
+const button = (url: string, text: string): string =>
+  `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 32px;"><tr><td style="background:#FFC20E; border-radius:300px; text-align:center;"><a href="${url}?${UTM}" style="display:inline-block; padding:16px 20.8px; color:#000000; font-family:${FONT}; font-size:16px; font-weight:400; line-height:1.25; text-decoration:none;">${text}</a></td></tr></table>`;
 
-const WHY_LINK = link(`${SUPPORT}/why-give`, 'Why Your Gift Matters');
-const PERKS_LINK = link(`${SUPPORT}/celebrating-our-donors/donor-perks-and-discounts`, 'Donor Perks and Discounts');
-const WHY = `${WHY_LINK} to see how your support sustains our work, strengthens our advocacy, and helps create safer, more accessible bicycling communities throughout San Mateo and Santa Clara Counties.`;
-const PERKS = `${PERKS_LINK}, including exclusive savings at local, bike-friendly businesses.`;
-const THANKS = 'Thank you for being part of the SVBC community and for helping create a Silicon Valley that values, includes, and encourages bicycling for all purposes and all people.';
-const ALONGSIDE = 'We’re grateful to have you alongside us.';
-const SUPPORT_TODAY = p(strong(link(SUPPORT, 'Your support today makes this work possible') + '.'));
+// --- The copy format (copy/README.md) ---------------------------------------------------------
 
-const renewalOpening = (what: string, memberUntil: string): string =>
-  p(`Thank you for standing with the Silicon Valley Bicycle Coalition and ${what}. Your annual support of SVBC is due for renewal. Your support stays active through ${memberUntil}. We hope you’ll renew your generosity and continue investing in safer streets and stronger, more connected communities.`);
+// The values an email may name as {{name}}; each is escaped before it goes in.
+const PLACEHOLDERS = ['firstName', 'lastGiftAmount', 'memberUntil'] as const;
+export type Placeholder = (typeof PLACEHOLDERS)[number];
+const FRONT_MATTER = ['subject', 'preheader', 'campaign', 'photo', 'alt', 'headline'] as const;
 
-const WHAT_WE_DO = ['Community. Safety. Advocacy. Education.', 'It’s what we do.'];
-const SAFER = ['You can make biking safer for them.', 'Give the gift of safety with a donation to SVBC'];
+type Block =
+  | { type: 'p'; text: string }
+  | { type: 'panel'; title: string; paragraphs: string[] }
+  | { type: 'button'; text: string; url: string };
 
-const STAGES: Stage[] = [
-  {
-    key: 'welcomeDayAfter',
-    slug: 'welcome-day-after',
-    sequence: 'Welcome: day after',
-    subject: 'You’re Making a Difference—Welcome to SVBC!',
-    campaign: 'new-member-welcome-1',
-    photo: 'group-ride-fee632d7804e237c.jpg',
-    alt: 'A large group of people on bikes setting off together on a community ride.',
-    band: WHAT_WE_DO,
-    preheader: 'Thank you for your gift. Here’s how to get involved.',
-    body: (v) => [
-      p('Welcome to Silicon Valley Bicycle Coalition!'),
-      p(`Thank you for your generous gift of ${strong(v.lastGiftAmount)} and for believing in a future where everyone can ride safely, confidently, and accessibly. By choosing to support SVBC, you’re doing more than making a donation—you’re investing in healthier communities, safer streets, and a more equitable future for all road users.`),
-      p(`${strong('Your generosity makes this work possible.')} Because of supporters like you, we’re able to expand access to bicycling education, advocate for safer streets and connected communities, and create opportunities for more people to experience the freedom and wellness benefits of riding a bike.`),
-      p(strong('We’re grateful to have you alongside us, and we’d love for you to be part of the community you’re helping make stronger.'), '0 0 24px'),
-      panel('1. Discover the 5 Reasons Your Gift to SVBC Matters', `Explore ${WHY}`),
-      panel(
-        '2. Make a Difference in Your Community',
-        `Whether you’re new to biking or a seasoned cyclist, explore our ${link(`${SITE}/resources/how-to-start`, 'Resource Page')} for cycling tips, commuting resources, and ideas for discovering more of Silicon Valley by bike.`,
-        `Want to meet fellow cyclists, advocate for safer streets, and help shape the future of bicycling in your city? Join a ${link(`${SITE}/biketivism/local-teams`, 'Local Team')} and connect with neighbors who share your passion.`,
-      ),
-      panel(
-        '3. Be Part of the Action',
-        `From community outreach and educational events to our signature rides and advocacy efforts, there are so many ways to make a difference. Explore our ${link(VOLUNTEER, 'volunteer opportunities')} and ${link(VOLUNTEER, 'sign up for our biweekly volunteer newsletter')} to stay connected.`,
-      ),
-      p('I’m always happy to hear from you. My specialty is connecting people with opportunities to get involved! Thank you again for believing in our mission and investing in safer, healthier, and more connected communities.'),
-      p('We are grateful to have you riding alongside us!'),
-    ],
-  },
-  {
-    key: 'welcome3Weeks',
-    slug: 'welcome-3-weeks',
-    sequence: 'Welcome: 3 weeks',
-    subject: 'Together, We’re Building a Community',
-    campaign: 'new-member-welcome-2',
-    photo: 'learn-to-ride-5da69673467fa9fc.jpg',
-    alt: 'An SVBC instructor in a safety vest coaching a young rider on a red bike.',
-    band: WHAT_WE_DO,
-    preheader: 'Meet the SVBC teams your support powers.',
-    body: () => [
-      p('Thank you again for being part of the Silicon Valley Bicycle Coalition community! For over 30 years, SVBC has championed bike-friendly communities and safer streets.'),
-      p('Your generosity helps make our work possible, from advocating for safer streets and better biking infrastructure to expanding bicycling education and creating more opportunities for people to ride. Behind every initiative, community partnership, and advocacy win is a dedicated team working to make Silicon Valley a safer, healthier, and more connected place.'),
-      p('We’d love to introduce you to the teams whose work you’re helping advance. Each brings unique expertise and passion to our shared mission.', '0 0 24px'),
-      panel(
-        'Meet the SVBC Teams Behind the Movement',
-        `${strong(`${link(`${SITE}/learn-ride`, 'Programs Team')}:`)} Helps more people experience the joy and freedom of bicycling. From teaching bike safety and pedestrian skills to helping adults get started with bike commuting and organizing community rides, this team makes bicycling more accessible for people of all ages and abilities.`,
-        `${strong(`${link(`${SITE}/biketivism/take-action`, 'Advocacy Team')}:`)} Works with communities, cities, and regional partners to make multimodal options, connectivity, and affordability priorities. SVBC advocates from the local to the state level to advance policies and programs that prioritize people-centered planning processes and design.`,
-        `${strong(`${link(SUPPORT, 'Development &amp; Engagement Team')}:`)} Builds the relationships and resources that sustain the bike movement. From fundraising and donor stewardship to signature events and volunteer engagement, this team connects people who believe in our mission with opportunities to make a difference.`,
-      ),
-      p('Your generosity helps bring all of this work together. Every team plays an important role in advancing our mission, and your investment helps ensure they have the resources to keep moving this work forward.'),
-      p('Thank you for being part of what makes this work possible. We’re grateful to have you alongside us!'),
-    ],
-    postscript: [
-      p(`${strong(link(SUPPORT, 'Join and Support'))}: Discover all the ways you can support SVBC`, '0 0 4px'),
-      p(`Explore ${strong(link(`${SUPPORT}/why-give`, 'how your gift makes a lasting impact'))}`, '0'),
-    ],
-  },
-  {
-    key: 'renewal3Weeks',
-    slug: 'renewal-3-weeks',
-    sequence: 'Renewal: 3 weeks before',
-    subject: 'Your Continued Support Makes Safer Streets Possible',
-    campaign: 'membership-renewal-3wk',
-    photo: 'dad-and-kids-4befeab42ac78e31.jpg',
-    alt: 'An adult riding with two kids in helmets on a bike path.',
-    band: SAFER,
-    preheader: 'Your annual support of SVBC is due for renewal.',
-    body: (v) => [
-      renewalOpening('helping build a stronger, safer bike community', v.memberUntil),
-      p('Every day, we work to make that vision a reality. From advocating for protected bike lanes and safer crossings to expanding bicycling education and creating more opportunities for people to ride, your generosity helps turn community priorities into meaningful progress. As transportation needs evolve and new challenges emerge, your continued support gives us the flexibility to respond, pursue critical opportunities, and keep this work moving forward.'),
-      SUPPORT_TODAY,
-      p('Today, we invite you to make your most generous gift possible. Your increased support helps accelerate advocacy campaigns, expand community programs, and advance safer streets and more accessible transportation for all.', '0 0 24px'),
-      RENEW_BUTTON,
-      panel('The Impact of Giving:', `Explore ${WHY}`, `Discover ${PERKS}`),
-      p(THANKS),
-      p(ALONGSIDE),
-    ],
-  },
-  {
-    key: 'renewal1Week',
-    slug: 'renewal-1-week',
-    sequence: 'Renewal: 1 week before',
-    subject: 'Renew Your Support. Move Our Mission Forward.',
-    campaign: 'membership-renewal-1wk',
-    photo: 'three-kids-ba228a1bbdab0f68.jpg',
-    alt: 'Three smiling kids in bike helmets and SVBC jerseys.',
-    band: SAFER,
-    preheader: 'Renew your support and keep our mission moving forward.',
-    body: (v) => [
-      renewalOpening('supporting a stronger, safer bike community', v.memberUntil),
-      p('For more than 30 years, SVBC has championed bike-friendly communities, innovative programs, and improved multimodal options throughout Silicon Valley and across the state. We’ll keep fighting for streets that prioritize people and safety, while providing free bike programs that equip the next generation with the skills to ride safely.'),
-      p('Your gift champions SVBC’s advocacy, education, and community programs throughout San Mateo and Santa Clara Counties. Because of donors like you, we can work toward safer, more accessible communities and a region where everyone has access to safe, convenient, and affordable ways to get around.'),
-      p('Every day, SVBC works to make our streets safer, our communities healthier, and our region more connected. But meaningful change doesn’t happen on its own—it happens because supporters like you invest in a future where everyone can move safely and confidently, whether walking, biking, or rolling.'),
-      p(`Today, we invite you to make your most generous contribution possible and to explore all the ways you can ${strong(link(SUPPORT, 'join and support'))} SVBC as a donor. An increased investment can help accelerate essential advocacy campaigns, expand community programs, and build momentum for lasting change.`, '0 0 24px'),
-      RENEW_BUTTON,
-      panel('Your Impact &amp; Explore Donor Perks', `Explore ${WHY}`, `Discover ${PERKS}`),
-      p(THANKS),
-      p(ALONGSIDE),
-    ],
-  },
-  {
-    key: 'renewalDayOf',
-    slug: 'renewal-day-of',
-    sequence: 'Renewal: day of',
-    subject: 'Today, Your Support Moves Us Forward',
-    campaign: 'membership-renewal-dayof',
-    photo: 'bike-lane-riders-9f6661495819b00b.jpg',
-    alt: 'People on bikes riding together through a green-painted bike lane.',
-    band: ['Want better bike lanes? Support SVBC!'],
-    preheader: 'Renew today for safer streets and better bike lanes.',
-    body: (v) => [
-      renewalOpening('helping build a stronger, safer bike community', v.memberUntil),
-      p('For more than 30 years, SVBC has championed bike-friendly communities, innovative programs, and improved multimodal options throughout Silicon Valley and across the state. With your support, that work continues. We’re fighting for streets that prioritize people and safety while providing free bicycling programs that equip the next generation with the skills and confidence to ride safely.'),
-      SUPPORT_TODAY,
-      p('SVBC’s advocacy, education, and community programs span throughout San Mateo and Santa Clara Counties. Because of donors like you, we can advance safer streets, expand access to bicycling, and help create a region where everyone has safe, convenient, and affordable ways to get around.'),
-      p('Meaningful change doesn’t happen on its own. It happens when people like you invest in a future where everyone can move safely and confidently, whether walking, biking, or rolling.'),
-      p('Today, we invite you to make your most generous contribution possible. An increased investment helps accelerate critical advocacy campaigns, expand community programs, and seize opportunities to create lasting change. Every gift moves us forward.', '0 0 24px'),
-      RENEW_BUTTON,
-      panel('Discover the Impact of Your Gift &amp; Enjoy Exclusive Donor Benefits', `Visit ${WHY}`, PERKS),
-      p(`${THANKS} ${ALONGSIDE}`),
-    ],
-  },
-  {
-    key: 'lapsed',
-    slug: 'lapsed',
-    sequence: 'Lapsed: 1 week after',
-    subject: 'We Miss You on the Road—Renew Your Support of SVBC',
-    campaign: 'membership-lapsed',
-    // TODO(Felicia): replace with her pick (a placeholder reused from welcome 1).
-    photo: 'group-ride-fee632d7804e237c.jpg',
-    alt: 'A large group of people on bikes setting off together on a community ride.',
-    band: ['Safer streets don’t build themselves.', 'Renew your support of SVBC'],
-    preheader: (v) => `Your SVBC membership ended on ${v.memberUntil}. Renew today to keep safer streets moving forward.`,
-    body: (v) => [
-      p(`Thank you for standing with the Silicon Valley Bicycle Coalition. Your annual support of SVBC ended on ${strong(v.memberUntil)}, and we’d love to keep you with us.`),
-      p(`Your last gift of ${strong(v.lastGiftAmount)} helped advocate for protected bike lanes and safer crossings, teach kids and adults to ride with confidence, and bring neighbors together on rides across San Mateo and Santa Clara Counties.`),
-      p('That work doesn’t pause. Cities across our region are deciding on budgets and street designs right now, and a strong community of supporters is what lets SVBC show up for every one of those decisions.'),
-      p(`${strong(`${link(SUPPORT, 'Your support today makes this work possible')}.`)} Renewing takes just a minute.`, '0 0 24px'),
-      RENEW_BUTTON,
-      panel('The Impact of Giving:', `Explore ${WHY}`, `Discover ${PERKS}`),
-      p('Already renewed? Thank you! Gifts by mail can take a few days to reach us, so please disregard this note.'),
-      p(`${THANKS} ${ALONGSIDE}`),
-    ],
-  },
-];
+export interface StewardshipCopy {
+  key: StageKey;
+  slug: string;
+  sequence: string;
+  subject: string;
+  // Plain text; may name a value as {{name}} (see preheaderText).
+  preheader: string;
+  campaign: string;
+  photo: string;
+  alt: string;
+  headline: string;
+  subhead: string;
+  // A short hash of this email's copy file and the signature: changes whenever the words do. The
+  // ledger and each timeline entry record it; the staff preview page shows it.
+  version: string;
+  // Which {{values}} the copy names, so a send can refuse one it can't fill.
+  placeholders: Placeholder[];
+  // The copy file as written, for the staff page.
+  source: string;
+  body: Block[];
+  postscript: string[];
+}
 
-// The stages in send order, for the preview script.
-export const STEWARDSHIP_STAGES: readonly { key: StageKey; slug: string; sequence: string; subject: string; campaign: string }[] =
-  STAGES.map(({ key, slug, sequence, subject, campaign }) => ({ key, slug, sequence, subject, campaign }));
+// How a value the preheader names reads where it isn't known (the staff page, a repaired send's
+// timeline entry).
+const PLACEHOLDER_NAMES: Record<Placeholder, string> = { firstName: 'first name', lastGiftAmount: 'last gift', memberUntil: 'Member Until' };
+
+// An email's preview line as plain text (not escaped), its {{values}} filled from `values`, or shown
+// as [Member Until] and the like where `values` is null or lacks one.
+export function preheaderText(copy: Pick<StewardshipCopy, 'preheader'>, values: Partial<Record<Placeholder, string>> | null): string {
+  return copy.preheader.replace(/\{\{([A-Za-z]+)\}\}/g, (_all, name: Placeholder) => values?.[name] ?? `[${PLACEHOLDER_NAMES[name]}]`);
+}
+
+export interface StewardshipCopySources {
+  // Each email's Markdown, by slug.
+  stages: Record<string, string>;
+  // The sign-off every email ends with (copy/signature.md).
+  signature: string;
+}
+
+// FNV-1a, 32-bit: a stable label for a version of the words, not a security measure.
+function hash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+const fail = (file: string, message: string): never => {
+  throw new Error(`stewardship copy ${file}: ${message}`);
+};
+
+// Inline Markdown: **bold**, [text](https://url) and {{placeholder}}. Text is escaped; a
+// placeholder stays as a marker until render time. Lines in a paragraph are joined with a space,
+// except after a trailing backslash, which is a line break.
+function inline(file: string, raw: string, used: Set<Placeholder>): string {
+  let text = raw
+    .split('\n')
+    .map((line) => line.trim())
+    .reduce((out, line, i, lines) => out + line.replace(/\\$/, '') + (i === lines.length - 1 ? '' : line.endsWith('\\') ? '<br>' : ' '), '');
+  text = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/&lt;br&gt;/g, '<br>');
+  text = text.replace(/\{\{\s*([A-Za-z]+)\s*\}\}/g, (_all, name: string) => {
+    if (!(PLACEHOLDERS as readonly string[]).includes(name)) fail(file, `unknown placeholder {{${name}}}; use ${PLACEHOLDERS.map((n) => `{{${n}}}`).join(', ')}`);
+    used.add(name as Placeholder);
+    return `@${name}@`;
+  });
+  text = text.replace(/\[([^\]]+)\]\(([^)\s]*)\)/g, (_all, label: string, url: string) => link(checkUrl(file, url), label));
+  text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  if (/\*\*|\]\(|\{\{|\}\}/.test(text)) fail(file, `unfinished formatting in: ${raw.slice(0, 60)}`);
+  return text;
+}
+
+function checkUrl(file: string, url: string): string {
+  if (!/^https:\/\/[^\s?#"<>]+$/.test(url)) fail(file, `a link must be a plain https:// address without ? or # (tracking is added): ${url}`);
+  return url;
+}
+
+// Blank-line-separated chunks; ::: lines open and close panels and the postscript.
+function parseBody(file: string, body: string, used: Set<Placeholder>): { blocks: Block[]; postscript: string[] } {
+  const blocks: Block[] = [];
+  const postscript: string[] = [];
+  let open: { type: 'panel'; title: string; paragraphs: string[] } | { type: 'postscript' } | null = null;
+  let para: string[] = [];
+  const flush = () => {
+    if (para.length === 0) return;
+    const text = inline(file, para.join('\n'), used);
+    para = [];
+    if (open === null) blocks.push({ type: 'p', text });
+    else if (open.type === 'panel') open.paragraphs.push(text);
+    else postscript.push(text);
+  };
+  for (const line of body.split('\n')) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith(':::')) {
+      flush();
+      const directive = trimmed.slice(3).trim();
+      if (directive === '') {
+        if (open === null) fail(file, 'a ::: closes nothing');
+        if (open!.type === 'panel') {
+          if (open!.paragraphs.length === 0) fail(file, `panel "${open!.title}" is empty`);
+          blocks.push(open as Block);
+        }
+        open = null;
+        continue;
+      }
+      if (open !== null) fail(file, `"::: ${directive}" inside another block; close it with ::: first`);
+      const [kind, ...rest] = directive.split(/\s+/);
+      const arg = directive.slice(kind!.length).trim();
+      if (kind === 'panel') {
+        if (arg === '') fail(file, '::: panel needs a title');
+        open = { type: 'panel', title: inline(file, arg, used), paragraphs: [] };
+      } else if (kind === 'postscript') {
+        if (postscript.length > 0) fail(file, 'only one ::: postscript');
+        open = { type: 'postscript' };
+      } else if (kind === 'button') {
+        const m = /^\[([^\]]+)\]\(([^)\s]*)\)$/.exec(arg);
+        if (m === null) fail(file, '::: button takes one [text](https://url)');
+        blocks.push({ type: 'button', text: inline(file, m![1]!, used), url: checkUrl(file, m![2]!) });
+      } else {
+        fail(file, `unknown block "::: ${rest.length === 0 ? kind : directive}"; use panel, button or postscript`);
+      }
+      continue;
+    }
+    if (trimmed === '') flush();
+    else para.push(line);
+  }
+  flush();
+  if (open !== null) fail(file, 'a block is not closed with :::');
+  return { blocks, postscript };
+}
+
+function parseFile(file: string, source: string): { meta: Record<string, string>; body: string } {
+  const text = source.replace(/\r\n/g, '\n');
+  const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
+  if (m === null) fail(file, 'must start with a --- block (subject, preheader, campaign, photo, alt, headline)');
+  const meta: Record<string, string> = {};
+  for (const line of m![1]!.split('\n')) {
+    if (line.trim() === '') continue;
+    const at = line.indexOf(':');
+    if (at < 1) fail(file, `"${line}" is not "name: value"`);
+    const key = line.slice(0, at).trim();
+    if (key in meta) fail(file, `"${key}" appears twice`);
+    meta[key] = line.slice(at + 1).trim();
+  }
+  for (const key of FRONT_MATTER) if (!meta[key]) fail(file, `"${key}" is missing`);
+  for (const key of Object.keys(meta)) {
+    if (!(FRONT_MATTER as readonly string[]).includes(key) && key !== 'subhead') fail(file, `unknown setting "${key}"`);
+  }
+  if (!/^[a-z0-9-]+$/.test(meta.campaign!)) fail(file, 'campaign must be lowercase letters, digits and dashes');
+  if (!/^[A-Za-z0-9._-]+\.(jpg|png)$/.test(meta.photo!)) fail(file, 'photo must be a file name in the email images bucket');
+  return { meta, body: m![2]! };
+}
+
+// Parses and checks every email's copy; throws on the first problem, naming the file.
+export function parseStewardshipCopy(sources: StewardshipCopySources): StewardshipCopy[] {
+  const signature = parseBody('signature.md', sources.signature, new Set());
+  if (signature.blocks.some((b) => b.type !== 'p') || signature.postscript.length > 0) fail('signature.md', 'may only hold paragraphs');
+  const campaigns = new Set<string>();
+  return STEWARDSHIP_STAGES.map((stage) => {
+    const file = `${stage.slug}.md`;
+    const source = sources.stages[stage.slug];
+    if (source === undefined) fail(file, 'is missing');
+    const { meta, body } = parseFile(file, source!);
+    if (campaigns.has(meta.campaign!)) fail(file, `campaign "${meta.campaign}" is used by another email`);
+    campaigns.add(meta.campaign!);
+    const used = new Set<Placeholder>();
+    const parsed = parseBody(file, body, used);
+    if (parsed.blocks.length === 0) fail(file, 'has no body');
+    if (/\{\{|\*\*|\]\(/.test(meta.subject!)) fail(file, 'subject is plain text: no {{values}} or formatting');
+    if (/\*\*|\]\(/.test(meta.preheader!)) fail(file, 'preheader is plain text: no formatting');
+    // The preheader may name a value (the lapsed email's Member Until), kept as {{name}} until
+    // render time (preheaderText).
+    const preheader = meta.preheader!.replace(/\{\{\s*([A-Za-z]+)\s*\}\}/g, (_all, name: string) => {
+      if (!(PLACEHOLDERS as readonly string[]).includes(name)) fail(file, `unknown placeholder {{${name}}} in preheader; use ${PLACEHOLDERS.map((n) => `{{${n}}}`).join(', ')}`);
+      used.add(name as Placeholder);
+      return `{{${name}}}`;
+    });
+    if (/\{\{|\}\}/.test(preheader.replace(/\{\{[A-Za-z]+\}\}/g, ''))) fail(file, `unfinished formatting in preheader: ${preheader.slice(0, 60)}`);
+    return {
+      ...stage,
+      subject: meta.subject!,
+      preheader,
+      campaign: meta.campaign!,
+      photo: meta.photo!,
+      alt: meta.alt!,
+      headline: meta.headline!,
+      subhead: meta.subhead ?? '',
+      version: hash(`${source}\n${sources.signature}`),
+      placeholders: PLACEHOLDERS.filter((n) => used.has(n)),
+      source: source!,
+      body: [...parsed.blocks, ...signature.blocks.map((b, i, all) => (i === all.length - 1 && b.type === 'p' ? { ...b, last: true } : b))],
+      postscript: parsed.postscript,
+    };
+  });
+}
+
+// A paragraph just before a panel or the button, or the signature's last line, gets more room.
+function renderBlocks(blocks: Block[]): string {
+  return blocks.map((block, i) => {
+    if (block.type === 'panel') return panel(block.title, block.paragraphs);
+    if (block.type === 'button') return button(block.url, block.text);
+    const next = blocks[i + 1];
+    const roomy = (block as { last?: boolean }).last === true || next?.type === 'panel' || next?.type === 'button';
+    return p(block.text, roomy ? '0 0 24px' : '0 0 16px');
+  }).join('');
+}
 
 // The HTML above as plain text: paragraphs and table rows become blank-line breaks, a link becomes
 // "text (url)", and entities are decoded.
@@ -300,32 +355,31 @@ const STYLE = [
   '}',
 ].join(' ');
 
-export function renderStewardshipEmail(stage: StageKey, values: EmailValues): RenderedEmail {
-  const email = STAGES.find((candidate) => candidate.key === stage);
+// Renders one email for one person. `copy` is the parsed copy (./copy.ts in the Worker).
+export function renderStewardshipEmail(copy: readonly StewardshipCopy[], stage: StageKey, values: EmailValues): RenderedEmail {
+  const email = copy.find((candidate) => candidate.key === stage);
   if (email === undefined) throw new Error(`Unknown stewardship stage: ${stage}`);
-  const [headline, subhead] = email.band;
   const v: EmailValues = {
     firstName: escapeHtml(values.firstName),
     lastGiftAmount: escapeHtml(values.lastGiftAmount),
     memberUntil: escapeHtml(values.memberUntil),
     unsubscribeUrl: escapeHtml(values.unsubscribeUrl),
   };
+  const fill = (html: string): string => html.replace(/@(firstName|lastGiftAmount|memberUntil)@/g, (_all, name: Placeholder) => v[name]);
   const greeting = p(`Dear ${v.firstName === '' ? 'Friend' : v.firstName},`);
-  const content = [
-    greeting,
-    ...email.body(v),
-    p('With gratitude,'),
-    p(`${strong('Felicia Ward')}<br>Development Director<br>Silicon Valley Bicycle Coalition`, '0 0 24px'),
-  ].join('');
+  const content = fill(greeting + renderBlocks(email.body));
   const quote = '<em>“Nothing compares to the simple pleasure of riding a bike.”</em><br><strong>— John F. Kennedy</strong>';
-  const postscript = (email.postscript ?? []).join('');
+  const postscript = fill(email.postscript.map((text, i, all) => p(text, i === all.length - 1 ? '0' : '0 0 4px')).join(''));
   const footer = `<p style="margin:0 0 8px;">Silicon Valley Bicycle Coalition · <a href="${SITE}/?${UTM}" style="color:#666666;">bikesiliconvalley.org</a><br>95 South Market Street, Suite 648, San Jose, <span style="white-space:nowrap;">CA 95113</span><br>A 501(c)(3) nonprofit organization · <span style="white-space:nowrap;">EIN 77-0338658</span></p><p style="margin:0;"><a href="${v.unsubscribeUrl}" style="color:#666666;">Unsubscribe from member emails</a></p>`;
+  const esc = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const headline = esc(email.headline);
+  const subhead = esc(email.subhead);
 
   const cell = (classes: string, style: string, inner: string): string =>
     `<tr><td class="${classes}" style="background:#FFFFFF; ${style} font-family:${FONT}; font-size:16px; line-height:1.5;">${inner}</td></tr>`;
   const rows = [
     `<tr><td style="background:#000000; padding:24px; text-align:center; border-radius:8px 8px 0 0;"><a href="${SITE}/?${UTM}"><img src="${LOGO}" width="235" height="90" alt="Silicon Valley Bicycle Coalition" style="display:block; margin:0 auto; max-width:235px; width:100%; height:auto; border:0;"></a></td></tr>`,
-    `<tr><td style="background:#FFC20E; font-size:0; line-height:0;"><img src="${PHOTOS}/${email.photo}" width="560" alt="${email.alt}" style="display:block; width:100%; max-width:560px; height:auto; border:0;"></td></tr>`,
+    `<tr><td style="background:#FFC20E; font-size:0; line-height:0;"><img src="${PHOTOS}/${email.photo}" width="560" alt="${escapeHtml(email.alt)}" style="display:block; width:100%; max-width:560px; height:auto; border:0;"></td></tr>`,
     `<tr><td class="em-pad" style="background:#FFC20E; color:#000000; padding:16px 24px; text-align:center; font-family:${FONT}; font-size:24px; line-height:1.3; font-weight:500;"><h1 style="margin:0; font-size:24px; line-height:1.3; font-weight:500;">${headline}</h1>${subhead ? `<p style="margin:0; font-size:16px; font-weight:400;">${subhead}</p>` : ''}</td></tr>`,
     cell('em-card em-text em-pad', 'color:#303030; padding:32px 24px 8px;', content),
     cell('em-card em-text em-pad', 'color:#303030; padding:0 24px 32px; text-align:center;', quote),
@@ -335,9 +389,10 @@ export function renderStewardshipEmail(stage: StageKey, values: EmailValues): Re
   const withUtm = (text: string): string =>
     text.replaceAll(UTM, `utm_source=membership&amp;utm_medium=email&amp;utm_campaign=${email.campaign}`);
   // Hidden preview text; the &zwnj;&nbsp; run keeps clients from padding the preview with body text.
-  const preheader = `<div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">${typeof email.preheader === 'function' ? email.preheader(v) : email.preheader}${'&zwnj;&nbsp;'.repeat(60)}</div>`;
+  const preheaderHtml = esc(email.preheader).replace(/\{\{([A-Za-z]+)\}\}/g, (_all, name: Placeholder) => v[name]);
+  const preheader = `<div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">${preheaderHtml}${'&zwnj;&nbsp;'.repeat(60)}</div>`;
   const html = withUtm(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${email.subject}</title><style>${STYLE}</style></head><body style="margin:0; padding:0;">${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="em-wrap" style="background:#F0EBE8;"><tr><td align="center" style="padding:24px 16px;">${table('max-width:560px;', rows)}</td></tr></table></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(email.subject)}</title><style>${STYLE}</style></head><body style="margin:0; padding:0;">${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="em-wrap" style="background:#F0EBE8;"><tr><td align="center" style="padding:24px 16px;">${table('max-width:560px;', rows)}</td></tr></table></body></html>`,
   );
   const text = toText(withUtm([`<p>${headline}${subhead ? ` ${subhead}` : ''}</p>`, content, `<p>${quote}</p>`, postscript, SOCIAL_TEXT, footer].join('')));
   return { subject: email.subject, html, text };

@@ -678,6 +678,21 @@ describe('processRecomputeBatch', () => {
     expect(pendingStore.updateStatus).toHaveBeenCalledWith('dn4', 'failed', { error: 'monday API: HTTP 500' });
   });
 
+  it('scrubs an address quoted in a Monday error from the pending row and the log line', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const mondayClient = fakeMondayClient({
+      changeColumnValues: vi.fn().mockRejectedValue(new Error('monday API: invalid value "pat@example.org"')),
+    });
+    const pendingStore = fakePendingStore();
+    try {
+      await processRecomputeBatch([fakeMessage('dn4')], { pendingStore, linksStore: fakeLinksStore(), affiliationsStore: fakeAffiliationsStore(), giftsStore: fakeGiftsStore(), recomputesStore: fakeRecomputesStore(), volunteerStore: fakeVolunteerStore(), mondayClient, config });
+      expect(pendingStore.updateStatus).toHaveBeenCalledWith('dn4', 'failed', { error: 'monday API: invalid value "<email redacted>"' });
+      expect(errorSpy.mock.calls.flat().join('\n')).not.toContain('pat@example.org');
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   it('holds the owner lease across the recompute and releases it after the write', async () => {
     const changeColumnValues = vi.fn().mockResolvedValue(undefined);
     const recomputesStore = fakeRecomputesStore();

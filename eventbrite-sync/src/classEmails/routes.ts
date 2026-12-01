@@ -17,7 +17,7 @@ import { audienceSource } from './audienceSource';
 import { classFields } from './fields';
 import { planKind, type AudienceRole, type ClassFacts, type KindPlan, type Recipient, type RosterEntry } from './plan';
 import { loadRoster, sandboxRecipients } from './roster';
-import { KIND_LABEL, oneLine } from './text';
+import { KIND_LABEL, escapeHtml, oneLine } from './text';
 
 export const CLASS_EMAIL_SECRET_HEADER = 'X-Class-Email-Secret';
 
@@ -321,7 +321,7 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
 
     if (released > 0) {
       const people = released === 1 ? 'person' : 'people';
-      await postUpdate(event.mondayItemId, eventId, `Event email: ${KIND_LABEL[kind]}. ${sender} released ${released} ${people} who ${released === 1 ? 'was' : 'were'} not confirmed sent, so they can be emailed again.`);
+      await postUpdate(event.mondayItemId, eventId, `Event email: ${KIND_LABEL[kind]}. ${escapeHtml(sender)} released ${released} ${people} who ${released === 1 ? 'was' : 'were'} not confirmed sent, so they can be emailed again.`);
     }
     return json(c, { ok: true, released, tooRecent });
   }));
@@ -370,7 +370,9 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
   async function postResultUpdate(
     client: MondayClient, itemId: string, eventId: string, kind: ClassEmailKind, sender: string, subject: string, sent: number, failed: SendResult[], unconfirmed: string[], audienceOnce: () => Promise<AudienceRole | null>
   ): Promise<void> {
-    const lines = [`Event email: ${KIND_LABEL[kind]}, "${oneLine(subject)}". Sent by ${sender} to ${sent} ${sent === 1 ? 'person' : 'people'}.`];
+    // A Monday update body is HTML: the subject, sender and failure text come from the page and the
+    // addresses from Monday, so each is escaped before it goes in.
+    const lines = [`Event email: ${KIND_LABEL[kind]}, "${escapeHtml(oneLine(subject))}". Sent by ${escapeHtml(sender)} to ${sent} ${sent === 1 ? 'person' : 'people'}.`];
     if (failed.length > 0 || unconfirmed.length > 0) {
       // Addresses come from Monday now, not from the page; in the sandbox they are the replaced one.
       let addresses = new Map<string, string>();
@@ -383,8 +385,8 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
       } catch (err) {
         console.error(`eventbrite-sync class emails: could not look up addresses for event "${eventId}": ${errorKind(err)}`);
       }
-      const who = (id: string) => addresses.get(id) || `registration ${id}`;
-      for (const f of failed) lines.push(`Failed: ${who(f.registrationId)} (${oneLine(f.error) || 'no reason given'})`);
+      const who = (id: string) => escapeHtml(addresses.get(id) || `registration ${id}`);
+      for (const f of failed) lines.push(`Failed: ${who(f.registrationId)} (${escapeHtml(oneLine(f.error)) || 'no reason given'})`);
       for (const id of unconfirmed) lines.push(`Unconfirmed: ${who(id)}, check Sent mail`);
     }
     await postUpdate(itemId, eventId, lines.join('\n'), client);

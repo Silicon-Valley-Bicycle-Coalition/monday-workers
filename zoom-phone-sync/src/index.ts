@@ -9,7 +9,7 @@ import { D1PhoneIndexStore } from './db/phoneIndex';
 import { CONSUMER_OPTIONS, HttpMondayClient } from './monday/client';
 import { tokenProviderFor } from './monday/graphql';
 import { runNightly } from './phoneIndex/nightly';
-import { checkRequestRateLimit, isVerifiedWebhook } from './rateLimit';
+import { admitRequest } from './rateLimit';
 import { readWriteMode } from './flags';
 import type { Env } from './types';
 
@@ -28,10 +28,8 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const config = configFor(env);
 
-    if (!(await isVerifiedWebhook(request, env.ZOOM_WEBHOOK_SECRET))) {
-      const limited = await checkRequestRateLimit(request, { limit: (key) => env.REQUEST_RATE_LIMITER.limit({ key }) });
-      if (limited) return limited;
-    }
+    const admitted = await admitRequest(request, env.ZOOM_WEBHOOK_SECRET, { limit: (key) => env.REQUEST_RATE_LIMITER.limit({ key }) });
+    if (admitted instanceof Response) return admitted;
 
     const app = createApp({
       eventStore: new D1EventStore(env.DB),
@@ -40,7 +38,7 @@ export default {
       webhookSecret: env.ZOOM_WEBHOOK_SECRET,
       writeMode: () => readWriteMode(env, WORKER),
     });
-    return app.fetch(request, env, ctx);
+    return app.fetch(admitted, env, ctx);
   },
 
   // The write queue and its dead-letter queue (wrangler.jsonc consumers). The write switch is read

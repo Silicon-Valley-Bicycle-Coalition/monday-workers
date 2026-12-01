@@ -12,6 +12,12 @@ describe('toValidUrl', () => {
     );
   });
 
+  it('returns the parsed URL, so an embedded CR/LF never reaches the output', () => {
+    const result = toValidUrl('https://example.com/meeting\r\nX-INJECTED:1?id=1\n2');
+    expect(result).toBe('https://example.com/meetingX-INJECTED:1?id=12');
+    expect(result).not.toMatch(/[\r\n\t]/);
+  });
+
   it('returns null for a relative path', () => {
     expect(toValidUrl('/calendar.aspx?EID=1234')).toBeNull();
   });

@@ -3,6 +3,7 @@
   "main": "src/index.ts",
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-08-01",
+  "workers_dev": false, // cron-only: no public hostname
   "preview_urls": false,
   "upload_source_maps": true,
   // Write-switch flag (scripts/flags.mjs): every Monday mutation is off unless
@@ -28,6 +29,7 @@
   "env": {
     "sandbox": {
       "name": "svbc-contact-roles-sandbox",
+      "workers_dev": false,
       "preview_urls": false,
       "vars": { "ENVIRONMENT": "sandbox" },
       // The sandbox-FLAGS namespace.

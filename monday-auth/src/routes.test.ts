@@ -124,6 +124,14 @@ describe('/oauth/start/:app', () => {
     expect((await app.request('https://broker.test/oauth/start/sync', { headers: { 'CF-Connecting-IP': '203.0.113.9' } })).status).toBe(200);
   });
 
+  it('rate-limits the GET callback too, before it touches D1', async () => {
+    const limit = vi.fn(async () => ({ success: false }));
+    const { app } = appWith(noFetch, { REQUEST_RATE_LIMITER: { limit } });
+    const res = await app.request('https://broker.test/oauth/callback?code=c&state=s', { headers: { 'CF-Connecting-IP': '203.0.113.9' } });
+    expect(res.status).toBe(429);
+    expect(limit).toHaveBeenCalledWith({ key: '203.0.113.9' });
+  });
+
   it('a failing limiter does not lock the operator out', async () => {
     const limit = vi.fn(async () => {
       throw new Error('limiter down');

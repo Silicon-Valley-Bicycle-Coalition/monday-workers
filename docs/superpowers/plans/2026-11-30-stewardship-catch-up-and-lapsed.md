@@ -39,7 +39,7 @@ All commands run from `mailchimp-sync/` unless they start with `node scripts/…
 ### Task 1: The cursor table and its module
 
 **Files:**
-- Create: `migrations/0011_create_stewardship_state.sql`
+- Create: `migrations/0012_create_stewardship_state.sql` (written as `0011`; renumbered to `0012`, `IF NOT EXISTS`, when main took `0011`)
 - Create: `src/db/stewardshipState.ts`
 - Test: `src/db/stewardshipState.test.ts`
 
@@ -219,7 +219,7 @@ Usage line: `MONDAY_API_TOKEN=... node scripts/stewardship-preview.mjs --config 
 - [ ] **Step 1: Runbook edits:** replace "How it behaves at launch" with the catch-up rule (latest due only, per-stage caps, `catchUpFrom`, cursor); add to "Turning it off": pause with `send: false` or `hold`, which catch up; `off` drops; add the preview step and the migration `0011` apply commands (sandbox then production, as step 7); add the new keys to the step 10 block.
 - [ ] **Step 2: Run** `npm test`, `npm run typecheck`, `node ../scripts/check-log-safety.mjs --staged` — PASS.
 - [ ] **Step 3: Commit** `docs(mailchimp-sync): document stewardship catch-up`
-- [ ] **Step 4: Open PR 1** per `.github/pull_request_template.md`. Opener says it needs migration `0011` applied in production before the deploy (`npx wrangler d1 migrations apply svbc-mailchimp-sync --remote`), and to run the preview first.
+- [ ] **Step 4: Open PR 1** per `.github/pull_request_template.md`. Opener says it needs migrations `0011` and `0012` applied in production before the deploy (`npx wrangler d1 migrations apply svbc-mailchimp-sync --remote`), and to run the preview first.
 
 ---
 

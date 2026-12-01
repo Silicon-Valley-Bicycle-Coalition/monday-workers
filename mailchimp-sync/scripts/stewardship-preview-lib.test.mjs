@@ -3,11 +3,11 @@ import { toPerson, summarize, preview } from './stewardship-preview-lib.mjs';
 
 const columns = {
   email: 'e', label: 'l', membershipStatus: 'ms', membershipTier: 'mt', memberType: 'ty', memberSince: 'si',
-  memberUntil: 'un', hasActiveRecurringGift: 'rg', doNotSolicit: 'dns', lastGiftAmount: 'amt', firstName: 'fn', memberEmailsOff: 'off',
+  memberUntil: 'un', hasActiveRecurringGift: 'rg', doNotSolicit: 'dns', lastGiftAmount: 'amt', firstName: 'fn', memberEmailsOff: 'off', emailConsent: 'ec',
 };
 const item = (over = {}) => ({
   id: '7', e: 'a@x.org', l: '', ms: 'Active', mt: 'Standard', ty: 'New', si: '2026-11-01', un: '2027-11-01',
-  rg: '', dns: '', amt: '25', fn: 'Ann', off: '', ...over,
+  rg: '', dns: '', amt: '25', fn: 'Ann', off: '', ec: 'Subscribed', ...over,
 });
 
 describe('toPerson', () => {
@@ -46,6 +46,7 @@ describe('preview', () => {
       activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New',
       catchUpDays: 2, renewalMonthsEarly: 0, renewalMinGapDays: 3, welcomeMaxDaysLate: 60, catchUpFrom: '2026-11-30',
       lapsedStatusValue: 'Lapsed', lapsedDaysAfter: 7, lapsedMaxDaysAfter: 60,
+      undeliverableConsentValue: 'Cleaned',
     },
     maxSendsPerRun: 100,
   };
@@ -63,6 +64,11 @@ describe('preview', () => {
     expect(preview(items, early, { today: '2026-11-30' }).summary.byStage).toEqual({ lapsed: 1 });
     // Member Until before catchUpFrom: no lapsed email.
     expect(preview(items, settings, { today: '2026-11-30' }).summary.byStage).toEqual({});
+  });
+  it('leaves out an address that bounces, as the run does', () => {
+    const r = preview([item({ si: '2026-11-20', ec: 'Cleaned' })], settings, { today: '2026-11-30', from: '2026-11-15' });
+    expect(r.skippedUndeliverable).toBe(1);
+    expect(r.summary.byStage).toEqual({});
   });
   it('clamps a recent --from to today less catchUpDays, as the run does', () => {
     expect(preview([], settings, { today: '2026-11-30', from: '2026-11-30' }).from).toBe('2026-11-28');
