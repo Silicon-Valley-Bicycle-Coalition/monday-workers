@@ -140,7 +140,7 @@ last 60 days is picked up.
 
 ### The cursor
 
-- New D1 table (migration `0011`): `stewardship_state (key TEXT PRIMARY KEY, value TEXT NOT NULL,
+- New D1 table (migration `0012`; first written as `0011`, renumbered when main took `0011`): `stewardship_state (key TEXT PRIMARY KEY, value TEXT NOT NULL,
   updated_at TEXT NOT NULL)`, one row `last_good_day` = `YYYY-MM-DD` (SVBC time zone, as `todayIn`).
 - **Advances to today** at the end of a run that was not a dry run and left nothing for later: no
   `deferred` (budget or outage) and no send **in this run** that failed and can still be retried

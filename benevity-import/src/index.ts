@@ -12,7 +12,7 @@ import { D1AliasStore } from './db/aliases';
 import { HttpMondayClient } from './monday/client';
 import { tokenProviderFor } from './monday/graphql';
 import { consumeBenevityBatch, type BenevityQueueMessage } from './consumer/processBatch';
-import { readReportText } from './consumer/ingestUpload';
+import { fetchReportCsv } from './consumer/ingestUpload';
 import { processDeadLetters, sweepDeadLetteredRows } from './consumer/deadLetters';
 import { checkRequestRateLimit } from './rateLimit';
 import type { Env, BenevityImportConfig } from './types';
@@ -37,14 +37,8 @@ async function skipContext(env: Env): Promise<BatchSkipContext> {
   return { worker: WORKER, environment: environmentOf(env), mode, logLevel, piiKeys: DEFAULT_PII_KEYS };
 }
 
-async function fetchCsv(url: string): Promise<string> {
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`benevity report fetch: HTTP ${response.status}`);
-  }
-  // Capped at MAX_REPORT_LENGTH bytes while it streams, whatever Content-Length says (or omits).
-  return readReportText(response);
-}
+// Capped in size and time (src/consumer/ingestUpload.ts); a failure throws and the message retries.
+const fetchCsv = (url: string) => fetchReportCsv(url);
 
 function writeQueue(env: Env) {
   return {

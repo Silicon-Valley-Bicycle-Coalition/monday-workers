@@ -1,0 +1,65 @@
+# Dependency update PRs. Each ecosystem gets one weekly PR that collects every minor and patch
+# update across all the directories listed (a group spans its `directories`), so routine bumps
+# don't open a PR per package per Worker. Majors still arrive as their own PRs, capped by
+# open-pull-requests-limit. Security updates are grouped the same way.
+#
+# The npm list is every directory holding a package-lock.json; add a new Worker's directory here.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /benevity-import
+      - /bp-feedback-notify
+      - /contact-roles
+      - /donation-rollups
+      - /dtd-sync
+      - /eventbrite-sync
+      - /funraise-sync
+      - /geo-filter
+      - /impact-attribution
+      - /mailchimp-sync
+      - /member-map
+      - /member-portal
+      - /monday-auth
+      - /monday-backup
+      - /nearby-search
+      - /people-reclassification
+      - /quickbooks-sync
+      - /report-digests
+      - /salesforce-import
+      - /status-page
+      - /svbc-bike-lanes
+      - /svbc-calendars
+      - /sync-watchdog
+      - /zoom-phone-sync
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Los_Angeles
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      npm-security:
+        applies-to: security-updates
+        patterns: ['*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Los_Angeles
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: ci
+    groups:
+      actions-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]

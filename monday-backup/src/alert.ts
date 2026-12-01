@@ -16,6 +16,6 @@ export async function sendFailureAlert(webhookUrl: string, summary: string, deta
       console.error(`monday-backup: Slack alert POST failed: ${response.status} ${response.statusText}`);
     }
   } catch (err) {
-    console.error(`monday-backup: Slack alert POST threw: ${err}`);
+    console.error(`monday-backup: Slack alert POST threw: ${err instanceof Error ? err.name : 'error'}`);
   }
 }

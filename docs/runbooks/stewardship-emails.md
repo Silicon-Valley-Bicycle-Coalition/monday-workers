@@ -9,8 +9,11 @@ The old path, `docs/runbooks/stewardship-sequences.md`, is this file. The monday
 described are retired (step 12).
 
 Copy: Felicia's Google Doc "2026 Donor Stewardship Email Sequences" (approved 2026-11-19). The copy
-lives in one place, `mailchimp-sync/src/stewardship/emails.ts`. `scripts/build-stewardship-emails.mjs`
-renders previews with sample values into `docs/email-branding/stewardship/`. Photos are cropped and hosted
+now lives in one place, one Markdown file per email in `mailchimp-sync/src/stewardship/copy/`, which
+staff can read and propose changes to on GitHub (how: `copy/README.md`); the Google Doc is history.
+The staff page, `https://email.bikesiliconvalley.org/stewardship/emails`, shows each email, who gets
+it and when, and its copy version. `scripts/build-stewardship-emails.mjs` renders previews with sample
+values into `docs/email-branding/stewardship/`. Photos are cropped and hosted
 at `https://images.bikesiliconvalley.org/email/` (the R2 bucket `svbc-email-images`, `r2.dev` off). Names
 end in a hash of the file and are cached for a year, so a new photo gets a new name. They are 1120 px wide (2x the email) and cut from the originals Felicia sent on 2026-11-30. Each email
 has one photo, chosen for people seen close up rather than from behind (Clarrissa's review, 2026-11-30).
@@ -36,9 +39,69 @@ a link that stops member emails without touching the newsletter.
       selector `cf-bounce`) and DMARC at Gmail.
 - [ ] Production `stewardship` block (step 10): set by the launch PR. The first sends go out at the
       next 15:00 UTC run after it deploys.
-- [ ] Catch-up (migration `0011`, `catchUpFrom`, preview): built; apply `0011` in production and run the
+- [ ] Catch-up (migration `0012`, `catchUpFrom`, preview): built; apply `0012` in production and run the
       preview (step 11.4) before its first production run.
 - [ ] Retire the Sequences (step 12).
+- [ ] Staff audit and opt-out hardening (PR after 176): apply migration `0011`, then the steps in
+      "After the audit changes" below.
+
+## After the audit changes
+
+The Markdown copy, staff page, saved opt-outs, bounce skips, suppression handling and renewal credit.
+
+1. **Apply migration `0011`** before deploying the build that uses it (the unsubscribe page writes
+   to the new table):
+   ```sh
+   npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
+   npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
+   ```
+2. **Timeline activity** (done 2026-11-30). Monday can't rename a custom activity (no API mutation,
+   and the UI offers only delete), so a new one, **Member email** (`daf5d009-326a-4abd-be29-eaeec741430c`),
+   was created and `stewardship.timelineActivityId` points at it in both configs. Entries made before
+   this deploy stay under **Mailchimp email** (`8a429b81-…`), which the Journey send log (`journeyLog`,
+   off) still uses. Don't delete it: that may remove those entries.
+3. **Leave Cloudflare's "Drop suppressed recipients" off** for `bikesiliconvalley.org` (Email Sending >
+   the domain > Settings; checked off 2026-11-30 through the API, `drop_suppressed_recipients: false`,
+   on `mail.bikesiliconvalley.org` too). Off, a suppressed address makes the send throw `E_RECIPIENT_SUPPRESSED`,
+   which the Worker records as "Not delivered" on the person's timeline. On, the send would look
+   successful and nobody would know.
+4. **Check the unsubscribe headers are DKIM-signed.** Gmail's own unsubscribe button needs
+   `List-Unsubscribe` and `List-Unsubscribe-Post` covered by the signature, and Cloudflare's docs
+   don't say whether they are. Open a sandbox email in Gmail, **Show original**, and find the
+   `DKIM-Signature` header with `d=bikesiliconvalley.org`: its `h=` list must include
+   `list-unsubscribe` and `list-unsubscribe-post`. If not, raise it with Cloudflare; the footer link
+   still works either way.
+5. **"Needs data" view on People** (done 2026-11-30: **Needs data: no gift**, view `294698310` on
+   production People) for members the emails skip for having no gift: Membership Status is Active,
+   Member Type is New, Last Gift Amount is empty, newest Member Since first. A gift of $0 isn't
+   caught by the filter but is skipped too. The daily log's
+   `skippedNoGift` counts them (193 of 222 skipped on 2026-11-24 were New); the view lets staff fix
+   the records instead of reading logs.
+
+## What reaches Monday
+
+On the person's timeline (Emails & Activities), each entry dated when it happened:
+
+| Entry | When |
+|---|---|
+| The email's subject, summary the email's name | Sent. The content gives the preview line, the gift amount or Member Until it was filled with, the copy version, and a link to the email on the staff page ("the copy has changed since" when it has). |
+| Not delivered: *subject* | Cloudflare refused the address (it bounced or marked an earlier email as spam). Check the address. Never retried. |
+| Unsubscribed from member emails | The person used an email's unsubscribe link; names which email. Member Emails Off is ticked. |
+| Renewed after a reminder | Member Until moved on after at least one reminder; names the last one. |
+
+On People: the 🔒 Stewardship Email label (the last email, cleared after a renewal) and Member Emails
+Off. Opens are not tracked (Apple Mail's privacy protection makes them meaningless) and clicks are in
+Google Analytics by `utm_campaign`.
+
+Totals by email, from D1 (from `mailchimp-sync/`):
+
+```sh
+npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT stage, count(*) AS sent, sum(renewed_at IS NOT NULL) AS renewed_after, sum(error = 'E_RECIPIENT_SUPPRESSED') AS suppressed FROM stewardship_sends WHERE created_at >= date('now', '-90 days') GROUP BY stage"
+npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT coalesce(stage, 'unknown') AS from_email, count(*) AS unsubscribed FROM stewardship_unsubscribes WHERE requested_at >= date('now', '-90 days') GROUP BY stage"
+```
+
+`renewed_after` credits every reminder a renewing person got, so the stages overlap; a person counts
+once per renewal in the timeline entries.
 
 ## Setup, in order
 
@@ -75,9 +138,11 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
    npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
    npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
    ```
-   **Migration `0011`** (the `stewardship_state` cursor, see "How it behaves at launch") goes the same
+   **Migration `0012`** (the `stewardship_state` cursor, see "How it behaves at launch") goes the same
    way, and a deploy that reads it needs it applied first. These apply every pending migration, `0011`
-   included, so run them before deploying the catch-up build:
+   (saved opt-outs, copy versions) and `0012` included, so run them before deploying the catch-up build.
+   The sandbox D1 already has the cursor table, applied under its earlier name
+   `0011_create_stewardship_state.sql`; `0012` creates it only if missing, so it applies cleanly there:
    ```sh
    npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
    npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
@@ -178,7 +243,7 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   (`catchUpDays` after its own date) and never after a late welcome 1 (one sent more than
   `1 + catchUpDays` days after Member Since). Someone who joined before launch and got a late welcome
   gets no second.
-- **The cursor.** D1 `stewardship_state.last_good_day` (migration `0011`). It moves to today only
+- **The cursor.** D1 `stewardship_state.last_good_day` (migration `0012`). It moves to today only
   after a run with nothing deferred (cap, outage, stop, D1 error) and no send rejected or failed to
   render this run. Under the cap (`maxSendsPerRun`) on-time sends go first, then late ones by the
   soonest day they stop going, so a backlog of late ones can't hold up today's.
@@ -189,22 +254,25 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
 - **First run.** With no cursor the window starts at `catchUpFrom`, so the first production run picks
   up everyone the migration left out whose window is still open. Run the preview first (step 11.4).
   Nobody whose membership already lapsed is emailed.
-- **Who is skipped:** Member Emails Off, Do Not Solicit, no Personal Email, no gift on record
+- **Who is skipped:** Member Emails Off (or an opt-out saved but not yet ticked), Do Not Solicit, no
+  Personal Email, a Personal Email whose Mailchimp consent is Cleaned (it bounces), no gift on record
   (222 active members on 2026-11-24, 193 of them Member Type New), recurring donors, Lifetime, not
-  Active. Mailchimp status is not checked: someone unsubscribed from the newsletter still gets member mail.
+  Active. Mailchimp unsubscribes are not checked, on purpose: someone unsubscribed from the
+  newsletter still gets member mail, since these emails are about their own membership and carry
+  their own unsubscribe. If someone complains, untick nothing: tick Member Emails Off.
 - **After the first morning**, read the log line `stewardship-run` (counts; `skippedNoGift` is people
   due an email but with no gift; `windowFrom` is the window's first day, `late` counts sends whose due
   date was before today less `catchUpDays`, `cursorAdvanced` says whether the cursor moved) and the Email Sending log in Cloudflare.
 - **Replies** go to `membership@`, which Martha manages in Gmail. The mailbox is no longer connected
   to Monday for these emails.
-- **A person's timeline** shows one "Mailchimp email" entry per send, titled with the subject.
+- **A person's timeline** shows one entry per send, titled with the subject (see What reaches Monday).
 
 ## Turning it off
 
 - **Stop only the stewardship emails:** set `stewardship.send` to `false` in `config/svbc.json` and
-  deploy. The daily run logs `stewardship-sending-off` and does nothing else (no sends, no repairs,
-  no label clears), and the unsubscribe page keeps working. The cursor stays, so when you turn it
-  back on the next run catches up (latest due only).
+  deploy. The daily run finishes any saved opt-outs, logs `stewardship-sending-off` and does nothing
+  else (no sends, no repairs, no label clears), and the unsubscribe page keeps working. The cursor
+  stays, so when you turn it back on the next run catches up (latest due only).
 - **Stop everything:** `mailchimp-sync:writes hold` (`scripts/flags.mjs mailchimp-sync writes hold`).
   The daily run skips, and every other part of mailchimp-sync holds too. The cursor stays, so the next
   good run catches up.
@@ -216,12 +284,11 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   mounted while the block exists, so every link already in someone's inbox would turn into a 404 and
   that person could no longer opt out from the email.
 
-The unsubscribe page's confirm page (`GET`) always shows; only the `POST` that ticks the box checks
-the write switch. Under `off` it still writes (an opt-out is never dropped). Under `hold`, or when the
-Monday write fails, it answers 503 and the opt-out is not recorded. A person clicking the page can try
-again; a mail provider's one-click POST is not obliged to retry, so that opt-out may be lost. Keep
-`hold` short, and after one, look for `stewardship-unsubscribe` lines with `outcome` `held` or
-`write-failed` and tick those items by hand.
+The unsubscribe page's confirm page (`GET`) always shows. The `POST` saves the opt-out in D1 first and
+then answers "unsubscribed" whatever happens next: under `off` and `on` it ticks the box at once; under
+`hold`, or when the Monday write fails, the next daily run that isn't held ticks it and logs it, and
+until then the person is treated as opted out. Only a D1 failure answers 503 (nothing was saved). Open
+opt-outs are finished even with `send: false`.
 
 ## If something looks wrong
 
@@ -233,6 +300,10 @@ again; a mail provider's one-click POST is not obliged to retry, so that opt-out
 - **A sender, quota or account error** stops the run without costing anyone an attempt. Fix it and
   the next day's run picks the person up, if the plan still selects them.
 - **Someone asks back in:** untick Member Emails Off on their People item. There is no resubscribe page.
+- **`stewardship-unsubscribe-apply-failed`**: an opt-out is saved but Monday refused the tick or the
+  timeline entry; the next run tries again, and the person gets no email meanwhile.
+- **A copy file is malformed:** the tests and deploy fail, naming the file and the problem; the live
+  Worker keeps sending the previous words.
 
 ## History: the monday Sequences (2026-11-19 to 2026-11-29)
 

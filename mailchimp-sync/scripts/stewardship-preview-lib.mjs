@@ -21,6 +21,7 @@ export function toPerson(item, columns) {
     hasActiveRecurringGift: (item[c.hasActiveRecurringGift] ?? '') !== '',
     doNotSolicit: (item[c.doNotSolicit] ?? '') !== '',
     lastGiftAmount: item[c.lastGiftAmount] ?? '',
+    emailConsent: item[c.emailConsent] ?? '',
   };
 }
 
@@ -74,12 +75,14 @@ export function preview(items, settings, { today, from }) {
     renewalMinGapDays: plan.renewalMinGapDays,
     welcomeMaxDaysLate: plan.welcomeMaxDaysLate,
     lateWelcomes: new Set(),
+    undeliverableConsentValue: plan.undeliverableConsentValue,
   });
   return {
     from: windowStart,
     today,
     skippedNoGift: result.skippedNoGift,
     skippedOptOut: result.skippedOptOut,
+    skippedUndeliverable: result.skippedUndeliverable,
     summary: summarize(result.writes, { today, catchUpDays: plan.catchUpDays, maxSendsPerRun }),
   };
 }

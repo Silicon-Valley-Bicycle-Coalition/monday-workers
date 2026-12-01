@@ -122,7 +122,8 @@ export const MARKED_COLUMNS = {
   },
   // Type, Start and End stay editable: whoever runs an appeal fills them in on its new item (GL#82).
   'Campaigns': { locked: [], history: [...SALESFORCE, 'Salesforce Owner', 'Active'] },
-  'Volunteers': { locked: ['Eventbrite Listing', 'Eventbrite Attendee ID', 'Attendee Name', 'Attendee Email', 'Shift', 'Phone Number', 'Shift Time'], history: [...SALESFORCE, 'Job', 'Hours', 'Date', 'Status', 'Historical', 'Volunteer'] },
+  // Hours is unmarked (#182): eventbrite-sync fills it once on Completed sign-ups, and staff corrections stay.
+  'Volunteers': { locked: ['Eventbrite Listing', 'Eventbrite Attendee ID', 'Attendee Name', 'Attendee Email', 'Shift', 'Phone Number', 'Shift Time'], history: [...SALESFORCE, 'Job', 'Date', 'Status', 'Historical', 'Volunteer'] },
   'Activities': { locked: [], history: [...SALESFORCE, 'Owner'] },
 };
 

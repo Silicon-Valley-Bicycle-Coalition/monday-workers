@@ -1,4 +1,5 @@
 import type { EventStore } from '../db/events';
+import { spreadsheetSafe } from '../util/spreadsheetSafe';
 import type { SubscriptionStore } from '../db/subscriptions';
 import type { FunraiseClient } from '../funraise/client';
 import type { MondayClient } from '../monday/client';
@@ -399,5 +400,5 @@ async function resolveRecurringGiftItem(rawPayload: Record<string, unknown>, dep
 
 function describeItemName(entityType: EntityType, rawPayload: Record<string, unknown>, config: FunraiseSyncConfig): string {
   const value = getPath(rawPayload, config.funraiseSync.itemNameField);
-  return typeof value === 'string' && value.length > 0 ? value : `Funraise ${entityType}`;
+  return typeof value === 'string' && value.length > 0 ? spreadsheetSafe(value) : `Funraise ${entityType}`;
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { ingestUpload, MAX_REPORT_LENGTH, readReportText, ReportTooLargeError, type IngestDeps } from './ingestUpload';
+import { fetchReportCsv, ingestUpload, MAX_REPORT_LENGTH, readReportText, ReportTooLargeError, type IngestDeps } from './ingestUpload';
 import type { MondayClient } from '../monday/client';
 import type { UploadStore } from '../db/uploads';
 import type { DisbursementStore } from '../db/disbursements';
@@ -548,5 +548,36 @@ describe('readReportText', () => {
     const split = bytes.indexOf(0xc3) + 1; // between the two bytes of "é"
     const { response } = streamed([bytes.slice(0, split), bytes.slice(split)]);
     expect(await readReportText(response)).toBe('Company,Café\n');
+  });
+});
+
+describe('fetchReportCsv', () => {
+  // A fetch that never answers on its own: it settles only when its signal aborts, as fetch does.
+  const stalledFetch = vi.fn((_url: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+    })) as unknown as typeof fetch;
+
+  it('gives up on a stalled download with a plain Error, which ingestUpload rethrows for a retry', async () => {
+    const err = await fetchReportCsv('https://files.example/report.csv', stalledFetch, 20).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(ReportTooLargeError);
+    expect((err as Error).message).toBe('benevity report fetch: timed out after 20 ms');
+
+    const deps = fakeDeps({ fetchCsv: (url) => fetchReportCsv(url, stalledFetch, 20) });
+    await expect(ingestUpload('a1', deps)).rejects.toThrow('timed out');
+    expect(deps.uploadStore.markError).not.toHaveBeenCalled();
+  });
+
+  it('passes a timeout signal to fetch and returns the body', async () => {
+    const fake = vi.fn(async () => new Response('Company,Amount\n')) as unknown as typeof fetch;
+    expect(await fetchReportCsv('https://files.example/report.csv', fake)).toBe('Company,Amount\n');
+    const init = (fake as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('throws on an HTTP error status', async () => {
+    const fake = vi.fn(async () => new Response('nope', { status: 503 })) as unknown as typeof fetch;
+    await expect(fetchReportCsv('https://files.example/report.csv', fake)).rejects.toThrow('HTTP 503');
   });
 });

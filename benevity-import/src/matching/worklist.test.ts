@@ -108,6 +108,17 @@ describe('ensureWorklistItem', () => {
     expect(monday.createItem.mock.calls[0]![1]).toBe('Acme Co');
   });
 
+  it('prefixes a name or company that would read as a formula in a spreadsheet export, never the amount', async () => {
+    const monday = fakeMonday();
+
+    await ensureWorklistItem(monday as unknown as MondayClient, fakeConfig(), { ...input, name: '=cmd', company: '+Acme', amount: -5 }, null);
+
+    expect(monday.createItem.mock.calls[0]![1]).toBe("'=cmd");
+    const values = monday.createItem.mock.calls[0]![2] as Record<string, unknown>;
+    expect(Object.values(values)).toContain("'+Acme");
+    expect(Object.values(values)).toContain(-5);
+  });
+
   it('marks a new or re-reported item Needs review on the Retry column once that is configured', async () => {
     const monday = fakeMonday();
     await ensureWorklistItem(monday as unknown as MondayClient, fakeConfig('key_c', RETRY), input, null);

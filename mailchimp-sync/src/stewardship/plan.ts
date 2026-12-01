@@ -8,8 +8,8 @@
 // sends only the latest stage due in it, so a run after a gap catches up with one email, not a
 // burst. A renewal label is cleared once the person renews, so next year's reminders start fresh.
 //
-// Pure: no I/O. Member Emails Off (and Do Not Solicit) are checked here. Type imports only: a Node
-// script imports this file under type stripping.
+// Pure: no I/O. Member Emails Off, Do Not Solicit and an address that bounces are checked here.
+// Type imports only: a Node script imports this file under type stripping.
 import type { StageKey } from './emails';
 
 export interface StewardshipLabels {
@@ -37,6 +37,8 @@ export interface StewardshipPerson {
   doNotSolicit: boolean;
   // The number column's text, '' when blank.
   lastGiftAmount: string;
+  // The Mailchimp consent label of the email column ('' when blank), kept by the consent sync.
+  emailConsent: string;
 }
 
 export interface StewardshipPlanOptions {
@@ -59,6 +61,8 @@ export interface StewardshipPlanOptions {
   welcomeMaxDaysLate: number;
   // `${itemId}:${memberSince}` of each person whose welcome 1 was claimed late: they get no welcome 2.
   lateWelcomes: ReadonlySet<string>;
+  // The consent label that means the address bounces (Mailchimp "cleaned"): nobody is emailed at one.
+  undeliverableConsentValue: string;
 }
 
 // 'clear' blanks a renewal label after a renewal; it enrolls nothing.
@@ -80,6 +84,8 @@ export interface StewardshipWrite {
   firstName: string;
   lastGiftAmount: string;
   memberUntil: string; // '' for a clear
+  // A clear only: the reminder the person last got before renewing (their label until now).
+  renewedAfter?: StageKey;
 }
 
 export interface StewardshipPlan {
@@ -88,13 +94,15 @@ export interface StewardshipPlan {
   skippedNoGift: number;
   // People due a welcome or renewal email but left out because Member Emails Off is ticked.
   skippedOptOut: number;
+  // People due a welcome or renewal email but left out because their address bounces.
+  skippedUndeliverable: number;
 }
 
 // Days before the reminder date (Member Until less renewalMonthsEarly) each renewal reminder goes,
 // in sending order.
-const RENEWAL_DAYS = [21, 7, 0] as const;
+export const RENEWAL_DAYS = [21, 7, 0] as const;
 // Days after Member Since each welcome email goes.
-const WELCOME_DAYS = [1, 21] as const;
+export const WELCOME_DAYS = [1, 21] as const;
 
 const DAY_MS = 86_400_000;
 
@@ -153,7 +161,7 @@ function planRenewal(p: StewardshipPerson, o: StewardshipPlanOptions): Stewardsh
   const reminder = monthsBefore(p.memberUntil, o.renewalMonthsEarly);
   // Renewed (the date moved past the first reminder): start the next cycle from a blank label.
   if (current >= 0 && daysUntil(reminder, o.today) > RENEWAL_DAYS[0]) {
-    return { itemId: p.itemId, email: p.email, label: '', kind: 'clear', stage: null, cycleKey: '', due: '', firstName: p.firstName, lastGiftAmount: p.lastGiftAmount, memberUntil: '' };
+    return { itemId: p.itemId, email: p.email, label: '', kind: 'clear', stage: null, cycleKey: '', due: '', firstName: p.firstName, lastGiftAmount: p.lastGiftAmount, memberUntil: '', renewedAfter: RENEWAL_KEYS[current]! };
   }
   if (p.email === '' || p.doNotSolicit || p.hasActiveRecurringGift) return null;
   if (p.membershipStatus !== o.activeStatusValue || p.membershipTier === o.lifetimeTierValue) return null;
@@ -227,6 +235,7 @@ export function planStewardship(people: readonly StewardshipPerson[], o: Steward
   const writes: StewardshipWrite[] = [];
   let skippedNoGift = 0;
   let skippedOptOut = 0;
+  let skippedUndeliverable = 0;
   for (const p of people) {
     const planned = planRenewal(p, o) ?? planWelcome(p, o);
     if (planned === null) continue;
@@ -235,7 +244,8 @@ export function planStewardship(people: readonly StewardshipPerson[], o: Steward
     if (planned.kind === 'clear') writes.push(planned);
     else if (!hasGiftAmount(p.lastGiftAmount)) skippedNoGift += 1;
     else if (p.memberEmailsOff) skippedOptOut += 1;
+    else if (p.emailConsent === o.undeliverableConsentValue) skippedUndeliverable += 1;
     else writes.push(planned);
   }
-  return { writes, skippedNoGift, skippedOptOut };
+  return { writes, skippedNoGift, skippedOptOut, skippedUndeliverable };
 }

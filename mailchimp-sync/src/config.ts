@@ -220,7 +220,7 @@ function employerAnswersConfig(value: unknown): EmployerAnswersConfig | null {
   return { mergeField: obj.mergeField, boardId: obj.boardId, emailColumns: obj.emailColumns as string[], maxAnswersPerRun: obj.maxAnswersPerRun };
 }
 
-const STEWARDSHIP_COLUMNS = ['email', 'label', 'membershipStatus', 'membershipTier', 'memberType', 'memberSince', 'memberUntil', 'hasActiveRecurringGift', 'doNotSolicit', 'lastGiftAmount', 'firstName', 'memberEmailsOff'] as const;
+const STEWARDSHIP_COLUMNS = ['email', 'label', 'membershipStatus', 'membershipTier', 'memberType', 'memberSince', 'memberUntil', 'hasActiveRecurringGift', 'doNotSolicit', 'lastGiftAmount', 'firstName', 'memberEmailsOff', 'emailConsent'] as const;
 const STEWARDSHIP_LABELS = ['welcomeDayAfter', 'welcome3Weeks', 'renewal3Weeks', 'renewal1Week', 'renewalDayOf'] as const;
 
 // About 6 subrequests a send (see StewardshipConfig.maxSendsPerRun), within Cloudflare's 1,000 an invocation.
@@ -242,7 +242,7 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
   if (new Set(STEWARDSHIP_LABELS.map((k) => labels[k])).size !== STEWARDSHIP_LABELS.length) {
     throw new Error('config: "stewardship.plan.labels" must all differ');
   }
-  requireStringKeys(plan, ['activeStatusValue', 'lifetimeTierValue', 'newMemberTypeValue'], 'stewardship.plan');
+  requireStringKeys(plan, ['activeStatusValue', 'lifetimeTierValue', 'newMemberTypeValue', 'undeliverableConsentValue'], 'stewardship.plan');
   const catchUp = plan.catchUpDays;
   // Latest-wins (src/stewardship/plan.ts) keeps any width from sending two stages at once; the bound
   // keeps a normal day's lookback, and welcome 2's lateness, under a week.
@@ -282,7 +282,8 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
   if (!positiveInt(obj.maxSendsPerRun) || obj.maxSendsPerRun > MAX_STEWARDSHIP_SENDS_PER_RUN) {
     throw new Error(`config: "stewardship.maxSendsPerRun" must be an integer from 1 to ${MAX_STEWARDSHIP_SENDS_PER_RUN}`);
   }
-  requireStringKeys(obj, ['timelineActivityId'], 'stewardship');
+  requireStringKeys(obj, ['timelineActivityId', 'copySourceUrl'], 'stewardship');
+  if (!(obj.copySourceUrl as string).startsWith('https://')) throw new Error('config: "stewardship.copySourceUrl" must start with https://');
   return {
     send: obj.send,
     boardId: obj.boardId,
@@ -291,6 +292,7 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
     email: email as unknown as StewardshipConfig['email'],
     maxSendsPerRun: obj.maxSendsPerRun,
     timelineActivityId: obj.timelineActivityId as string,
+    copySourceUrl: obj.copySourceUrl as string,
   };
 }
 

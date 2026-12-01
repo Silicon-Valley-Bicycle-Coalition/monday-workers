@@ -86,6 +86,7 @@ export function dryRunMondayClient(client: MondayClient, boards: MondayBoards, c
   }, ctx);
   return {
     findItemByColumnValue: (boardId, columnId, value) => client.findItemByColumnValue(boardId, columnId, value),
+    findItemsByColumnValues: (boardId, match, columnIds) => client.findItemsByColumnValues(boardId, match, columnIds),
     getItems: (boardId, itemIds, columnIds) => client.getItems(boardId, itemIds, columnIds),
     postUpdate: (itemId, body) => updates.postUpdate(itemId, body),
     createTimelineItem: (input) => timeline.createTimelineItem(input),

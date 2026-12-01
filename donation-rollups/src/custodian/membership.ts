@@ -14,6 +14,7 @@ import type { OwnerMembershipColumns } from '../types';
 import type { DonationRollupsConfig, RecomputeQueueMessage } from '../types';
 import type { VolunteerActivityRow } from '../db/volunteerActivity';
 import type { HistoricalShiftRecord } from '../monday/client';
+import { errorText } from '../logSafe';
 
 export interface MembershipDutyOptions { all: boolean; since: string | null }
 export type MembershipPhase = 'anniversaries' | 'load-volunteers' | 'backfill-terms' | 'enqueue';
@@ -117,7 +118,7 @@ async function loadNightlyVolunteers(deps: CustodianDeps, now: Date, anniversari
   const boardsCfg = deps.config.donationRollups.historicalVolunteerBoards;
   if (boardsCfg.length === 0) return anniversaries;
   const failed = (err: unknown): DutyReport => ({ ok: false, detail: anniversaries.detail,
-    summary: `${anniversaries.summary}; Volunteers board load failed: ${err instanceof Error ? err.message : String(err)}` });
+    summary: `${anniversaries.summary}; Volunteers board load failed: ${errorText(err)}` });
   const membership = new Set(membershipBoards(deps).map((b) => b.boardId));
   type Change = { boardId: string; s: HistoricalShiftRecord; old: VolunteerActivityRow | undefined; qualifies: boolean };
   const diff: Change[] = [];
