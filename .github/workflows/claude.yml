@@ -12,9 +12,12 @@ on:
 
 jobs:
   claude:
-    # Only text written by someone with write access starts a run. The repo is public, so without
-    # the author_association checks an outsider's issue or comment becomes Claude's prompt: the
-    # `issues: assigned` trigger in particular runs on the issue's text when a maintainer assigns it.
+    # Only text written by the owner, an org member or a collaborator starts a run. The repo is
+    # public, so without the author_association checks an outsider's issue or comment becomes
+    # Claude's prompt: the `issues: assigned` trigger in particular runs on the issue's text when a
+    # maintainer assigns it. The check covers who wrote the triggering text, not everything Claude
+    # then reads: an `@claude` comment on someone else's issue or pull request still puts their
+    # text in front of it, so read that text before asking.
     if: |
       (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
@@ -25,6 +28,11 @@ jobs:
       (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
     runs-on: ubuntu-latest
+    # This block limits the job's GITHUB_TOKEN, which Claude does not use. The action trades the
+    # job's OIDC token (id-token: write) for a short-lived token of the Claude GitHub App on this
+    # repository: contents, pull requests and issues write, plus what additional_permissions asks
+    # for below. It does not get `workflows: write` unless that is asked for there, so it cannot
+    # push a change to .github/workflows. Never add it.
     permissions:
       contents: read
       pull-requests: read
@@ -50,8 +58,11 @@ jobs:
           # Optional: Give a custom prompt to Claude. If this is not specified, Claude will perform the instructions specified in the comment that tagged it.
           # prompt: 'Update the pull request description to include a summary of changes.'
 
-          # Optional: Add claude_args to customize behavior and configuration
+          # Claude can edit, commit, push to its own branch and comment. It has no use here for
+          # fetching arbitrary URLs, and those are the plain ways for injected text to send
+          # something out of the job, so they are denied outright. A deny list is not a sandbox:
+          # the token's scope above is what bounds a run.
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
-          # or https://code.claude.com/docs/en/cli-reference for available options
-          # claude_args: '--allowed-tools Bash(gh pr *)'
+          claude_args: |
+            --disallowedTools "WebFetch,WebSearch,Bash(curl:*),Bash(wget:*)"
 

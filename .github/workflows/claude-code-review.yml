@@ -12,13 +12,18 @@ on:
 
 jobs:
   claude-review:
-    # Optional: Filter by PR author
-    # if: |
-    #   github.event.pull_request.user.login == 'external-contributor' ||
-    #   github.event.pull_request.user.login == 'new-developer' ||
-    #   github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR'
+    # Skip the runs that could only fail, rather than show a red check that reviewed nothing.
+    # The action refuses a run started by a bot (Dependabot is not in allowed_bots, and stays out),
+    # and GitHub withholds CLAUDE_CODE_OAUTH_TOKEN from Dependabot's runs and from forks. The test
+    # is on who started the run, so a person's push to a Dependabot branch is still reviewed.
+    if: |
+      github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
 
     runs-on: ubuntu-latest
+    # Limits the job's GITHUB_TOKEN only. The action posts with a short-lived Claude GitHub App
+    # token for this repository (contents, pull requests and issues write), and claude_args below
+    # allows Claude one tool beyond its defaults: posting an inline comment.
     permissions:
       contents: read
       pull-requests: read
