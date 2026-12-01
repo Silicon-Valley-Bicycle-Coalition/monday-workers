@@ -72,12 +72,13 @@ The Markdown copy, staff page, saved opt-outs, bounce skips, suppression handlin
    on `mail.bikesiliconvalley.org` too). Off, a suppressed address makes the send throw `E_RECIPIENT_SUPPRESSED`,
    which the Worker records as "Not delivered" on the person's timeline. On, the send would look
    successful and nobody would know.
-4. **Check the unsubscribe headers are DKIM-signed.** Gmail's own unsubscribe button needs
-   `List-Unsubscribe` and `List-Unsubscribe-Post` covered by the signature, and Cloudflare's docs
-   don't say whether they are. Open a sandbox email in Gmail, **Show original**, and find the
-   `DKIM-Signature` header with `d=bikesiliconvalley.org`: its `h=` list must include
-   `list-unsubscribe` and `list-unsubscribe-post`. If not, raise it with Cloudflare; the footer link
-   still works either way.
+4. **Unsubscribe headers are DKIM-signed** (checked 2026-11-30). Gmail's own unsubscribe button needs
+   `List-Unsubscribe` and `List-Unsubscribe-Post` covered by the signature. A test sent from
+   `membership@` through Email Sending to a staff Gmail showed `DKIM-Signature: d=bikesiliconvalley.org;
+   s=cf-bounce; h=List-Unsubscribe-Post:List-Unsubscribe:Reply-To:To:Subject:Date:From:…` (Cloudflare's
+   own `d=cloudflare-smtp.org` signature covers the same list), with SPF, DKIM and DMARC passing.
+   Cloudflare signs after the Activity log's copy is stored, so the log's raw message has no
+   `DKIM-Signature`; check a delivered copy (Gmail, **Show original**) if this ever needs redoing.
 5. **"Needs data" view on People** (done 2026-11-30: **Needs data: no gift**, view `294698310` on
    production People) for members the emails skip for having no gift: Membership Status is Active,
    Member Type is New, Last Gift Amount is empty, newest Member Since first. A gift of $0 isn't
