@@ -112,10 +112,11 @@ export function createApp(deps: RouteDeps): Hono {
     return c.json({ alerts: env.SLACK_WEBHOOK_URL ? 'configured' : 'unconfigured', apps });
   });
 
-  // Caps attempts per client IP across every /oauth/* route, so a START_KEY can't be guessed
-  // online. Fails open if the limiter itself errors: it's a brake, not the gate (keyMatches is).
+  // Caps attempts per client IP so a START_KEY can't be guessed online: every POST under /oauth/*,
+  // and the GET callback, which writes D1 on every hit. Fails open if the limiter itself errors:
+  // it's a brake, not the gate (keyMatches is).
   app.use('/oauth/*', async (c, next) => {
-    if (env.REQUEST_RATE_LIMITER && c.req.method === 'POST') {
+    if (env.REQUEST_RATE_LIMITER && (c.req.method === 'POST' || c.req.path === '/oauth/callback')) {
       const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
       const { success } = await env.REQUEST_RATE_LIMITER.limit({ key: ip }).catch(() => ({ success: true }));
       if (!success) return c.text('too many attempts; wait a minute', 429);
