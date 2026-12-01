@@ -29,7 +29,7 @@ export const UI_STEPS = [
   '  1. Affiliations: create the view "Roles to confirm" (table; filter: Proposed Roles is not empty).',
   '  2. Donations: open the staff "Enter a gift" form editor and hide the new Contacts question, then run',
   '       node scripts/check-donation-form.mjs --form <token>',
-  '     (token from the form's share link; not kept in this public repo).',
+  '     (token from the share link; not kept in this public repo).',
   '  3. node scripts/mark-read-only-columns.mjs --workspace <id> [--suffix " (Sandbox)"] --apply   (puts 🔒 on Contacts).',
 ];
 
