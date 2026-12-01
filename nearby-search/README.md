@@ -6,7 +6,7 @@ onto a results board in Monday, one row per contact, and adds the search's label
 person's **Nearby** column, which `mailchimp-sync` turns into a Mailchimp tag. Design:
 [`docs/superpowers/specs/2026-11-02-nearby-search-design.md`](../docs/superpowers/specs/2026-11-02-nearby-search-design.md).
 
-**Status: built; production not deployed. Sandbox partly provisioned 2026-11-23:** D1
+**Status: built; production not deployed. Sandbox provisioned 2026-11-23:** D1
 `svbc-nearby-search-sandbox` (migration `0001` applied), both sandbox queues (14-day retention), a
 Nearby dropdown column on both sandbox People boards, and the board and column ids in
 `config/sandbox.json` (sandbox v4 workspace 18210301). Organizations has no State column in either
@@ -15,9 +15,8 @@ at `nearby.sandbox.bikesiliconvalley.org`: uploaded by hand 2026-11-23, then by 
 that touches this directory since 2026-11-26. Its Access application, "SVBC Nearby Search
 (sandbox)", was created 2026-11-29 with the reusable "SVBC Staff" policy and Google Workspace
 login, and its AUD tag is `access.aud` in `config/sandbox.json`. Until that config was deployed,
-the placeholder made every route except `/health` error. **Still to do before the sandbox serves
-a search:** the write switch (`nearby-search:writes`, `off` today), and the checklist
-under [Verify during sandbox rollout](#verify-during-sandbox-rollout).
+the placeholder made every route except `/health` error. **Sandbox verified 2026-11-30:** the write switch is `on` and every item under
+[Verify during sandbox rollout](#verify-during-sandbox-rollout) passed. Production is next.
 
 ## How a search works
 
@@ -217,24 +216,34 @@ Repeat with the `-sandbox` names and `--env sandbox` / `npm run deploy:sandbox` 
 
 ## Verify during sandbox rollout
 
-These depend on Monday or browser behaviour that no unit test can prove. Check each on the
-sandbox boards before production:
+These depend on Monday or browser behaviour that no unit test can prove. **All passed in the
+sandbox on 2026-11-30**, with one search ("Checklist test 2026-11-30", 0.1 mi, one contact of each
+kind) confirmed onto a scratch board, "Nearby search checklist (sandbox)" (18442129425):
 
-- [ ] `create_column` with `column_type: board_relation` and `defaults: {"boardIds": [...]}`
+- [x] `create_column` with `column_type: board_relation` and `defaults: {"boardIds": [...]}`
       creates a "Nearby contact" column connected to all three source boards.
-- [ ] One connect column accepts `item_ids` from different boards (a People, a People (Historical)
+- [x] One connect column accepts `item_ids` from different boards (a People, a People (Historical)
       and an Organizations item on the same results board).
-- [ ] The Events board **Formula** link (`CONCATENATE(...)`) renders as a clickable link.
-- [ ] `change_column_value` with `create_labels_if_missing: true` adds a new label to the Nearby
+- [x] The Events board **Formula** link (`CONCATENATE(...)`) renders as a clickable link. It needs
+      an **Item ID** column to reference; sandbox Events has both ("Item ID", "Find nearby").
+      Clicking opens the page prefilled with the event and 2 miles.
+- [x] `change_column_value` with `create_labels_if_missing: true` adds a new label to the Nearby
       dropdown on both People boards.
-- [ ] A Nearby label survives a `people-reclassification` move between People and People
-      (Historical), and the results-board link still points at the moved item.
-- [ ] The board picker lists the results workspace's main boards and none of their subitem boards
+- [x] A Nearby label survives a `people-reclassification` move between People and People
+      (Historical), and the results-board link still points at the moved item. Tested both ways
+      with `move_item_to_board` and `moveMapping`. The move first needed the two boards to match:
+      People had a "Mailchimp Campaigns" connect column that Historical lacked.
+- [x] The board picker lists the results workspace's main boards and none of their subitem boards
       or docs (`listBoards` keeps Monday board `type` `board` only).
-- [ ] The page loads Leaflet and turf with their SRI hashes (no integrity errors in the console).
-- [ ] The Access application's cookie is SameSite Lax or Strict.
-- [ ] A second preview within 5 minutes, and its confirm, return quickly with no Monday
-      `items_page` walk (`wrangler tail --env sandbox`; Monday's API logs show one walk per board).
+- [x] The page loads Leaflet and turf with their SRI hashes (no integrity errors in the console).
+- [x] The Access application's cookie is SameSite Lax or Strict. It was unset (`None`) until
+      step 4 of [Cloudflare Access setup](#cloudflare-access-setup) was done.
+- [x] A second preview within 5 minutes, and its confirm, return quickly with no Monday
+      `items_page` walk: 21 ms against 33 s for the first (`wrangler tail --env sandbox`).
+
+The run also found that OSM's tile servers refused every map tile (403, tile usage policy),
+because the page sends `Referrer-Policy: no-referrer`. The tile layer now sends the origin only
+(`referrerPolicy: 'strict-origin-when-cross-origin'`).
 
 ## Commands
 
