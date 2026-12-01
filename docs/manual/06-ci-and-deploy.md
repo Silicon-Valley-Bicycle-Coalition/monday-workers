@@ -113,6 +113,23 @@ merge, or if "require a review before merging to main" is declined. `sandbox-pr`
 it runs a pull request's own code, so it gets a reviewer (step 3 of
 [Deploying a pull request to the sandbox](#deploying-a-pull-request-to-the-sandbox)).
 
+**No required reviewer on `production` either (decided 2026-12-01).** The same reasoning holds:
+it runs only on `main`, and an approval on every merge would be the one maintainer clicking from
+a second account. Revisit on the same conditions.
+
+**Repository settings these jobs rely on (as set 2026-12-01).** A change to any of them is a
+change to who can deploy, so record it here.
+
+- Every environment (`production`, `sandbox`, `sandbox-pr`, `svbc-bike-lanes`) has "Allow
+  administrators to bypass configured protection rules" off. A repository admin can't skip the
+  `sandbox-pr` approval or deploy from a branch the environment doesn't allow.
+- Actions policy (Settings → Actions → General): only actions GitHub owns, plus
+  `pnpm/action-setup`, `anthropics/claude-code-action` and `oven-sh/setup-bun` (which the review
+  action calls), each pinned to a full commit SHA. A workflow that names any other action, or a
+  tag instead of a SHA, doesn't start; add the action to the list first.
+- Code scanning is CodeQL's default setup, and private vulnerability reporting is on
+  ([SECURITY.md](../../SECURITY.md)).
+
 - **Possibly narrower:** Cloudflare says a deploy needs Workers Routes Write only when it adds,
   changes or removes a route or Custom Domain ([Cloudflare docs](https://developers.cloudflare.com/workers/authorization/workers/#routes-and-custom-domains)). The sandbox domains
   don't change between deploys, so the token may work without that permission. This is untested.
