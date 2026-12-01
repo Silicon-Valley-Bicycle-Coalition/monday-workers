@@ -117,9 +117,7 @@ async function loadBodyTemplates(deps: ProcessLetterSendBatchDeps): Promise<Lett
     };
   } catch (err) {
     console.error(
-      `member-portal consumer: failed to read the Letter Settings board — using the built-in email copy: ${
-        err instanceof Error ? err.message : String(err)
-      }`
+      `member-portal consumer: failed to read the Letter Settings board — using the built-in email copy: ${errorText(err)}`
     );
     return { byLocale: {} };
   }
@@ -225,9 +223,7 @@ async function processOne(sendId: number, deps: ProcessLetterSendBatchDeps, temp
       await deps.store.releaseClaim(row.id);
     } catch (releaseErr) {
       console.error(
-        `member-portal consumer: letter send ${row.id} failed and its claim could not be released (row stays 'sending' — requeue by hand): ${
-          releaseErr instanceof Error ? releaseErr.message : String(releaseErr)
-        }`
+        `member-portal consumer: letter send ${row.id} failed and its claim could not be released (row stays 'sending' — requeue by hand): ${errorText(releaseErr)}`
       );
     }
     throw sendErr;
@@ -239,9 +235,7 @@ async function processOne(sendId: number, deps: ProcessLetterSendBatchDeps, temp
     // The email is out; the row stays 'sending', which already blocks any resend. Retrying would
     // accomplish nothing, so log and let the message ack.
     console.error(
-      `member-portal consumer: letter send ${row.id} was emailed but not marked sent (row stays 'sending'): ${
-        err instanceof Error ? err.message : String(err)
-      }`
+      `member-portal consumer: letter send ${row.id} was emailed but not marked sent (row stays 'sending'): ${errorText(err)}`
     );
   }
 }

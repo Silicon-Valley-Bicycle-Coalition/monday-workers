@@ -1,5 +1,6 @@
 import type { CardTokenStore } from '../db/cardTokens';
 import { generateToken } from '../crypto/token';
+import { errorText } from '../logSafe';
 
 // Shared by the dashboard's inline card widgets and (eventually) any other card-issuing route.
 // Extracted from what used to be a single card-page route's inline logic — the dashboard now
@@ -18,7 +19,7 @@ export async function getOrCreateCardToken(donorItemId: string, store: CardToken
     // request for the same donor won the race and inserted first. Re-read rather than fail — the
     // other request's token is just as valid. A genuine unrelated D1 outage fails again on this
     // re-read and rethrows, letting the caller decide how to surface it.
-    console.error(`member-portal card token insert failed for donor "${donorItemId}", re-reading active token: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`member-portal card token insert failed for donor "${donorItemId}", re-reading active token: ${errorText(err)}`);
     const reread = await store.getActiveToken(donorItemId);
     if (reread !== null) return reread;
     throw err;
