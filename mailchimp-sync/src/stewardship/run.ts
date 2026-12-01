@@ -48,7 +48,7 @@ import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
 import { claimSend, MAX_SEND_ATTEMPTS, markFailed, markRenewed, markUndeliverable, markSent, markWritten, releaseClaim, stuckSends, unwrittenSends, welcomeClaims, type SendKey } from '../db/stewardshipSends';
 import { advanceLastGoodDay, readLastGoodDay } from '../db/stewardshipState';
 import { markUnsubscribeApplied, markUnsubscribeLogged, openUnsubscribes, unappliedUnsubscribeItems, type UnsubscribeRow } from '../db/stewardshipUnsubscribes';
-import { addDays, isDate, planStewardship, sendOrder, windowFrom, type StewardshipPerson, type StewardshipWrite } from './plan';
+import { addDays, isDate, planStewardship, sendOrder, spreadOptOutsByAddress, windowFrom, type StewardshipPerson, type StewardshipWrite } from './plan';
 import { preheaderText, type EmailValues, type StageKey } from './emails';
 import { renderStewardshipEmail, stewardshipCopy } from './copy';
 import { previewUrl } from './staffPage';
@@ -113,6 +113,8 @@ export interface StewardshipSummary {
   skippedOptOut: number;
   // Due an email but the address bounces (consent Cleaned), so left out of `planned`.
   skippedUndeliverable: number;
+  // Due an email but the Personal Email is not one usable address, so left out of `planned`.
+  skippedBadAddress: number;
   // Opt-outs from the unsubscribe page finished this run (box ticked, timeline entry written).
   unsubscribesApplied: number;
   // Renewal or lapsed labels cleared after a renewal that followed at least one reminder or the
@@ -264,7 +266,9 @@ export function unsubscribeEntry(settings: StewardshipConfig, row: UnsubscribeRo
 }
 
 // Finishes open opt-outs: tick (idempotent), then the timeline entry, then the row is logged.
-// Returns how many of `budget` it spent; stops at an outage.
+// Returns how many of `budget` it spent; stops at an outage. Only a row that was finished spends
+// budget: one whose Monday write keeps failing is tried again each day, and must not use up the
+// day's sends while it does.
 async function applyUnsubscribes(deps: StewardshipDeps, settings: StewardshipConfig, budget: number, summary: StewardshipSummary, log: (e: string, x?: Record<string, unknown>) => void, logError: (e: string, x: Record<string, unknown>) => void, isoNow: () => string): Promise<number> {
   let rows: UnsubscribeRow[];
   try {
@@ -275,7 +279,6 @@ async function applyUnsubscribes(deps: StewardshipDeps, settings: StewardshipCon
   }
   let spent = 0;
   for (const row of rows) {
-    spent += 1;
     try {
       if (row.appliedAt === null) {
         try {
@@ -284,6 +287,7 @@ async function applyUnsubscribes(deps: StewardshipDeps, settings: StewardshipCon
           if (!isItemGone(err)) throw err;
           // The person's item is gone: nothing to tick or log against.
           await markUnsubscribeLogged(deps.db, row, isoNow());
+          spent += 1;
           log('stewardship-unsubscribe-gone', { itemId: row.itemId });
           continue;
         }
@@ -291,6 +295,7 @@ async function applyUnsubscribes(deps: StewardshipDeps, settings: StewardshipCon
       }
       await deps.monday.createTimelineItem(unsubscribeEntry(settings, row));
       await markUnsubscribeLogged(deps.db, row, isoNow());
+      spent += 1;
       summary.unsubscribesApplied += 1;
       log('stewardship-unsubscribe-applied', { itemId: row.itemId, stage: row.stage });
     } catch (err) {
@@ -323,7 +328,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   const { settings } = deps;
   const summary: StewardshipSummary = {
     outcome: 'done', mode: gate.mode, people: 0, planned: 0, skippedNoGift: 0, welcome: 0, renewal: 0, lapsed: 0, cleared: 0,
-    skippedLabelMissing: 0, skippedOptOut: 0, skippedUndeliverable: 0, unsubscribesApplied: 0, renewedAfterReminder: 0, suppressed: 0,
+    skippedLabelMissing: 0, skippedOptOut: 0, skippedUndeliverable: 0, skippedBadAddress: 0, unsubscribesApplied: 0, renewedAfterReminder: 0, suppressed: 0,
     sent: 0, rejected: 0, stuck: 0, repaired: 0, gone: 0, failed: 0, deferred: 0, dryRun: false,
     windowFrom: '', late: 0, cursorAdvanced: false,
   };
@@ -419,6 +424,8 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     return { ...summary, outcome: 'read-failed' };
   }
   if (pendingOptOuts.size > 0) people = people.map((p) => (pendingOptOuts.has(p.itemId) ? { ...p, memberEmailsOff: true } : p));
+  // Then per address: an opt-out on one People item stops mail to every item sharing its address.
+  people = spreadOptOutsByAddress(people);
   const today = todayIn(TIME_ZONE, clock());
   const { catchUpDays } = settings.plan;
   const normalFrom = addDays(today, -catchUpDays);
@@ -457,7 +464,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   }
 
   const p = settings.plan;
-  const { writes, skippedNoGift, skippedOptOut, skippedUndeliverable } = planStewardship(people, {
+  const { writes, skippedNoGift, skippedOptOut, skippedUndeliverable, skippedBadAddress } = planStewardship(people, {
     today, labels: p.labels, activeStatusValue: p.activeStatusValue, lifetimeTierValue: p.lifetimeTierValue,
     newMemberTypeValue: p.newMemberTypeValue, catchUpDays, renewalMonthsEarly: p.renewalMonthsEarly,
     renewalMinGapDays: p.renewalMinGapDays,
@@ -470,6 +477,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   summary.skippedNoGift = skippedNoGift;
   summary.skippedOptOut = skippedOptOut;
   summary.skippedUndeliverable = skippedUndeliverable;
+  summary.skippedBadAddress = skippedBadAddress;
 
   // Clears always run (one label write each, bounded by the plan); sends get what the repairs
   // left of maxSendsPerRun, on-time first and then late by soonest limit (plan.ts sendOrder), and

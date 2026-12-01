@@ -323,7 +323,7 @@ export default {
         config,
       }, reconcileCampaigns);
     } catch (err) {
-      console.error(`mailchimp-sync reconcile: run failed: ${(err as Error).message}`);
+      console.error(`mailchimp-sync reconcile: run failed: ${(err as Error).name}: ${redactEmails((err as Error).message)}`);
     }
   },
 };

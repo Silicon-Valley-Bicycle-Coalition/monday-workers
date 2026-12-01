@@ -360,6 +360,31 @@ describe('runStewardship', () => {
     expect(m.setMemberEmailsOff).not.toHaveBeenCalled();
   });
 
+  it('an opt-out whose Monday write fails does not use up the send budget', async () => {
+    await recordUnsubscribe(env.DB, '1', null, '2026-11-30T12:00:00.000Z');
+    const m = monday();
+    m.setMemberEmailsOff = vi.fn(async () => { throw new Error('column not found on this board'); });
+    const email = binding();
+    const logs = captureLogs();
+    try {
+      // Budget 1: the stuck opt-out is tried and fails, and the one send due still goes.
+      expect(await runStewardship(gate('on'), deps(m, { email, settings: { ...settings, maxSendsPerRun: 1 } }))).toMatchObject({ unsubscribesApplied: 0, failed: 1, sent: 1 });
+    } finally {
+      logs.restore();
+    }
+    expect(sentTo(email)).toEqual(['new@x.org']);
+  });
+
+  it('an opt-out stops mail to every People item with the same address', async () => {
+    await recordUnsubscribe(env.DB, '1', null, '2026-11-30T12:00:00.000Z');
+    // A second item for the same person: same address in another case, also due a renewal email.
+    const twin: StewardshipPerson = { ...base, itemId: '7', email: 'Due@X.org' };
+    const email = binding();
+    const summary = await runStewardship(gate('on'), deps(monday([...people, twin]), { email }));
+    expect(sentTo(email)).toEqual(['new@x.org']);
+    expect(summary.skippedOptOut).toBeGreaterThanOrEqual(2);
+  });
+
   it('keeps an opt-out open, and still sends that person nothing, when Monday fails', async () => {
     await recordUnsubscribe(env.DB, '1', null, '2026-11-30T12:00:00.000Z');
     const m = monday();

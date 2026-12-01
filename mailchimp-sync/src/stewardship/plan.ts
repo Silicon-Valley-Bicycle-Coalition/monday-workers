@@ -13,6 +13,7 @@
 //
 // Pure: no I/O. Member Emails Off, Do Not Solicit and an address that bounces are checked here.
 // Type imports only: a Node script imports this file under type stripping.
+import { isPlausibleEmail } from '../email/plausibleEmail';
 import type { StageKey } from './emails';
 
 export interface StewardshipLabels {
@@ -109,6 +110,8 @@ export interface StewardshipPlan {
   skippedOptOut: number;
   // People due a welcome or renewal email but left out because their address bounces.
   skippedUndeliverable: number;
+  // Due an email but the Personal Email is not one usable address, so left out of `writes`.
+  skippedBadAddress: number;
 }
 
 // Days before the reminder date (Member Until less renewalMonthsEarly) each renewal reminder goes,
@@ -259,11 +262,23 @@ export function hasGiftAmount(text: string): boolean {
   return Number.isFinite(amount) && amount > 0;
 }
 
+// An opt-out is the person's, so it covers the address, not one People item: someone with two
+// items on the same Personal Email who unsubscribes from one must not keep getting mail through
+// the other. Returns the people with Member Emails Off set on every item that shares an address
+// with one that has it. Addresses compare trimmed and lowercased; a blank address matches nothing.
+export function spreadOptOutsByAddress(people: readonly StewardshipPerson[]): StewardshipPerson[] {
+  const key = (p: StewardshipPerson) => p.email.trim().toLowerCase();
+  const off = new Set(people.filter((p) => p.memberEmailsOff && key(p) !== '').map(key));
+  if (off.size === 0) return [...people];
+  return people.map((p) => (!p.memberEmailsOff && off.has(key(p)) ? { ...p, memberEmailsOff: true } : p));
+}
+
 export function planStewardship(people: readonly StewardshipPerson[], o: StewardshipPlanOptions): StewardshipPlan {
   const writes: StewardshipWrite[] = [];
   let skippedNoGift = 0;
   let skippedOptOut = 0;
   let skippedUndeliverable = 0;
+  let skippedBadAddress = 0;
   for (const p of people) {
     // A Lapsed status is never Active, so at most one of renewal and lapsed applies.
     const planned = planRenewal(p, o) ?? planLapsed(p, o) ?? planWelcome(p, o);
@@ -274,7 +289,10 @@ export function planStewardship(people: readonly StewardshipPerson[], o: Steward
     else if (!hasGiftAmount(p.lastGiftAmount)) skippedNoGift += 1;
     else if (p.memberEmailsOff) skippedOptOut += 1;
     else if (p.emailConsent === o.undeliverableConsentValue) skippedUndeliverable += 1;
+    // Not one deliverable address (two addresses in the cell, a name, a stray space): never
+    // handed to the email service.
+    else if (!isPlausibleEmail(p.email)) skippedBadAddress += 1;
     else writes.push(planned);
   }
-  return { writes, skippedNoGift, skippedOptOut, skippedUndeliverable };
+  return { writes, skippedNoGift, skippedOptOut, skippedUndeliverable, skippedBadAddress };
 }

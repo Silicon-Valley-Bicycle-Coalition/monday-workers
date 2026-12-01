@@ -241,12 +241,18 @@ describe('config split: the stewardship footer link', () => {
 describe('config split: the stewardship email sink', () => {
   const SINK = 'sandbox@bikesiliconvalley.org';
 
-  it('the sandbox EMAIL binding is locked to exactly the configured sink, and production is not restricted', () => {
-    const sandboxSink = (sandbox as { stewardship: { email: { sandboxSink: string | null } } }).stewardship.email.sandboxSink;
-    expect(sandboxSink).toBe(SINK);
-    expect(sandboxEnv.send_email).toEqual([{ name: 'EMAIL', allowed_destination_addresses: [sandboxSink] }]);
-    expect(wrangler.send_email).toEqual([{ name: 'EMAIL' }]);
+  it('the sandbox EMAIL binding is locked to exactly the configured sink, and production may send to anyone', () => {
+    const sandboxEmail = (sandbox as { stewardship: { email: { sandboxSink: string | null; from: string } } }).stewardship.email;
+    expect(sandboxEmail.sandboxSink).toBe(SINK);
+    expect(sandboxEnv.send_email).toEqual([{ name: 'EMAIL', allowed_destination_addresses: [SINK], allowed_sender_addresses: [sandboxEmail.from] }]);
     expect(JSON.stringify(wrangler.send_email)).not.toContain('allowed_destination_addresses');
+  });
+
+  it('each EMAIL binding may send only from its environment\'s configured sender', () => {
+    const from = (cfg: unknown) => (cfg as { stewardship: { email: { from: string } } | null }).stewardship?.email.from;
+    expect(from(production)).toBeDefined();
+    expect(wrangler.send_email).toEqual([{ name: 'EMAIL', allowed_sender_addresses: [from(production)] }]);
+    expect((sandboxEnv.send_email as { allowed_sender_addresses: string[] }[])[0]!.allowed_sender_addresses).toEqual([from(sandbox)]);
   });
 
   it('production never names a sandbox sink', () => {
