@@ -88,6 +88,23 @@ describe('checkUnlistedBrokerServices', () => {
       'monday-backup/wrangler.jsonc (production): binds svbc-monday-auth (entrypoint "SyncToken") as MONDAY_SYNC; only MONDAY_AUTH may bind the broker',
     ]);
   });
+  // checkBindings compares the top level and env.sandbox only, so a MONDAY_AUTH binding under any
+  // other env name would otherwise go uncompared.
+  it('flags a listed Worker binding the broker as MONDAY_AUTH under an env other than sandbox', () => {
+    const files = listed();
+    files['monday-backup/wrangler.jsonc'].env.staging = bind(BROKER, 'SyncToken');
+    assert.deepEqual(checkUnlistedBrokerServices(files), [
+      'monday-backup/wrangler.jsonc (staging): binds svbc-monday-auth (entrypoint "SyncToken") as MONDAY_AUTH; only the top level and env.sandbox may bind the broker',
+    ]);
+  });
+  // checkBindings reads the first MONDAY_AUTH in a scope; a second one would be the one deployed.
+  it('flags a second MONDAY_AUTH broker binding in one scope', () => {
+    const files = listed();
+    files['monday-backup/wrangler.jsonc'].env.sandbox.services.push({ binding: 'MONDAY_AUTH', service: BROKER, entrypoint: 'SyncToken' });
+    assert.deepEqual(checkUnlistedBrokerServices(files), [
+      'monday-backup/wrangler.jsonc (sandbox): binds the broker as MONDAY_AUTH 2 times; a scope may bind it once',
+    ]);
+  });
 });
 
 describe('EXPECTED', () => {

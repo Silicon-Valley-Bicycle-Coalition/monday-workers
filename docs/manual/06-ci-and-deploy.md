@@ -181,6 +181,12 @@ Workers. A merged PR needs no restore: its push to `main` deploys it in the usua
   doesn't give secrets to runs triggered from forks.
 - **Code only**, like `deploy-sandbox`: apply a PR's new sandbox D1 migrations, secrets or flags
   by hand first.
+- **The config checks run in the job.** A PR deploy doesn't wait for the `checks` workflow, so
+  the job runs `check-monday-auth-bindings.mjs` and `check-preview-urls.mjs` itself before
+  `wrangler deploy`. A sandbox Worker bound to the production broker, or to the wrong entrypoint,
+  fails there. The broker gives a token to any Worker that binds it, so when approving a deploy,
+  read the PR's changes to `services` in any Wrangler config, and to this workflow and those two
+  scripts, which the PR itself supplies.
 
 **Setup.** The token lives in a separate GitHub environment, **`sandbox-pr`**, so `sandbox` stays
 restricted to `main`:
