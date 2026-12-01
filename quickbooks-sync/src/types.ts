@@ -102,7 +102,7 @@ export type QueueMessage = (
 // (`pnpm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
 // only secrets and narrowed queue message and binding types are declared here. MONDAY_AUTH is
 // generated as an untyped Service, so it is omitted and restated as the broker's RPC shape.
-export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH'> {
+export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'MONDAY_WEBHOOK_JWT_REQUIRED'> {
   SYNC_QUEUE: Queue<QueueMessage>;
   // Monday access: the monday-auth broker's SyncToken entrypoint (wrangler.jsonc services). The
   // fixed MONDAY_API_TOKEN secret is only the fallback while the OAuth cutover is under way;
