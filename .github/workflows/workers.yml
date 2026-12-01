@@ -316,6 +316,16 @@ jobs:
           node-version: '22.23'
           cache: npm
           cache-dependency-path: ${{ matrix.worker.dir }}/package-lock.json
+      # `checks` is a separate workflow this job doesn't wait for, and a merge to main is what its
+      # required status gates, not this deploy. So the checks on what a Wrangler config binds and
+      # exposes run here too, before anything is published: a sandbox Worker bound to the
+      # production monday-auth broker, or to the wrong entrypoint, stops the job. This catches a
+      # mistake; it is not what protects the token, since the PR supplies this file and these
+      # scripts. The `sandbox-pr` reviewers are.
+      - name: Check the Wrangler configs before deploying
+        run: |
+          node scripts/check-monday-auth-bindings.mjs
+          node scripts/check-preview-urls.mjs
       - working-directory: ${{ matrix.worker.dir }}
         run: npm ci --ignore-scripts
       - working-directory: ${{ matrix.worker.dir }}
