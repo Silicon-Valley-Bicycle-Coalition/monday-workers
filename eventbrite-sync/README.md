@@ -883,9 +883,16 @@ People read to the costs in "Backfill pace" under Pledge to Ride, so keep the `-
 
 ## Newsletter opt-in
 
-**Status:** drafted 2026-11-30, shipped **off** in both environments
-(`newsletterOptIn.enabled: false`). Nothing changes until the question exists on an Eventbrite order
-form and its wording is listed in config.
+**Status:** drafted 2026-11-30 and **enabled in production** the same day; **off in the sandbox on
+purpose** (see the last bullet). The question
+("SVBC email newsletter", one optional checkbox choice, "Yes, send me SVBC's monthly newsletter and
+occasional action alerts") was added that day to the 8 live events' order forms through the
+Eventbrite API. Not yet confirmed against a real registration: the `yesAnswers` text is the
+choice's wording, on the assumption that Eventbrite returns a ticked checkbox as its choice text. If
+it returns something else, nothing is handed over (no false opt-ins); read a real answer and correct
+`yesAnswers`. One of the 8 forms (Sunnyvale Holiday Lights Ride, 2003486419814) collects answers per
+order, so its question is at the buyer level; whether that answer appears on the attendee is
+unconfirmed too. A new event carries the question only when it is copied from one that has it.
 
 Eventbrite registrants never reached the Mailchimp audience: this Worker writes Monday only, and
 `mailchimp-sync` updates contacts but never creates one. When an order form asks for the newsletter
@@ -914,11 +921,15 @@ switch gates the call (`off` dry-runs it, `hold`/`unknown` throw and this Worker
   (`processVolunteer`). Only Event Registrations attendees are covered. The pledge's own consent
   question still only ticks Contact Consent on its board.
 
-To turn it on: add the question to the Eventbrite order form, register a test attendee in the
-sandbox, set `questions` and `yesAnswers` in `config/sandbox.json` to the wording Eventbrite
-returns, set `enabled: true`, and confirm the address shows as pending in the "SVBC Sandbox"
-audience. Then the same in `config/svbc.json`. `validateConfig` refuses `enabled: true` with an
-empty list.
+- **Off in the sandbox.** The sandbox's attendee webhook (15947781) is organization-wide, with no
+  event filter, so the sandbox Worker processes every real registrant. Enabled there, a real person
+  who ticked the box would get a second confirm email from the "SVBC Sandbox" audience: outbound
+  data from the sandbox. `config/split.test.ts` holds it off. To rehearse in the sandbox, first
+  scope that webhook to a test event (or otherwise keep real registrants out), then set the
+  wording and `enabled: true` in `config/sandbox.json` for the rehearsal only.
+
+A different wording on a form needs adding to `questions` / `yesAnswers` in `config/svbc.json`;
+`validateConfig` refuses `enabled: true` with an empty list.
 
 ## Resetting for new board ids
 
