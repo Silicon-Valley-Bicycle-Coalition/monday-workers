@@ -234,7 +234,9 @@
           "324736608": "whoAsked",
           "324736609": "riderType",
           "324736610": "heardAbout",
-          "324736611": "consent"
+          "324736611": "consent",
+          "324954360": "employer",
+          "324954473": "employer"
         },
         "ignoreQuestions": [],
         "choices": {
@@ -253,7 +255,12 @@
           "News Article/Articulo en la noticias": "News Article",
           "Banner/Flyer/Poster/Letrero/folleto": "Flyer",
           "Friend/ Amigos": "Friend",
-          "Other/ Otra manera": "Other"
+          "Other/ Otra manera": "Other",
+          "Self-employed / Trabajo por cuenta propia": "Self employed",
+          "Student / Estudiante": "Student",
+          "Retired / Jubilado(a)": "Retired",
+          "Not working / Sin empleo": "Not employed",
+          "Other / Otro": "Other"
         },
         "consentValues": [
           "Yes/Si"

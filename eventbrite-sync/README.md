@@ -728,7 +728,9 @@ Design: [`docs/superpowers/specs/2026-11-05-pledge-to-ride-board-design.md`](../
 **Status:** live in both environments. Production's board is 18439165954 (created 2026-11-09, private,
 backed up); `pledge.events` holds 2026 (1977741403778) and 2025 (1119156359799), both backfilled
 2026-11-20 (IT Requests item 13527993339). 2027 (2004835226130, a draft due to publish 2027-01-15) is configured
-ahead of publishing; its draft has no employer question yet (step 4 below), and its "I see myself as" and
+ahead of publishing. Its employer question (added 2026-11-30, #91) is a dropdown of SVBC's 50 most common employers
+(ranked from People's Employer Name, Affiliations and matching gifts), then Self-employed, Student, Retired, Not working
+and Other, whose follow-up text box is mapped to `employer` too. Its "I see myself as" and
 "Please describe" text questions go to Other Answers. The board matches Eventbrite: 2026 has 2,906 Pledged (352
 `Buyer only`) and 5 Canceled; 2025 has 3,272 Pledged (340 `Buyer only`) and 15 Canceled. The dashboard is
 **Pledge to Ride** (40597968, `/overviews/40597968`), a workspace dashboard whose charts split by Year; its
@@ -817,7 +819,10 @@ confirm**. This Worker only collects: it never writes to Affiliations. Design:
 (issue [GL#127](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/127)); the proposing side is in `../impact-attribution/README.md`.
 
 **Which answers.** A pledge event with a question mapped to `employer` in `pledge.events` uses that
-question (the config script maps wording like "Where do you work?" or "employer"). Otherwise, for any
+question (the config script maps wording like "Where do you work?" or "employer"). A dropdown answer reads as
+its label in the event's `choices` (fixed choices are labelled with words impact-attribution's `ignore` list
+drops, such as "Retired" and "Not employed"), and a choice labelled `Other` is skipped so the typed answer to its
+follow-up, mapped to `employer` as well, is read. Otherwise, for any
 event, the first answered `text` question worded like `EMPLOYER_QUESTION` in `src/mapping/employer.ts`
 (employer, where do you work, company you work, a question worded just "Company" as on the Bike to the Future forms, and Spanish equivalents), skipping a pledge event's
 `ignoreQuestions` (staff list a question there to mean "don't read it"); no per-event config. "Company
