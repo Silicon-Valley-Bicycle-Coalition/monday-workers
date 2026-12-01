@@ -23,4 +23,19 @@ describe('stewardship cursor', () => {
     await env.DB.prepare(`INSERT INTO stewardship_state (key, value, updated_at) VALUES ('last_good_day', 'junk', 'x')`).run();
     expect(await readLastGoodDay(env.DB)).toBeNull();
   });
+
+  it('overwrites a stored value that is not a date', async () => {
+    await env.DB.prepare(`DELETE FROM stewardship_state`).run();
+    await env.DB.prepare(`INSERT INTO stewardship_state (key, value, updated_at) VALUES ('last_good_day', 'junk', 'x')`).run();
+    await advanceLastGoodDay(env.DB, '2026-12-01', 'y');
+    expect(await readLastGoodDay(env.DB)).toBe('2026-12-01');
+  });
+
+  it('refuses a day that is not YYYY-MM-DD', async () => {
+    await env.DB.prepare(`DELETE FROM stewardship_state`).run();
+    for (const day of ['junk', '2026-12-1', '', '2026-12-01T00:00:00Z']) {
+      await expect(advanceLastGoodDay(env.DB, day, 'x')).rejects.toThrow(/YYYY-MM-DD/);
+    }
+    expect(await readLastGoodDay(env.DB)).toBeNull();
+  });
 });

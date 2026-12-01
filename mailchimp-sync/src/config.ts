@@ -244,7 +244,8 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
   }
   requireStringKeys(plan, ['activeStatusValue', 'lifetimeTierValue', 'newMemberTypeValue'], 'stewardship.plan');
   const catchUp = plan.catchUpDays;
-  // Past 6 the 1-week window would reach the day-of one.
+  // Latest-wins (src/stewardship/plan.ts) keeps any width from sending two stages at once; the bound
+  // keeps a normal day's lookback, and welcome 2's lateness, under a week.
   if (typeof catchUp !== 'number' || !Number.isInteger(catchUp) || catchUp < 0 || catchUp > 6) {
     throw new Error('config: "stewardship.plan.catchUpDays" must be an integer from 0 to 6');
   }

@@ -96,7 +96,7 @@ const WELCOME_DAYS = [1, 21] as const;
 const DAY_MS = 86_400_000;
 
 // A real calendar date, YYYY-MM-DD (not 2026-02-30).
-function isDate(text: string): boolean {
+export function isDate(text: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
   const ms = Date.parse(`${text}T00:00:00Z`);
   return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === text;

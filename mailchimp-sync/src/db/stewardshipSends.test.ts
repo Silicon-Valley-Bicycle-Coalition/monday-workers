@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import {
-  claimSend, markSent, markFailed, markWritten, releaseClaim, unwrittenSends, stuckSends,
+  claimSend, markSent, markFailed, markWritten, releaseClaim, unwrittenSends, stuckSends, welcomeClaims,
   type SendKey,
 } from './stewardshipSends';
 
@@ -134,5 +134,21 @@ describe('releaseClaim', () => {
     expect((await rowState(sent))?.state).toBe('sent');
     expect((await rowState(failed))?.state).toBe('failed');
     expect((await rowState(written))?.state).toBe('written');
+  });
+});
+
+describe('welcomeClaims', () => {
+  it('lists every welcomeDayAfter row, whatever its state, and no other stage', async () => {
+    await env.DB.prepare('DELETE FROM stewardship_sends').run();
+    await claimSend(env.DB, key({ itemId: 'w1' }), NOW);
+    await claimSend(env.DB, key({ itemId: 'w2', cycleKey: '2026-10-01' }), '2026-10-09T18:00:00.000Z');
+    await markSent(env.DB, key({ itemId: 'w2', cycleKey: '2026-10-01' }), NOW);
+    await claimSend(env.DB, key({ itemId: 'w3', stage: 'welcome3Weeks' }), NOW);
+    await claimSend(env.DB, key({ itemId: 'w4', stage: 'renewal3Weeks' }), NOW);
+    const claims = await welcomeClaims(env.DB);
+    expect(claims.sort((a, b) => a.itemId.localeCompare(b.itemId))).toEqual([
+      { itemId: 'w1', cycleKey: '2026-11-28', createdAt: NOW },
+      { itemId: 'w2', cycleKey: '2026-10-01', createdAt: '2026-10-09T18:00:00.000Z' },
+    ]);
   });
 });
