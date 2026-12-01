@@ -79,7 +79,10 @@ export async function markRenewed(db: D1Database, itemId: string, nowISO: string
   return result.meta.changes ?? 0;
 }
 
-/** The send threw. Only a pending row moves to failed; `error` must not contain an email address. */
+/**
+ * The send threw. Only a pending row moves to failed. `error` is the provider's code, then its
+ * message; the caller scrubs addresses from it first (run.ts), since none may be stored here.
+ */
 export async function markFailed(db: D1Database, key: SendKey, error: string): Promise<number | null> {
   const row = await db
     .prepare(`UPDATE stewardship_sends SET state = 'failed', error = ?4

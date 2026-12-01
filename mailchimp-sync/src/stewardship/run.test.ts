@@ -177,7 +177,29 @@ describe('runStewardship', () => {
     expect(await runStewardship(gate('on'), deps(m, { email }))).toMatchObject({ rejected: 1, suppressed: 0, sent: 1, renewal: 0, welcome: 1 });
     expect(m.writeLabel.mock.calls.map(([, w]) => w.itemId)).toEqual(['3', '4']);
     expect(m.createTimelineItem.mock.calls.map(([e]) => e.itemId)).toEqual(['4']);
-    expect((await rows())[0]).toMatchObject({ item_id: '1', state: 'failed', attempts: 1, error: 'E_VALIDATION_ERROR' });
+    // The code, then the provider's message with the address scrubbed: the code alone didn't say
+    // why production's first run was rejected (2026-12-01).
+    const row = (await rows())[0]!;
+    expect(row).toMatchObject({ item_id: '1', state: 'failed', attempts: 1 });
+    expect(row.error).toMatch(/^E_VALIDATION_ERROR: failed for <member [0-9a-f]{32}> \(E_VALIDATION_ERROR\)$/);
+  });
+
+  it('logs a rejected send with its message, the address scrubbed, and caps what it stores', async () => {
+    const m = monday();
+    const email = binding();
+    email.send.mockRejectedValueOnce(Object.assign(new Error(`bad header for due@x.org ${'x'.repeat(600)}`), { code: 'E_VALIDATION_ERROR' }));
+    const logs = captureLogs();
+    try {
+      await runStewardship(gate('on'), deps(m, { email }));
+      const line = logs.lines().find((l) => l.includes('stewardship-send-rejected'))!;
+      expect(JSON.parse(line)).toMatchObject({ error: 'E_VALIDATION_ERROR', message: expect.stringMatching(/^bad header for <member [0-9a-f]{32}> x+$/) });
+      expect(logs.lines().join('\n')).not.toContain('due@x.org');
+    } finally {
+      logs.restore();
+    }
+    const stored = (await rows())[0]!.error as string;
+    expect(stored.startsWith('E_VALIDATION_ERROR: bad header for <member ')).toBe(true);
+    expect(stored.length).toBeLessThanOrEqual(500);
   });
 
   it('releases the claim and stops on a stop error, costing no attempt', async () => {
@@ -412,7 +434,7 @@ describe('runStewardship', () => {
       logs.restore();
     }
     expect(m.createTimelineItem.mock.calls[0]![0]).toMatchObject({ itemId: '1', title: 'Not delivered: Your Continued Support Makes Safer Streets Possible' });
-    expect(await rows()).toMatchObject([{ item_id: '1', state: 'failed', attempts: 3, error: 'E_RECIPIENT_SUPPRESSED' }]);
+    expect(await rows()).toMatchObject([{ item_id: '1', state: 'failed', attempts: 3, error: expect.stringMatching(/^E_RECIPIENT_SUPPRESSED: /) }]);
     const again = binding();
     await runStewardship(gate('on'), deps(monday([base]), { email: again }));
     expect(again.send).not.toHaveBeenCalled();
@@ -560,7 +582,7 @@ describe('runStewardship', () => {
     } finally {
       logs.restore();
     }
-    expect((await rows()).find((r) => r.item_id === '4')?.error).toBe('E_RECIPIENT_SUPPRESSED');
+    expect((await rows()).find((r) => r.item_id === '4')?.error).toMatch(/^E_RECIPIENT_SUPPRESSED: /);
   });
 
   it('sends a lapsed email end to end: claim, send, label, timeline entry', async () => {
