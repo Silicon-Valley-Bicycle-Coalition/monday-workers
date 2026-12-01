@@ -189,13 +189,19 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   `npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT value FROM stewardship_state"`.
 - **First run.** With no cursor the window starts at `catchUpFrom`, so the first production run picks
   up everyone the migration left out whose window is still open. Run the preview first (step 11.4).
-  Nobody whose membership already lapsed is emailed.
+- **The lapsed email.** Someone whose Membership Status is `Lapsed` gets one email
+  `lapsedDaysAfter` (7) days after Member Until, and up to `lapsedMaxDaysAfter` (60) days after it,
+  whatever the window, so the first run also reaches anyone who lapsed in the last 60 days. Once per
+  term: the `Lapsed: 1 week after` label and the ledger's Member Until key stop a second, and a
+  renewal clears the label. Before it ships, add that label to the 🔒 Stewardship Email column on
+  People and People (Historical), with the same label id (`people-reclassification`'s
+  `match-people-columns.mjs` checks), or the label write fails.
 - **Who is skipped:** Member Emails Off, Do Not Solicit, no Personal Email, no gift on record
   (222 active members on 2026-11-24, 193 of them Member Type New), recurring donors, Lifetime, not
-  Active. Mailchimp status is not checked: someone unsubscribed from the newsletter still gets member mail.
+  Active (except `Lapsed`, for the lapsed email). Mailchimp status is not checked: someone unsubscribed from the newsletter still gets member mail.
 - **After the first morning**, read the log line `stewardship-run` (counts; `skippedNoGift` is people
   due an email but with no gift; `windowFrom` is the window's first day, `late` counts sends whose due
-  date was before today less `catchUpDays`, `cursorAdvanced` says whether the cursor moved) and the Email Sending log in Cloudflare.
+  date was before today less `catchUpDays`, never the lapsed email, `cursorAdvanced` says whether the cursor moved) and the Email Sending log in Cloudflare.
 - **Replies** go to `membership@`, which Martha manages in Gmail. The mailbox is no longer connected
   to Monday for these emails.
 - **A person's timeline** shows one "Mailchimp email" entry per send, titled with the subject.

@@ -318,7 +318,7 @@ describe('sendOrder', () => {
   const w = (itemId: string, kind: StewardshipWrite['kind'], stage: StewardshipWrite['stage'], cycleKey: string, due: string): StewardshipWrite => ({
     itemId, email: '', label: '', kind, stage, cycleKey, due, firstName: '', lastGiftAmount: '', memberUntil: '',
   });
-  const o = { today: '2026-12-01', catchUpDays: 2, welcomeMaxDaysLate: 60 };
+  const o = { today: '2026-12-01', catchUpDays: 2, welcomeMaxDaysLate: 60, lapsedMaxDaysAfter: 60 };
   it('puts on-time sends first, then late ones by soonest lateness limit, stable otherwise', () => {
     const writes = [
       w('lateRenewal', 'renewal', 'renewal1Week', '2026-12-20', '2026-11-13'), // limit 12-20 (Member Until)
@@ -330,6 +330,16 @@ describe('sendOrder', () => {
     ];
     expect(sendOrder(writes, o).map((x) => x.itemId)).toEqual(['onTime1', 'clear', 'onTime2', 'lateRenewal2', 'lateWelcome', 'lateRenewal']);
     expect(writes[0]!.itemId).toBe('lateRenewal'); // not sorted in place
+  });
+  it('limits a late lapsed email at Member Until + lapsedMaxDaysAfter, not Member Until', () => {
+    const writes = [
+      w('lateLapsed', 'renewal', 'lapsed', '2026-10-10', '2026-10-17'), // limit 12-09, though Member Until is 10-10
+      w('lateWelcome', 'welcome', 'welcomeDayAfter', '2026-10-21', '2026-10-22'), // limit 12-20
+      w('onTimeLapsed', 'renewal', 'lapsed', '2026-11-23', '2026-11-30'),
+      w('lateRenewal', 'renewal', 'renewal1Week', '2026-12-05', '2026-11-28'), // limit 12-05
+    ];
+    expect(sendOrder(writes, o).map((x) => x.itemId)).toEqual(['onTimeLapsed', 'lateRenewal', 'lateLapsed', 'lateWelcome']);
+    expect(sendOrder(writes, { ...o, lapsedMaxDaysAfter: 30 }).map((x) => x.itemId)).toEqual(['onTimeLapsed', 'lateLapsed', 'lateRenewal', 'lateWelcome']);
   });
 });
 

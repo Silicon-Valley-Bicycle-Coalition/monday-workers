@@ -461,6 +461,14 @@ describe('runStewardship', () => {
     expect(await rows()).toEqual([{ item_id: '9', stage: 'lapsed', cycle_key: '2026-11-24', state: 'written', attempts: 1, error: null }]);
   });
 
+  it('never counts the lapsed email late, though it ignores the catch-up window', async () => {
+    // Member Until 11-10: lapsed due 11-17, two weeks before today less catchUpDays.
+    const lapsed: StewardshipPerson = { ...base, itemId: '9', email: 'lapsed@x.org', membershipStatus: 'Lapsed', memberUntil: '2026-11-10' };
+    const email = binding();
+    expect(await runStewardship(gate('on'), deps(monday([lapsed]), { email }))).toMatchObject({ sent: 1, late: 0 });
+    expect(sentTo(email)).toEqual(['lapsed@x.org']);
+  });
+
   describe('the cursor', () => {
     // Reminders a month ahead of Member Until: this person's day-of reminder fell due 2026-11-20.
     const early: StewardshipConfig = { ...settings, plan: { ...settings.plan, renewalMonthsEarly: 1 } };

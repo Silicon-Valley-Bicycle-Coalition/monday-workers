@@ -95,7 +95,8 @@ export interface StewardshipSummary {
   dryRun: boolean;
   // The window's first day, YYYY-MM-DD ('' when the run stopped before planning).
   windowFrom: string;
-  // Sends (or, under off, would-sends) whose due date came before today less catchUpDays.
+  // Sends (or, under off, would-sends) whose due date came before today less catchUpDays; never
+  // the lapsed email, which ignores the window.
   late: number;
   // The cursor moved to today at the end of this run.
   cursorAdvanced: boolean;
@@ -283,7 +284,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   // left of maxSendsPerRun, on-time first and then late by soonest limit (plan.ts sendOrder), and
   // the rest wait for tomorrow.
   let sendsLeft = Math.max(sendBudget, 0);
-  const work = sendOrder(writes, { today, catchUpDays, welcomeMaxDaysLate: p.welcomeMaxDaysLate }).filter((w) => {
+  const work = sendOrder(writes, { today, catchUpDays, welcomeMaxDaysLate: p.welcomeMaxDaysLate, lapsedMaxDaysAfter: p.lapsedMaxDaysAfter }).filter((w) => {
     if (w.kind === 'clear' || w.stage === null) return true;
     if (welcomeReadFailed && w.stage === 'welcome3Weeks') return false;
     if (sendsLeft === 0) return false;
@@ -294,7 +295,8 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   // Sends this run that a later run will try again (rejected, or failed to render): they hold the
   // cursor. A missing merge value or a send of unknown outcome is never retried, so doesn't.
   let retryable = 0;
-  const countLate = (write: StewardshipWrite) => { if (write.due < normalFrom) summary.late += 1; };
+  // The lapsed email ignores the window by design (due up to lapsedMaxDaysAfter), so it is never late.
+  const countLate = (write: StewardshipWrite) => { if (write.stage !== 'lapsed' && write.due < normalFrom) summary.late += 1; };
   for (let i = 0; i < work.length; i += 1) {
     const write = work[i]!;
     // Everything after this write waits for tomorrow.

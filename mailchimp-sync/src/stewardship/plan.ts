@@ -215,15 +215,17 @@ function planWelcome(p: StewardshipPerson, o: StewardshipPlanOptions): Stewardsh
 
 // The order sends go in when maxSendsPerRun can't take them all: on-time sends (due on or after
 // today less catchUpDays) first, so a backlog can't push them late, then late ones by the soonest
-// day they stop going (a renewal at Member Until, welcome 1 welcomeMaxDaysLate days after Member
-// Since, any other on its due date). Clears count as on time. Stable otherwise; a sorted copy.
+// day they stop going (a renewal reminder at Member Until, the lapsed email lapsedMaxDaysAfter days
+// after it, welcome 1 welcomeMaxDaysLate days after Member Since, any other on its due date). Clears
+// count as on time. Stable otherwise; a sorted copy.
 export function sendOrder(
   writes: readonly StewardshipWrite[],
-  o: Pick<StewardshipPlanOptions, 'today' | 'catchUpDays' | 'welcomeMaxDaysLate'>,
+  o: Pick<StewardshipPlanOptions, 'today' | 'catchUpDays' | 'welcomeMaxDaysLate' | 'lapsedMaxDaysAfter'>,
 ): StewardshipWrite[] {
   const normalFrom = addDays(o.today, -o.catchUpDays);
   const limit = (w: StewardshipWrite): string => {
     if (w.kind === 'clear' || w.due >= normalFrom) return '';
+    if (w.stage === 'lapsed') return addDays(w.cycleKey, o.lapsedMaxDaysAfter);
     if (w.kind === 'renewal') return w.cycleKey;
     if (w.stage === 'welcomeDayAfter') return addDays(w.cycleKey, o.welcomeMaxDaysLate);
     return w.due;
