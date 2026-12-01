@@ -11,6 +11,19 @@ describe('redactEmails', () => {
   it('leaves text without an address alone', () => {
     expect(redactEmails('D1_ERROR: no such table @ sessions')).toBe('D1_ERROR: no such table @ sessions');
   });
+
+  it('redacts the address nearest each @ when a token carries more than one', () => {
+    expect(redactEmails('a@b@example.org')).toBe('a@<email>');
+  });
+
+  // The pattern is bounded on both sides of the @, so text with no address in it is rejected in
+  // time linear in its length. The unbounded form took minutes on input like this.
+  it('rejects a long run of @ quickly', () => {
+    const started = Date.now();
+    expect(redactEmails('@'.repeat(50_000))).toBe('@'.repeat(50_000));
+    expect(redactEmails('a'.repeat(50_000))).toBe('a'.repeat(50_000));
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe('errorText', () => {

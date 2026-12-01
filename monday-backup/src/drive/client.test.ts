@@ -157,6 +157,13 @@ describe('GoogleDriveClient auth and folders', () => {
     expect(await newClient().ensureFolder('parent-1', '2026-08-25')).toBe('new-folder');
   });
 
+  it('escapes a backslash and a quote in a folder name, so neither ends the quoted value', async () => {
+    const { state } = fakeDrive();
+    await newClient().ensureFolder('parent-1', "it's a\\");
+    const query = state.urls.find((u) => u.searchParams.has('q'))!.searchParams.get('q')!;
+    expect(query).toContain("name = 'it\\'s a\\\\' and mimeType");
+  });
+
   // Issue GL#29: service accounts have no storage quota, so the destination must be a Shared Drive,
   // and every call touching a Shared Drive item must opt in or Drive answers 404.
   it('opts every call into Shared Drive support', async () => {
