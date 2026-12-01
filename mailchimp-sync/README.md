@@ -448,7 +448,9 @@ People and plans one stage per person (`plan.ts` decides who and when; the label
 The reminder date is Member Until less `plan.renewalMonthsEarly` months (1). Member Until is 13
 months after the last gift or volunteer shift, and Salesforce counted 12; Felicia asked on 2026-11-23
 to keep Salesforce's timing. Someone still carrying a migrated 12-month Member Until is reminded a
-month early. The emails themselves print Member Until.
+month early. The emails themselves print Member Until. A late 3-week or 1-week reminder is held when
+the next is due within `plan.renewalMinGapDays` (3) days, so nobody gets two a day or two apart; day-of
+is never held.
 
 Nobody without a gift: volunteering earns a membership too, and these emails thank the person for a
 gift or ask them to renew one, so a blank or zero **Last Gift Amount** (`columns.lastGiftAmount`,
@@ -529,7 +531,7 @@ so use it only before the first send; every key below is required except `sandbo
 - `send` (boolean: `false` stops the daily run and keeps the unsubscribe page), `boardId`, `columns` (`email`, `label`, `membershipStatus`, `membershipTier`, `memberType`,
   `memberSince`, `memberUntil`, `hasActiveRecurringGift`, `doNotSolicit`, `lastGiftAmount`,
   `firstName`, `memberEmailsOff`), `plan` (`labels`, `activeStatusValue`, `lifetimeTierValue`,
-  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`, `welcomeMaxDaysLate`, `catchUpFrom`).
+  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`, `renewalMinGapDays`, `welcomeMaxDaysLate`, `catchUpFrom`).
 - `email.from`, `email.fromName`, `email.replyTo`, `email.unsubscribeBaseUrl`, and
   `email.sandboxSink` (the sandbox's one allowed address; `null` in production).
 - `timelineActivityId`, `maxSendsPerRun` (1 to 100; repairs and sends share it, clears don't).

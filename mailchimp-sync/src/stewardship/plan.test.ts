@@ -287,6 +287,11 @@ describe('renewalMinGapDays: no two reminders a day or two apart', () => {
     // R 12-13: 3-week due 11-22 (late), 1-week due 12-06, 5 days away.
     expect(stages(plan([person({ memberUntil: '2027-01-13' })], launch))).toEqual([['1', 'renewal3Weeks', '2026-11-22']]);
   });
+  it('holds at a gap of exactly renewalMinGapDays, sends one day past it', () => {
+    // R 12-11: 1-week due 12-04, 3 days away. R 12-12: 1-week due 12-05, 4 days away.
+    expect(plan([person({ memberUntil: '2027-01-11' })], launch).writes).toEqual([]);
+    expect(stages(plan([person({ memberUntil: '2027-01-12' })], launch))).toEqual([['1', 'renewal3Weeks', '2026-11-21']]);
+  });
   it('never holds day-of, however late', () => {
     expect(stages(plan([person({ memberUntil: '2026-12-28' })], launch))).toEqual([['1', 'renewalDayOf', '2026-11-28']]);
   });
