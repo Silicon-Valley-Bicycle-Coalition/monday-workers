@@ -350,10 +350,12 @@ const MONDAY_ITEM_ID = /^[0-9]{1,20}$/;
 // and env of their own.
 export function memberEmailsApi(config: Config, env: Env) {
   const stewardship = config.stewardship;
-  const deps = (): MemberEmailsDeps => {
+  // A person is waiting on the portal page. A write gets two quick attempts, then the page says
+  // try again. A read gets one short one: the page shows without the setting rather than hang
+  // (and an opt-out never waits on a read: turnOff saves to D1 before it touches Monday).
+  const deps = (use: 'write' | 'read' = 'write'): MemberEmailsDeps => {
     if (stewardship === null) throw new Error('member emails: stewardship is not configured');
-    // A person is waiting on the portal page: two quick attempts, then it says try again.
-    const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 2, requestTimeoutMs: 10_000 });
+    const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), use === 'read' ? { maxAttempts: 1, requestTimeoutMs: 4_000 } : { maxAttempts: 2, requestTimeoutMs: 10_000 });
     return memberEmailsDeps({
       db: env.DB,
       settings: stewardship,
@@ -374,7 +376,7 @@ export function memberEmailsApi(config: Config, env: Env) {
       return verifyUnsubscribeToken(env.STEWARDSHIP_UNSUBSCRIBE_SECRET ?? '', token);
     },
     async state(itemId: string): Promise<{ off: boolean }> {
-      return memberEmailsState(deps(), checked(itemId));
+      return memberEmailsState(deps('read'), checked(itemId));
     },
     async turnOff(itemId: string, stageSlug: string | null, source: UnsubscribeSource): Promise<'saved'> {
       const id = checked(itemId);

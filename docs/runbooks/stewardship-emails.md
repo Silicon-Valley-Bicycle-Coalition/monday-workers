@@ -94,7 +94,8 @@ On the person's timeline (Emails & Activities), each entry dated when it happene
 |---|---|
 | The email's subject, summary the email's name | Sent. The content gives the preview line, the gift amount or Member Until it was filled with, the copy version, and a link to the email on the staff page ("the copy has changed since" when it has). |
 | Not delivered: *subject* | Cloudflare refused the address (it bounced or marked an earlier email as spam). Check the address. Never retried. |
-| Unsubscribed from member emails | The person used an email's unsubscribe link; names which email. Member Emails Off is ticked. |
+| Unsubscribed from member emails | The person used an email's unsubscribe link (names which email), or turned member emails off in the member portal while signed in. Member Emails Off is ticked. |
+| Turned member emails back on | The person, signed in to the member portal, turned them back on. Member Emails Off is unticked. |
 | Renewed after a reminder | Member Until moved on after at least one reminder or the lapsed email; names the last one. |
 
 On People: the 🔒 Stewardship Email label (the last email, cleared after a renewal) and Member Emails
@@ -299,6 +300,50 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
 - **Replies** go to `membership@`, which Martha manages in Gmail. The mailbox is no longer connected
   to Monday for these emails.
 - **A person's timeline** shows one entry per send, titled with the subject (see What reaches Monday).
+
+## Turning on the portal link
+
+The footer's "Unsubscribe from member emails" link can open the member portal's email settings
+instead of the unsubscribe page (design:
+`docs/superpowers/specs/2026-11-30-unsubscribe-link-portal-session-design.md`). The
+`List-Unsubscribe` header, and so a mail app's own unsubscribe button, keeps the unsubscribe page
+either way, and links in emails already delivered keep working.
+
+Order matters. A Worker can't bind an entrypoint that isn't deployed, the sandbox deploy job never
+applies migrations, and CI deploys `member-portal` before `mailchimp-sync`. So `mailchimp-sync`
+merges first, in its own pull request.
+
+1. **`mailchimp-sync`**: apply migration `0013`, then merge and let it deploy (it adds the
+   `MemberEmails` entrypoint and changes nothing a donor sees).
+   ```sh
+   cd mailchimp-sync
+   npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
+   npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
+   ```
+2. **`member-portal`**: apply migration `0010` to both databases, then merge and let it deploy.
+   ```sh
+   cd member-portal
+   npx wrangler d1 migrations apply svbc-member-portal-sandbox --env sandbox --remote
+   npx wrangler d1 migrations apply svbc-member-portal --remote
+   ```
+3. **Check the sandbox.** Build a link for a sandbox test person (the token is the one the
+   unsubscribe page takes; copy `t=` from a sandbox email's footer link) and open
+   `https://member.sandbox.bikesiliconvalley.org/email-settings?lang=en&t=<token>`. It should land
+   on Email settings with no name or address shown. Turn Member emails off: Member Emails Off is
+   ticked on the sandbox person, and On is now disabled. Open `/en/portal/giving` in the same
+   browser: it asks you to sign in.
+4. **Point the emails at it.** In a follow-up pull request add to `stewardship.email` in
+   `mailchimp-sync/config/sandbox.json`, then `config/svbc.json`:
+   ```json
+   "preferencesBaseUrl": "https://member.sandbox.bikesiliconvalley.org"
+   ```
+   (production: `https://member.bikesiliconvalley.org`). `config/split.test.ts` pins each.
+
+**To go back**, remove `preferencesBaseUrl`: new emails carry the old link again. Links already
+sent to the portal keep working while the portal is deployed.
+
+What a person can do from the link: turn Member emails or the Newsletter off. Turning either back
+on needs a sign-in, so a forwarded email can't undo someone's opt-out.
 
 ## Turning it off
 

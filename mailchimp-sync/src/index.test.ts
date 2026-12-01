@@ -504,3 +504,18 @@ describe('MemberEmails entrypoint (memberEmailsApi)', () => {
     expect(await testEnv.DB.prepare('SELECT stage, source FROM stewardship_unsubscribes WHERE item_id = ?1').bind('4243').first()).toEqual({ stage: null, source: 'link' });
   });
 });
+
+describe('memberEmailsApi: reading the setting does not keep a page waiting', () => {
+  it('asks Monday once, with no retry', async () => {
+    await testEnv.DB.prepare('DELETE FROM stewardship_unsubscribes').run();
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('network down'));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const api = memberEmailsApi(validateConfig(sandboxConfig), fakeEnv({ ENVIRONMENT: 'sandbox' }));
+      await expect(api.state('4244')).rejects.toThrow();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

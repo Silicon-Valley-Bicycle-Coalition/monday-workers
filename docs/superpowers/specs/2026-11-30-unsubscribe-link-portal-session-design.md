@@ -148,13 +148,29 @@ Item id, scope and outcome only. Never the token or an address (`check-log-safet
 - Arriving does not unsubscribe; the person flips the switch. One action, as today's confirm button.
 - A service binding to verify and write, instead of a second copy of the secret in the portal.
 - A dedicated page for the limited session, not the Profile tab with parts hidden.
-- The limited session may also change the newsletter setting (opting back in only makes Mailchimp
-  send its own confirm email).
+- The limited session may also turn the newsletter off.
 - 1-hour limited session; old `/stewardship/unsubscribe` page kept, not redirected.
 - The token stays in the query string (not the fragment), so the link works without scripts.
 - Opting back in gets its own timeline entry; an opt-out records whether it came from a link or
   the signed-in portal.
 - When the setting can't be read, the page still offers a working Unsubscribe button.
+
+## Changed while building (2026-11-30)
+
+- **A limited session can only opt out.** As first written, it could turn member emails and the
+  newsletter back on. The security review of the build pointed out that a forwarded email could
+  then undo someone's opt-out, which today's link cannot do, against the goal above. So a switch
+  that is off shows On disabled with "To turn emails back on, sign in.", and a POST that would turn
+  one on from an email session answers 403. A signed-in member can turn either back on.
+- `GET /email-settings` answers the invalid-link page for anything not token-shaped.
+- The page's form fields are `memberEmails=on|off` and `newsletter=on|off` (the text above says
+  `yes|no`), and each switch is its own form, so a change posts that switch alone.
+- After the branch review: an opt-out is sent to `mailchimp-sync` at once, with no read of the
+  current setting first (only turning on reads first); `state()` makes one short Monday attempt;
+  a JSON answer is a 2xx only when everything asked for was saved (503 newsletter unavailable or
+  opt-in held, 403 sign-in needed), so the live-save script never shows "Saved" for something
+  that wasn't; and a newsletter failure no longer hides a member-emails opt-out that saved.
+- Deploy order matters: see `docs/runbooks/stewardship-emails.md`, "Turning on the portal link".
 
 ## Left to the builder
 
