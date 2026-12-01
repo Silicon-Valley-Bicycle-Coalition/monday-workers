@@ -104,8 +104,11 @@ Google Analytics by `utm_campaign`.
 
 Totals by email, from D1 (from `mailchimp-sync/`):
 
+`stewardship_sends.error` holds the provider's error code, then `: ` and its message with any
+address scrubbed (rows from before 2026-12-02 hold the code alone), so match the code with `LIKE`.
+
 ```sh
-pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT stage, count(*) AS sent, sum(renewed_at IS NOT NULL) AS renewed_after, sum(error = 'E_RECIPIENT_SUPPRESSED') AS suppressed FROM stewardship_sends WHERE created_at >= date('now', '-90 days') GROUP BY stage"
+pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT stage, count(*) AS sent, sum(renewed_at IS NOT NULL) AS renewed_after, sum(error LIKE 'E_RECIPIENT_SUPPRESSED%') AS suppressed FROM stewardship_sends WHERE created_at >= date('now', '-90 days') GROUP BY stage"
 pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT coalesce(stage, 'unknown') AS from_email, count(*) AS unsubscribed FROM stewardship_unsubscribes WHERE requested_at >= date('now', '-90 days') GROUP BY stage"
 ```
 

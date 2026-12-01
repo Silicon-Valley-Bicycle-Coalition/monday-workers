@@ -43,6 +43,7 @@ import type { Environment } from '../environment';
 import type { TimelineEntry } from '../journeyLog/monday';
 import { todayIn } from '../renewalDue/plan';
 import { classifySendError, sendErrorCode } from '../email/sendErrors';
+import { errorText } from '../logSafe';
 import { sandboxEmailBinding } from '../email/sandboxBinding';
 import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
 import { claimSend, MAX_SEND_ATTEMPTS, markFailed, markRenewed, markUndeliverable, markSent, markWritten, releaseClaim, stuckSends, unwrittenSends, welcomeClaims, type SendKey } from '../db/stewardshipSends';
@@ -239,6 +240,8 @@ async function writeBack(deps: StewardshipDeps, settings: StewardshipConfig, key
 // Cloudflare's answer for an address on the account's suppression list (a hard bounce or a spam
 // complaint): it will never accept a send to it until the entry is removed.
 const SUPPRESSED = 'E_RECIPIENT_SUPPRESSED';
+// How much of a send error's message is logged and kept in stewardship_sends.error, after the code.
+const MAX_ERROR_MESSAGE = 400;
 
 function suppressedEntry(settings: StewardshipConfig, itemId: string, stage: StageKey, at: string): TimelineEntry {
   const { subject, sequence } = stewardshipCopy(stage);
@@ -584,18 +587,21 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     } catch (err) {
       const kind = classifySendError(err);
       const error = sendErrorCode(err) ?? errName(err);
+      // The provider's own words, addresses scrubbed: the code alone rarely says what was wrong.
+      const message = errorText(err).slice(0, MAX_ERROR_MESSAGE);
+      const recorded = message === '' ? error : `${error}: ${message}`;
       if (kind === 'rejected') {
         summary.rejected += 1;
-        logError('stewardship-send-rejected', { itemId: write.itemId, stage, error });
+        logError('stewardship-send-rejected', { itemId: write.itemId, stage, error, message });
         if (error === SUPPRESSED) {
           summary.suppressed += 1;
-          await markUndeliverable(deps.db, key, error).catch((e: unknown) => logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(e) }));
+          await markUndeliverable(deps.db, key, recorded).catch((e: unknown) => logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(e) }));
           // Best effort: staff see why nothing went, and can fix the address.
           await deps.monday.createTimelineItem(suppressedEntry(settings, write.itemId, stage, isoNow())).catch((e: unknown) =>
             logError('stewardship-write-failed', { itemId: write.itemId, stage, error: errName(e) }));
           continue;
         }
-        const attempts = await markFailed(deps.db, key, error).catch((e: unknown) => {
+        const attempts = await markFailed(deps.db, key, recorded).catch((e: unknown) => {
           logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(e) });
           return null;
         });
@@ -605,14 +611,14 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
       }
       if (kind === 'stop') {
         // Not this send's fault: no attempt spent, and nothing more goes today.
-        logError('stewardship-send-stopped', { itemId: write.itemId, stage, error });
+        logError('stewardship-send-stopped', { itemId: write.itemId, stage, error, message });
         await releaseClaim(deps.db, key).catch((e: unknown) => logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(e) }));
         summary.deferred += work.length - i;
         break;
       }
       // It may have gone: left pending, never resent, and nothing more goes today.
       summary.failed += 1;
-      logError('stewardship-send-unknown', { itemId: write.itemId, stage, error });
+      logError('stewardship-send-unknown', { itemId: write.itemId, stage, error, message });
       stopAfter();
       break;
     }
