@@ -7,6 +7,7 @@ import type { EventbriteClient } from '../eventbrite/client';
 import type { MondayClient } from '../monday/client';
 import type { EventbriteSyncConfig } from '../types';
 import type { EmployerAnswerSink } from './employerAnswer';
+import type { NewsletterSink } from './newsletterOptIn';
 import { PLACEHOLDER_COLUMN_ID } from '../config';
 import { isItemGone } from '../monday/itemGone';
 import { mapOrder } from '../mapping/order';
@@ -96,6 +97,8 @@ export interface ProcessBatchDeps {
   config: EventbriteSyncConfig;
   // impact-attribution's EmployerAnswers RPC (GL#127); null when the binding is absent (feature off).
   employerAnswers: EmployerAnswerSink | null;
+  // mailchimp-sync's PreferenceSync RPC; null or absent when the binding is (feature off).
+  newsletter?: NewsletterSink | null;
 }
 
 /**

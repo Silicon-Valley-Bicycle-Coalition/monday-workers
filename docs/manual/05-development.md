@@ -5,10 +5,10 @@
 | Tool | Version | Notes |
 |---|---|---|
 | Node.js | 22.18 or later (CI pins 22.23) | Operator scripts rely on Node's built-in TypeScript type stripping |
-| npm | Comes with Node | Each Worker has its own `package-lock.json`, so use `npm ci` |
+| pnpm | 12.25.1, pinned per Worker in `packageManager` | Each Worker has its own `pnpm-lock.yaml`, so use `pnpm install --frozen-lockfile`. Install with `npm i -g pnpm@12.25.1` (corepack 0.34 can't run pnpm 12). Never run `npm install` in a Worker: CI fails on a `package-lock.json` |
 | Git | Any recent | |
 | GitHub CLI (`gh`) | Optional | Pull requests and CI status from the terminal |
-| Wrangler | Pinned per Worker in `devDependencies` | Always run it as `npx wrangler`, never a global install |
+| Wrangler | Pinned per Worker in `devDependencies` | Always run it as `pnpm exec wrangler`, never a global install |
 | pandoc, Google Chrome | Only to build this manual's PDF | |
 
 ## Clone and set up
@@ -17,7 +17,7 @@
 git clone git@github.com:Silicon-Valley-Bicycle-Coalition/monday-workers.git
 cd monday-workers
 git config core.hooksPath .githooks     # once per clone: enables the pre-commit hook
-npx wrangler login                      # once per machine
+pnpm exec wrangler login                # once per machine, from any Worker directory after pnpm install
 ```
 
 The **pre-commit hook** (`.githooks/pre-commit`) does two things:
@@ -28,10 +28,35 @@ The **pre-commit hook** (`.githooks/pre-commit`) does two things:
    toward a worktree per topic (below). Bypass it for a genuine one-line fix with
    `git commit --no-verify`.
 
-If you'll run operator scripts, create the gitignored env files at the repo root: `.env`,
-`.env.sandbox` and `.env.production`, each holding your **own** Monday token
-(`MONDAY_API_TOKEN=…`) for that environment, plus whatever a script's runbook asks for. Load the
-one that matches the `--env` you pass:
+### Secrets on your laptop
+
+Operator scripts read their secrets from environment variables, one set per environment: your
+**own** Monday token (`MONDAY_API_TOKEN=…`), plus whatever a script's runbook asks for.
+`.env.example` lists them. On a Mac, keep them in a keychain of their own with
+`scripts/keychain-env.mjs`, not in plaintext files:
+
+```sh
+node scripts/keychain-env.mjs setup                          # once: creates the keychain, asks for its password
+node scripts/keychain-env.mjs import .env.sandbox --env sandbox
+node scripts/keychain-env.mjs names --env sandbox            # check, then delete .env.sandbox
+node scripts/keychain-env.mjs run --env sandbox -- node scripts/check-monday-token-scope.mjs --workspace <id>
+node scripts/keychain-env.mjs edit --env sandbox             # add or change a value
+```
+
+The keychain stays locked. Each `import`, `run`, `names` or `edit` asks for its password in the
+terminal and locks it again straight after, and refuses outright when there is no terminal to ask
+in. That prompt is the point: an item in your login keychain, or a plaintext `.env` file, can be
+read by any process running as you, an AI agent included, without you seeing it. Anything that
+goes around the script and reads the locked keychain directly gets a macOS dialog asking for the
+password instead; if one appears for `svbc-monday-workers` when you didn't run a command, click
+Cancel. Keep the
+keychain's password with your others, not in a file. Without it the values are gone, and each has
+to be fetched again from where `.env.example` says it comes from.
+Use the names `production`, `sandbox` and `dev`, matching the `--env` you pass to scripts. A
+variable already set in your shell wins over the stored one, as with `node --env-file`.
+
+Elsewhere, use the gitignored files at the repo root (`.env`, `.env.sandbox`, `.env.production`)
+and load the one that matches the `--env` you pass:
 
 ```sh
 set -a; source .env.sandbox; set +a
@@ -67,15 +92,15 @@ Everything runs from inside the Worker's directory:
 
 ```sh
 cd funraise-sync
-npm ci
-npm test                              # vitest run, in workerd with simulated bindings
-npm test -- src/routes.test.ts        # one file
-npm test -- -t "dedupes a retried"    # one test by name
-npm run typecheck                     # wrangler types, then tsc --noEmit
-npm run dev:sandbox                   # local Worker, sandbox config
+pnpm install --frozen-lockfile
+pnpm test                              # vitest run, in workerd with simulated bindings
+pnpm test -- src/routes.test.ts        # one file
+pnpm test -- -t "dedupes a retried"    # one test by name
+pnpm run typecheck                     # wrangler types, then tsc --noEmit
+pnpm run dev:sandbox                   # local Worker, sandbox config
 ```
 
-- **Always use `npm run typecheck`, never a bare `tsc --noEmit`.** Binding types (`DB`, queues,
+- **Always use `pnpm run typecheck`, never a bare `tsc --noEmit`.** Binding types (`DB`, queues,
   rate limiters) are generated from `wrangler.jsonc` into `worker-configuration.d.ts`, which is
   gitignored. A bare `tsc` reads whatever stale copy is on disk.
 - The two CLIs (`salesforce-import`, `geo-filter`) have no Wrangler config. Their `typecheck`
@@ -113,9 +138,9 @@ Schema changes are numbered SQL files in `<worker>/migrations/`. Tests apply the
 For deployed databases, apply them **before** deploying code that needs them:
 
 ```sh
-npx wrangler d1 migrations list svbc-<worker> --remote                     # pending, production
-npx wrangler d1 migrations apply svbc-<worker> --remote                    # production
-npx wrangler d1 migrations apply svbc-<worker>-sandbox --env sandbox --remote
+pnpm exec wrangler d1 migrations list svbc-<worker> --remote                     # pending, production
+pnpm exec wrangler d1 migrations apply svbc-<worker> --remote                    # production
+pnpm exec wrangler d1 migrations apply svbc-<worker>-sandbox --env sandbox --remote
 ```
 
 Write migrations so they're additive, meaning the old code still works after they run. Then

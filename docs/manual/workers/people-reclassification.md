@@ -136,21 +136,22 @@ don't count when the cron decides whether a pass is due. Cron dry runs under `of
 | Historical-capacity warning, IT Requests item | Historical at 80% or more of the limit | Plan capacity; see the README's "Open" |
 | Continuation runs a day late | `decideCron` compares a UTC date with a Pacific one | Harmless; known |
 
-To inspect: `npx wrangler d1 execute svbc-people-reclassification --remote --command "SELECT * FROM moves WHERE status = 'dry-run'"`.
+To inspect: `pnpm exec wrangler d1 execute svbc-people-reclassification --remote --command "SELECT * FROM moves WHERE status = 'dry-run'"`.
 
 ## Operator scripts
 
 - **`setup-promote.mjs`** adds Promote to People and Promoted On to both People boards and registers
-  the webhook. It runs twice around a deploy:
+  the webhook. Without `--apply` it prints what it would create, subscribe and delete, and writes
+  nothing. It runs twice around a deploy:
 
   ```sh
   # 1. columns, then mark Promoted On read-only with scripts/mark-read-only-columns.mjs
-  MONDAY_API_TOKEN=... node scripts/setup-promote.mjs --config config/<env>.json
+  MONDAY_API_TOKEN=... node scripts/setup-promote.mjs --config config/<env>.json --apply
   # 2. wrangler secret put PROMOTE_WEBHOOK_SECRET, then deploy
   # 3. webhooks, owned by the Staff sync app so Monday signs them
   MONDAY_API_TOKEN=... MONDAY_AUTH_URL=https://svbc-monday-auth[-sandbox].svbc-account.workers.dev \
     START_KEY=... WEBHOOK_SECRET=... node scripts/setup-promote.mjs \
-    --config config/<env>.json --worker-url https://<worker>.workers.dev [--replace-webhooks]
+    --config config/<env>.json --worker-url https://<worker>.workers.dev [--replace-webhooks] --apply
   ```
 
   Step 3 needs the broker's webhook route turned on for that deploy (see `monday-auth/README.md`).
@@ -195,12 +196,12 @@ Gotchas:
 Test and deploy from `people-reclassification/`:
 
 ```sh
-npm test
-npm run typecheck
-npx wrangler d1 migrations apply svbc-people-reclassification --remote
-npx wrangler d1 migrations apply svbc-people-reclassification-sandbox --remote --env sandbox
-npm run deploy
-npm run deploy:sandbox
+pnpm test
+pnpm run typecheck
+pnpm exec wrangler d1 migrations apply svbc-people-reclassification --remote
+pnpm exec wrangler d1 migrations apply svbc-people-reclassification-sandbox --remote --env sandbox
+pnpm run deploy
+pnpm run deploy:sandbox
 ```
 
 See [CI and deploy](../06-ci-and-deploy.md).

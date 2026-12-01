@@ -1,0 +1,72 @@
+# Dependency update PRs. Each ecosystem gets one weekly PR that collects every minor and patch
+# update across all the directories listed (a group spans its `directories`), so routine bumps
+# don't open a PR per package per Worker. A major gets one PR per dependency across every
+# directory (group-by: dependency-name), so one vitest release is one PR, not one per Worker.
+# Security updates are grouped the same way as minor and patch.
+#
+# The npm ecosystem covers pnpm too: Dependabot reads each directory's pnpm-lock.yaml and the
+# pnpm version pinned in its package.json `packageManager`. The list is every directory holding a
+# pnpm-lock.yaml; add a new Worker's directory here.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /benevity-import
+      - /bp-feedback-notify
+      - /contact-roles
+      - /donation-rollups
+      - /dtd-sync
+      - /eventbrite-sync
+      - /funraise-sync
+      - /geo-filter
+      - /impact-attribution
+      - /mailchimp-sync
+      - /member-map
+      - /member-portal
+      - /monday-auth
+      - /monday-backup
+      - /nearby-search
+      - /people-reclassification
+      - /quickbooks-sync
+      - /report-digests
+      - /salesforce-import
+      - /status-page
+      - /svbc-bike-lanes
+      - /svbc-calendars
+      - /sync-watchdog
+      - /zoom-phone-sync
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Los_Angeles
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      npm-major:
+        applies-to: version-updates
+        update-types: [major]
+        group-by: dependency-name
+      npm-security:
+        applies-to: security-updates
+        patterns: ['*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Los_Angeles
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: ci
+    groups:
+      actions-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]

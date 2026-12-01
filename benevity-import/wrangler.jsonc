@@ -1,6 +1,10 @@
 {
   "name": "svbc-benevity-import",
   "main": "src/index.ts",
+  // Reject Monday deliveries without a verified Authorization JWT (GL#110). Turned on 2026-12-01
+  // after every subscription was re-registered as the Staff sync app and a live delivery verified.
+  // Restated in env.sandbox.
+  "vars": { "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
@@ -71,7 +75,7 @@
   // over a MONDAY_API_TOKEN secret. Design: docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md.
   "services": [{ "binding": "MONDAY_AUTH", "service": "svbc-monday-auth", "entrypoint": "SyncToken" }],
   // ── Sandbox environment ───────────────────────────────────────────────────────────────────
-  // `wrangler deploy --env sandbox` (npm run deploy:sandbox) deploys svbc-benevity-import-sandbox
+  // `wrangler deploy --env sandbox` (pnpm run deploy:sandbox) deploys svbc-benevity-import-sandbox
   // against the CRM Sandbox boards (config/sandbox.json, selected by the ENVIRONMENT var). This
   // Worker writes only to Monday, so the split exists so sandbox and production can coexist.
   // Everything here is non-inheritable in Wrangler and deliberately restated.
@@ -81,7 +85,7 @@
   "env": {
     "sandbox": {
       "preview_urls": false,
-      "vars": { "ENVIRONMENT": "sandbox" },
+      "vars": { "ENVIRONMENT": "sandbox", "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
       "d1_databases": [
         {
           "binding": "DB",

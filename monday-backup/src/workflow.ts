@@ -65,7 +65,7 @@ export async function writesOn(env: Env): Promise<boolean> {
 }
 
 // The nightly snapshot, one step per board or doc (src/backup.ts). Started by the cron in src/index.ts,
-// or by hand: npx wrangler workflows trigger svbc-monday-backup-snapshot
+// or by hand: pnpm exec wrangler workflows trigger svbc-monday-backup-snapshot
 export class SnapshotWorkflow extends WorkflowEntrypoint<Env, unknown> {
   override async run(_event: WorkflowEvent<unknown>, step: WorkflowStep): Promise<void> {
     const env = this.env;

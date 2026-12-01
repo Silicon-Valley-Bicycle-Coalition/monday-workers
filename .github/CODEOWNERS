@@ -1,0 +1,25 @@
+# Changes here need an approving review from a code owner before they merge into main (the
+# ruleset's "Require review from Code Owners"). These paths decide what CI runs, what it deploys
+# and with which bindings, so a stolen session alone can't change them. Ordinary Worker source
+# still merges on green checks.
+#
+# The owner is a second account, not the one that opens pull requests: GitHub never counts an
+# author's own approval.
+/.github/                 @dwk-svbc
+/scripts/                 @dwk-svbc
+/.githooks/               @dwk-svbc
+**/wrangler*.jsonc        @dwk-svbc
+# Wrangler reads wrangler.json before wrangler.jsonc, falls back to wrangler.toml, and follows a
+# redirect under .wrangler/. scripts/check-wrangler-configs.mjs refuses all of them; owning the
+# paths as well means adding one can't merge on the author's say-so.
+**/wrangler.*             @dwk-svbc
+**/.wrangler/             @dwk-svbc
+# These decide which `wrangler` binary and which dependencies run beside the deploy token, so
+# every dependency change, Dependabot's included, needs the owner's approval.
+**/package.json           @dwk-svbc
+**/pnpm-lock.yaml         @dwk-svbc
+# allowBuilds there decides which dependencies may run install scripts.
+**/pnpm-workspace.yaml    @dwk-svbc
+# npm lockfiles are gone (pnpm since 2026-12); owning the path keeps one from returning unreviewed.
+**/package-lock.json      @dwk-svbc
+**/.npmrc                 @dwk-svbc

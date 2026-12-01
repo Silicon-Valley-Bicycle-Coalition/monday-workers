@@ -7,6 +7,7 @@ import { isItemGone } from '../monday/itemGone';
 import type { AttendeeRow, PledgeEventConfig } from '../types';
 import type { AttendeeQueueMessage, ProcessBatchDeps } from './processBatch';
 import { pledgeContext, recordEmployerAnswer } from './employerAnswer';
+import { recordNewsletterOptIn } from './newsletterOptIn';
 
 // New labels (a year's new choices, a new Year) appear on their own rather than failing the write.
 const LABELS = { createLabelsIfMissing: true };
@@ -55,6 +56,7 @@ export async function processPledge(message: AttendeeQueueMessage, event: Pledge
       throw scrubbed(err);
     });
     await recordEmployerAnswer(attendee, event, pledgeContext(event), deps);
+    await recordNewsletterOptIn(attendee, row, deps);
     await attendeeStore.updateStatus(attendeeId, 'written', { mondayItemId: item.id, writtenAt });
     return;
   }
@@ -72,6 +74,7 @@ export async function processPledge(message: AttendeeQueueMessage, event: Pledge
     return;
   }
   await recordEmployerAnswer(attendee, event, pledgeContext(event), deps);
+  await recordNewsletterOptIn(attendee, row, deps);
   await attendeeStore.updateStatus(attendeeId, 'written', { mondayItemId, writtenAt });
 }
 

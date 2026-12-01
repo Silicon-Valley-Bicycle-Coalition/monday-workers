@@ -2,7 +2,7 @@
   // member-portal-writer: the change-requests queue consumer, split out of the portal so the
   // portal can be read-only on Monday (its broker binding is PortalToken). This Worker holds the
   // write credential (SyncToken) and serves no traffic — no routes, no workers.dev. Deploy:
-  // `npm run deploy:writer` / `deploy:writer:sandbox`, AFTER the portal: Queues allows one
+  // `pnpm run deploy:writer` / `deploy:writer:sandbox`, AFTER the portal: Queues allows one
   // consumer Worker per queue, so the old portal consumer must be gone before this one attaches
   // (change requests wait in the queue meanwhile; see DEPLOY.md). Source: src/writer.ts.
   "name": "svbc-member-portal-writer",
@@ -50,7 +50,7 @@
     "issues": { "enabled": true }
   },
   // ── Sandbox environment ───────────────────────────────────────────────────────────────────
-  // `wrangler deploy -c wrangler.writer.jsonc --env sandbox` (npm run deploy:writer:sandbox)
+  // `wrangler deploy -c wrangler.writer.jsonc --env sandbox` (pnpm run deploy:writer:sandbox)
   // deploys svbc-member-portal-writer-sandbox. Non-inheritable bindings are restated, mirroring
   // the portal's env.sandbox. ENVIRONMENT selects config/sandbox.json.
   "env": {

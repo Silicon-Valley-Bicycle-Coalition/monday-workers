@@ -10,7 +10,7 @@ It proposes employer affiliations for staff to confirm. Each night it creates **
 
 ## Trigger and data flow
 
-Production cron `0 11 * * *` (11:00 UTC daily). The sandbox has no cron; start a run by hand with `npx wrangler dev --env sandbox --remote --test-scheduled` and request `/__scheduled`. The request may hang with no logs; confirm the run from the `proposals` table.
+Production cron `0 11 * * *` (11:00 UTC daily). The sandbox has no cron; start a run by hand with `pnpm exec wrangler dev --env sandbox --remote --test-scheduled` and request `/__scheduled`. The request may hang with no logs; confirm the run from the `proposals` table.
 
 The nightly run (`src/nightly.ts`) has two jobs. One failing does not stop the other.
 
@@ -94,7 +94,7 @@ Key `impact-attribution:writes`. See [Operations](../07-operations.md).
 | Script | When | Command |
 |---|---|---|
 | `add-proposed-status.mjs` | Once per environment, to add the `Proposed status` column to Affiliations. Idempotent. Then add the 🔒 with `node scripts/mark-read-only-columns.mjs`. | `MONDAY_API_TOKEN=... node impact-attribution/scripts/add-proposed-status.mjs --env sandbox\|production [--execute]` |
-| `bootstrap-matches.mjs` | Once, to seed `matches` from the Salesforce import artifacts (read-only use; the artifacts are gitignored and irreplaceable). Produces SQL to run against D1. | `node scripts/bootstrap-matches.mjs --payloads <payloads.ndjson> --ledger <ledger.ndjson> --boards <boards.json> --out /tmp/bootstrap.sql`, then `npx wrangler d1 execute svbc-impact-attribution --remote --file=/tmp/bootstrap.sql` |
+| `bootstrap-matches.mjs` | Once, to seed `matches` from the Salesforce import artifacts (read-only use; the artifacts are gitignored and irreplaceable). Produces SQL to run against D1. | `node scripts/bootstrap-matches.mjs --payloads <payloads.ndjson> --ledger <ledger.ndjson> --boards <boards.json> --out /tmp/bootstrap.sql`, then `pnpm exec wrangler d1 execute svbc-impact-attribution --remote --file=/tmp/bootstrap.sql` |
 | Flags | Turn writes on or off | `node scripts/flags.mjs impact-attribution writes on\|off\|hold --env sandbox\|production` |
 
 ## Changing it
@@ -103,10 +103,10 @@ Key `impact-attribution:writes`. See [Operations](../07-operations.md).
 - Copied files: `src/flags.ts`, `src/monday/graphql.ts`, and `src/employerName.ts` (canonical: `member-portal/src/changeRequests/employerName.ts`, CI job `employer-name-copies`). Edit the canonical file, then copy. See [Development](../05-development.md).
 - Most tuning is config, not code: `rule`, `excludedPayers`, `maxProposalsPerRun`, and the `emailDomains` lists.
 - **Deploy order for D1 migrations.** CI deploys the sandbox on every merge to `main` without applying migrations. Apply a new migration to the sandbox before its PR merges:
-  - `npx wrangler d1 migrations apply svbc-impact-attribution-sandbox --remote --env sandbox`
-  - `npx wrangler d1 migrations apply svbc-impact-attribution --remote`
+  - `pnpm exec wrangler d1 migrations apply svbc-impact-attribution-sandbox --remote --env sandbox`
+  - `pnpm exec wrangler d1 migrations apply svbc-impact-attribution --remote`
 - Deploy `impact-attribution` before `eventbrite-sync` in any environment, so its service binding resolves.
-- Tests: `npm test`, `npm run test:scripts`, `npm run typecheck`. Deploy: `npm run deploy`, `npm run deploy:sandbox`.
+- Tests: `pnpm test`, `pnpm run test:scripts`, `pnpm run typecheck`. Deploy: `pnpm run deploy`, `pnpm run deploy:sandbox`.
 
 ## Further reading
 

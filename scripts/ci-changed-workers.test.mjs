@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { changedFiles, changedWorkers, optionValue } from './ci-changed-workers.mjs';
+import { changedFiles, changedWorkers, lockfileProblems, optionValue } from './ci-changed-workers.mjs';
 
 const workers = [
   { dir: 'alpha', sandbox: {}, production: {} },
@@ -101,5 +101,18 @@ describe('optionValue', () => {
   });
   it('falls back when the flag has no value', () => {
     assert.equal(optionValue(['--head'], '--head', 'HEAD'), 'HEAD');
+  });
+});
+
+describe('lockfileProblems', () => {
+  const has = (files) => (d, f) => files.includes(`${d}/${f}`);
+  it('accepts a Worker with only a pnpm-lock.yaml', () => {
+    assert.deepEqual(lockfileProblems(['alpha'], has(['alpha/pnpm-lock.yaml'])), []);
+  });
+  it('reports a missing pnpm-lock.yaml and a leftover package-lock.json', () => {
+    assert.deepEqual(lockfileProblems(['alpha', 'beta'], has(['alpha/pnpm-lock.yaml', 'alpha/package-lock.json'])), [
+      'alpha: package-lock.json found (this repo uses pnpm; delete it)',
+      'beta: no pnpm-lock.yaml (run pnpm install there)',
+    ]);
   });
 });

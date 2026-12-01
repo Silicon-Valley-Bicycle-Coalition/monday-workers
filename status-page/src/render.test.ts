@@ -38,6 +38,21 @@ describe('renderPage', () => {
     for (const word of ['Operational', 'Degraded', 'Not running', "Couldn't check", 'Paused', 'No public status page']) expect(text(html)).toContain(word);
   });
 
+  it('links an incident only when its URL is https', () => {
+    const incidents = [
+      { name: 'Real incident', url: 'https://status.box.com/incidents/1' },
+      { name: 'Script URL', url: 'javascript:alert(1)' },
+      { name: 'Data URL', url: 'data:text/html,x' },
+      { name: 'Plain http', url: 'http://status.box.com/incidents/2' },
+    ];
+    const html = renderPage(model({ vendors: [{ name: 'Box', usedFor: 'Files', statusPageUrl: 'https://status.box.com', level: 'degraded', incidents }] }), TZ);
+    expect(html).toContain('<a href="https://status.box.com/incidents/1"');
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('href="data:');
+    expect(html).not.toContain('href="http://');
+    expect(html).toContain('Script URL');
+  });
+
   it('escapes vendor text', () => {
     const evil = '<script>alert(1)</script> & "x"';
     const html = renderPage(

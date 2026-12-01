@@ -13,6 +13,7 @@
 //     node scripts/setup-webhooks.mjs --worker-url https://svbc-donation-rollups.svbc-account.workers.dev \
 //     [--config config/sandbox.json]   # which config's boards to subscribe (default config/svbc.json)
 //     [--prune 111,222,333]           # delete every webhook on these board ids first
+//     [--apply]                       # without it, only prints what it would subscribe and delete
 //
 // Legacy: MONDAY_API_TOKEN=... in place of MONDAY_AUTH_URL/START_KEY subscribes with that personal
 // token, and those deliveries arrive unsigned.
@@ -26,6 +27,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MondayGraphQL } from '../src/monday/graphql.ts';
 import { webhooksFromEnv } from '../../scripts/lib/broker-webhooks.mjs';
+import { applyRequested, planSummary, planWebhooks } from '../../scripts/lib/plan-first.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const secret = process.env.WEBHOOK_SECRET;
@@ -58,13 +60,16 @@ if (chosen.error) {
   console.error(`setup-webhooks: ${chosen.error}`);
   process.exit(1);
 }
-const { webhooks } = chosen;
-console.error(`setup-webhooks: subscribing ${chosen.via === 'broker' ? 'as the Staff sync app (signed deliveries)' : 'with MONDAY_API_TOKEN (unsigned deliveries)'}`);
+// Plan first: without --apply every subscribe and delete is printed, not sent. With --prune that
+// lists each webhook that would go, so the list can be read before anything is deleted.
+const apply = applyRequested();
+const webhooks = planWebhooks(chosen.webhooks, { apply, name: 'setup-webhooks' });
+console.error(`setup-webhooks: ${apply ? 'subscribing' : 'planning'} ${chosen.via === 'broker' ? 'as the Staff sync app (signed deliveries)' : 'with MONDAY_API_TOKEN (unsigned deliveries)'}`);
 
 for (const boardId of prune) {
   for (const w of await webhooks.list(boardId)) {
-    await webhooks.remove(w.id);
-    console.error(`setup-webhooks: deleted webhook ${w.id} (${w.event}) from board ${boardId}`);
+    await webhooks.remove(w.id, `(${w.event}) on board ${boardId}`);
+    if (apply) console.error(`setup-webhooks: deleted webhook ${w.id} (${w.event}) from board ${boardId}`);
   }
 }
 
@@ -78,7 +83,7 @@ async function ensure(label, boardId, events) {
       continue;
     }
     const created = await webhooks.create({ board: boardId, url, event });
-    console.error(`setup-webhooks: ${label} ${boardId} subscribed ${event} → webhook ${created.id}`);
+    if (apply) console.error(`setup-webhooks: ${label} ${boardId} subscribed ${event} → webhook ${created.id}`);
   }
 }
 
@@ -103,4 +108,5 @@ if (config.affiliations?.employerSync) {
   await ensure('affiliations board', String(config.affiliations.boardId), ['create_item', 'change_column_value', 'item_deleted', 'item_restored']);
 }
 
-console.error('setup-webhooks: done');
+if (apply) console.error('setup-webhooks: done');
+planSummary('setup-webhooks', apply, webhooks.planned);

@@ -12,13 +12,18 @@ on:
 
 jobs:
   claude-review:
-    # Optional: Filter by PR author
-    # if: |
-    #   github.event.pull_request.user.login == 'external-contributor' ||
-    #   github.event.pull_request.user.login == 'new-developer' ||
-    #   github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR'
+    # Skip the runs that could only fail, rather than show a red check that reviewed nothing.
+    # The action refuses a run started by a bot (Dependabot is not in allowed_bots, and stays out),
+    # and GitHub withholds CLAUDE_CODE_OAUTH_TOKEN from Dependabot's runs and from forks. The test
+    # is on who started the run, so a person's push to a Dependabot branch is still reviewed.
+    if: |
+      github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
 
     runs-on: ubuntu-latest
+    # Limits the job's GITHUB_TOKEN only. The action posts with a short-lived Claude GitHub App
+    # token for this repository (contents, pull requests and issues write), and claude_args below
+    # allows Claude one tool beyond its defaults: posting an inline comment.
     permissions:
       contents: read
       pull-requests: read
@@ -31,13 +36,32 @@ jobs:
         with:
           fetch-depth: 1
 
+      # The code-review plugin comes from Anthropic's official plugin marketplace
+      # (anthropics/claude-plugins-official), pinned to a commit so a change upstream can't alter
+      # what runs here until this SHA is bumped deliberately. The anthropics/claude-code
+      # marketplace only points at that repo's `main`, so it is checked out directly instead.
+      # Fetched into the runner's temp directory so it stays out of the reviewed checkout.
+      - name: Fetch the pinned plugin marketplace
+        env:
+          MARKETPLACE_REPO: https://github.com/anthropics/claude-plugins-official.git
+          MARKETPLACE_SHA: d9e78ca5fbf5333a08959c6a0f0ae8cdda83c938 # main, 2026-12-01
+        run: |
+          dir="$RUNNER_TEMP/claude-plugins-official"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth=1 "$MARKETPLACE_REPO" "$MARKETPLACE_SHA"
+          git -C "$dir" checkout -q --detach FETCH_HEAD
+          # Claude Code reserves the name claude-plugins-official for the anthropics GitHub source,
+          # so this local copy is registered under its own name.
+          manifest="$dir/.claude-plugin/marketplace.json"
+          jq '.name = "svbc-pinned-plugins"' "$manifest" > "$manifest.tmp" && mv "$manifest.tmp" "$manifest"
+
       - name: Run Claude Code Review
         id: claude-review
-        uses: anthropics/claude-code-action@469588f42e6b1e94cd14ad09dccfeaec772ce0fd # v1.0.280
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
-          plugins: 'code-review@claude-code-plugins'
+          plugin_marketplaces: '${{ runner.temp }}/claude-plugins-official'
+          plugins: 'code-review@svbc-pinned-plugins'
           prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
           claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md

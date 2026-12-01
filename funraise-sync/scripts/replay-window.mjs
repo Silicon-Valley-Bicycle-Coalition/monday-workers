@@ -62,7 +62,7 @@ function d1Rows(sql) {
   const args = ['wrangler', 'd1', 'execute', database, '--remote', '--json', '--command', sql];
   if (sourceEnv === 'sandbox') args.push('--env', 'sandbox');
   try {
-    const out = execFileSync('npx', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: join(HERE, '..') });
+    const out = execFileSync('pnpm', ['exec', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: join(HERE, '..') });
     return JSON.parse(out)[0].results;
   } catch (err) {
     console.error(`replay-window: could not read ${database}: ${describeWranglerFailure(err)}`);

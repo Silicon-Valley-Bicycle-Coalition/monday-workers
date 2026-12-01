@@ -14,6 +14,7 @@ import { errorText } from '../logSafe';
 import { logDebug, messageDisposition } from '../flags';
 import { dryRunLetterDeps, type BatchSkipContext } from '../writeSwitch';
 import { magicLinkUrl } from '../auth/magicLinkUrl';
+import { isPlausibleEmail } from '../email/plausibleEmail';
 import { processOrgStatementSend } from '../orgs/processOrgStatementSend';
 
 export interface ProcessLetterSendBatchDeps {
@@ -117,9 +118,7 @@ async function loadBodyTemplates(deps: ProcessLetterSendBatchDeps): Promise<Lett
     };
   } catch (err) {
     console.error(
-      `member-portal consumer: failed to read the Letter Settings board — using the built-in email copy: ${
-        err instanceof Error ? err.message : String(err)
-      }`
+      `member-portal consumer: failed to read the Letter Settings board — using the built-in email copy: ${errorText(err)}`
     );
     return { byLocale: {} };
   }
@@ -163,12 +162,14 @@ async function processOne(sendId: number, deps: ProcessLetterSendBatchDeps, temp
   }
 
   const contact = await deps.monday.getDonorContactInfo(row.donorItemId);
-  if (contact.email.trim().length === 0) {
-    // No email on file in Monday — sending to '' would fail every attempt, burning the full
-    // retry budget into the DLQ while the row stays 'queued' and gets re-enqueued on every
-    // subsequent button click (see triggerLetterSend's requeue-on-'skipped' handling). Not a
-    // transient failure, so skip rather than retry.
-    console.error(`member-portal consumer: no email on file for donor "${row.donorItemId}" — skipping letter send`);
+  const recipient = contact.email.trim();
+  if (!isPlausibleEmail(recipient)) {
+    // No email on file in Monday, or something that isn't an address — sending would fail every
+    // attempt, burning the full retry budget into the DLQ while the row stays 'queued' and gets
+    // re-enqueued on every subsequent button click (see triggerLetterSend's requeue-on-'skipped'
+    // handling). Not a transient failure, so skip rather than retry. The value isn't logged.
+    const why = recipient === '' ? 'no email' : 'no usable email address';
+    console.error(`member-portal consumer: ${why} on file for donor "${row.donorItemId}" — skipping letter send`);
     await deps.store.markSkipped(row.id, deps.now().toISOString());
     return;
   }
@@ -210,7 +211,7 @@ async function processOne(sendId: number, deps: ProcessLetterSendBatchDeps, temp
 
   try {
     await deps.emailSender.sendLetterReadyEmail({
-      to: contact.email,
+      to: recipient,
       donorName: contact.name,
       year: row.year,
       loginUrl,
@@ -225,9 +226,7 @@ async function processOne(sendId: number, deps: ProcessLetterSendBatchDeps, temp
       await deps.store.releaseClaim(row.id);
     } catch (releaseErr) {
       console.error(
-        `member-portal consumer: letter send ${row.id} failed and its claim could not be released (row stays 'sending' — requeue by hand): ${
-          releaseErr instanceof Error ? releaseErr.message : String(releaseErr)
-        }`
+        `member-portal consumer: letter send ${row.id} failed and its claim could not be released (row stays 'sending' — requeue by hand): ${errorText(releaseErr)}`
       );
     }
     throw sendErr;
@@ -239,9 +238,7 @@ async function processOne(sendId: number, deps: ProcessLetterSendBatchDeps, temp
     // The email is out; the row stays 'sending', which already blocks any resend. Retrying would
     // accomplish nothing, so log and let the message ack.
     console.error(
-      `member-portal consumer: letter send ${row.id} was emailed but not marked sent (row stays 'sending'): ${
-        err instanceof Error ? err.message : String(err)
-      }`
+      `member-portal consumer: letter send ${row.id} was emailed but not marked sent (row stays 'sending'): ${errorText(err)}`
     );
   }
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { consumeChangeQueueBatch, processChangeQueueBatch } from './processBatch';
+import { consumeChangeQueueBatch, invalidRowReason, processChangeQueueBatch } from './processBatch';
 import type { WriteMode, WriteStamp } from '../flags';
 import { MEMBER_PORTAL_PII_KEYS, type BatchSkipContext } from '../writeSwitch';
 import type { ChangeRequestStore, ChangeRequestRow } from '../db/changeRequests';
@@ -8,7 +8,7 @@ import type { Config } from '../types';
 
 const row: ChangeRequestRow = {
   id: 42,
-  donorItemId: 'donor-1',
+  donorItemId: '1001',
   donorName: 'Jane Example',
   field: 'address',
   oldValue: '1 Old St',
@@ -22,7 +22,7 @@ const row: ChangeRequestRow = {
 const config: Config = {
   monday: { apiUrl: 'x', donorsBoardId: 1, donationsBoardId: 2, organizationsBoardId: 3, volunteersBoardId: null, columns: {} as never },
   email: { fromAddress: 'a@example.org', fromName: 'Test', logoUrl: 'https://example.org/email/logo.png' },
-  auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, portalBaseUrl: 'https://portal.example.org' },
+  auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, emailSessionTtlHours: 1, portalBaseUrl: 'https://portal.example.org' },
   rateLimit: { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, codeFailuresPerAddressDaily: 10, attemptRetentionHours: 24 },
   taxLetter: {
     orgLegalName: 'SVBC',
@@ -120,7 +120,7 @@ describe('processChangeQueueBatch', () => {
       expect.objectContaining({
         boardId: config.changeRequests.boardId,
         itemName: 'Address change — Jane Example (#42)',
-        donorItemId: 'donor-1',
+        donorItemId: '1001',
         fieldLabel: 'Address',
         oldValue: '1 Old St',
         newValue: '2 New Ave',
@@ -251,6 +251,31 @@ describe('processChangeQueueBatch', () => {
     const message = makeMessage(999);
     await processChangeQueueBatch([message], { store: fakeStore(null), monday: fakeMonday(), config });
     expect(message.retry).toHaveBeenCalled();
+  });
+
+  // A compromised reader could write any D1 row; the writer re-checks what the reader checked.
+  it.each([
+    ['an unknown field', { field: 'website' as never }],
+    ['a donor id that is not a Monday item id', { donorItemId: '1001 OR 1=1' }],
+    ['an empty new value', { newValue: '' }],
+    ['an untrimmed new value', { newValue: ' 2 New Ave' }],
+    ['a new value over the reader limit', { newValue: 'x'.repeat(501) }],
+    ['a preference value the form never offers', { field: 'emailOptOut' as const, newValue: 'Subscribed to everything' }],
+    ['an oversized donor name', { donorName: 'x'.repeat(256) }],
+  ])('writes nothing for a row with %s, and retries it into the DLQ', async (_label, patch) => {
+    const monday = fakeMonday();
+    const store = fakeStore({ ...row, ...patch });
+    const message = makeMessage(42);
+    await processChangeQueueBatch([message], { store, monday, config });
+    expect(monday.findChangeRequestItem).not.toHaveBeenCalled();
+    expect(monday.createChangeRequestItem).not.toHaveBeenCalled();
+    expect(store.markWritten).not.toHaveBeenCalled();
+    expect(message.ack).not.toHaveBeenCalled();
+    expect(message.retry).toHaveBeenCalled();
+  });
+
+  it('accepts a canonical preference value', async () => {
+    expect(invalidRowReason({ ...row, field: 'doNotMail', newValue: 'Do not mail' })).toBeNull();
   });
 });
 
@@ -424,7 +449,7 @@ describe('processChangeQueueBatch — communication preferences (applied, not le
     const store = fakeStore(prefRow(field, value));
     const message = makeMessage(42);
     await processChangeQueueBatch([message], { store, monday, config: prefConfig });
-    expect(monday.setDonorCheckbox).toHaveBeenCalledWith({ itemId: 'donor-1', columnId, checked });
+    expect(monday.setDonorCheckbox).toHaveBeenCalledWith({ itemId: '1001', columnId, checked });
     expect(loggedLabel(monday)).toBe(label);
     expect(store.markWritten).toHaveBeenCalled();
     expect(message.ack).toHaveBeenCalled();

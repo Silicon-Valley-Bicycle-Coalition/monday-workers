@@ -66,7 +66,7 @@ const validConfig = {
     },
   },
   email: { fromAddress: 'login@example.org', fromName: 'Test Portal', logoUrl: 'https://example.org/email/logo.png' },
-  auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, portalBaseUrl: 'https://example.org' },
+  auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, emailSessionTtlHours: 1, portalBaseUrl: 'https://example.org' },
   rateLimit: { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, codeFailuresPerAddressDaily: 10, attemptRetentionHours: 24 },
   taxLetter: {
     orgLegalName: 'Silicon Valley Bicycle Coalition',
@@ -236,6 +236,15 @@ describe('validateConfig', () => {
     const { portalBaseUrl, ...rest } = validConfig.auth;
     const broken = { ...validConfig, auth: rest };
     expect(() => validateConfig(broken)).toThrow(/portalBaseUrl/);
+  });
+
+  it.each([undefined, 0, -1, '1', Number.NaN])('rejects auth.emailSessionTtlHours = %s', (value) => {
+    const cfg = { ...validConfig, auth: { ...validConfig.auth, emailSessionTtlHours: value } };
+    expect(() => validateConfig(cfg)).toThrow('auth.emailSessionTtlHours');
+  });
+
+  it('accepts auth.emailSessionTtlHours = 1', () => {
+    expect(validateConfig({ ...validConfig, auth: { ...validConfig.auth, emailSessionTtlHours: 1 } }).auth.emailSessionTtlHours).toBe(1);
   });
 
   it('throws when auth.letterLinkTtlHours is missing', () => {

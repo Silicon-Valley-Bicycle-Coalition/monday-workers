@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { configFor, environmentOf, type EnvironmentBindings } from './environment';
 import { CloudflareEmailSender } from './email/cloudflareEmail';
 import { sandboxEmailBinding } from './email/sandboxBinding';
-import { InvalidWebhookPayloadError, parseFeedbackWebhookPayload } from './webhook';
+import { InvalidWebhookPayloadError, parseFeedbackWebhookPayload, payloadShape } from './webhook';
 import { timingSafeEqual } from './timingSafeEqual';
 import { checkRequestRateLimit } from './rateLimit';
 import { writeSendStatus } from './sendStatus';
@@ -80,6 +80,9 @@ app.post('/webhook/bp-feedback', async (c) => {
     payload = parseFeedbackWebhookPayload(body);
   } catch (error) {
     if (error instanceof InvalidWebhookPayloadError) {
+      // monday records only "bad request" for a failed run, so the shape that was refused goes
+      // here: a recipe that sends an unexpected body is otherwise invisible until an email is missed.
+      console.warn(JSON.stringify({ event: 'bp-feedback-bad-payload', worker: WORKER, reason: error.message, ...payloadShape(body) }));
       return c.text(`bad request: ${error.message}`, 400);
     }
     throw error;

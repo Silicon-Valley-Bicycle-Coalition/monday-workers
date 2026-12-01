@@ -1,6 +1,7 @@
 import type { FunraiseSubscription } from '../funraise/client';
 import type { SubscriptionsPollConfig } from '../types';
 import { toISODate } from '../util/isoDate';
+import { spreadsheetSafe } from '../util/spreadsheetSafe';
 
 export interface MappedSubscription {
   columnValues: Record<string, unknown>;
@@ -61,7 +62,7 @@ export function mapSubscriptionToColumns(row: FunraiseSubscription, poll: Subscr
 
   if (columns.designation) {
     const formName = row.form?.name;
-    if (typeof formName === 'string' && formName !== '') columnValues[columns.designation] = formName;
+    if (typeof formName === 'string' && formName !== '') columnValues[columns.designation] = spreadsheetSafe(formName);
   }
 
   const companyName = row.companyMatch?.companyName;
@@ -70,7 +71,7 @@ export function mapSubscriptionToColumns(row: FunraiseSubscription, poll: Subscr
     columnValues[columns.companyMatch] = hasMatch ? { checked: 'true' } : {};
   }
   if (columns.matchEmployer) {
-    columnValues[columns.matchEmployer] = hasMatch ? companyName : '';
+    columnValues[columns.matchEmployer] = hasMatch ? spreadsheetSafe(companyName) : '';
   }
 
   return { columnValues, warnings };
@@ -78,8 +79,8 @@ export function mapSubscriptionToColumns(row: FunraiseSubscription, poll: Subscr
 
 /** Funraise's own name for the subscription, or a readable fallback. */
 export function subscriptionItemName(row: FunraiseSubscription): string {
-  if (typeof row.name === 'string' && row.name !== '') return row.name;
+  if (typeof row.name === 'string' && row.name !== '') return spreadsheetSafe(row.name);
   const supporterName = row.supporter && typeof row.supporter.name === 'string' ? row.supporter.name : null;
-  if (supporterName) return row.frequency ? `${supporterName} - ${row.frequency}` : supporterName;
+  if (supporterName) return spreadsheetSafe(row.frequency ? `${supporterName} - ${row.frequency}` : supporterName);
   return `Funraise subscription ${idString(row.id)}`;
 }

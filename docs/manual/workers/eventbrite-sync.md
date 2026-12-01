@@ -80,7 +80,7 @@ Ids live in `config/svbc.json` (production) and `config/sandbox.json`.
 | People | Personal Email (match), First Name, Last Name (new people only) | Read; create |
 | Events | Eventbrite ID, Date, End, Venue, Address, City, Program, Event Status, Source, URL, Send event email link (`attendeeSync.events`) | Write |
 | Event Registrations | Eventbrite Attendee ID, Attendee Name, Attendee Email, Attendee Phone, First Name, Attendance, Source, Role, Event, Attendee (People link), Class Date, Class Day, Class Location, Home Zip, Home County, Registrants link (`attendeeSync.registrations`) | Write |
-| Volunteers | Event, Eventbrite Listing, Eventbrite Attendee ID, Attendee Name, Attendee Email, Shift, Phone Number, Shift Time, Job, Date, Status, Historical, Volunteer | Write |
+| Volunteers | Event, Eventbrite Listing, Eventbrite Attendee ID, Attendee Name, Attendee Email, Shift, Phone Number, Shift Time, Hours (once, when blank), Job, Date, Status, Historical, Volunteer | Write |
 | Bike Education Lifecycle Tracker | CRM Event, Date, Status, Funder; Registered, Checked in Attendees, No-shows (`attendeeSync.tracker`) | Read; write the last three |
 | Pledge to Ride | The columns in `pledge.columns`: attendee id, year, status, date, email, Details, zip, County, consent, Other Answers and the pledge's own answers | Write (creates missing labels) |
 
@@ -160,9 +160,9 @@ After a long `hold`, the missed-order check's 26-hour window won't cover the gap
 Useful D1 queries:
 
 ```sh
-npx wrangler d1 execute svbc-eventbrite-sync --remote --command \
+pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote --command \
   "select order_id, event_id, error, received_at from orders where error like 'dead-lettered%'"
-npx wrangler d1 execute svbc-eventbrite-sync --remote --command \
+pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote --command \
   "select status, count(*) from orders where event_id = '<id>' group by status"
 ```
 
@@ -179,6 +179,7 @@ sandbox `--worker-url` (the script refuses a mismatch).
 | `backfill-send-links.mjs` | Write the Send event email link on events the Worker won't process again | `MONDAY_API_TOKEN=… node scripts/backfill-send-links.mjs --dry-run` |
 | `backfill-registrants-link.mjs` | Fill the Registrants link on older registrations | `MONDAY_API_TOKEN=… node scripts/backfill-registrants-link.mjs --dry-run` |
 | `backfill-volunteers.mjs` | Move Role = Volunteer registrations to the Volunteers board (dry run by default) | `MONDAY_API_TOKEN=… node scripts/backfill-volunteers.mjs [--apply] [--env sandbox]` |
+| `backfill-volunteer-hours.mjs` | Fill Hours on past Completed volunteer sign-ups whose Hours is blank (#182; dry run by default). Cancel duplicate registrations in Eventbrite first | `MONDAY_API_TOKEN=… EVENTBRITE_PRIVATE_TOKEN=… node scripts/backfill-volunteer-hours.mjs [--apply] [--env sandbox] [--limit <n>]` |
 | `setup-volunteers-board.mjs` | Create missing Volunteers columns (the Send event email mirror included), the Shift Lead columns on Events, and the "Recent events" and "Upcoming by event" views; prints config ids | `MONDAY_API_TOKEN=… node scripts/setup-volunteers-board.mjs --board <id> --events-board <id> --people-boards <people id>,<people historical id> [--apply]` |
 | `setup-pledge-board.mjs` | Create the private Pledge to Ride board; prints config. Subscribe the integration user and `monday-backup`'s user | `MONDAY_API_TOKEN=… node scripts/setup-pledge-board.mjs --workspace <id> [--subscribe <userId>] [--apply]` |
 | `pledge-event-config.mjs` | Each year, on the **draft** Pledge to Ride event; paste the output into config and deploy before publishing | `EVENTBRITE_PRIVATE_TOKEN=… node scripts/pledge-event-config.mjs --event-id <id> --year <n>` |
@@ -220,12 +221,12 @@ Gotchas:
 Test and deploy from `eventbrite-sync/`:
 
 ```sh
-npm test
-npm run typecheck
-npm run deploy
-npm run deploy:sandbox
-npx wrangler d1 migrations apply svbc-eventbrite-sync --remote
-npx wrangler d1 migrations apply svbc-eventbrite-sync-sandbox --remote --env sandbox
+pnpm test
+pnpm run typecheck
+pnpm run deploy
+pnpm run deploy:sandbox
+pnpm exec wrangler d1 migrations apply svbc-eventbrite-sync --remote
+pnpm exec wrangler d1 migrations apply svbc-eventbrite-sync-sandbox --remote --env sandbox
 ```
 
 When turning on employer answers in an environment, deploy `impact-attribution` (with its

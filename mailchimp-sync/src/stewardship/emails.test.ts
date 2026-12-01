@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { renderStewardshipEmail, type EmailValues, type StageKey } from './emails';
+import { renderStewardshipEmail } from './copy';
+import type { EmailValues, StageKey } from './emails';
 
 const STAGES: { stage: StageKey; subject: string; campaign: string }[] = [
   { stage: 'welcomeDayAfter', subject: 'You’re Making a Difference—Welcome to SVBC!', campaign: 'new-member-welcome-1' },
@@ -7,6 +8,7 @@ const STAGES: { stage: StageKey; subject: string; campaign: string }[] = [
   { stage: 'renewal3Weeks', subject: 'Your Continued Support Makes Safer Streets Possible', campaign: 'membership-renewal-3wk' },
   { stage: 'renewal1Week', subject: 'Renew Your Support. Move Our Mission Forward.', campaign: 'membership-renewal-1wk' },
   { stage: 'renewalDayOf', subject: 'Today, Your Support Moves Us Forward', campaign: 'membership-renewal-dayof' },
+  { stage: 'lapsed', subject: 'We Miss You on the Road—Renew Your Support of SVBC', campaign: 'membership-lapsed' },
 ];
 
 const UNSUBSCRIBE = 'https://email.bikesiliconvalley.org/stewardship/unsubscribe?t=abc123';
@@ -120,6 +122,22 @@ describe('merge values', () => {
     const email = renderStewardshipEmail(stage, values);
     expect(email.html).toContain('Aug 12, 2026');
     expect(email.text).toContain('Aug 12, 2026');
+  });
+
+  it('names the end date and last gift in the lapsed email, in the body and the preheader', () => {
+    const email = renderStewardshipEmail('lapsed', { ...values, memberUntil: 'Dec 1, 2026' });
+    expect(email.html).toContain('ended on <strong>Dec 1, 2026</strong>');
+    expect(email.html).toContain('Your last gift of <strong>$50.00</strong>');
+    expect(email.html).toContain('Your SVBC membership ended on Dec 1, 2026. Renew today to keep safer streets moving forward.');
+    expect(email.html).toContain('Already renewed?');
+    expect(email.html).toContain('utm_campaign=membership-lapsed');
+    expect(email.html).not.toContain('utm_campaign=membership-renewal');
+  });
+
+  it('escapes a < in the first name of the lapsed email', () => {
+    const email = renderStewardshipEmail('lapsed', { ...values, firstName: 'A<b>' });
+    expect(email.html).toContain('Dear A&lt;b&gt;,');
+    expect(email.html).not.toContain('A<b>');
   });
 
   it('escapes the unsubscribe URL attribute', () => {

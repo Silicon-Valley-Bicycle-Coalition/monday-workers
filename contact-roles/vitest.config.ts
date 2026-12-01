@@ -3,7 +3,7 @@ import { configDefaults, defineConfig, defineProject } from 'vitest/config';
 
 export default defineConfig(
   defineProject({
-    // scripts/*.test.mjs are node:test files, run by `npm run test:scripts`.
+    // scripts/*.test.mjs are node:test files, run by `pnpm run test:scripts`.
     test: { exclude: [...configDefaults.exclude, 'scripts/**'] },
     plugins: [
       cloudflareTest({

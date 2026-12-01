@@ -12,6 +12,9 @@ export interface WriteOptions {
 
 export interface MondayClient {
   findItemByColumnValue(boardId: number, columnId: string, value: string): Promise<MondayItem | null>;
+  // Every item whose columns all hold the given values (items_page_by_column_values; `name` is the
+  // item name), with the requested columns as getItems reads them.
+  findItemsByColumnValues(boardId: number, match: { columnId: string; value: string }[], columnIds: string[]): Promise<MondayItemColumns[]>;
   createItem(boardId: number, itemName: string, columnValues: Record<string, unknown>, options?: WriteOptions): Promise<MondayItem>;
   changeColumnValues(boardId: number, itemId: string, columnValues: Record<string, unknown>, options?: WriteOptions): Promise<void>;
   // Item names, state, and the `text` (blank -> '') and raw stored `value` (JSON string, or null when
@@ -119,6 +122,27 @@ export class HttpMondayClient implements MondayClient {
     );
     const items = data.items_page_by_column_values.items;
     return items.length > 0 ? (items[0] as MondayItem) : null;
+  }
+
+  async findItemsByColumnValues(boardId: number, match: { columnId: string; value: string }[], columnIds: string[]): Promise<MondayItemColumns[]> {
+    type Page = { cursor: string | null; items: RawItem[] };
+    const fields = `cursor items { ${ITEM_FIELDS} }`;
+    const columns = match.map(({ columnId, value }) => ({ column_id: columnId, column_values: [value] }));
+    const result: MondayItemColumns[] = [];
+    let page = (await this.transport.request<{ items_page_by_column_values: Page }>(
+      `query ($boardId: ID!, $columns: [ItemsPageByColumnValuesQuery!]!, $columnIds: [String!]) {
+        items_page_by_column_values(board_id: $boardId, columns: $columns, limit: 500) { ${fields} }
+      }`,
+      { boardId, columns, columnIds }
+    )).items_page_by_column_values;
+    for (;;) {
+      result.push(...page.items.map(toItemColumns));
+      if (page.cursor === null) return result;
+      page = (await this.transport.request<{ next_items_page: Page }>(
+        `query ($cursor: String!, $columnIds: [String!]) { next_items_page(cursor: $cursor, limit: 500) { ${fields} } }`,
+        { cursor: page.cursor, columnIds }
+      )).next_items_page;
+    }
   }
 
   async createItem(boardId: number, itemName: string, columnValues: Record<string, unknown>, options: WriteOptions = {}): Promise<MondayItem> {

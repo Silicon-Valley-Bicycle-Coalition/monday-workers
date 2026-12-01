@@ -4,7 +4,7 @@ import type { MondayTokenSource } from './monday/graphql';
 // Workers runtime and can be shared with the Node restore CLI (scripts/restore.ts).
 //
 // Bindings (D1, etc.) come from the generated Cloudflare.Env
-// (`npm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
+// (`pnpm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
 // only secrets and MONDAY_AUTH are declared here. MONDAY_AUTH is generated as an untyped Service,
 // so it is omitted and restated as the broker's RPC shape.
 export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH'> {

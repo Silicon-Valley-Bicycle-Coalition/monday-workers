@@ -166,6 +166,20 @@ describe('processOrgStatementSend', () => {
     vi.restoreAllMocks();
   });
 
+  it('marks skipped, without a sign-in token, when the email on file is not an address', async () => {
+    const { monday, store, tokenStore, emailSender, deps } = setup();
+    vi.spyOn(monday, 'getDonorContactInfo').mockResolvedValue({ ...(await monday.getDonorContactInfo('1001')), email: 'Rep (old inbox)' });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await processOrgStatementSend(5, deps);
+
+    expect(store.markSkipped).toHaveBeenCalled();
+    expect(tokenStore.createToken).not.toHaveBeenCalled();
+    expect(emailSender.sendOrgStatementReadyEmail).not.toHaveBeenCalled();
+    expect(error.mock.calls.join('\n')).not.toContain('Rep (old inbox)');
+    vi.restoreAllMocks();
+  });
+
   it("never re-sends a row left 'sending' by an earlier delivery", async () => {
     const { store, emailSender, deps } = setup({ row: { ...queuedRow, status: 'sending' } });
     vi.spyOn(console, 'warn').mockImplementation(() => {});

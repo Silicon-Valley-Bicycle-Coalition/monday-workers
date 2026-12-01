@@ -32,7 +32,9 @@ export async function resolveOrganization(
   const learnedId = await aliasStore.getAlias(companyName);
   if (learnedId) return { status: 'resolved', organizationItemId: learnedId };
 
-  const configAlias = config.benevityImport.organizationAliases[companyName];
+  // Own keys only: the company name comes from the report, and "constructor" must not find Object's.
+  const aliases = config.benevityImport.organizationAliases;
+  const configAlias = Object.prototype.hasOwnProperty.call(aliases, companyName) ? aliases[companyName] : undefined;
   if (configAlias) {
     const aliased = await mondayClient.findItemsByName(boardId, configAlias);
     const aliasedId = exactlyOne(aliased, configAlias);

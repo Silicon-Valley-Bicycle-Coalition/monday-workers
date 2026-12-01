@@ -50,6 +50,7 @@
     "magicLinkTtlMinutes": 15,
     "letterLinkTtlHours": 168,
     "sessionTtlHours": 24,
+    "emailSessionTtlHours": 1,
     "portalBaseUrl": "https://member.sandbox.bikesiliconvalley.org"
   },
   "rateLimit": {

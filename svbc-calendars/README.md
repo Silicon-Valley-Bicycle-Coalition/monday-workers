@@ -65,19 +65,19 @@ source's live consecutive-failure count and last success time, for at-a-glance h
 ```sh
 git clone <this-repo>
 cd svbc-calendars
-npm install
+pnpm install
 ```
 
 ### 2. Authenticate with Cloudflare
 
 ```sh
-npx wrangler login
+pnpm exec wrangler login
 ```
 
 ### 3. Set the Eventbrite token as a secret
 
 ```sh
-npx wrangler secret put EVENTBRITE_TOKEN
+pnpm exec wrangler secret put EVENTBRITE_TOKEN
 ```
 
 Paste the **Private token** from Eventbrite when prompted. This is stored encrypted in Cloudflare — it never appears in code or logs.
@@ -85,7 +85,7 @@ Paste the **Private token** from Eventbrite when prompted. This is stored encryp
 ### 4. Set the Slack webhook as a secret
 
 ```sh
-npx wrangler secret put SLACK_WEBHOOK_URL
+pnpm exec wrangler secret put SLACK_WEBHOOK_URL
 ```
 
 Paste a Slack incoming-webhook URL. Used to alert when a calendar source's failure streak first reaches 3.
@@ -102,7 +102,7 @@ was done, kept for forks and for a rebuild from scratch:
 ### 1. ~~Provision the KV namespace~~ Done 2026-09-23
 
 `CALENDAR_KV` is provisioned (id in `wrangler.jsonc`). A separate `sandbox-CALENDAR_KV` namespace
-backs `env.sandbox` (`npm run deploy -- --env sandbox` deploys `svbc-calendars-sandbox` on its
+backs `env.sandbox` (`pnpm run deploy -- --env sandbox` deploys `svbc-calendars-sandbox` on its
 `workers.dev` URL). Unlike the migration Workers' `env.sandbox`, this is a plain staging tier with
 nothing to do with the "inbound only" convention — and it **must keep its explicit `"routes": []`**:
 without it the env inherits the production custom domains, and the first sandbox deploy silently
@@ -126,8 +126,8 @@ set the var. Left empty, the Worker emits no beacon of its own.
 ### 3. ~~Set the secrets~~ Done
 
 ```sh
-npx wrangler secret put EVENTBRITE_TOKEN
-npx wrangler secret put SLACK_WEBHOOK_URL
+pnpm exec wrangler secret put EVENTBRITE_TOKEN
+pnpm exec wrangler secret put SLACK_WEBHOOK_URL
 ```
 
 See "Setup" above for where each value comes from.
@@ -143,7 +143,7 @@ instead of a now-deleted one.
 ### 5. ~~Deploy~~ Done
 
 ```sh
-npx wrangler deploy
+pnpm exec wrangler deploy
 ```
 
 Deploys to both custom domains configured in `wrangler.jsonc`: `events.bikesiliconvalley.org`
@@ -242,11 +242,11 @@ The widget posts its content height to the parent page via `postMessage`, and th
 ## Commands
 
 ```sh
-npm install
-npm test           # vitest run
-npm run dev         # wrangler dev — local Worker at http://localhost:8787
+pnpm install
+pnpm test           # vitest run
+pnpm run dev         # wrangler dev — local Worker at http://localhost:8787
                      # no separate build step — Wrangler transpiles on deploy
-npm run typecheck   # wrangler types && tsc --noEmit
-npm run deploy      # wrangler deploy
-npm run tail        # wrangler tail — stream live Worker logs
+pnpm run typecheck   # wrangler types && tsc --noEmit
+pnpm run deploy      # wrangler deploy
+pnpm run tail        # wrangler tail — stream live Worker logs
 ```

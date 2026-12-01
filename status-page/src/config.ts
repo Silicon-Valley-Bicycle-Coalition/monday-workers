@@ -123,6 +123,15 @@ function sync(raw: unknown, path: string): SyncSpec {
   };
 }
 
+// The Access team domain is where the signing keys are fetched from, so it must be Cloudflare's:
+// https://<team>.cloudflareaccess.com and nothing after it. A typo or an edited config can't then
+// point the key lookup at another host.
+const ACCESS_TEAM_DOMAIN = /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com\/?$/;
+function accessTeamDomain(value: string): string {
+  if (value !== '' && !ACCESS_TEAM_DOMAIN.test(value)) throw new Error('config: access.teamDomain must be https://<team>.cloudflareaccess.com');
+  return value;
+}
+
 export function validateConfig(raw: unknown): StatusConfig {
   const root = obj(raw, 'config');
   const access = obj(root.access, 'access');
@@ -130,7 +139,7 @@ export function validateConfig(raw: unknown): StatusConfig {
   const hidden = obj(root.hiddenWorkers, 'hiddenWorkers');
   return {
     access: {
-      teamDomain: strOrEmpty(access, 'teamDomain', 'access'),
+      teamDomain: accessTeamDomain(strOrEmpty(access, 'teamDomain', 'access')),
       aud: strOrEmpty(access, 'aud', 'access'),
       allowedEmailDomain: str(access, 'allowedEmailDomain', 'access'),
     },

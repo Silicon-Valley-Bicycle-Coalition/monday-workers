@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env as testEnv } from 'cloudflare:test';
-import worker, { stewardshipUnsubscribeApp } from './index';
+import worker, { memberEmailsApi, stewardshipUnsubscribeApp } from './index';
+import { STEWARDSHIP_STAGES } from './stewardship/emails';
 import sandboxConfig from '../config/sandbox.json';
 import { validateConfig } from './config';
 import { unsubscribeToken } from './stewardship/unsubscribe';
@@ -372,10 +373,11 @@ describe('fetch — stewardship unsubscribe', () => {
     expect(await res.text()).toContain('<form method="post"');
   });
 
-  it('is not mounted while config.stewardship is null (production today)', async () => {
+  it('is mounted in production', async () => {
     const token = await unsubscribeToken(SECRET, '42');
     const res = await worker.fetch(new Request(`https://worker.example/stewardship/unsubscribe?t=${token}`), fakeEnv(), {} as ExecutionContext);
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('<form method="post"');
   });
 
   it('stays mounted with stewardship.send false, so delivered links keep working', async () => {
@@ -410,23 +412,110 @@ describe('fetch — stewardship unsubscribe', () => {
       const body = JSON.parse(init.body as string) as { variables: { i: string; v: string } };
       expect(body.variables.i).toBe('42');
       expect(JSON.parse(body.variables.v)).toEqual({ [MEMBER_EMAILS_OFF]: { checked: 'true' } });
+      const row = await testEnv.DB.prepare('SELECT applied_at FROM stewardship_unsubscribes WHERE item_id = ?1').bind('42').first<{ applied_at: string | null }>();
+      expect(row?.applied_at).not.toBeNull();
     } finally {
       vi.unstubAllGlobals();
       log.mockRestore();
     }
   });
 
-  it('holds (503, no Monday call) while the write switch is on hold', async () => {
+  it('serves the staff page and each email preview, with no personal data and noindex', async () => {
+    const index = await worker.fetch(new Request('https://email.example.org/stewardship/emails'), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
+    expect(index.status).toBe(200);
+    expect(index.headers.get('X-Robots-Tag')).toBe('noindex');
+    const html = await index.text();
+    for (const name of ['Welcome: day after', 'Welcome: 3 weeks', 'Renewal: 3 weeks before', 'Renewal: 1 week before', 'Renewal: day of', 'Lapsed: 1 week after']) expect(html).toContain(name);
+    // The lapsed email's rule and preview line, worded from the sandbox config.
+    expect(html).toContain("7 days after Member Until, to people whose Membership Status is Lapsed, who aren't Lifetime");
+    expect(html).toContain('once per membership term. If late, it can still go up to 60 days after Member Until. Only for a Member Until on or after 2026-11-20.');
+    expect(html).toContain('Your SVBC membership ended on [Member Until]. Renew today');
+    const preview = await worker.fetch(new Request('https://email.example.org/stewardship/emails/renewal-day-of'), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
+    expect(preview.status).toBe(200);
+    expect(await preview.text()).toContain('Dear Jordan,');
+    const lapsedPreview = await worker.fetch(new Request('https://email.example.org/stewardship/emails/lapsed'), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
+    expect(await lapsedPreview.text()).toContain('ended on <strong>Nov 20, 2026</strong>');
+    const missing = await worker.fetch(new Request('https://email.example.org/stewardship/emails/nope'), fakeEnv({ ENVIRONMENT: 'sandbox' }), {} as ExecutionContext);
+    expect(missing.status).toBe(404);
+  });
+
+  it('saves the opt-out in D1 and answers unsubscribed, with no Monday call, while the write switch is on hold', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      const res = await worker.fetch(oneClick(await unsubscribeToken(SECRET, '42')), fakeEnv({ ENVIRONMENT: 'sandbox', FLAGS: flags('hold') }), {} as ExecutionContext);
-      expect(res.status).toBe(503);
+      const res = await worker.fetch(oneClick(await unsubscribeToken(SECRET, '4242')), fakeEnv({ ENVIRONMENT: 'sandbox', FLAGS: flags('hold') }), {} as ExecutionContext);
+      expect(res.status).toBe(200);
       expect(fetchMock).not.toHaveBeenCalled();
+      const row = await testEnv.DB.prepare('SELECT applied_at FROM stewardship_unsubscribes WHERE item_id = ?1').bind('4242').first<{ applied_at: string | null }>();
+      expect(row).toEqual({ applied_at: null });
     } finally {
       vi.unstubAllGlobals();
       warn.mockRestore();
+    }
+  });
+});
+
+describe('MemberEmails entrypoint (memberEmailsApi)', () => {
+  const SECRET = 'test-unsubscribe-secret';
+  const sandbox = () => memberEmailsApi(validateConfig(sandboxConfig), fakeEnv({ ENVIRONMENT: 'sandbox' }));
+
+  it('verify returns the item id of a token the unsubscribe links carry', async () => {
+    expect(await sandbox().verify(await unsubscribeToken(SECRET, '42'))).toBe('42');
+  });
+
+  it('verify is null for an altered token, another secret, or no secret', async () => {
+    const token = await unsubscribeToken(SECRET, '42');
+    expect(await sandbox().verify(`43${token.slice(2)}`)).toBeNull();
+    expect(await sandbox().verify(await unsubscribeToken('other', '42'))).toBeNull();
+    const noSecret = memberEmailsApi(validateConfig(sandboxConfig), fakeEnv({ ENVIRONMENT: 'sandbox', STEWARDSHIP_UNSUBSCRIBE_SECRET: '' }));
+    expect(await noSecret.verify(token)).toBeNull();
+  });
+
+  it('verify is null, and the rest refuse, when stewardship is not configured', async () => {
+    const config = validateConfig(sandboxConfig);
+    const api = memberEmailsApi({ ...config, stewardship: null }, fakeEnv({ ENVIRONMENT: 'sandbox' }));
+    expect(await api.verify(await unsubscribeToken(SECRET, '42'))).toBeNull();
+    await expect(api.state('42')).rejects.toThrow('not configured');
+    await expect(api.turnOff('42', null, 'link')).rejects.toThrow('not configured');
+    await expect(api.turnOn('42')).rejects.toThrow('not configured');
+  });
+
+  it.each(['abc', '', '4 2', '42; DROP', '1'.repeat(21)])('refuses %j as an item id', async (id) => {
+    await expect(sandbox().state(id)).rejects.toThrow('item id');
+    await expect(sandbox().turnOff(id, null, 'link')).rejects.toThrow('item id');
+    await expect(sandbox().turnOn(id)).rejects.toThrow('item id');
+  });
+
+  it('turnOff under hold saves the opt-out with its stage and source, and state then reads off', async () => {
+    await testEnv.DB.prepare('DELETE FROM stewardship_unsubscribes').run();
+    const api = memberEmailsApi(validateConfig(sandboxConfig), fakeEnv({ ENVIRONMENT: 'sandbox', FLAGS: flags('hold') }));
+    expect(await api.turnOff('4242', STEWARDSHIP_STAGES[0]!.slug, 'portal')).toBe('saved');
+    const row = await testEnv.DB.prepare('SELECT stage, source, applied_at FROM stewardship_unsubscribes WHERE item_id = ?1').bind('4242').first();
+    expect(row).toEqual({ stage: STEWARDSHIP_STAGES[0]!.key, source: 'portal', applied_at: null });
+    expect(await api.state('4242')).toEqual({ off: true });
+    expect(await api.turnOn('4242')).toBe('held');
+  });
+
+  it('an unknown stage slug is recorded as no stage', async () => {
+    await testEnv.DB.prepare('DELETE FROM stewardship_unsubscribes').run();
+    const api = memberEmailsApi(validateConfig(sandboxConfig), fakeEnv({ ENVIRONMENT: 'sandbox', FLAGS: flags('hold') }));
+    await api.turnOff('4243', 'not-an-email', 'link');
+    expect(await testEnv.DB.prepare('SELECT stage, source FROM stewardship_unsubscribes WHERE item_id = ?1').bind('4243').first()).toEqual({ stage: null, source: 'link' });
+  });
+});
+
+describe('memberEmailsApi: reading the setting does not keep a page waiting', () => {
+  it('asks Monday once, with no retry', async () => {
+    await testEnv.DB.prepare('DELETE FROM stewardship_unsubscribes').run();
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('network down'));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const api = memberEmailsApi(validateConfig(sandboxConfig), fakeEnv({ ENVIRONMENT: 'sandbox' }));
+      await expect(api.state('4244')).rejects.toThrow();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

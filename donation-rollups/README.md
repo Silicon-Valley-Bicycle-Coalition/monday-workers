@@ -7,7 +7,7 @@ since 2026-10-28 (4fe2c97, [GL!251](https://gitlab.com/silicon-valley-bicycle-co
 `salesforce-import`'s production load (1526652; Donor Roll Call board added 2026-11-02, fdba786);
 this repo doesn't record a production deploy yet. The sandbox is one workspace (CRM Sandbox v4) since 2026-11-11; every Worker's `config/sandbox.json` names the v4 boards. Older history follows.
 **Running as `svbc-donation-rollups-sandbox` since the 2026-09-20 move onto the sandbox
-environment** (`npm run deploy:sandbox`; own D1 `svbc-donation-rollups-sandbox`, queues
+environment** (`pnpm run deploy:sandbox`; own D1 `svbc-donation-rollups-sandbox`, queues
 `donation-rollups-recompute-sandbox` and `-sandbox-dlq`, secrets under `--env sandbox`; the
 production name `svbc-donation-rollups` is retired until cutover — sandbox design §9). The move:
 D1 created and migrations 0001–0007 applied, every table copied from `svbc-donation-rollups` with
@@ -141,8 +141,8 @@ maximum — a safety net if delivery is ever paused or the consumer breaks), mai
 1-day retention and been dropped before its retry):
 
 ```sh
-npx wrangler queues update donation-rollups-recompute-dlq --message-retention-period-secs 1209600
-npx wrangler queues update donation-rollups-recompute --message-retention-period-secs 345600
+pnpm exec wrangler queues update donation-rollups-recompute-dlq --message-retention-period-secs 1209600
+pnpm exec wrangler queues update donation-rollups-recompute --message-retention-period-secs 345600
 ```
 
 **Why one flood writes 100k+ rows.** Nothing else wrote to D1 on either day (every 09-03/09-09
@@ -295,7 +295,7 @@ Two things worth knowing from this exercise:
   against the board's `activity_logs` for the same minute. It works with the local wrangler
   OAuth token (the Workers Observability log API does not — that token lacks the
   `workers_observability` scope, and `wrangler tail` is live-only). For a live check, run
-  `npx wrangler tail` while creating one throwaway item, confirm the `POST /webhooks/monday/donations`
+  `pnpm exec wrangler tail` while creating one throwaway item, confirm the `POST /webhooks/monday/donations`
   and the queue invocation, then check `pending_recomputes` **before** cleaning up.
 
 ## The ask
@@ -815,7 +815,7 @@ paid sponsorship gifts (substitute the configured `giftTypes` plus `inKindGiftTy
 `--env sandbox`):
 
 ```sh
-npx wrangler d1 execute svbc-donation-rollups --remote --command \
+pnpm exec wrangler d1 execute svbc-donation-rollups --remote --command \
   "SELECT owner_board_id, gift_type, COUNT(*) AS n FROM gifts WHERE status = 'Received' AND gift_type IN ('Sponsorship', 'In Kind Donation / Sponsorship') GROUP BY owner_board_id, gift_type"
 ```
 
@@ -826,7 +826,7 @@ List them (substitute the configured `giftTypes`; `18437909779` is the productio
 board id):
 
 ```sh
-npx wrangler d1 execute svbc-donation-rollups --remote --command \
+pnpm exec wrangler d1 execute svbc-donation-rollups --remote --command \
   "SELECT monday_item_id, substr(gift_date, 1, 4) AS year, amount_cents FROM gifts WHERE status = 'Received' AND gift_type = 'Sponsorship' AND removed_at IS NULL AND owner_board_id <> '18437909779' ORDER BY monday_item_id"
 ```
 
@@ -841,10 +841,10 @@ only); only the Organizations-owned in-kind rows matter for the section.
    deploys the sandbox on merge to `main`, and an unmigrated D1 breaks every consumer message.
 2. Confirm the Item description widget on the production Organizations item view.
 3. Set `donation-rollups:writes` per `docs/runbooks/migration-hold.md` (`scripts/flags.mjs`).
-4. Sandbox: migration 0012 already applied (step 1); `npm run deploy:sandbox`; run
+4. Sandbox: migration 0012 already applied (step 1); `pnpm run deploy:sandbox`; run
    `POST /custodian/run/sponsorships` until `remaining: 0`, then `POST /custodian/run/sweep`
    until done; paste one company's section into a Gmail draft and confirm it stays a table.
-5. Production: the same with `npm run deploy`; then spot-check three
+5. Production: the same with `pnpm run deploy`; then spot-check three
    long-history sponsors against the sponsor history sheet.
 6. Update the staff protocols in `monday-migration`: `reporting-grants-and-sponsorships.md` gets an
    "Answering a sponsor's audit request" part (in-kind sponsorships need Amount filled and the
@@ -913,7 +913,7 @@ still read the column on.
 **Bootstrap.** Before merging the branch that adds this affiliation model, apply migration
 `0007_affiliations.sql` to the remote D1 database **first**:
 `wrangler d1 migrations apply svbc-donation-rollups --remote`. Apply it before the new code is
-deployed — by `npm run deploy`, or on merge once a Workers Builds connection exists (none does as of
+deployed — by `pnpm run deploy`, or on merge once a Workers Builds connection exists (none does as of
 2026-09-28; root README, "Deploys") — because the consumer's `refreshFacts` names the `acting_for_item_id` column unconditionally (phase 1 or
 not) — an unmigrated remote D1 breaks every consumer message the moment the new build goes live,
 not just the affiliation-specific ones. Once the migration is applied,
@@ -1134,7 +1134,7 @@ rows can differ from what a live run would write.
    run adds as **Mailing Address**; without it, the optional `address` and `doNotMail` ids under
    `people` and `organizations` aren't read. `"rollCall": null` (or omitted) turns the duty off.
 3. **Deploy order: apply migrations `0011` and `0013` to the remote D1 BEFORE deploying** a build that carries
-   the duty (`npx wrangler d1 migrations apply <db> --remote`), or the nightly run fails on the
+   the duty (`pnpm exec wrangler d1 migrations apply <db> --remote`), or the nightly run fails on the
    missing `roll_call_credits` table or its `recognition_fiscal_year` column. Then set the write switch `on` and trigger a first run
    with `POST /custodian/run/rollcall`.
 
@@ -1331,16 +1331,16 @@ writes back what this clears. Disable the old boards' webhooks (or delete the ol
 
 ```sh
 # 1. Export, to somewhere outside the repo (it holds donor amounts and item ids).
-npx wrangler d1 export svbc-donation-rollups --remote --output <dir>/svbc-donation-rollups.sql
+pnpm exec wrangler d1 export svbc-donation-rollups --remote --output <dir>/svbc-donation-rollups.sql
 
 # 2. Clear every table keyed by an old item id, and the old summary items. -y answers any
 #    wrangler confirmation prompt; unanswered without a TTY, one cancels silently with exit 0.
-npx wrangler d1 execute svbc-donation-rollups --remote -y --command \
+pnpm exec wrangler d1 execute svbc-donation-rollups --remote -y --command \
   "DELETE FROM donation_links; DELETE FROM pending_recomputes; DELETE FROM gifts; DELETE FROM affiliations; DELETE FROM volunteer_activity; DELETE FROM owner_recomputes; DELETE FROM owner_leases; DELETE FROM membership_baseline; DELETE FROM custodian_runs; UPDATE annual_summaries SET monday_item_id = NULL;"
 
 # 3. Check: every column is 0. (One row of subqueries: D1 refuses a UNION ALL this long,
 #    "too many terms in compound SELECT".)
-npx wrangler d1 execute svbc-donation-rollups --remote --command \
+pnpm exec wrangler d1 execute svbc-donation-rollups --remote --command \
   "SELECT (SELECT COUNT(*) FROM donation_links) AS donation_links, (SELECT COUNT(*) FROM pending_recomputes) AS pending_recomputes, (SELECT COUNT(*) FROM gifts) AS gifts, (SELECT COUNT(*) FROM affiliations) AS affiliations, (SELECT COUNT(*) FROM volunteer_activity) AS volunteer_activity, (SELECT COUNT(*) FROM owner_recomputes) AS owner_recomputes, (SELECT COUNT(*) FROM owner_leases) AS owner_leases, (SELECT COUNT(*) FROM membership_baseline) AS membership_baseline, (SELECT COUNT(*) FROM custodian_runs) AS custodian_runs, (SELECT COUNT(*) FROM annual_summaries WHERE monday_item_id IS NOT NULL) AS summaries_with_an_item"
 ```
 
@@ -1370,12 +1370,12 @@ check read 0. Not yet run against a deployed D1.
 ## Sandbox environment — inbound only, no outbound data
 
 This Worker has a permanent `sandbox` Wrangler environment (`wrangler.jsonc` `env.sandbox`):
-`npm run deploy:sandbox` deploys `svbc-donation-rollups-sandbox` against the CRM Sandbox
+`pnpm run deploy:sandbox` deploys `svbc-donation-rollups-sandbox` against the CRM Sandbox
 boards in `config/sandbox.json`, chosen at request time by the `ENVIRONMENT` var
 (`src/environment.ts`). It has its own D1 (`svbc-donation-rollups-sandbox`), queues
 (`donation-rollups-recompute-sandbox` and `-sandbox-dlq`, consumed by the same handler — see
 `isDeadLetterBatch` in `src/index.ts`), and secrets (`wrangler secret put … --env sandbox`);
-it shares nothing with the production-named Worker. Local development against the sandbox uses `npm run dev:sandbox`; `npm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. This Worker writes only to Monday, so
+it shares nothing with the production-named Worker. Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. This Worker writes only to Monday, so
 there is no outbound sink to lock — the split exists so the sandbox and production deployments
 can coexist after cutover. `config/split.test.ts` fails if any of the 60-odd sandbox column ids
 appears in `config/svbc.json` or if `env.sandbox` shares a resource with the top level. The
@@ -1384,12 +1384,12 @@ four operator scripts that read config (`setup-webhooks.mjs`, `bootstrap-links.m
 `--config config/sandbox.json`. Design:
 `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`; the move of the existing
 deployment onto this environment is its §9, run once from the runbook in the step 2 plan.
-`npm run deploy:sandbox` fails until `env.sandbox.d1_databases[0].database_id` in
+`pnpm run deploy:sandbox` fails until `env.sandbox.d1_databases[0].database_id` in
 `wrangler.jsonc` is replaced with the id `wrangler d1 create` prints — see the step 2 plan's
 Task 9.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`npx wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 

@@ -21,6 +21,8 @@ export async function sendStewardshipEmail(
     headers: {
       'List-Unsubscribe': `<${unsubscribeUrl}>`,
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      // No Feedback-ID: Email Service generates that header itself and rejects a send that sets
+      // one (E_VALIDATION_ERROR; REST code 10202). Its header reference lists what a message may set.
     },
   });
 }

@@ -19,6 +19,8 @@ export default defineConfig(async () => {
           serviceBindings: {
             MONDAY_AUTH: () => new Response('monday-auth is not running in tests', { status: 503 }),
             EMPLOYER_ANSWERS: () => new Response('impact-attribution is not running in tests', { status: 503 }),
+            // NEWSLETTER (mailchimp-sync's PreferenceSync RPC): the same again.
+            NEWSLETTER: () => new Response('mailchimp-sync is not running in tests', { status: 503 }),
           },
         },
       }),

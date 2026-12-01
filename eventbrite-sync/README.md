@@ -263,9 +263,11 @@ request (a column value it won't take, a column, board or item id that doesn't e
 (order, event or attendee) is marked `failed` with the error prefixed `not retried: ` and the
 message is acked. An attendee whose event failed either way is marked `failed` too ("event … failed
 without retry" or "not found in Eventbrite"), rather than re-requesting the event on every retry
-for four days. A rejected token (401/403), Monday's `UserUnauthorizedException` (also its
-answer for a deleted board), rate limits and 5xx still retry, since fixing the secret or the
-config heals the whole backlog. To find those: `… where error like 'not retried%'`. To find
+for four days. An Eventbrite 403 (the token was accepted but refused that one event or order) is
+not retried either. A rejected token (Eventbrite 401, Monday 401/403), Monday's
+`UserUnauthorizedException` (also its answer for a deleted board), rate limits and 5xx still
+retry, since fixing the secret or the config heals the whole backlog. Error text from Monday or
+Eventbrite has email addresses replaced (`src/logSafe.ts`) before it is logged or stored. To find those: `… where error like 'not retried%'`. To find
 dead orders:
 `select order_id, event_id, error, received_at from orders where error like 'dead-lettered%'`.
 Re-drive by re-running `scripts/backfill-orders.mjs` for the affected event once the cause is
@@ -634,7 +636,8 @@ listing's own Events item on create and is never written again), **Eventbrite Li
 **Eventbrite Attendee ID**, **Attendee Name**, **Attendee Email**, **Shift** (the
 attendee's `ticket_class_name`, e.g. "Shift 2"; `ticketTypeColumn`, optional: the placeholder
 writes nothing), **Phone Number** (same rules as Attendee Phone on Event Registrations; `attendeePhoneColumn`,
-optional too), **Shift Time** (`shiftTimeColumn`, optional too; see below), plus the existing Job, Date, Status, Historical and Volunteer (People) link.
+optional too), **Shift Time** (`shiftTimeColumn`, optional too; see below), **Hours** (`hoursColumn`, the board's existing
+Hours, optional too; see below), plus the existing Job, Date, Status, Historical and Volunteer (People) link.
 Status maps Registered to RSVP, Attended to Completed and Canceled (canceled or refunded in
 Eventbrite) to Canceled; staff No-Show, Prospect and Confirmed are kept. A canceled row is kept,
 never deleted, so a count of people must leave out Canceled and count attendee ids, not emails:
@@ -680,6 +683,19 @@ same name and date, which the by-event views show as one section, so this is wha
 fills older rows. The setup script doesn't edit an existing view: add the column by hand. Design:
 [`docs/superpowers/specs/2026-11-24-volunteer-shift-time-design.md`](../docs/superpowers/specs/2026-11-24-volunteer-shift-time-design.md).
 
+**Hours** ([#182](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/182)) is filled once, when a
+sign-up becomes Completed and its Hours is blank: the whole event's scheduled length, since Eventbrite records check-ins
+but not check-outs. The event is every volunteer listing with the same name and Pacific date (each shift is its own
+listing), earliest start to latest end, so a volunteer on one shift is credited the whole event. The sync finds those
+listings by their Events items (same name and Date) and confirms each against Eventbrite (`src/consumer/eventHours.ts`).
+At most `attendeeSync.volunteerHoursCapPerDay` (8) hours for each Pacific day the event spans; a listing with no end
+gets none (`src/mapping/volunteerHours.ts`). Monday is the record: the sync never overwrites Hours already there, a
+staff correction or a 0 included, so Hours carries no read-only marker. Two tickets for one event are credited twice.
+`scripts/backfill-volunteer-hours.mjs` fills past Completed sign-ups the same way (`MONDAY_API_TOKEN` and
+`EVENTBRITE_PRIVATE_TOKEN`; dry run by default, `--apply`, `--env sandbox`, `--limit`, `--pause-ms`), re-reading each
+item's Hours just before writing. Hours feeds the member portal's volunteer totals and organizations' year-end
+statements, so both rise after it runs.
+
 **Completed by event** is production's first tab, the same layout for past events: Completed with an Event,
 newest first. It was Completed hours until 2026-11-24, changed by hand on that board only; the setup script
 doesn't make it, and `salesforce-import`'s configure spec still names the old view.
@@ -695,7 +711,7 @@ sign-ups are Event Registrations rows with Role = Volunteer, and their class ema
 Event Registrations. So a deploy from `main` before the cutover changes nothing. Once all five are
 real and `monday.boards.volunteers` is set, the next deploy switches to the Volunteers board. A
 half-filled set (some real, some placeholder, or real columns with a null board) fails config
-validation loudly, in `npm test` and at load; it never falls back to writing registrations.
+validation loudly, in `pnpm test` and at load; it never falls back to writing registrations.
 
 ### Backfill
 
@@ -712,7 +728,9 @@ Design: [`docs/superpowers/specs/2026-11-05-pledge-to-ride-board-design.md`](../
 **Status:** live in both environments. Production's board is 18439165954 (created 2026-11-09, private,
 backed up); `pledge.events` holds 2026 (1977741403778) and 2025 (1119156359799), both backfilled
 2026-11-20 (IT Requests item 13527993339). 2027 (2004835226130, a draft due to publish 2027-01-15) is configured
-ahead of publishing; its draft has no employer question yet (step 4 below), and its "I see myself as" and
+ahead of publishing. Its employer question (added 2026-11-30, #91) is a dropdown of SVBC's 50 most common employers
+(ranked from People's Employer Name, Affiliations and matching gifts), then Self-employed, Student, Retired, Not working
+and Other, whose follow-up text box is mapped to `employer` too. Its "I see myself as" and
 "Please describe" text questions go to Other Answers. The board matches Eventbrite: 2026 has 2,906 Pledged (352
 `Buyer only`) and 5 Canceled; 2025 has 3,272 Pledged (340 `Buyer only`) and 15 Canceled. The dashboard is
 **Pledge to Ride** (40597968, `/overviews/40597968`), a workspace dashboard whose charts split by Year; its
@@ -801,7 +819,10 @@ confirm**. This Worker only collects: it never writes to Affiliations. Design:
 (issue [GL#127](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/127)); the proposing side is in `../impact-attribution/README.md`.
 
 **Which answers.** A pledge event with a question mapped to `employer` in `pledge.events` uses that
-question (the config script maps wording like "Where do you work?" or "employer"). Otherwise, for any
+question (the config script maps wording like "Where do you work?" or "employer"). A dropdown answer reads as
+its label in the event's `choices` (fixed choices are labelled with words impact-attribution's `ignore` list
+drops, such as "Retired" and "Not employed"), and a choice labelled `Other` is skipped so the typed answer to its
+follow-up, mapped to `employer` as well, is read. Otherwise, for any
 event, the first answered `text` question worded like `EMPLOYER_QUESTION` in `src/mapping/employer.ts`
 (employer, where do you work, company you work, a question worded just "Company" as on the Bike to the Future forms, and Spanish equivalents), skipping a pledge event's
 `ignoreQuestions` (staff list a question there to mean "don't read it"); no per-event config. "Company
@@ -849,8 +870,8 @@ missing `employerAnswers` block is refused as `disabled`, so nothing is recorded
 **Operator steps.** In order, sandbox first:
 
 1. `impact-attribution`: apply migration `0003_employer_answers.sql`
-   (`npx wrangler d1 migrations apply svbc-impact-attribution-sandbox --remote --env sandbox`; production
-   at its rollout) and deploy it (`npm run deploy:sandbox`) **before** deploying this Worker's sandbox, so the
+   (`pnpm exec wrangler d1 migrations apply svbc-impact-attribution-sandbox --remote --env sandbox`; production
+   at its rollout) and deploy it (`pnpm run deploy:sandbox`) **before** deploying this Worker's sandbox, so the
    binding resolves.
 2. Run the pre-enable checklist above for sandbox, then set `employerAnswers.enabled` to `true` in `config/sandbox.json`, deploy `eventbrite-sync` sandbox,
    and replay one past event: `node scripts/backfill-attendees.mjs --env sandbox --event-id <id> --worker-url …`.
@@ -859,6 +880,57 @@ missing `employerAnswers` block is refused as `disabled`, so nothing is recorded
 A backfill records answers given before the switch was on, or by an attendee who joined People later;
 a normal webhook delivery doesn't revisit those. For backfill pacing, each answered attendee adds one
 People read to the costs in "Backfill pace" under Pledge to Ride, so keep the `--pause-ms` advice there.
+
+## Newsletter opt-in
+
+**Status:** drafted 2026-11-30 and **enabled in production** the same day; **off in the sandbox on
+purpose** (see the last bullet). The question
+("SVBC email newsletter", one optional checkbox choice, "Yes, send me SVBC's monthly newsletter and
+occasional action alerts") was added that day to the 8 live events' order forms through the
+Eventbrite API. Not yet confirmed against a real registration: the `yesAnswers` text is the
+choice's wording, on the assumption that Eventbrite returns a ticked checkbox as its choice text. If
+it returns something else, nothing is handed over (no false opt-ins); read a real answer and correct
+`yesAnswers`. One of the 8 forms (Sunnyvale Holiday Lights Ride, 2003486419814) collects answers per
+order, so its question is at the buyer level; whether that answer appears on the attendee is
+unconfirmed too. A new event carries the question only when it is copied from one that has it.
+
+Eventbrite registrants never reached the Mailchimp audience: this Worker writes Monday only, and
+`mailchimp-sync` updates contacts but never creates one. When an order form asks for the newsletter
+and the attendee says yes, the attendee consumer now hands their own email address to
+`mailchimp-sync`'s `PreferenceSync` RPC (the `NEWSLETTER` service binding), the entrypoint the member
+portal's opt-in uses. It sets the address to **pending**, so Mailchimp sends its confirm email and
+only the person's click subscribes them. An address already subscribed or pending is left alone.
+The Mailchimp key stays in `mailchimp-sync`, and so does the decision to write: its own write
+switch gates the call (`off` dry-runs it, `hold`/`unknown` throw and this Worker's queue retries).
+
+- **What counts as yes** (`src/mapping/newsletter.ts`): a question whose wording is in
+  `newsletterOptIn.questions`, answered with one of `newsletterOptIn.yesAnswers`. Exact matches,
+  case and surrounding space aside. No pattern matching: this is consent, so a question nobody
+  listed is never read as one. Wording, not question ids, because an id belongs to one event.
+- **Once per attendee** (`src/consumer/newsletterOptIn.ts`): only on the attendee's first
+  successful write (`written_at` still null), after the board write and before the ledger says
+  `written`, so a failure retries. Eventbrite re-delivers an attendee on every check-in and edit;
+  asking again would send someone who has since unsubscribed another confirm email. So an answer
+  changed to yes after registering is not acted on, and neither is anyone written before this was
+  enabled.
+- **Skipped:** cancelled or refunded attendees, and `Info Requested` placeholders (no address of
+  their own).
+- **Under this Worker's `off`:** a `Newsletter opt-in` skip line with the request id
+  (`eventbrite:<attendee id>`), never the address.
+- **Every attendee path:** Event Registrations (`processAttendee`), Pledge to Ride
+  (`processPledge`) and Volunteers-board sign-ups (`processVolunteer`), each at the same point. The
+  pledge's own consent question is a different thing: it still only ticks Contact Consent on its
+  board, and is read as a newsletter opt-in only if its wording is listed in `questions`.
+
+- **Off in the sandbox.** The sandbox's attendee webhook (15947781) is organization-wide, with no
+  event filter, so the sandbox Worker processes every real registrant. Enabled there, a real person
+  who ticked the box would get a second confirm email from the "SVBC Sandbox" audience: outbound
+  data from the sandbox. `config/split.test.ts` holds it off. To rehearse in the sandbox, first
+  scope that webhook to a test event (or otherwise keep real registrants out), then set the
+  wording and `enabled: true` in `config/sandbox.json` for the rehearsal only.
+
+A different wording on a form needs adding to `questions` / `yesAnswers` in `config/svbc.json`;
+`validateConfig` refuses `enabled: true` with an empty list.
 
 ## Resetting for new board ids
 
@@ -875,15 +947,15 @@ production`) and disable the Eventbrite webhooks, so nothing is written back.
 
 ```sh
 # 1. Export, to somewhere outside the repo (it holds order amounts and item ids).
-npx wrangler d1 export svbc-eventbrite-sync --remote --output <dir>/svbc-eventbrite-sync.sql
+pnpm exec wrangler d1 export svbc-eventbrite-sync --remote --output <dir>/svbc-eventbrite-sync.sql
 
 # 2. Clear all three tables. -y answers any wrangler confirmation prompt; unanswered without a
 #    TTY, one cancels silently with exit 0.
-npx wrangler d1 execute svbc-eventbrite-sync --remote -y --command \
+pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote -y --command \
   "DELETE FROM attendees; DELETE FROM events; DELETE FROM orders;"
 
 # 3. Check: every count is 0.
-npx wrangler d1 execute svbc-eventbrite-sync --remote --command \
+pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote --command \
   "SELECT 'orders' AS t, COUNT(*) AS n FROM orders UNION ALL SELECT 'events', COUNT(*) FROM events UNION ALL SELECT 'attendees', COUNT(*) FROM attendees"
 ```
 
@@ -923,19 +995,19 @@ check reads 0). Not yet run against a deployed D1.
 ## Sandbox environment — inbound only, no outbound data
 
 Same split as every migration Worker (`wrangler.jsonc` `env.sandbox`, `config/sandbox.json`
-chosen by `ENVIRONMENT`, `src/environment.ts`): `npm run deploy:sandbox` deploys
+chosen by `ENVIRONMENT`, `src/environment.ts`): `pnpm run deploy:sandbox` deploys
 `svbc-eventbrite-sync-sandbox` with its own D1 (`svbc-eventbrite-sync-sandbox`), queues
 (`eventbrite-sync-writes-sandbox` / `-sandbox-dlq`), rate limiter and secrets
 (`wrangler secret put … --env sandbox`). This Worker writes only to Monday, so there is no
 outbound sink to lock; `config/split.test.ts` fails if the two configs share an id or
 `env.sandbox` shares a resource with the top level. Design:
 `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`. Local development against
-the sandbox is `npm run dev:sandbox`. The sandbox D1 now exists (created
+the sandbox is `pnpm run dev:sandbox`. The sandbox D1 now exists (created
 2026-10-26; migrations 0001–0002 applied, `svbc-eventbrite-sync-sandbox` deployed). Production's
 D1 `svbc-eventbrite-sync` was created 2026-11-02 and its id wired into `wrangler.jsonc` (c579d0d).
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`npx wrangler deploy --env sandbox` on each merge to `main` that touches this Worker. It never
+`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this Worker. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
@@ -945,14 +1017,14 @@ Both have been run: the sandbox on 2026-10-26 (D1 `svbc-eventbrite-sync-sandbox`
 then production at cutover without it):
 
 ```sh
-cd eventbrite-sync && npm install
-npx wrangler d1 create svbc-eventbrite-sync-sandbox      # paste the id into wrangler.jsonc env.sandbox
-npx wrangler queues create eventbrite-sync-writes-sandbox
-npx wrangler queues create eventbrite-sync-writes-sandbox-dlq
-npx wrangler d1 migrations apply svbc-eventbrite-sync-sandbox --remote --env sandbox
-npx wrangler secret put EVENTBRITE_PRIVATE_TOKEN --env sandbox
-npx wrangler secret put EVENTBRITE_WEBHOOK_SECRET --env sandbox
-npm run deploy:sandbox
+cd eventbrite-sync && pnpm install
+pnpm exec wrangler d1 create svbc-eventbrite-sync-sandbox      # paste the id into wrangler.jsonc env.sandbox
+pnpm exec wrangler queues create eventbrite-sync-writes-sandbox
+pnpm exec wrangler queues create eventbrite-sync-writes-sandbox-dlq
+pnpm exec wrangler d1 migrations apply svbc-eventbrite-sync-sandbox --remote --env sandbox
+pnpm exec wrangler secret put EVENTBRITE_PRIVATE_TOKEN --env sandbox
+pnpm exec wrangler secret put EVENTBRITE_WEBHOOK_SECRET --env sandbox
+pnpm run deploy:sandbox
 ```
 
 Then the prerequisite column's id (created by the sandbox load) in `config/sandbox.json`, redeploy, and register a
@@ -1050,12 +1122,12 @@ beyond the table above:
 ## Development
 
 ```sh
-npm install
-npm test            # vitest, including scripts/backfill-orders-lib.test.mjs
-npm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
+pnpm install
+pnpm test            # vitest, including scripts/backfill-orders-lib.test.mjs
+pnpm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
 ```
 
-Type-check with `npm run typecheck`, never a bare `tsc --noEmit` (binding types come from the
+Type-check with `pnpm run typecheck`, never a bare `tsc --noEmit` (binding types come from the
 generated, gitignored `worker-configuration.d.ts`). `src/monday/graphql.ts` is a byte-identical
 copy of `monday-backup/src/monday/graphql.ts` checked by the `monday-graphql-copies` CI job —
 edit the canonical file, not the copy. `node ../scripts/check-log-safety.mjs eventbrite-sync/src`

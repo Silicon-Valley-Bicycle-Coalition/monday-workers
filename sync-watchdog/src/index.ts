@@ -2,6 +2,7 @@ import productionConfig from '../config/svbc.json';
 import sandboxConfig from '../config/sandbox.json';
 import { cloudflareApi } from './cloudflare';
 import { validateConfig } from './config';
+import { mondayFormReader } from './forms';
 import { createConfigSelector, environmentOf } from './environment';
 import { runWatchdog } from './run';
 import type { Env } from './types';
@@ -22,6 +23,7 @@ export default {
       now: new Date(controller.scheduledTime),
       environment: environmentOf(env),
       mailchimpUsage: env.MAILCHIMP_USAGE,
+      donationForm: { token: env.DONATION_FORM_TOKEN, read: env.MONDAY_AUTH ? mondayFormReader(env.MONDAY_AUTH) : null },
     });
   },
 } satisfies ExportedHandler<Env>;

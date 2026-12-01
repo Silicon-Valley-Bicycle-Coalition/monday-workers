@@ -7,7 +7,7 @@ import type { SessionInfo } from '../db/sessions';
 import type { DonorContactInfo, DonorEmails, PrefField } from '../types';
 import { changeRequestsEnabled, configuredPrefFields } from '../config';
 import { pendingPreference, preferenceWindowStart } from '../changeRequests/submitPreferences';
-import { changeRequestFormView, type EmployerFieldMode } from '../changeRequests/changeRequestViews';
+import { changeRequestFormView, type EmployerFieldMode, type MemberEmailsState } from '../changeRequests/changeRequestViews';
 import type { Locale } from '../i18n/locales';
 import { t, type TranslationKey } from '../i18n/t';
 import { errorText } from '../logSafe';
@@ -32,9 +32,12 @@ export interface InfoDoorData {
   // before migration 0008) shows none, whatever its size.
   emailsHidden: boolean;
   unavailableCount: number;
+  // Each person's Member emails setting (mailchimp-sync's Member Emails Off), by donor id;
+  // 'unknown' where the read failed. null without the MEMBER_EMAILS binding.
+  memberEmails: Record<string, MemberEmailsState> | null;
 }
 
-type InfoDeps = Pick<AppDeps, 'monday' | 'config' | 'verifiedEmailStore' | 'changeStore' | 'now'>;
+type InfoDeps = Pick<AppDeps, 'monday' | 'config' | 'verifiedEmailStore' | 'changeStore' | 'now' | 'memberEmails'>;
 
 const NO_EMAILS: DonorEmails = { personal: '', household: '', personalConsent: '', householdConsent: '' };
 
@@ -42,7 +45,7 @@ const NO_EMAILS: DonorEmails = { personal: '', household: '', personalConsent: '
 // writer applies a choice within moments, but Mailchimp's side reaches Personal Email Consent only
 // on mailchimp-sync's hourly run, and a reload in between mustn't show the old choice. A failed
 // read keeps Monday's value.
-async function withPendingPreferences(donors: DonorContactInfo[], deps: InfoDeps): Promise<DonorContactInfo[]> {
+export async function withPendingPreferences(donors: DonorContactInfo[], deps: InfoDeps): Promise<DonorContactInfo[]> {
   const sinceISO = preferenceWindowStart(deps.now(), deps.config.changeRequests.dedupeWindowHours);
   const fields = configuredPrefFields(deps.config);
   try {
@@ -70,7 +73,8 @@ export async function loadInfoDoor(session: SessionInfo, deps: InfoDeps, employe
   const household = ids.length > 1;
   const emailsHidden = session.emailHash === null;
 
-  const [contacts, emailReads, verified] = await Promise.all([
+  const memberEmails = deps.memberEmails;
+  const [contacts, emailReads, verified, memberEmailReads] = await Promise.all([
     Promise.allSettled(ids.map((id) => deps.monday.getDonorContactInfo(id))),
     emailsHidden ? Promise.resolve(null) : Promise.allSettled(ids.map((id) => deps.monday.getDonorEmails(id))),
     emailsHidden
@@ -79,7 +83,18 @@ export async function loadInfoDoor(session: SessionInfo, deps: InfoDeps, employe
           console.error(`member-portal info door verified-address read failed: ${errorText(err)}`);
           return new Set<string>();
         }),
+    memberEmails === undefined ? Promise.resolve(null) : Promise.allSettled(ids.map((id) => memberEmails.state(id))),
   ]);
+  const memberEmailStates =
+    memberEmailReads === null
+      ? null
+      : Object.fromEntries(
+          memberEmailReads.map((read, index): [string, MemberEmailsState] => {
+            if (read.status === 'fulfilled') return [ids[index]!, read.value.off ? 'off' : 'on'];
+            console.error(`member-portal info door member-emails read failed for donor "${ids[index]}": ${errorText(read.reason)}`);
+            return [ids[index]!, 'unknown'];
+          })
+        );
 
   const failed = new Set<string>();
   contacts.forEach((result, index) => {
@@ -125,6 +140,7 @@ export async function loadInfoDoor(session: SessionInfo, deps: InfoDeps, employe
     household,
     emailsHidden,
     unavailableCount: failed.size,
+    memberEmails: memberEmailStates,
   };
 }
 
@@ -186,7 +202,7 @@ export function infoDoorView(data: InfoDoorData, locale: Locale, { cardCodes = '
         return personal === undefined ? [] : [[p.id, personal.address]];
       })
     );
-    form = changeRequestFormView(data.form.donors, locale, data.form.prefFields, { employerField: data.form.employerField, openFor, emailPrefill });
+    form = changeRequestFormView(data.form.donors, locale, data.form.prefFields, { employerField: data.form.employerField, openFor, emailPrefill, memberEmails: data.memberEmails });
   }
   return tabPanel(t(locale, 'tabs.profile'), `${someRecordsUnavailableNote(data.unavailableCount, locale)}${form}${emailsSection(data, locale)}${cardCodes}`);
 }

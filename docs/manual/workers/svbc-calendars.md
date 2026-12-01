@@ -65,8 +65,8 @@ nine sources) and `config/eventbriteOrganizers.json` (Eventbrite organizer ids a
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
-| `EVENTBRITE_TOKEN` | Eventbrite private token for listing SVBC's public events | Eventbrite: Account Settings → Developer Links → API Keys → Private token | Create a new key, `npx wrangler secret put EVENTBRITE_TOKEN` (and `--env sandbox`), revoke the old key |
-| `SLACK_WEBHOOK_URL` | Slack incoming webhook for source-failure alerts. Optional in the sandbox; alerts no-op without it | Slack workspace admin (incoming webhook app) | Create a new webhook, `npx wrangler secret put SLACK_WEBHOOK_URL`, delete the old one |
+| `EVENTBRITE_TOKEN` | Eventbrite private token for listing SVBC's public events | Eventbrite: Account Settings → Developer Links → API Keys → Private token | Create a new key, `pnpm exec wrangler secret put EVENTBRITE_TOKEN` (and `--env sandbox`), revoke the old key |
+| `SLACK_WEBHOOK_URL` | Slack incoming webhook for source-failure alerts. Optional in the sandbox; alerts no-op without it | Slack workspace admin (incoming webhook app) | Create a new webhook, `pnpm exec wrangler secret put SLACK_WEBHOOK_URL`, delete the old one |
 
 This token is separate from `eventbrite-sync`'s `EVENTBRITE_PRIVATE_TOKEN`. Which Eventbrite login
 minted it, and which Slack channel the webhook posts to, are recorded in the private appendix.
@@ -89,7 +89,7 @@ alert. It isn't in `scripts/check-worker-flags.mjs`'s `IN_SCOPE` list.
 | `403` challenge on `/` or an unknown path | Expected: only the listed routes are exempt | None |
 | Slack alert: a source failed 3 times in a row | The city, transit agency or Eventbrite page changed or is down | Check `/status.json`; the feed serves the KV fallback meanwhile. Fix the adapter in `src/adapters/` if the source changed format |
 | Feed shows stale meetings | Source failing for a while; KV fallback being served | Same as above |
-| Widget empty or `/events` 502 | Eventbrite token revoked or Eventbrite down (error body is generic; detail is in `console.error`) | `npm run tail`, check the token |
+| Widget empty or `/events` 502 | Eventbrite token revoked or Eventbrite down (error body is generic; detail is in `console.error`) | `pnpm run tail`, check the token |
 | `/events` 400 with `organizer` | Organizer id not in `config/eventbriteOrganizers.json` | Add it and deploy |
 | Sandbox deploy took the production domains | The sandbox env lost its explicit `"routes": []` and inherited production's custom domains | Keep `"routes": []` in `env.sandbox`; redeploy production |
 | A bad merge is live on the public site | Workers Builds deploys every merge to `main` | Revert on `main`, or roll back in the Cloudflare dashboard |
@@ -119,7 +119,7 @@ adding to this rule. See [Troubleshooting](../08-troubleshooting.md).
 No scripts. Useful commands, from `svbc-calendars/`:
 
 ```sh
-npm run tail                                                       # live logs
+pnpm run tail                                                       # live logs
 curl -s https://committees.bikesiliconvalley.org/status.json       # source health
 ```
 
@@ -153,13 +153,13 @@ Gotchas:
 Test and deploy from `svbc-calendars/`:
 
 ```sh
-npm test
-npm run typecheck
-npx wrangler deploy --env sandbox    # staging, on workers.dev
+pnpm test
+pnpm run typecheck
+pnpm exec wrangler deploy --env sandbox    # staging, on workers.dev
 ```
 
 Production deploys through Workers Builds when a PR merges to `main` (root directory
-`/svbc-calendars`). `npm run deploy` deploys production by hand. Local `npm run dev` needs
+`/svbc-calendars`). `pnpm run deploy` deploys production by hand. Local `pnpm run dev` needs
 `.dev.vars` with `EVENTBRITE_TOKEN` and `SLACK_WEBHOOK_URL`. See [CI and deploy](../06-ci-and-deploy.md).
 
 ## Further reading

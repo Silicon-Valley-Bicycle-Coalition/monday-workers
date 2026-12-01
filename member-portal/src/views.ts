@@ -199,23 +199,20 @@ export const CONFIRM_LOGIN_SCRIPT = `(function () {
   }
 })();`;
 
-// token is null for a fragment link (CONFIRM_LOGIN_SCRIPT fills it in), or the token from a
-// legacy ?token= link, sent before issue GL#61, which renders as before with no script.
-export function confirmLoginView(token: string | null, lang: Locale | null, locale: Locale, next: string | null = null): string {
+// CONFIRM_LOGIN_SCRIPT fills the token in from the URL fragment.
+export function confirmLoginView(lang: Locale | null, locale: Locale, next: string | null = null): string {
   const langField = lang === null ? '' : `\n      <input type="hidden" name="lang" value="${escapeHtml(lang)}" />`;
   const nextField = next === null ? '' : `\n      <input type="hidden" name="next" value="${escapeHtml(next)}" />`;
-  const form = `
+  // Without JS the form posts an empty token, which the POST answers with the invalid-link page.
+  return `
+    <div id="confirm-login">
     <h1>${escapeHtml(t(locale, 'confirmLogin.heading'))}</h1>
     <p>${escapeHtml(t(locale, 'confirmLogin.body'))}</p>
     <form action="/auth/callback" method="post">
-      <input type="hidden" name="token" value="${escapeHtml(token ?? '')}"${token === null ? ' id="confirm-token"' : ''} />${langField}${nextField}
+      <input type="hidden" name="token" value="" id="confirm-token" />${langField}${nextField}
       <button type="submit">${escapeHtml(t(locale, 'confirmLogin.submit'))}</button>
     </form>
-  `;
-  if (token !== null) return form;
-  // Without JS the form posts an empty token, which the POST answers with the invalid-link page.
-  return `
-    <div id="confirm-login">${form}</div>
+    </div>
     <div id="confirm-invalid" hidden>${errorView('error.invalidLink', locale)}</div>
     <script>${CONFIRM_LOGIN_SCRIPT}</script>
   `;

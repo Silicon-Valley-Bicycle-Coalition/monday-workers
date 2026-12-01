@@ -9,7 +9,7 @@
 //   --mode corridor  --geojson route.geojson --buffer-miles 1
 //
 // Usage:
-//   MONDAY_API_TOKEN=... npm run cli -- --board <boardId> --mode radius \
+//   MONDAY_API_TOKEN=... pnpm run cli -- --board <boardId> --mode radius \
 //     --lat 37.3297 --lng -121.9027 --radius-miles 2 [--out matches.csv] \
 //     [--lat-column Lat] [--lng-column Lng] [--zip-column Zip] [--name-column Name]
 //

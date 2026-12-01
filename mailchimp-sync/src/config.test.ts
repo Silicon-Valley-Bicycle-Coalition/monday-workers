@@ -152,6 +152,20 @@ describe('validateConfig', () => {
     }
   });
 
+  it('treats the city merge field as optional, but a present value must be a merge tag or null', () => {
+    const withCity = (value: unknown) => {
+      const raw = validRaw();
+      (raw.mailchimp.mergeFields as Record<string, unknown>).city = value;
+      return raw;
+    };
+    expect(validateConfig(validRaw()).mailchimp.mergeFields.city).toBeUndefined();
+    expect(validateConfig(withCity('MMERGE25')).mailchimp.mergeFields.city).toBe('MMERGE25');
+    expect(validateConfig(withCity(null)).mailchimp.mergeFields.city).toBeNull();
+    for (const bad of ['', 5]) {
+      expect(() => validateConfig(withCity(bad))).toThrow('config: "mailchimp.mergeFields.city" must be a merge tag or null');
+    }
+  });
+
   it('accepts a null or string monday.columns.state and rejects anything else', () => {
     const withState = (value: unknown) => {
       const raw = validRaw();
@@ -366,15 +380,19 @@ describe('validateConfig: consent', () => {
     columns: {
       email: 'e', label: 'l', membershipStatus: 'ms', membershipTier: 't', memberType: 'mt',
       memberSince: 's', memberUntil: 'u', hasActiveRecurringGift: 'r', doNotSolicit: 'd', lastGiftAmount: 'g',
-      firstName: 'fn', memberEmailsOff: 'meo',
+      firstName: 'fn', memberEmailsOff: 'meo', emailConsent: 'ec',
     },
     plan: {
-      labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R1', renewal1Week: 'R2', renewalDayOf: 'R3' },
-      activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New', catchUpDays: 2, renewalMonthsEarly: 0,
+      labels: { welcomeDayAfter: 'W1', welcome3Weeks: 'W2', renewal3Weeks: 'R1', renewal1Week: 'R2', renewalDayOf: 'R3', lapsed: 'L' },
+      activeStatusValue: 'Active', lifetimeTierValue: 'Lifetime', newMemberTypeValue: 'New', catchUpDays: 2, renewalMonthsEarly: 0, renewalMinGapDays: 3,
+      welcomeMaxDaysLate: 60, catchUpFrom: '2026-11-01',
+      lapsedStatusValue: 'Lapsed', lapsedDaysAfter: 7, lapsedMaxDaysAfter: 60,
+      undeliverableConsentValue: 'Cleaned',
     },
     email: { from: 'membership@x.org', fromName: 'SVBC', replyTo: 'membership@x.org', unsubscribeBaseUrl: 'https://email.x.org', sandboxSink: null },
     maxSendsPerRun: 100,
     timelineActivityId: 'activity-1',
+    copySourceUrl: 'https://github.com/x/y/blob/main/copy',
   });
 
   it('reads stewardship, off when absent or null', () => {
@@ -395,7 +413,32 @@ describe('validateConfig: consent', () => {
       { ...s, plan: { ...s.plan, renewalMonthsEarly: -1 } },
       { ...s, plan: { ...s.plan, renewalMonthsEarly: 1.5 } },
       { ...s, plan: { ...s.plan, renewalMonthsEarly: 12 } },
+      { ...s, plan: { ...s.plan, renewalMinGapDays: undefined } },
+      { ...s, plan: { ...s.plan, renewalMinGapDays: 7 } },
+      { ...s, plan: { ...s.plan, renewalMinGapDays: -1 } },
       { ...s, plan: { ...s.plan, newMemberTypeValue: undefined } },
+      { ...s, plan: { ...s.plan, welcomeMaxDaysLate: undefined } },
+      { ...s, plan: { ...s.plan, welcomeMaxDaysLate: 0 } },
+      { ...s, plan: { ...s.plan, welcomeMaxDaysLate: 366 } },
+      { ...s, plan: { ...s.plan, welcomeMaxDaysLate: 1.5 } },
+      { ...s, plan: { ...s.plan, catchUpFrom: undefined } },
+      { ...s, plan: { ...s.plan, catchUpFrom: '11/01/2026' } },
+      { ...s, plan: { ...s.plan, catchUpFrom: '2026-02-30' } },
+      { ...s, plan: { ...s.plan, labels: { ...s.plan.labels, lapsed: undefined } } },
+      { ...s, plan: { ...s.plan, labels: { ...s.plan.labels, lapsed: '' } } },
+      { ...s, plan: { ...s.plan, labels: { ...s.plan.labels, lapsed: 'R3' } } },
+      { ...s, plan: { ...s.plan, lapsedStatusValue: undefined } },
+      { ...s, plan: { ...s.plan, lapsedStatusValue: '' } },
+      { ...s, plan: { ...s.plan, lapsedDaysAfter: undefined } },
+      { ...s, plan: { ...s.plan, lapsedDaysAfter: 0 } },
+      { ...s, plan: { ...s.plan, lapsedDaysAfter: 31 } },
+      { ...s, plan: { ...s.plan, lapsedDaysAfter: 7.5 } },
+      { ...s, plan: { ...s.plan, lapsedDaysAfter: '7' } },
+      { ...s, plan: { ...s.plan, lapsedMaxDaysAfter: undefined } },
+      { ...s, plan: { ...s.plan, lapsedMaxDaysAfter: 7 } },
+      { ...s, plan: { ...s.plan, lapsedMaxDaysAfter: 6 } },
+      { ...s, plan: { ...s.plan, lapsedMaxDaysAfter: 366 } },
+      { ...s, plan: { ...s.plan, lapsedMaxDaysAfter: 60.5 } },
       { ...s, columns: { ...s.columns, memberEmailsOff: undefined } },
       { ...s, columns: { ...s.columns, firstName: undefined } },
       { ...s, email: undefined },
@@ -410,6 +453,10 @@ describe('validateConfig: consent', () => {
       { ...s, maxSendsPerRun: 101 },
       { ...s, timelineActivityId: '' },
       { ...s, timelineActivityId: undefined },
+      { ...s, columns: { ...s.columns, emailConsent: undefined } },
+      { ...s, plan: { ...s.plan, undeliverableConsentValue: '' } },
+      { ...s, copySourceUrl: undefined },
+      { ...s, copySourceUrl: 'http://github.com/x' },
       { ...s, send: undefined },
       { ...s, send: 'true' },
       { ...s, send: 1 },
@@ -417,6 +464,29 @@ describe('validateConfig: consent', () => {
       const raw = validRaw() as Record<string, unknown>;
       raw.stewardship = bad;
       expect(() => validateConfig(raw)).toThrow(/stewardship/);
+    }
+  });
+
+  it('takes an optional https preferencesBaseUrl for the portal footer link', () => {
+    const s = stewardship();
+    for (const value of [undefined, null, 'https://member.x.org']) {
+      const raw = validRaw() as Record<string, unknown>;
+      raw.stewardship = { ...s, email: { ...s.email, preferencesBaseUrl: value } };
+      expect(validateConfig(raw).stewardship!.email.preferencesBaseUrl ?? null).toBe(value ?? null);
+    }
+    for (const value of ['http://member.x.org', '', 7]) {
+      const raw = validRaw() as Record<string, unknown>;
+      raw.stewardship = { ...s, email: { ...s.email, preferencesBaseUrl: value } };
+      expect(() => validateConfig(raw)).toThrow('"stewardship.email.preferencesBaseUrl" must start with https://');
+    }
+  });
+
+  it('accepts the lapsed days at their bounds', () => {
+    const s = stewardship();
+    for (const [lapsedDaysAfter, lapsedMaxDaysAfter] of [[1, 2], [30, 31], [7, 365]]) {
+      const raw = validRaw() as Record<string, unknown>;
+      raw.stewardship = { ...s, plan: { ...s.plan, lapsedDaysAfter, lapsedMaxDaysAfter } };
+      expect(validateConfig(raw).stewardship?.plan).toMatchObject({ lapsedDaysAfter, lapsedMaxDaysAfter });
     }
   });
 

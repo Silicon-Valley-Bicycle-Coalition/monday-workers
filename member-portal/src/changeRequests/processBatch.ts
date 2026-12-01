@@ -1,7 +1,7 @@
-import type { ChangeRequestStore } from '../db/changeRequests';
+import type { ChangeRequestRow, ChangeRequestStore } from '../db/changeRequests';
 import type { MondayClient } from '../monday/client';
 import type { Config } from '../types';
-import { FIELD_LABELS, type ChangeQueueMessage } from './submitChangeRequest';
+import { FIELD_LABELS, MAX_NEW_VALUE_LENGTH, PREF_VALUES, type ChangeQueueMessage } from './submitChangeRequest';
 import { retryDelaySeconds, type QueueMessageLike } from '../queueRetry';
 import { logDebug, messageDisposition } from '../flags';
 import { dryRunChangeDeps, type BatchSkipContext } from '../writeSwitch';
@@ -97,6 +97,12 @@ async function processOne(requestId: number, deps: ProcessChangeBatchDeps): Prom
   if (row.status === 'written') {
     return; // redelivery after a crash between write and ack — nothing to do
   }
+  // The reader validated this row before writing it, but the reader/writer split exists so that a
+  // compromised reader can do no more than the writer allows: check it again here.
+  const invalid = invalidRowReason(row);
+  if (invalid !== null) {
+    throw new Error(`change request ${requestId} failed the writer's checks (${invalid}); not written`);
+  }
 
   const boardId = deps.config.changeRequests.boardId;
   if (boardId === null) {
@@ -143,4 +149,23 @@ async function processOne(requestId: number, deps: ProcessChangeBatchDeps): Prom
     submittedAtISO: row.createdAt,
   });
   await deps.store.markWritten(row.id, new Date().toISOString());
+}
+
+// Item names on the Donors board are far shorter; this only bounds what a forged row can carry.
+const MAX_DONOR_NAME_LENGTH = 255;
+// oldValue is read from Monday by the reader (an address can run long), so it gets a looser cap.
+const MAX_OLD_VALUE_LENGTH = 2000;
+
+// Returns why a D1 row is not one the reader could have written, or null when it passes. The
+// reason names the check only, never the row's contents.
+export function invalidRowReason(row: ChangeRequestRow): string | null {
+  if (!Object.prototype.hasOwnProperty.call(FIELD_LABELS, row.field)) return 'unknown field';
+  if (typeof row.donorItemId !== 'string' || !/^\d{1,20}$/.test(row.donorItemId)) return 'donorItemId is not a Monday item id';
+  if (typeof row.donorName !== 'string' || row.donorName.length > MAX_DONOR_NAME_LENGTH) return 'donorName too long';
+  if (typeof row.oldValue !== 'string' || row.oldValue.length > MAX_OLD_VALUE_LENGTH) return 'oldValue too long';
+  if (typeof row.newValue !== 'string') return 'newValue missing';
+  const newValue = row.newValue;
+  if (newValue.length === 0 || newValue !== newValue.trim() || newValue.length > MAX_NEW_VALUE_LENGTH) return 'newValue empty, untrimmed or too long';
+  if (isPrefField(row.field) && newValue !== PREF_VALUES[row.field].on && newValue !== PREF_VALUES[row.field].off) return 'unknown preference value';
+  return null;
 }

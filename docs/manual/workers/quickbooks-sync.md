@@ -57,7 +57,7 @@ Amounts are home currency (`quickbooksSync.currency`, `USD`).
 
 ## Secrets
 
-Set per environment with `npx wrangler secret put <NAME> [--env sandbox]`. Sandbox and production use different Intuit keys: a sandbox company accepts only the app's development keys.
+Set per environment with `pnpm exec wrangler secret put <NAME> [--env sandbox]`. Sandbox and production use different Intuit keys: a sandbox company accepts only the app's development keys.
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
@@ -100,7 +100,7 @@ Reads stay live in every mode, so OAuth refresh keeps working. Both webhooks rec
 **Find failed rows:**
 
 ```sh
-npx wrangler d1 execute <db> --remote [--env sandbox] --command "SELECT event_id, error FROM monday_events WHERE status = 'failed'"
+pnpm exec wrangler d1 execute <db> --remote [--env sandbox] --command "SELECT event_id, error FROM monday_events WHERE status = 'failed'"
 ```
 
 (Same for `qb_events`.) **Redrive:** Cloudflare dashboard → Queues → `quickbooks-sync-writes` → Send message, body `{"direction":"monday-to-qb","eventId":"<Monday item id>"}` or `{"direction":"qb-to-monday","eventId":"<qb_events.event_id>"}`. Every step is idempotent against its D1 row.
@@ -111,8 +111,8 @@ The Worker has no `scripts/` directory. Operator tasks are D1 commands:
 
 | Task | Command |
 |---|---|
-| Seed or re-seed the QuickBooks token pair (from Intuit's OAuth Playground, expiry in the past so the first call refreshes and encrypts it) | The `INSERT … ON CONFLICT` statement under "OAuth tokens" in the README, via `npx wrangler d1 execute <db> --remote [--env sandbox] --command "..."` |
-| Advance a create's `requestid` | `npx wrangler d1 execute <db> --remote [--env sandbox] --command "UPDATE monday_events SET create_attempt = create_attempt + 1, create_sends = 0 WHERE event_id = '<Monday item id>'"` |
+| Seed or re-seed the QuickBooks token pair (from Intuit's OAuth Playground, expiry in the past so the first call refreshes and encrypts it) | The `INSERT … ON CONFLICT` statement under "OAuth tokens" in the README, via `pnpm exec wrangler d1 execute <db> --remote [--env sandbox] --command "..."` |
+| Advance a create's `requestid` | `pnpm exec wrangler d1 execute <db> --remote [--env sandbox] --command "UPDATE monday_events SET create_attempt = create_attempt + 1, create_sends = 0 WHERE event_id = '<Monday item id>'"` |
 | Write switch | `node scripts/flags.mjs quickbooks-sync writes on\|hold\|off --env sandbox\|production` |
 
 ## Changing it
@@ -120,8 +120,8 @@ The Worker has no `scripts/` directory. Operator tasks are D1 commands:
 - Key files: `src/index.ts` (routes, cron), `src/consumer/processBatch.ts` and `processDeadLetters.ts`, `src/mapping/fieldMap.ts`, `src/quickbooks/` (client, token store, `tokenCipher.ts`), `src/db/retention.ts`, `src/writeSwitch.ts`.
 - `src/flags.ts` and `src/monday/graphql.ts` are byte-identical copies. See [Development](../05-development.md).
 - **Before resuming:** create production Customers, Invoices and Products boards and fill `config/svbc.json`; create an Intuit developer account and app; complete Intuit's app self-assessment questionnaire (about 40 minutes, required for production keys even for a private app); set every secret; seed tokens; register both webhooks; set the write switch deliberately.
-- D1 migrations must be applied before a deploy that needs them. Check with `npx wrangler d1 migrations list <db> --remote [--env sandbox]`, apply with `npx wrangler d1 migrations apply <db> --remote [--env sandbox]` (`<db>` is `svbc-quickbooks-sync` or `svbc-quickbooks-sync-sandbox`).
-- Tests: `npm test`, `npm run typecheck`. Deploy: `npm run deploy`, `npm run deploy:sandbox` (by hand; not in CI).
+- D1 migrations must be applied before a deploy that needs them. Check with `pnpm exec wrangler d1 migrations list <db> --remote [--env sandbox]`, apply with `pnpm exec wrangler d1 migrations apply <db> --remote [--env sandbox]` (`<db>` is `svbc-quickbooks-sync` or `svbc-quickbooks-sync-sandbox`).
+- Tests: `pnpm test`, `pnpm run typecheck`. Deploy: `pnpm run deploy`, `pnpm run deploy:sandbox` (by hand; not in CI).
 - QuickBooks API limits: 500 requests per minute per company.
 
 ## Further reading

@@ -11,6 +11,16 @@ describe('validateConfig', () => {
     expect(() => validateConfig(sandbox)).not.toThrow();
   });
 
+  it('accepts a donationForm with only a name, and rejects a token in config', () => {
+    const c = base();
+    c.donationForm = { name: 'enter-a-gift' };
+    expect(() => validateConfig(c)).not.toThrow();
+    c.donationForm = { name: 'enter-a-gift', token: 'f'.repeat(32) };
+    expect(() => validateConfig(c)).toThrow(/DONATION_FORM_TOKEN/);
+    c.donationForm = { name: 'Enter a gift' };
+    expect(() => validateConfig(c)).toThrow(/donationForm.name/);
+  });
+
   it('rejects a missing accountId', () => {
     const c = base();
     delete c.accountId;
@@ -55,7 +65,7 @@ describe('validateConfig', () => {
     noScript.domains.customDomains['member.bikesiliconvalley.org'] = '';
     expect(() => validateConfig(noScript)).toThrow(/member.bikesiliconvalley.org/);
     const noReason = base();
-    noReason.domains.pending['nearby.sandbox.bikesiliconvalley.org'].reason = '';
+    noReason.domains.pending['new.sandbox.bikesiliconvalley.org'] = { script: 'svbc-new-sandbox', reason: '' };
     expect(() => validateConfig(noReason)).toThrow(/reason/);
     const both = base();
     both.domains.pending['member.bikesiliconvalley.org'] = { script: 'svbc-member-portal', reason: 'x' };

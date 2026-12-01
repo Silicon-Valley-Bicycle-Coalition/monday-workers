@@ -112,6 +112,9 @@
     "dir": "sync-watchdog",
     "extraPaths": [
       "scripts/check-worker-flags.mjs",
+      "scripts/lib/donation-form.mjs",
+      "scripts/lib/column-titles.mjs",
+      "monday-backup/src/monday/graphql.ts",
       "benevity-import/wrangler.jsonc",
       "bp-feedback-notify/wrangler.jsonc",
       "contact-roles/wrangler.jsonc",

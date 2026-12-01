@@ -1,6 +1,10 @@
 {
   "name": "svbc-mailchimp-sync",
   "main": "src/index.ts",
+  // Reject Monday deliveries without a verified Authorization JWT (GL#110). Turned on 2026-12-01
+  // after every subscription was re-registered as the Staff sync app and a live delivery verified.
+  // Restated in env.sandbox.
+  "vars": { "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
@@ -11,6 +15,8 @@
   // A Custom Domain is exclusive: env.sandbox restates routes as [] so it can never take this one.
   "routes": [{ "pattern": "email.bikesiliconvalley.org", "custom_domain": true }],
   "upload_source_maps": true,
+  // The stewardship emails' copy (src/stewardship/copy/*.md) is imported as text.
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
   // Secrets (set with `wrangler secret put <NAME>`, never committed):
   //   MONDAY_API_TOKEN         — fallback only while the OAuth cutover is under way: Monday access
   //                              comes from the MONDAY_AUTH binding below (monday-auth broker)
@@ -30,9 +36,10 @@
   // `mailchimp-sync:writes` (on | hold | off; missing = off) and `mailchimp-sync:log`. The
   // namespace is `FLAGS` (`sandbox-FLAGS` under env.sandbox); every in-scope Worker carries the
   // same two ids, which scripts/check-worker-flags.mjs verifies.
-  // Email Service: the stewardship emails (src/stewardship/send.ts). Unrestricted here; the sandbox
-  // block below locks it to one address, and config/split.test.ts checks both.
-  "send_email": [{ "name": "EMAIL" }],
+  // Email Service: the stewardship emails (src/stewardship/send.ts). It may send to anyone, but
+  // only from stewardship.email.from; the sandbox block below also locks the recipient to one
+  // address. config/split.test.ts checks both against the configs.
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["membership@bikesiliconvalley.org"] }],
   "kv_namespaces": [{ "binding": "FLAGS", "id": "1dec1f10ebcc41e7a464179ba2b37628" }],
   "d1_databases": [
     {
@@ -118,7 +125,7 @@
     { "binding": "EMPLOYER_ANSWERS", "service": "svbc-impact-attribution", "entrypoint": "EmployerAnswers" }
   ],
   // ── Sandbox environment ───────────────────────────────────────────────────────────────────
-  // `wrangler deploy --env sandbox` (npm run deploy:sandbox) deploys svbc-mailchimp-sync-sandbox
+  // `wrangler deploy --env sandbox` (pnpm run deploy:sandbox) deploys svbc-mailchimp-sync-sandbox
   // against the CRM Sandbox People board and the *sandbox* Mailchimp audience named in
   // config/sandbox.json (selected by the ENVIRONMENT var). Rule: inbound data only, no outbound
   // data — the sandbox may only upsert into the sandbox audience; config/split.test.ts fails if
@@ -133,10 +140,12 @@
       "workers_dev": true,
       // Never inherit the production custom domain; the sandbox page is reached on workers.dev.
       "routes": [],
-      "vars": { "ENVIRONMENT": "sandbox" },
+      "vars": { "ENVIRONMENT": "sandbox", "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
       // Platform-layer lock; the code-layer one is sandboxEmailBinding. Same address as
       // stewardship.email.sandboxSink in config/sandbox.json.
-      "send_email": [{ "name": "EMAIL", "allowed_destination_addresses": ["sandbox@bikesiliconvalley.org"] }],
+      "send_email": [
+        { "name": "EMAIL", "allowed_destination_addresses": ["sandbox@bikesiliconvalley.org"], "allowed_sender_addresses": ["membership@bikesiliconvalley.org"] }
+      ],
       "d1_databases": [
         {
           "binding": "DB",

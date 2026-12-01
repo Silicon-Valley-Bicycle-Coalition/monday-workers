@@ -109,7 +109,7 @@ const PLACEHOLDER_COLUMN_VALUE = 'REPLACE_WITH_COLUMN_ID';
 const SIGNOFF_PLACEHOLDER = 'REPLACE_AFTER_SIGNOFF';
 
 const REQUIRED_EMAIL_KEYS = ['fromAddress', 'fromName', 'logoUrl'] as const;
-const REQUIRED_AUTH_KEYS = ['magicLinkTtlMinutes', 'letterLinkTtlHours', 'sessionTtlHours', 'portalBaseUrl'] as const;
+const REQUIRED_AUTH_KEYS = ['magicLinkTtlMinutes', 'letterLinkTtlHours', 'sessionTtlHours', 'emailSessionTtlHours', 'portalBaseUrl'] as const;
 // Upper bound on the letter email's login-link lifetime: long enough that a donor who opens the
 // January email days later still gets in (issue GL#31), short enough that a typo can't mint
 // month-long bearer credentials sitting in inboxes.
@@ -226,6 +226,10 @@ export function validateConfig(raw: unknown): Config {
 
   const auth = requireObject(cfg, 'auth');
   requireKeys(auth, 'auth', REQUIRED_AUTH_KEYS);
+  const emailSessionTtlHours = auth.emailSessionTtlHours;
+  if (typeof emailSessionTtlHours !== 'number' || !Number.isFinite(emailSessionTtlHours) || emailSessionTtlHours <= 0) {
+    throw new Error('config: "auth.emailSessionTtlHours" must be a number of hours above 0');
+  }
   const letterLinkTtlHours = auth.letterLinkTtlHours;
   if (
     typeof letterLinkTtlHours !== 'number' ||

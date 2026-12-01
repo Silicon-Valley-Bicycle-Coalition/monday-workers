@@ -4,7 +4,7 @@ import { createApp } from './routes';
 import type { AppDeps } from './routes';
 import type { MondayClient } from './monday/client';
 import type { MagicLinkTokenStore } from './db/tokens';
-import type { SessionStore } from './db/sessions';
+import type { SessionScope, SessionStore } from './db/sessions';
 import type { LoginAttemptStore } from './db/loginAttempts';
 import type { EmailSender } from './email/types';
 import type { Config } from './types';
@@ -18,7 +18,9 @@ import type { WriteMode } from './flags';
 import type { BatchSkipContext } from './writeSwitch';
 import { CONFIRM_LOGIN_SCRIPT, escapeHtml } from './views';
 import { DEFAULT_CSP } from './securityHeaders';
-import { sha256Hex } from './crypto/hash';
+import { sha256Base64, sha256Hex } from './crypto/hash';
+import type { MemberEmailsBinding } from './emailSettings/memberEmails';
+import { EMAIL_LINK_SCRIPT } from './emailSettings/views';
 import { withTestAccounts } from './testAccounts/testAccountClient';
 
 function inMemoryCardTokenStore(): CardTokenStore {
@@ -118,14 +120,14 @@ function inMemoryCodeFailureStore(failures: FailureLedger): CodeFailureStore {
 }
 
 function inMemorySessionStore(): SessionStore {
-  const rows = new Map<string, { donorItemIds: string[]; expiresAt: string; emailHash: string | null; orgGrants: OrgGrant[] }>();
+  const rows = new Map<string, { donorItemIds: string[]; expiresAt: string; emailHash: string | null; orgGrants: OrgGrant[]; scope: SessionScope; linkStage: string | null }>();
   return {
     async createSession(params) {
-      rows.set(params.sessionHash, { donorItemIds: params.donorItemIds, expiresAt: params.expiresAt, emailHash: params.emailHash, orgGrants: params.orgGrants });
+      rows.set(params.sessionHash, { donorItemIds: params.donorItemIds, expiresAt: params.expiresAt, emailHash: params.emailHash, orgGrants: params.orgGrants, scope: params.scope ?? 'full', linkStage: params.linkStage ?? null });
     },
     async getSession(sessionHash, nowISO) {
       const row = rows.get(sessionHash);
-      return !row || row.expiresAt <= nowISO ? null : { donorItemIds: row.donorItemIds, emailHash: row.emailHash, orgGrants: row.orgGrants };
+      return !row || row.expiresAt <= nowISO ? null : { donorItemIds: row.donorItemIds, emailHash: row.emailHash, orgGrants: row.orgGrants, scope: row.scope, linkStage: row.linkStage };
     },
     async deleteSession(sessionHash) {
       rows.delete(sessionHash);
@@ -284,7 +286,7 @@ function fakeMondayWithDonations(): MondayClient {
 const config: Config = {
   monday: { apiUrl: 'x', donorsBoardId: 1, donationsBoardId: 2, organizationsBoardId: 3, volunteersBoardId: null, columns: {} as never },
   email: { fromAddress: 'a@example.org', fromName: 'Test', logoUrl: 'https://example.org/email/logo.png' },
-  auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, portalBaseUrl: 'https://portal.example.org' },
+  auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, emailSessionTtlHours: 1, portalBaseUrl: 'https://portal.example.org' },
   rateLimit: { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, codeFailuresPerAddressDaily: 10, attemptRetentionHours: 24 },
   taxLetter: {
     orgLegalName: 'SVBC',
@@ -586,8 +588,10 @@ describe('POST /auth/callback locale handling', () => {
 // often execute the JS of — every link in an inbound email. A GET that consumed the single-use
 // token burned it before the donor ever clicked. The GET is now inert: it renders a button that
 // POSTs the token, and only the POST consumes it.
-describe('GET /auth/callback confirmation page', () => {
-  async function requestToken(lang?: string) {
+// The legacy ?token= links (sent before issue GL#61) all expired by 2026-11-04, so the GET no longer
+// reads a token from the query string at all: it renders the fragment page below either way.
+describe('GET /auth/callback ignores a token in the query string', () => {
+  async function requestToken() {
     const monday = fakeMonday({ 'donor@example.org': [{ id: 'donor-1', name: 'Jane' }] });
     const emailSender = { sendLoginEmail: vi.fn().mockResolvedValue(undefined), sendLetterReadyEmail: vi.fn().mockResolvedValue(undefined), sendOrgStatementReadyEmail: vi.fn().mockResolvedValue(undefined) };
     const tokenStore = inMemoryTokenStore();
@@ -596,101 +600,41 @@ describe('GET /auth/callback confirmation page', () => {
     await app.request('/', {
       method: 'POST',
       body: new URLSearchParams({ email: 'donor@example.org' }),
-      headers: { ...SAME_ORIGIN, 'Content-Type': 'application/x-www-form-urlencoded', ...(lang ? { Cookie: `lang=${lang}` } : {}) },
+      headers: { ...SAME_ORIGIN, 'Content-Type': 'application/x-www-form-urlencoded' },
     });
     const loginUrl = emailSender.sendLoginEmail.mock.calls[0]![0].loginUrl as string;
     return { app, token: extractToken(loginUrl), consumeSpy };
   }
 
-  it('renders a POST form carrying the token and does not consume it or set a session', async () => {
+  it('does not put a query-string token into the form, and consumes nothing', async () => {
     const { app, token, consumeSpy } = await requestToken();
-
     const res = await app.request(`/auth/callback?token=${token}&lang=en`, { redirect: 'manual' });
-
     expect(res.status).toBe(200);
     expect(res.headers.get('set-cookie')).toBeNull();
     expect(consumeSpy).not.toHaveBeenCalled();
     const html = await res.text();
-    expect(html).toContain('<form action="/auth/callback" method="post"');
-    expect(html).toContain(`<input type="hidden" name="token" value="${token}" />`);
-    expect(html).toContain('<input type="hidden" name="lang" value="en" />');
-    expect(html).toContain('Continue to your portal');
+    expect(html).not.toContain(token);
+    expect(html).toContain('<input type="hidden" name="token" value="" id="confirm-token" />');
+    expect(html).toContain(`<script>${CONFIRM_LOGIN_SCRIPT}</script>`);
   });
 
-  it('survives any number of scanner prefetches: the donor can still log in afterwards', async () => {
-    const { app, token } = await requestToken();
-
-    await app.request(`/auth/callback?token=${token}`);
-    await app.request(`/auth/callback?token=${token}`);
-    const res = await completeLogin(app, { token });
-
-    expect(res.status).toBe(303);
-    expect(res.headers.get('set-cookie')).toContain('session=');
-  });
-
-  // Scanners that execute JS would otherwise submit the form themselves.
-  it('never auto-submits: no script and no load-time handlers on the page', async () => {
-    const { app, token } = await requestToken();
-    const html = await (await app.request(`/auth/callback?token=${token}`)).text();
-    expect(html).not.toMatch(/<script/i);
-    expect(html).not.toMatch(/\sonload=|autofocus/i);
-  });
-
-  // The token is in this page's URL. no-referrer would make browsers send `Origin: null` on the
-  // page's own same-origin form POST, which fails the CSRF Origin check (securityHeaders.ts);
-  // same-origin sends nothing cross-origin but keeps Origin intact for our own POST.
-  it('keeps the token URL out of every cross-origin Referer without breaking the CSRF Origin check', async () => {
-    const { app, token } = await requestToken();
-    const res = await app.request(`/auth/callback?token=${token}`);
-    expect(res.headers.get('referrer-policy')).toBe('same-origin');
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
-    expect(res.headers.get('x-robots-tag')).toBe('noindex');
-    expect(res.headers.get('content-security-policy')).toContain("form-action 'self'");
-  });
-
-  it('renders in the language carried on the link and carries it through the form', async () => {
-    const { app, token } = await requestToken();
-    const res = await app.request(`/auth/callback?token=${token}&lang=es`);
-    const html = await res.text();
+  it('renders in the language carried on the link', async () => {
+    const html = await (await createApp(makeDeps()).request('/auth/callback?lang=es')).text();
     expect(html).toContain('<html lang="es">');
     expect(html).toContain('<input type="hidden" name="lang" value="es" />');
     expect(html).toContain(t('es', 'confirmLogin.submit'));
   });
 
-  // Review of GL#31: the footer picker submitted only location.pathname, so switching language here
-  // went to /auth/callback without the token and showed "invalid link". It now submits the query
-  // too, which would copy a legacy ?token= into the /lang URL, so the picker stays off here.
-  it('omits the footer language picker, which would drop the token', async () => {
-    const { app, token } = await requestToken();
-    const html = await (await app.request(`/auth/callback?token=${token}`)).text();
-    expect(html).not.toContain('action="/lang"');
-    // Every other page keeps it.
-    expect(await (await app.request('/')).text()).toContain('action="/lang"');
-  });
-
   it('drops an unsupported lang instead of reflecting it into the form', async () => {
-    const { app, token } = await requestToken();
-    const html = await (await app.request(`/auth/callback?token=${token}&lang="><b>x`)).text();
+    const html = await (await createApp(makeDeps()).request('/auth/callback?lang="><b>x')).text();
     expect(html).not.toContain('<b>x');
     expect(html).not.toContain('name="lang"');
-  });
-
-  it('HTML-escapes the token it reflects', async () => {
-    const res = await createApp(makeDeps()).request(`/auth/callback?token=${encodeURIComponent('"><script>x</script>')}`);
-    const html = await res.text();
-    expect(html).not.toContain('<script>x');
-    expect(html).toContain('&quot;&gt;&lt;script&gt;');
-  });
-
-  it('shows the invalid-link page for an empty legacy ?token=', async () => {
-    const res = await createApp(makeDeps()).request('/auth/callback?token=');
-    expect(await res.text()).toContain('This link is invalid');
   });
 });
 
 // Issue GL#61: the token in a ?token= query string reached Workers Logs (full request URLs). New
 // links put it in the fragment, which the browser never sends; the page's script copies it into
-// the form. The legacy ?token= tests above cover links already sitting in inboxes.
+// the form.
 describe('GET /auth/callback with the token in the fragment', () => {
   async function fragmentPage(path = '/auth/callback?lang=en') {
     const res = await createApp(makeDeps()).request(path, { redirect: 'manual' });
@@ -718,7 +662,7 @@ describe('GET /auth/callback with the token in the fragment', () => {
     expect(html).toContain(`<script>${CONFIRM_LOGIN_SCRIPT}</script>`);
   });
 
-  // Same rule as the legacy page: scanners that execute JS must not be able to log in for the donor.
+  // Scanners that execute JS must not be able to log in for the donor (issue GL#31).
   it('fills the form but never submits it', () => {
     expect(CONFIRM_LOGIN_SCRIPT).not.toMatch(/submit|click|requestSubmit|fetch|XMLHttpRequest/);
     expect(CONFIRM_LOGIN_SCRIPT).toContain('history.replaceState');
@@ -731,7 +675,7 @@ describe('GET /auth/callback with the token in the fragment', () => {
     expect(res.headers.get('content-security-policy')).toBe(`${DEFAULT_CSP}; script-src 'sha256-${hash}'`);
   });
 
-  it('keeps the same no-store, noindex and same-origin Referrer-Policy as the legacy page', async () => {
+  it('sends no-store, noindex and a same-origin Referrer-Policy', async () => {
     const { res, html } = await fragmentPage();
     expect(res.headers.get('referrer-policy')).toBe('same-origin');
     expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
@@ -4233,11 +4177,16 @@ describe('organizations on the home page', () => {
 
   async function withSession(donorItemIds: string[], orgGrants: OrgGrant[], overrides: Partial<AppDeps> = {}) {
     const deps = makeDeps({ config: orgConfig(), ...overrides });
+    // The home page re-checks each grant live: the Affiliation still grants access, and its Work
+    // Email is still the address this session signed in with.
+    Object.assign(deps.monday, {
+      getAffiliation: vi.fn(async () => ({ id: 'aff-1', personItemId: null, organizationId: 'org-1', statusLabel: 'Current', portalAccess: true, workEmail: 'rep@acme.test' })),
+    });
     await deps.sessionStore.createSession({
       sessionHash: await sha256Hex('org-session'),
       donorItemIds,
       expiresAt: '2099-01-01T00:00:00.000Z',
-      emailHash: null,
+      emailHash: await sha256Hex('rep@acme.test'),
       orgGrants,
     });
     return { deps, app: createApp(deps), headers: { Cookie: '__Host-session=org-session' } };
@@ -4275,6 +4224,19 @@ describe('organizations on the home page', () => {
     const html = await (await app.request('/en/portal', { headers })).text();
     expect(html).toContain(t('en', 'orgs.unnamed'));
     vi.restoreAllMocks();
+  });
+
+  it('hides the organization once Portal access is unticked, without waiting for the session to end', async () => {
+    const monday = fakeMondayWithDonations();
+    (monday.getDonorNames as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: 'org-1', name: 'Acme Bikes' }]);
+    const { app, headers, deps } = await withSession(['donor-1'], [grant], { monday });
+    Object.assign(deps.monday, {
+      getAffiliation: vi.fn(async () => ({ id: 'aff-1', personItemId: null, organizationId: 'org-1', statusLabel: 'Current', portalAccess: false, workEmail: 'rep@acme.test' })),
+    });
+    const html = await (await app.request('/en/portal', { headers })).text();
+    expect(html).not.toContain('You manage');
+    expect(html).not.toContain('Acme Bikes');
+    expect(monday.getDonorNames).not.toHaveBeenCalled();
   });
 
   it('renders home as before for a person with no grants, reading no names', async () => {
@@ -4677,5 +4639,511 @@ describe('sandbox test accounts', () => {
       expect(res.status).toBe(200);
       expect(res.headers.get('Set-Cookie') ?? '').not.toContain('__Host-session=');
     });
+  });
+});
+
+describe('email-scope sessions (an email link) are signed out everywhere else', () => {
+  async function emailSession() {
+    const sessionStore = inMemorySessionStore();
+    await sessionStore.createSession({ sessionHash: await sha256Hex('email-link-session'), donorItemIds: ['donor-1'], expiresAt: '2026-08-22T01:00:00.000Z', emailHash: null, orgGrants: [], scope: 'email', linkStage: null });
+    return { app: createApp(makeDeps({ sessionStore })), sessionStore, cookie: '__Host-session=email-link-session' };
+  }
+
+  it.each([
+    ['/en/portal', '/'],
+    ['/en/portal/giving', '/?next=%2Fen%2Fportal%2Fgiving'],
+    ['/en/portal/events', '/?next=%2Fen%2Fportal%2Fevents'],
+    ['/en/portal/volunteering', '/?next=%2Fen%2Fportal%2Fvolunteering'],
+    ['/en/portal/info', '/?next=%2Fen%2Fportal%2Finfo'],
+    ['/en/portal/letters/donor-1/2025', '/?next=%2Fen%2Fportal%2Fletters%2Fdonor-1%2F2025'],
+    ['/en/portal/pledges', '/?next=%2Fen%2Fportal%2Fpledges'],
+    ['/en/portal/matching-gifts', '/?next=%2Fen%2Fportal%2Fmatching-gifts'],
+    ['/en/portal/org/77', '/?next=%2Fen%2Fportal%2Forg%2F77'],
+  ])('GET %s redirects to sign-in', async (path, location) => {
+    const { app, cookie } = await emailSession();
+    const res = await app.request(path, { headers: { Cookie: cookie }, redirect: 'manual' });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(location);
+  });
+
+  it.each(['/en/portal/change-request', '/en/portal/change-request/preferences', '/en/portal/card/donor-1/regenerate'])('POST %s redirects to sign-in and changes nothing', async (path) => {
+    const sessionStore = inMemorySessionStore();
+    await sessionStore.createSession({ sessionHash: await sha256Hex('email-link-session'), donorItemIds: ['donor-1'], expiresAt: '2026-08-22T01:00:00.000Z', emailHash: null, orgGrants: [], scope: 'email', linkStage: null });
+    const deps = makeDeps({ sessionStore });
+    const res = await createApp(deps).request(path, {
+      method: 'POST', redirect: 'manual',
+      headers: { ...SAME_ORIGIN, Cookie: '__Host-session=email-link-session', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ donorItemId: 'donor-1', smsOptOut: 'yes', field: 'phone', newValue: '555' }),
+    });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/');
+    expect(deps.changeQueue.send).not.toHaveBeenCalled();
+  });
+
+  it('POST /logout ends it', async () => {
+    const { app, sessionStore, cookie } = await emailSession();
+    const res = await app.request('/logout', { method: 'POST', headers: { ...SAME_ORIGIN, Cookie: cookie } });
+    expect(res.status).toBe(302);
+    expect(await sessionStore.getSession(await sha256Hex('email-link-session'), '2026-08-22T00:00:00.000Z')).toBeNull();
+  });
+});
+
+// A token of the shape mailchimp-sync signs; the fake binding below decides which are valid.
+const LINK_TOKEN = `5.${'a'.repeat(43)}`;
+function fakeMemberEmails(over: Partial<MemberEmailsBinding> = {}) {
+  return {
+    verify: vi.fn(async (token: string) => (token === LINK_TOKEN ? '5' : null)),
+    state: vi.fn(async () => ({ off: false })),
+    turnOff: vi.fn(async () => 'saved' as const),
+    turnOn: vi.fn(async () => 'on' as const),
+    ...over,
+  } satisfies MemberEmailsBinding;
+}
+const postLink = (app: ReturnType<typeof createApp>, fields: Record<string, string>, headers: Record<string, string> = SAME_ORIGIN) =>
+  app.request('/email-settings', { method: 'POST', body: new URLSearchParams(fields), headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual' });
+const sessionCookieOf = (res: Response) => /__Host-session=([^;]+)/.exec(res.headers.get('set-cookie') ?? '')?.[1] ?? null;
+
+describe('GET /email-settings (the email link lands here)', () => {
+  it('shows a form carrying the token, and neither verifies nor signs in', async () => {
+    const memberEmails = fakeMemberEmails();
+    const sessionStore = inMemorySessionStore();
+    const createSession = vi.spyOn(sessionStore, 'createSession');
+    const res = await createApp(makeDeps({ memberEmails, sessionStore })).request(`/email-settings?lang=en&t=${LINK_TOKEN}&e=welcome-day-after`);
+
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<form id="email-link" action="/email-settings" method="post">');
+    expect(html).toContain(`<input type="hidden" name="t" value="${LINK_TOKEN}" />`);
+    expect(html).toContain('<input type="hidden" name="e" value="welcome-day-after" />');
+    expect(html).toContain('<input type="hidden" name="lang" value="en" />');
+    expect(html).toContain(`<script>${EMAIL_LINK_SCRIPT}</script>`);
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(res.headers.get('referrer-policy')).toBe('same-origin');
+    expect(res.headers.get('content-security-policy')).toBe(`${DEFAULT_CSP}; script-src 'sha256-${await sha256Base64(EMAIL_LINK_SCRIPT)}'`);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(memberEmails.verify).not.toHaveBeenCalled();
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it.each(['', 'nope', '5.short', `5.${'a'.repeat(43)}"><script>`, `x.${'a'.repeat(43)}`])('answers the invalid-link page for a token shaped like %j, reflecting nothing', async (token) => {
+    const res = await createApp(makeDeps({ memberEmails: fakeMemberEmails() })).request(`/email-settings?t=${encodeURIComponent(token)}`);
+    expect(res.status).toBe(400);
+    const html = await res.text();
+    expect(html).toContain(escapeHtml(t('en', 'emailLink.invalid')));
+    expect(html).not.toContain('<form id="email-link"');
+    expect(html).not.toContain('<script>');
+  });
+
+  it('drops an e that is not a slug', async () => {
+    const html = await (await createApp(makeDeps({ memberEmails: fakeMemberEmails() })).request(`/email-settings?t=${LINK_TOKEN}&e=${encodeURIComponent('"><b>')}`)).text();
+    expect(html).not.toContain('name="e"');
+    expect(html).not.toContain('<b>');
+  });
+
+  it('is a 404 where the MEMBER_EMAILS binding is absent', async () => {
+    const app = createApp(makeDeps());
+    expect((await app.request(`/email-settings?t=${LINK_TOKEN}`)).status).toBe(404);
+    expect((await postLink(app, { t: LINK_TOKEN })).status).toBe(404);
+  });
+});
+
+describe('POST /email-settings (token for a session)', () => {
+  it('opens a one-hour email-scope session for the one person and lands on email settings', async () => {
+    const sessionStore = inMemorySessionStore();
+    const createSession = vi.spyOn(sessionStore, 'createSession');
+    const res = await postLink(createApp(makeDeps({ memberEmails: fakeMemberEmails(), sessionStore })), { t: LINK_TOKEN, e: 'welcome-day-after', lang: 'es' });
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/es/portal/email-settings');
+    expect(res.headers.get('set-cookie')).toMatch(/^__Host-session=[^;]+; Max-Age=3600; Path=\/; HttpOnly; Secure; SameSite=Lax(,|$)/);
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(createSession.mock.calls[0]![0]).toEqual({
+      sessionHash: await sha256Hex(sessionCookieOf(res)!),
+      donorItemIds: ['5'], emailHash: null, orgGrants: [], scope: 'email', linkStage: 'welcome-day-after',
+      expiresAt: '2026-08-22T01:00:00.000Z',
+    });
+  });
+
+  it('keeps a full session that already covers the person, and lands on the Profile tab', async () => {
+    const sessionStore = inMemorySessionStore();
+    await sessionStore.createSession({ sessionHash: await sha256Hex('full'), donorItemIds: ['5', '6'], expiresAt: '2026-08-23T00:00:00.000Z', emailHash: 'h', orgGrants: [] });
+    const createSession = vi.spyOn(sessionStore, 'createSession');
+    const res = await postLink(createApp(makeDeps({ memberEmails: fakeMemberEmails(), sessionStore })), { t: LINK_TOKEN }, { ...SAME_ORIGIN, Cookie: '__Host-session=full' });
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/en/portal/info#email-settings');
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it("replaces someone else's full session with the limited one for the link's person, never merging", async () => {
+    const sessionStore = inMemorySessionStore();
+    await sessionStore.createSession({ sessionHash: await sha256Hex('other'), donorItemIds: ['9'], expiresAt: '2026-08-23T00:00:00.000Z', emailHash: 'h', orgGrants: [] });
+    const res = await postLink(createApp(makeDeps({ memberEmails: fakeMemberEmails(), sessionStore })), { t: LINK_TOKEN }, { ...SAME_ORIGIN, Cookie: '__Host-session=other' });
+
+    expect(res.headers.get('location')).toBe('/en/portal/email-settings');
+    const session = await sessionStore.getSession(await sha256Hex(sessionCookieOf(res)!), '2026-08-22T00:00:00.000Z');
+    expect(session).toMatchObject({ donorItemIds: ['5'], scope: 'email', emailHash: null, orgGrants: [] });
+  });
+
+  it.each([`6.${'a'.repeat(43)}`, 'junk', ''])('answers 400 and signs nobody in for the invalid token %j', async (token) => {
+    const res = await postLink(createApp(makeDeps({ memberEmails: fakeMemberEmails() })), { t: token });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain(escapeHtml(t('en', 'emailLink.invalid')));
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('is rate-limited per IP before the token is checked', async () => {
+    const memberEmails = fakeMemberEmails();
+    const ipLimiter = { limit: vi.fn(async (key: string) => ({ success: !key.startsWith('email-link:') })) };
+    const res = await postLink(createApp(makeDeps({ memberEmails, ipLimiter })), { t: LINK_TOKEN });
+    expect(res.status).toBe(429);
+    expect(ipLimiter.limit).toHaveBeenCalledWith(expect.stringMatching(/^email-link:/));
+    expect(memberEmails.verify).not.toHaveBeenCalled();
+  });
+
+  it('is refused cross-site by the CSRF check', async () => {
+    const memberEmails = fakeMemberEmails();
+    const res = await postLink(createApp(makeDeps({ memberEmails })), { t: LINK_TOKEN }, { Origin: 'https://evil.example' });
+    expect(res.status).toBe(403);
+    expect(memberEmails.verify).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 and signs nobody in when the token cannot be checked', async () => {
+    const memberEmails = fakeMemberEmails({ verify: vi.fn(async () => { throw new Error('mailchimp-sync down'); }) });
+    const res = await postLink(createApp(makeDeps({ memberEmails })), { t: LINK_TOKEN });
+    expect(res.status).toBe(503);
+    expect(await res.text()).toContain(escapeHtml(t('en', 'emailLink.failed')));
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('never logs the token', async () => {
+    const spies = (['log', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
+    await postLink(createApp(makeDeps({ memberEmails: fakeMemberEmails() })), { t: LINK_TOKEN, e: 'welcome-day-after' });
+    await postLink(createApp(makeDeps({ memberEmails: fakeMemberEmails() })), { t: `6.${'a'.repeat(43)}` });
+    const lines = spies.flatMap((spy) => spy.mock.calls.map(([line]) => String(line)));
+    spies.forEach((spy) => spy.mockRestore());
+    expect(lines.some((line) => line.includes('"event":"email-link"'))).toBe(true);
+    expect(lines.join('\n')).not.toContain('a'.repeat(43));
+  });
+});
+
+describe('/:locale/portal/email-settings (the page an email link opens)', () => {
+  const PATH = '/en/portal/email-settings';
+  // A session of the given scope for `ids`, on an app whose every sink can be inspected.
+  async function withSession(scope: SessionScope, over: Partial<AppDeps> & { ids?: string[]; linkStage?: string | null } = {}) {
+    const { ids = ['5'], linkStage = null, ...rest } = over;
+    const sessionStore = inMemorySessionStore();
+    await sessionStore.createSession({ sessionHash: await sha256Hex('es-session'), donorItemIds: ids, expiresAt: '2026-08-22T01:00:00.000Z', emailHash: null, orgGrants: [], scope, linkStage });
+    const memberEmails = fakeMemberEmails();
+    // prefsConfig: the email preference's column is configured, as in production.
+    const deps = makeDeps({ sessionStore, memberEmails, config: prefsConfig(), ...rest });
+    return { app: createApp(deps), deps, memberEmails: (rest.memberEmails ?? memberEmails) as ReturnType<typeof fakeMemberEmails>, cookie: '__Host-session=es-session' };
+  }
+  const post = (app: ReturnType<typeof createApp>, cookie: string, fields: Record<string, string>, json = false) =>
+    app.request(PATH, {
+      method: 'POST', redirect: 'manual', body: new URLSearchParams(fields),
+      headers: { ...SAME_ORIGIN, Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded', ...(json ? { Accept: 'application/json' } : {}) },
+    });
+  const checked = (html: string, name: string) => new RegExp(`name="${name}" value="(on|off)"[^>]* checked`).exec(html)?.[1] ?? null;
+
+  it('shows the two switches to an email session, and nothing personal', async () => {
+    const { app, cookie, memberEmails } = await withSession('email');
+    const res = await app.request(PATH, { headers: { Cookie: cookie } });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    const html = await res.text();
+    expect(html).toContain('<h1>Email settings</h1>');
+    expect(checked(html, 'memberEmails')).toBe('on');
+    expect(checked(html, 'newsletter')).toBe('on');
+    expect(html).not.toMatch(/name="newsletter"[^>]* disabled/);
+    expect(html).toContain('<input type="hidden" name="donorItemId" value="5" />');
+    expect(html).toContain('<a href="/?next=%2Fen%2Fportal%2Finfo">Sign in to see your whole account</a>');
+    expect(memberEmails.state).toHaveBeenCalledWith('5');
+    // fakeMonday's contact for the person: none of it is on the page.
+    for (const personal of ['Donor 5', 'donor@example.org', '1 Old St', '555-0100', 'Acme']) expect(html).not.toContain(personal);
+    // No signed-in chrome: an email session can't use the portal's tabs or log-out form's menu.
+    expect(html).not.toContain('portal-tabs');
+  });
+
+  it('shows member emails off when they are', async () => {
+    const { app, cookie } = await withSession('email', { memberEmails: fakeMemberEmails({ state: vi.fn(async () => ({ off: true })) }) });
+    expect(checked(await (await app.request(PATH, { headers: { Cookie: cookie } })).text(), 'memberEmails')).toBe('off');
+  });
+
+  it('still offers Unsubscribe when the setting cannot be read, and it saves', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const memberEmails = fakeMemberEmails({ state: vi.fn(async () => { throw new Error('monday down'); }) });
+    const { app, cookie } = await withSession('email', { memberEmails, linkStage: 'welcome-day-after' });
+
+    const page = await app.request(PATH, { headers: { Cookie: cookie } });
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('<button type="submit" name="memberEmails" value="off">Unsubscribe from member emails</button>');
+    expect(html).toContain("We couldn&#39;t load your current setting.");
+    expect(html).not.toContain('name="memberEmails" value="on"');
+
+    const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'off' });
+    expect(res.status).toBe(200);
+    expect(memberEmails.turnOff).toHaveBeenCalledWith('5', 'welcome-day-after', 'link');
+    expect(await res.text()).toContain("You won&#39;t get member emails from SVBC.");
+  });
+
+  it('turns member emails off from an email session as a link opt-out, with the stage of its email', async () => {
+    // The tab script posts the whole form on each change: the newsletter, unchanged, files nothing.
+    const monday = fakeMonday({});
+    (monday.getDonorContactInfo as ReturnType<typeof vi.fn>).mockImplementation(async (id: string) => ({ id, name: 'Jane', email: 'j@example.org', address: '', phone: '', preferredLanguage: '', employer: '', emailOptOut: false, smsOptOut: false, doNotMail: false }));
+    const { app, cookie, memberEmails, deps } = await withSession('email', { linkStage: 'renewal-day-of', monday });
+    const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'off', newsletter: 'on' }, true);
+    expect(deps.changeQueue.send).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ memberEmails: 'off', newsletter: 'noChanges' });
+    expect(memberEmails.turnOff).toHaveBeenCalledTimes(1);
+    expect(memberEmails.turnOff).toHaveBeenCalledWith('5', 'renewal-day-of', 'link');
+  });
+
+  it('records a signed-in member turning them off as a portal opt-out', async () => {
+    const { app, cookie, memberEmails } = await withSession('full');
+    await post(app, cookie, { donorItemId: '5', memberEmails: 'off' });
+    expect(memberEmails.turnOff).toHaveBeenCalledWith('5', null, 'portal');
+  });
+
+  it('saves an opt-out at once, without first reading the current setting from Monday', async () => {
+    const memberEmails = fakeMemberEmails({ state: vi.fn(async () => { throw new Error('monday hanging'); }) });
+    const { app, cookie } = await withSession('email', { memberEmails });
+    const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'off' }, true);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ memberEmails: 'off' });
+    expect(memberEmails.turnOff).toHaveBeenCalledTimes(1);
+    expect(memberEmails.state).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when asked to turn on what is already on', async () => {
+    const { app, cookie, memberEmails } = await withSession('full');
+    const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'on' }, true);
+    expect(await res.json()).toEqual({ memberEmails: 'on' });
+    expect(memberEmails.turnOn).not.toHaveBeenCalled();
+  });
+
+  it('gives each switch its own form, so a change posts that switch alone', async () => {
+    const { app, cookie } = await withSession('email');
+    const html = await (await app.request(PATH, { headers: { Cookie: cookie } })).text();
+    const forms = html.split('<form class="prefs-form"').slice(1).map((part) => part.slice(0, part.indexOf('</form>')));
+    expect(forms).toHaveLength(2);
+    expect(forms[0]).toContain('name="memberEmails"');
+    expect(forms[0]).not.toContain('name="newsletter"');
+    expect(forms[1]).toContain('name="newsletter"');
+    expect(forms[1]).not.toContain('name="memberEmails"');
+    for (const form of forms) expect(form).toContain('<input type="hidden" name="donorItemId" value="5" />');
+  });
+
+  // Monday failing after the page loaded must not turn a saved opt-out into an error about
+  // something else.
+  it.each(['email', 'full'] as const)('reports a saved opt-out on its own when the newsletter cannot be read (%s session)', async (scope) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const monday = fakeMonday({});
+    (monday.getDonorContactInfo as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('monday: HTTP 500'));
+    const { app, cookie, memberEmails, deps } = await withSession(scope, { monday });
+
+    const json = await post(app, cookie, { donorItemId: '5', memberEmails: 'off', newsletter: 'off' }, true);
+    expect(json.status).toBe(503);
+    expect(await json.json()).toEqual({ memberEmails: 'off', newsletter: 'unavailable' });
+    expect(memberEmails.turnOff).toHaveBeenCalledTimes(1);
+    expect(deps.changeQueue.send).not.toHaveBeenCalled();
+
+    const page = await post(app, cookie, { donorItemId: '5', memberEmails: 'off', newsletter: 'on' });
+    const html = await page.text();
+    expect(html).toContain("You won&#39;t get member emails from SVBC.");
+    expect(html).toContain("The newsletter setting can&#39;t be changed right now.");
+    // Not refused as an attempt to turn something on (the hint under the switches may still say
+    // how to turn member emails back on, now that they are off).
+    expect(page.status).not.toBe(403);
+    expect(/<p class="email-settings-status" role="status">([^<]*)<\/p>/.exec(html)![1]).not.toContain('sign in');
+  });
+
+  // A link in a forwarded email must not undo someone's opt-out: today's link can only unsubscribe.
+  describe('an email session can only opt out', () => {
+    const optedOut = (emailOptOut: boolean) => {
+      const monday = fakeMonday({});
+      (monday.getDonorContactInfo as ReturnType<typeof vi.fn>).mockImplementation(async (id: string) => ({ id, name: 'Jane', email: 'j@example.org', address: '', phone: '', preferredLanguage: '', employer: '', emailOptOut, smsOptOut: false, doNotMail: false }));
+      return monday;
+    };
+
+    it('refuses to turn member emails back on, and says to sign in', async () => {
+      const memberEmails = fakeMemberEmails({ state: vi.fn(async () => ({ off: true })) });
+      const { app, cookie } = await withSession('email', { memberEmails });
+      const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'on' });
+      expect(res.status).toBe(403);
+      const html = await res.text();
+      expect(html).toContain('To turn emails back on, sign in.');
+      expect(checked(html, 'memberEmails')).toBe('off');
+      const json = await post(app, cookie, { donorItemId: '5', memberEmails: 'on' }, true);
+      expect(json.status).toBe(403);
+      expect(await json.json()).toEqual({ memberEmails: 'sign-in' });
+      expect(memberEmails.turnOn).not.toHaveBeenCalled();
+    });
+
+    it('refuses to turn member emails on when their state cannot be read', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const memberEmails = fakeMemberEmails({ state: vi.fn(async () => { throw new Error('down'); }) });
+      const { app, cookie } = await withSession('email', { memberEmails });
+      expect((await post(app, cookie, { donorItemId: '5', memberEmails: 'on' })).status).toBe(403);
+      expect(memberEmails.turnOn).not.toHaveBeenCalled();
+    });
+
+    it('refuses to resubscribe the newsletter, filing nothing', async () => {
+      const { app, cookie, deps } = await withSession('email', { monday: optedOut(true) });
+      const res = await post(app, cookie, { donorItemId: '5', newsletter: 'on' }, true);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ newsletter: 'sign-in' });
+      expect(deps.changeQueue.send).not.toHaveBeenCalled();
+    });
+
+    it('shows a switch that is off with On disabled, and how to turn it back on', async () => {
+      const memberEmails = fakeMemberEmails({ state: vi.fn(async () => ({ off: true })) });
+      const { app, cookie } = await withSession('email', { memberEmails, monday: optedOut(true) });
+      const html = await (await app.request(PATH, { headers: { Cookie: cookie } })).text();
+      expect(html).toMatch(/name="memberEmails" value="on"[^>]* disabled/);
+      expect(html).toMatch(/name="newsletter" value="on"[^>]* disabled/);
+      expect(html).not.toMatch(/name="(memberEmails|newsletter)" value="off"[^>]* disabled/);
+      expect(html).toContain('To turn emails back on, sign in.');
+    });
+
+    it('leaves On enabled while a switch is on, so a slip before leaving the page can be put right', async () => {
+      const { app, cookie } = await withSession('email', { monday: optedOut(false) });
+      const html = await (await app.request(PATH, { headers: { Cookie: cookie } })).text();
+      expect(html).not.toMatch(/name="(memberEmails|newsletter)"[^>]* disabled/);
+    });
+
+    it('still lets a signed-in member resubscribe the newsletter', async () => {
+      const { app, cookie, deps } = await withSession('full', { monday: optedOut(true) });
+      const res = await post(app, cookie, { donorItemId: '5', newsletter: 'on' }, true);
+      expect(await res.json()).toEqual({ newsletter: 'submitted' });
+      expect(deps.changeQueue.send).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('turns member emails back on for a signed-in member', async () => {
+    const memberEmails = fakeMemberEmails({ state: vi.fn(async () => ({ off: true })) });
+    const { app, cookie } = await withSession('full', { memberEmails });
+    const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'on' });
+    expect(memberEmails.turnOn).toHaveBeenCalledWith('5');
+    expect(await res.text()).toContain('Member emails are back on.');
+  });
+
+  it('says try again later when turning back on is held: 503, as JSON too', async () => {
+    const memberEmails = fakeMemberEmails({ state: vi.fn(async () => ({ off: true })), turnOn: vi.fn(async () => 'held' as const) });
+    const { app, cookie } = await withSession('full', { memberEmails });
+    const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'on' });
+    expect(res.status).toBe(503);
+    const html = await res.text();
+    expect(html).toContain('Please try again later.');
+    expect(checked(html, 'memberEmails')).toBe('off');
+    const json = await post(app, cookie, { donorItemId: '5', memberEmails: 'on' }, true);
+    expect(json.status).toBe(503);
+    expect(await json.json()).toEqual({ memberEmails: 'held' });
+  });
+
+  it('answers 503 when an opt-out cannot be saved', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const memberEmails = fakeMemberEmails({ turnOff: vi.fn(async () => { throw new Error('d1 down'); }) });
+    const { app, cookie } = await withSession('email', { memberEmails });
+    const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'off' });
+    expect(res.status).toBe(503);
+    expect(await res.text()).toContain('Something went wrong. Please try again in a few minutes.');
+  });
+
+  it("refuses a person the session doesn't cover, before anything is called", async () => {
+    const { app, cookie, memberEmails, deps } = await withSession('email');
+    const res = await post(app, cookie, { donorItemId: '999', memberEmails: 'off', newsletter: 'off' });
+    expect(res.status).toBe(400);
+    expect(memberEmails.state).not.toHaveBeenCalled();
+    expect(memberEmails.turnOff).not.toHaveBeenCalled();
+    expect(deps.changeQueue.send).not.toHaveBeenCalled();
+  });
+
+  it('files a newsletter opt-out through the change-request queue, email preference only', async () => {
+    const changeStore = fakeChangeStore();
+    const { app, cookie, deps, memberEmails } = await withSession('email', { changeStore });
+    const res = await post(app, cookie, { donorItemId: '5', newsletter: 'off', smsOptOut: 'yes', doNotMail: 'yes' }, true);
+    expect(await res.json()).toEqual({ newsletter: 'submitted' });
+    expect(deps.changeQueue.send).toHaveBeenCalledTimes(1);
+    expect(memberEmails.turnOff).not.toHaveBeenCalled();
+  });
+
+  it.each(['hold', 'off'] as const)('under the portal write switch %s the newsletter is disabled and unchanged, while member emails still save', async (mode) => {
+    const { app, cookie, deps, memberEmails } = await withSession('email', { writeGate: gateFor(mode) });
+    const html = await (await app.request(PATH, { headers: { Cookie: cookie } })).text();
+    expect(html).toMatch(/name="newsletter" value="on"[^>]* disabled/);
+    expect(html).toContain("The newsletter setting can&#39;t be changed right now.");
+
+    // Not a 200: the tab script shows "Saved" for any JSON success, and the newsletter wasn't.
+    const res = await post(app, cookie, { donorItemId: '5', memberEmails: 'off', newsletter: 'off' }, true);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ memberEmails: 'off', newsletter: 'unavailable' });
+    expect(deps.changeQueue.send).not.toHaveBeenCalled();
+    expect(memberEmails.turnOff).toHaveBeenCalledTimes(1);
+    // The member-emails switch alone, as its own form posts it, is a plain success.
+    expect((await post(app, cookie, { donorItemId: '5', memberEmails: 'off' }, true)).status).toBe(200);
+  });
+
+  it('shows the newsletter as unavailable when the person cannot be read from Monday', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const monday = fakeMonday({});
+    (monday.getDonorContactInfo as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('monday: HTTP 500'));
+    const { app, cookie } = await withSession('email', { monday });
+    const res = await app.request(PATH, { headers: { Cookie: cookie } });
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toMatch(/name="newsletter" value="on"[^>]* disabled/);
+    expect(checked(html, 'memberEmails')).toBe('on');
+  });
+
+  it('shows the newsletter as unavailable, and files nothing, where the email preference is not configured', async () => {
+    const { app, cookie, deps } = await withSession('email', { config });
+    expect(await (await app.request(PATH, { headers: { Cookie: cookie } })).text()).toMatch(/name="newsletter" value="on"[^>]* disabled/);
+    const res = await post(app, cookie, { donorItemId: '5', newsletter: 'off' }, true);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ newsletter: 'unavailable' });
+    expect(deps.changeQueue.send).not.toHaveBeenCalled();
+  });
+
+  it('is rate-limited on the change keys', async () => {
+    const ipLimiter = { limit: vi.fn(async (key: string) => ({ success: !key.startsWith('change:s:') })) };
+    const { app, cookie, memberEmails } = await withSession('email', { ipLimiter });
+    expect((await post(app, cookie, { donorItemId: '5', memberEmails: 'off' })).status).toBe(429);
+    expect(memberEmails.turnOff).not.toHaveBeenCalled();
+  });
+
+  it('sends a full session with several people to the Profile tab', async () => {
+    const { app, cookie } = await withSession('full', { ids: ['5', '6'] });
+    const res = await app.request(PATH, { headers: { Cookie: cookie }, redirect: 'manual' });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/en/portal/info#email-settings');
+  });
+
+  it('shows a full single-person session the same page inside the signed-in portal', async () => {
+    const { app, cookie } = await withSession('full');
+    const html = await (await app.request(PATH, { headers: { Cookie: cookie } })).text();
+    expect(checked(html, 'memberEmails')).toBe('on');
+    expect(html).not.toContain('Sign in to see your whole account');
+  });
+
+  it('needs a session: a GET carries the page as next, a POST goes home', async () => {
+    const app = createApp(makeDeps({ memberEmails: fakeMemberEmails() }));
+    const get = await app.request(PATH, { redirect: 'manual' });
+    expect(get.headers.get('location')).toBe('/?next=%2Fen%2Fportal%2Femail-settings');
+    const res = await post(app, '__Host-session=nope', { donorItemId: '5', memberEmails: 'off' });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/');
+  });
+
+  it('is a 404 without the binding, and for an unsupported locale', async () => {
+    const { app, cookie } = await withSession('email', { memberEmails: undefined });
+    expect((await app.request(PATH, { headers: { Cookie: cookie } })).status).toBe(404);
+    const withBinding = await withSession('email');
+    expect((await withBinding.app.request('/xx/portal/email-settings', { headers: { Cookie: withBinding.cookie } })).status).toBe(404);
   });
 });

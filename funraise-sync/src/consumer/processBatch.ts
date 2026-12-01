@@ -1,4 +1,5 @@
 import type { EventStore } from '../db/events';
+import { spreadsheetSafe } from '../util/spreadsheetSafe';
 import type { SubscriptionStore } from '../db/subscriptions';
 import type { FunraiseClient } from '../funraise/client';
 import type { MondayClient } from '../monday/client';
@@ -10,6 +11,7 @@ import { matchDonor } from '../matching/donors';
 import { getPath } from '../util/getPath';
 import { toISODate } from '../util/isoDate';
 import { errorMessage } from '../util/errorMessage';
+import { errorClass } from '../logSafe';
 import { isTerminalError, TerminalError } from '../errors';
 import { stripDenylistedFields } from '../util/stripFields';
 import { linkedItemId } from '../util/itemId';
@@ -111,8 +113,10 @@ export async function processFunraiseQueueBatch(
       const terminal = isTerminalError(err);
       const outage = !terminal && breaker.trip(err);
       const errMsg = terminal ? `${TERMINAL_PREFIX}${errorMessage(err)}` : errorMessage(err);
+      // The log gets the error's class and status only: Monday's validation text echoes the
+      // submitted values (a donor's name). The full text goes to the row's `error` column below.
       console.error(
-        `funraise-sync consumer: failed to process ${entityType} "${entityId}": ${errMsg}` +
+        `funraise-sync consumer: failed to process ${entityType} "${entityId}": ${terminal ? TERMINAL_PREFIX : ''}${errorClass(err)}` +
           (terminal ? ' — fix the cause, then re-drive with scripts/redrive-failed.mjs' : '') +
           (outage ? ' — Monday unavailable, deferring the rest of the batch' : '')
       );
@@ -126,7 +130,7 @@ export async function processFunraiseQueueBatch(
         recorded = true;
       } catch (recordErr) {
         console.error(
-          `funraise-sync consumer: could not record failure for ${entityType} "${entityId}": ${errorMessage(recordErr)}`
+          `funraise-sync consumer: could not record failure for ${entityType} "${entityId}": ${errorClass(recordErr)}`
         );
       }
       // A terminal failure (GL#75) is acked once it's on the row: retrying the same request can only
@@ -399,5 +403,5 @@ async function resolveRecurringGiftItem(rawPayload: Record<string, unknown>, dep
 
 function describeItemName(entityType: EntityType, rawPayload: Record<string, unknown>, config: FunraiseSyncConfig): string {
   const value = getPath(rawPayload, config.funraiseSync.itemNameField);
-  return typeof value === 'string' && value.length > 0 ? value : `Funraise ${entityType}`;
+  return typeof value === 'string' && value.length > 0 ? spreadsheetSafe(value) : `Funraise ${entityType}`;
 }

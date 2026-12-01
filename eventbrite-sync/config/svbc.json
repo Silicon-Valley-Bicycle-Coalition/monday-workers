@@ -102,8 +102,10 @@
       "listingColumn": "board_relation_mm92t0g4",
       "ticketTypeColumn": "text_mm92pfac",
       "attendeePhoneColumn": "text_mm9dxy1r",
-      "shiftTimeColumn": "text_mm9ez1ka"
+      "shiftTimeColumn": "text_mm9ez1ka",
+      "hoursColumn": "numeric_mm8nc22"
     },
+    "volunteerHoursCapPerDay": 8,
     "registrantsLinkExcludedEventIds": ["1977741403778"],
     "classEmails": {
       "pageUrl": "https://script.google.com/a/macros/bikesiliconvalley.org/s/AKfycbwF1OXrt89F3p6V2sPg__6L6fLzIg1kd4DJ8wODWSyem1J-jucCw7PT96ROpHaTMejP/exec",
@@ -138,6 +140,11 @@
     }
   },
   "employerAnswers": { "enabled": true },
+  "newsletterOptIn": {
+    "enabled": true,
+    "questions": ["SVBC email newsletter"],
+    "yesAnswers": ["Yes, send me SVBC's monthly newsletter and occasional action alerts"]
+  },
   "pledge": {
     "nameMatch": "Pledge to Ride",
     "columns": {
@@ -232,7 +239,9 @@
           "324736608": "whoAsked",
           "324736609": "riderType",
           "324736610": "heardAbout",
-          "324736611": "consent"
+          "324736611": "consent",
+          "324954360": "employer",
+          "324954473": "employer"
         },
         "ignoreQuestions": [],
         "choices": {
@@ -251,7 +260,12 @@
           "News Article/Articulo en la noticias": "News Article",
           "Banner/Flyer/Poster/Letrero/folleto": "Flyer",
           "Friend/ Amigos": "Friend",
-          "Other/ Otra manera": "Other"
+          "Other/ Otra manera": "Other",
+          "Self-employed / Trabajo por cuenta propia": "Self employed",
+          "Student / Estudiante": "Student",
+          "Retired / Jubilado(a)": "Retired",
+          "Not working / Sin empleo": "Not employed",
+          "Other / Otro": "Other"
         },
         "consentValues": [
           "Yes/Si"

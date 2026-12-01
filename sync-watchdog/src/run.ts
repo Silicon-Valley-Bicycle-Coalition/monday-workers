@@ -2,6 +2,7 @@ import { postToSlack } from './alert';
 import { cronSubjects, domainSubjects, queueSubjects, writeSwitchSubjects, type SubjectResult } from './checks';
 import type { CloudflareApi } from './cloudflare';
 import type { WatchdogConfig } from './config';
+import { donationFormSubjects, type FormReader } from './forms';
 import { mailchimpSubjects, type UsageSource } from './mailchimp';
 import { decide, markSent, type SubjectState } from './state';
 
@@ -17,6 +18,7 @@ export interface RunDeps {
   now: Date;
   environment: 'production' | 'sandbox';
   mailchimpUsage?: UsageSource;
+  donationForm?: { token: string | undefined; read: FormReader | null };
 }
 
 const key = (subject: string) => `subject:${subject}`;
@@ -69,6 +71,7 @@ export async function runWatchdog(deps: RunDeps): Promise<void> {
     ...(await queueSubjects(cfg, api)),
     ...(await domainSubjects(cfg, api)),
     ...(await mailchimpSubjects(cfg.mailchimp, deps.mailchimpUsage, state, now)),
+    ...(await donationFormSubjects(cfg.donationForm, deps.donationForm?.token, deps.donationForm?.read ?? null)),
   ];
 
   const failed = results.filter((r) => r.health === 'check-failed');
@@ -79,7 +82,7 @@ export async function runWatchdog(deps: RunDeps): Promise<void> {
   for (const r of results) {
     if (r.health === 'check-failed') continue; // state left as it was
     const prev = r.subject.startsWith('cron:') ? (cronStates.get(r.subject) ?? null) : await loadState(state, r.subject);
-    let { post, next } = decide(r.subject, r.health, prev, now, { repostOnNewDetail: r.subject.startsWith('domains:') });
+    let { post, next } = decide(r.subject, r.health, prev, now, { repostOnNewDetail: r.subject.startsWith('domains:') || r.subject.startsWith('form:') });
     if (post && (await send(withMentions(cfg, r.subject, post.kind, post.text), r.subject)) && post.kind !== 'recovered') next = markSent(next, now);
     await state.put(key(r.subject), JSON.stringify(next));
   }

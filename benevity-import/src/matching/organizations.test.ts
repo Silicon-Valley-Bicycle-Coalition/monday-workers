@@ -75,6 +75,16 @@ describe('resolveOrganization', () => {
     expect(result).toEqual({ status: 'resolved', organizationItemId: '7' });
   });
 
+  it('never treats an inherited object property as a config alias', async () => {
+    const monday = fakeMondayClient();
+    for (const name of ['constructor', 'toString', '__proto__']) {
+      const result = await resolveOrganization(monday, fakeAliasStore(), fakeConfig({ 'Google, LLC': 'Google' }), name);
+      expect(result.status).not.toBe('resolved');
+    }
+    // One name lookup per company (the exact match), and none for an alias target.
+    expect(monday.findItemsByName).toHaveBeenCalledTimes(3);
+  });
+
   it('goes to the worklist when nothing matches', async () => {
     const monday = fakeMondayClient();
     const result = await resolveOrganization(monday, fakeAliasStore(), fakeConfig(), 'Totally Unknown Co');

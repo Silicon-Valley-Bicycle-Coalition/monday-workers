@@ -11,7 +11,7 @@ export function memberId(email: string): string {
 
 // Mailchimp error bodies quote the address (e.g. "a@b.com is already a list member"), and they
 // ride along in err.message — so error text is scrubbed too, not just the line's subject.
-const EMAIL_PATTERN = /[^\s"'<>()[\]{},;:]+@[^\s"'<>()[\]{},;:]+\.[a-z]{2,}/gi;
+const EMAIL_PATTERN = /[^\s@"'<>()[\]{},;:]{1,64}@[^\s@"'<>()[\]{},;:]{1,255}\.[a-z]{2,}/gi;
 
 export function redactEmails(text: string): string {
   return text.replace(EMAIL_PATTERN, (email) => `<member ${memberId(email)}>`);

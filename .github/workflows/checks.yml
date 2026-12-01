@@ -134,6 +134,15 @@ jobs:
           node --test scripts/check-rate-limit-namespaces.test.mjs
           node scripts/check-rate-limit-namespaces.mjs
 
+      # Wrangler reads wrangler.json before wrangler.jsonc, then wrangler.toml, and follows a
+      # .wrangler/deploy redirect, none of which the checks above or CODEOWNERS' wrangler*.jsonc
+      # rule would see. So the only tracked config is <worker>/wrangler*.jsonc, and every
+      # `wrangler deploy` in a workflow names its config with -c. Its tests run in the log-safety
+      # step's scripts/*.test.mjs glob.
+      - name: wrangler-configs
+        if: ${{ !cancelled() }}
+        run: node scripts/check-wrangler-configs.mjs
+
       # Blocks logging email addresses: Workers Issues forwards the logs around a failure to its
       # automation targets (see root README "Error monitoring: Workers Issues"). A dependency-free
       # scan rather than ESLint: typescript-eslint doesn't support the TypeScript 7 the Workers

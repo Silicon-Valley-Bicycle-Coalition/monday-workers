@@ -41,6 +41,16 @@ describe('mapSubscriptionToColumns', () => {
     });
   });
 
+  it('prefixes free text that would read as a formula in a spreadsheet export, never the amounts', () => {
+    const row = { ...active, sourceAmount: -25, form: { id: 3, name: '=HYPERLINK("x")' }, companyMatch: { companyName: '@Acme', companyId: 7, employeeEmail: null } };
+    const { columnValues } = mapSubscriptionToColumns(row, poll);
+    expect(columnValues.rg_designation).toBe(`'=HYPERLINK("x")`);
+    expect(columnValues.rg_match_employer).toBe("'@Acme");
+    expect(columnValues.rg_installment).toBe(-25);
+    expect(subscriptionItemName({ ...active, name: '+1 Monthly' })).toBe("'+1 Monthly");
+    expect(subscriptionItemName({ ...active, name: null, supporter: { id: 1, name: '-Dana', email: null } })).toBe("'-Dana - Monthly");
+  });
+
   it('never writes the Donor column itself — the upsert sets it after matching', () => {
     const { columnValues } = mapSubscriptionToColumns(active, poll);
     expect(columnValues).not.toHaveProperty('rg_donor');

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Offline reference-data build: `npm run build:reference` (from member-map/).
+// Offline reference-data build: `pnpm run build:reference` (from member-map/).
 //
 // Downloads public Census, MTC and San Jose data for the counties in config/reference.json and
 // writes the four static files the map serves from public/data/:

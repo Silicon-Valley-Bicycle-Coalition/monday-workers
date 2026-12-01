@@ -29,6 +29,8 @@ recent events with their volunteers under each.
 ## Non-goals
 
 - Hours. Staff count shifts and attendance; Eventbrite has no hours. Historical hours stay as imported.
+  **Reversed 2026-11-30 (#182):** a Completed sign-up now gets the whole event's scheduled length,
+  capped at 8 hours per Pacific day, written only when Hours is blank (eventbrite-sync README, "Hours").
 - Changing the 2014–2020 Salesforce rows (they keep their Job/Hours/Date/Status and stay Historical).
 - Automatically deciding which attendee event a volunteer listing belongs to when it's ambiguous.
 - Non-Eventbrite volunteer intake (the separate Volunteer registration management board).
@@ -67,7 +69,7 @@ recent events with their volunteers under each.
 
 1. Volunteer sign-ups become real items on the Volunteers board; the status flows from Eventbrite.
 2. Single source of truth: not written to both boards.
-3. Counting shifts and attendance is enough; no hours.
+3. Counting shifts and attendance is enough; no hours. (Reversed 2026-11-30, #182: see Non-goals.)
 4. The grouping event is the real-world event: usually named "Volunteer…" on the same date as the
    attendee event, under a different Eventbrite organizer. Pairing is done **by hand by staff**.
 5. Existing data is **backfilled**.

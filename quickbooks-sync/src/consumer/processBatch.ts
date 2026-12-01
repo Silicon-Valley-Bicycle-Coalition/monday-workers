@@ -2,7 +2,7 @@ import { MappingConflictError, type MapStore } from '../db/map';
 import { isTerminalError, TerminalError } from '../errors';
 import type { MondayEventStore } from '../db/mondayEvents';
 import type { QbEventStore } from '../db/qbEvents';
-import { getPath, mapMondayToQbCustomerFields, mapQbToMondayColumns, mondayCellScalar } from '../mapping/fieldMap';
+import { getPath, mapMondayToQbCustomerFields, mapQbToMondayColumns, mondayCellScalar, mondayItemName } from '../mapping/fieldMap';
 import type { MondayClient, MondayItemSnapshot } from '../monday/client';
 import type { QuickBooksClient } from '../quickbooks/client';
 import { logDebug, messageDisposition, retryDelaySeconds } from '../flags';
@@ -172,8 +172,7 @@ async function processQbToMonday(eventId: string, deps: ConsumerDeps): Promise<v
   if (qbIdColumn !== null) columnValues[qbIdColumn] = event.qbId;
 
   const existing = await deps.mapStore.getByQbId(event.entityType, event.qbId);
-  const itemNameValue = getPath(record, deps.config.quickbooksSync.itemNameField[event.entityType]);
-  const itemName = typeof itemNameValue === 'string' && itemNameValue.length > 0 ? itemNameValue : event.qbId;
+  const itemName = mondayItemName(getPath(record, deps.config.quickbooksSync.itemNameField[event.entityType]), event.qbId);
 
   // The Monday item that already stands for this record, when the mapping doesn't say so yet.
   const unmappedItemId = existing ? null : (event.pendingMondayItemId ?? (await findUnmappedItem(event.entityType, event.qbId, boardId, deps)));

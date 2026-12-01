@@ -4,10 +4,12 @@
 // Start, Member Type, Lapse Count and Last Lapsed — and, with --registrations, an Hours column
 // on Event Registrations. Prints config-ready blocks for config/<env>.json.
 //
+// Plans first: without --apply it prints what it would create and writes nothing.
 // Usage:
 //   MONDAY_API_TOKEN=... node scripts/setup-membership-columns.mjs <peopleBoardId> [<peopleBoardId> ...] [--registrations <boardId>]
 
 import { MondayGraphQL } from '../src/monday/graphql.ts';
+import { applyRequested, planFirst, planSummary } from '../../scripts/lib/plan-first.mjs';
 import { bareTitle } from '../../scripts/lib/column-titles.mjs';
 
 const token = process.env.MONDAY_API_TOKEN;
@@ -18,7 +20,7 @@ const registrationsBoardId = regIdx >= 0 ? args[regIdx + 1] : null;
 if (regIdx >= 0 && !/^\d+$/.test(registrationsBoardId ?? '')) { console.error('setup-membership-columns: --registrations needs a numeric board id'); process.exit(1); }
 const boardIds = args.filter((a, i) => /^\d+$/.test(a) && (regIdx < 0 || i !== regIdx + 1));
 if (boardIds.length === 0 && registrationsBoardId === null) {
-  console.error('usage: node scripts/setup-membership-columns.mjs <peopleBoardId> [...] [--registrations <boardId>]');
+  console.error('usage: node scripts/setup-membership-columns.mjs <peopleBoardId> [...] [--registrations <boardId>] [--apply]');
   process.exit(1);
 }
 
@@ -35,9 +37,9 @@ const MEMBERSHIP_FIELDS = {
 const HOURS = { title: 'Hours', type: 'numbers' };
 
 const monday = new MondayGraphQL('https://api.monday.com/v2', token);
-async function graphql(query, variables) {
-  return monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) });
-}
+// Plan first: without --apply a mutation is printed, not sent (scripts/lib/plan-first.mjs).
+const apply = applyRequested();
+const graphql = planFirst((query, variables) => monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) }), { apply, name: 'setup-membership-columns' });
 async function boardColumns(boardId) {
   const data = await graphql('query ($ids: [ID!]) { boards(ids: $ids) { name columns { id title type } } }', { ids: [boardId] });
   const board = data.boards?.[0];
@@ -52,7 +54,7 @@ async function ensure(boardId, name, byTitle, spec) {
     `mutation ($board: ID!, $title: String!, $type: ColumnType!, $defaults: JSON) {
        create_column (board_id: $board, title: $title, column_type: $type, defaults: $defaults) { id } }`,
     { board: boardId, title: spec.title, type: spec.type, defaults: spec.defaults });
-  console.error(`setup-membership-columns: ${name} (${boardId}): created "${spec.title}" → ${created.create_column.id}`);
+  if (apply) console.error(`setup-membership-columns: ${name} (${boardId}): created "${spec.title}" → ${created.create_column.id}`);
   return created.create_column.id;
 }
 
@@ -68,3 +70,4 @@ if (registrationsBoardId !== null) {
   out.registrations = { boardId: Number(registrationsBoardId), hours: await ensure(registrationsBoardId, name, byTitle, HOURS) };
 }
 console.log(JSON.stringify(out, null, 2));
+planSummary('setup-membership-columns', apply, graphql.planned);

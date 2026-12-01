@@ -67,6 +67,19 @@ describe('buildMergeFields', () => {
     expect(buildMergeFields(donor({ state: '', zip: 'EH9 1NR' }), CONFIG)).not.toHaveProperty('ADDRESS');
   });
 
+  it('sends the city alone to its own merge field when one is configured, even without a full address', () => {
+    const withCity = { ...CONFIG, mailchimp: { ...CONFIG.mailchimp, mergeFields: { ...CONFIG.mailchimp.mergeFields, city: 'MMERGE25' } } };
+    expect(buildMergeFields(donor({ city: ' Daly City ', addr1: '', zip: '' }), withCity).MMERGE25).toBe('Daly City');
+    // A blank Monday city leaves the contact's own answer from the signup form alone.
+    expect(buildMergeFields(donor({ city: '  ' }), withCity)).not.toHaveProperty('MMERGE25');
+  });
+
+  it('sends no city field when none is configured', () => {
+    expect(Object.values(buildMergeFields(donor(), CONFIG))).not.toContain('San Jose');
+    const off = { ...CONFIG, mailchimp: { ...CONFIG.mailchimp, mergeFields: { ...CONFIG.mailchimp.mergeFields, city: null } } };
+    expect(Object.keys(buildMergeFields(donor(), off))).toEqual(Object.keys(buildMergeFields(donor(), CONFIG)));
+  });
+
   it('omits the ADDRESS key entirely when any address component is blank', () => {
     const result = buildMergeFields(donor({ city: '' }), CONFIG);
     expect(result).not.toHaveProperty('ADDRESS');

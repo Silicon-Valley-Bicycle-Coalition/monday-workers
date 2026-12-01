@@ -67,10 +67,10 @@ Run from `salesforce-import/` with `MONDAY_API_TOKEN` set. Every one-off script 
 
 | Script | When | Command |
 |---|---|---|
-| `configure` | Re-apply board descriptions, views and Overviews after board changes | `npm run cli -- configure --dry-run`, then `npm run cli -- configure [--only <keys>]` |
-| `configure --rebuild-overviews` | Rebuild named boards' Overview dashboards (loses pin and widget sizes; not idempotent) | `npm run cli -- configure --rebuild-overviews <keys> --only <keys>` |
-| `backfill-org-notes` | Post Account Descriptions to Organizations (needs a "Salesforce note" custom activity created in the UI) | `npm run cli -- backfill-org-notes --board <Organizations id> --activity-id <id> [--dry-run]` |
-| `reconcile` | Prove Monday still matches the extract | `npm run cli -- reconcile [--top 50] [--boards <boards.json>]` |
+| `configure` | Re-apply board descriptions, views and Overviews after board changes | `pnpm run cli -- configure --dry-run`, then `pnpm run cli -- configure [--only <keys>]` |
+| `configure --rebuild-overviews` | Rebuild named boards' Overview dashboards (loses pin and widget sizes; not idempotent) | `pnpm run cli -- configure --rebuild-overviews <keys> --only <keys>` |
+| `backfill-org-notes` | Post Account Descriptions to Organizations (needs a "Salesforce note" custom activity created in the UI) | `pnpm run cli -- backfill-org-notes --board <Organizations id> --activity-id <id> [--dry-run]` |
+| `reconcile` | Prove Monday still matches the extract | `pnpm run cli -- reconcile [--top 50] [--boards <boards.json>]` |
 | `backfill-org-like-accounts.ts` | Add Organizations and Affiliations for config `organizationAccountSfIds` on a board set loaded before they were handled | `tsx scripts/backfill-org-like-accounts.ts --organizations <id> --affiliations <id> --people-live <id> --people-historical <id> [--apply --expect N]` |
 | `complete-past-upcoming-events.ts` | Move past Events rows from Upcoming to Completed | `tsx scripts/complete-past-upcoming-events.ts --board <id> [--apply --expect N]` |
 | `relabel-partner-type.ts` | Replace the Organizations text Partner Type with a dropdown; then `configure --rebuild-overviews organizations` | `tsx scripts/relabel-partner-type.ts --board <id> [--apply --expect N]` |
@@ -83,7 +83,7 @@ The full pipeline (`extract` → `geocode` → `transform` → `load --batched` 
 - Key files: `src/cli.ts` and `src/commands.ts` (subcommand registry), one directory per stage under `src/`, `src/configure/spec.ts` and `overviewSpecs.ts` (board setup), `src/load/monday.ts` (its own Monday client).
 - It deliberately does **not** use the shared `graphql.ts` transport. `gqlPartial()` handles per-alias results, and `gqlLegacy()` must stay verbatim for `load --sequential`. Port any new Monday failure mode by hand. See [Development](../05-development.md).
 - Things `configure` does not do (by design): automations, doc views, stripping stock status labels, pinning Overview tabs, widget sizes. Those are UI steps.
-- Tests: `npm test`, `npm run typecheck` (a plain `tsc --noEmit`; there's no Wrangler config).
+- Tests: `pnpm test`, `pnpm run typecheck` (a plain `tsc --noEmit`; there's no Wrangler config).
 - No deploy. No D1.
 
 ## Further reading

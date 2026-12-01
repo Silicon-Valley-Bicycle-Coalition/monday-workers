@@ -94,8 +94,10 @@ interface CachedToken {
   expiresAtSeconds: number;
 }
 
+// Drive's query syntax escapes both `\` and `'` with a backslash. The backslash goes first, or a
+// value ending in one would escape the closing quote.
 function escapeDriveQueryValue(value: string): string {
-  return value.replace(/'/g, "\\'");
+  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
 function backoffMs(attempt: number): number {

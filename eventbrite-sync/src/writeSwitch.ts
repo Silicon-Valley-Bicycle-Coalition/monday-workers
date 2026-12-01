@@ -11,6 +11,7 @@ import type { MondayClient, MondayItem } from './monday/client';
 import type { ConsumerQueue, ProcessBatchDeps, WriteQueueMessage } from './consumer/processBatch';
 import type { EndedEventSweepDeps } from './endedEvents/sweep';
 import type { EmployerAnswerSink } from './consumer/employerAnswer';
+import type { NewsletterSink } from './consumer/newsletterOptIn';
 import type { EventbriteSyncConfig, EventRow, MondayBoards } from './types';
 import { PLACEHOLDER_COLUMN_ID } from './config';
 import { EVENT_NOT_FOUND_ERROR } from './consumer/processEvent';
@@ -86,6 +87,7 @@ export function dryRunMondayClient(client: MondayClient, boards: MondayBoards, c
   }, ctx);
   return {
     findItemByColumnValue: (boardId, columnId, value) => client.findItemByColumnValue(boardId, columnId, value),
+    findItemsByColumnValues: (boardId, match, columnIds) => client.findItemsByColumnValues(boardId, match, columnIds),
     getItems: (boardId, itemIds, columnIds) => client.getItems(boardId, itemIds, columnIds),
     postUpdate: (itemId, body) => updates.postUpdate(itemId, body),
     createTimelineItem: (input) => timeline.createTimelineItem(input),
@@ -156,6 +158,21 @@ export function dryRunEmployerAnswers(sink: EmployerAnswerSink | null | undefine
   };
 }
 
+/**
+ * The newsletter opt-in under a dry run: nothing reaches mailchimp-sync (so no confirm email);
+ * each call is a skip line under "Newsletter opt-in" carrying only the request id, never the
+ * address. Resolves 'pending', the outcome a live call would most likely have.
+ */
+export function dryRunNewsletter(sink: NewsletterSink | null | undefined, ctx: SkipContext): NewsletterSink | null {
+  if (sink === null || sink === undefined) return null;
+  return {
+    setEmailPreference: async (_email, _optedOut, requestId) => {
+      logSkip(ctx, 'Newsletter opt-in', 'setEmailPreference', [{ requestId }]);
+      return 'pending';
+    },
+  };
+}
+
 export function dryRunConsumerDeps(deps: ProcessBatchDeps, ctx: SkipContext, kind: NonNullable<WriteQueueMessage['kind']> = 'order'): ProcessBatchDeps {
   return {
     ...deps,
@@ -165,6 +182,7 @@ export function dryRunConsumerDeps(deps: ProcessBatchDeps, ctx: SkipContext, kin
     queue: dryRunQueue(deps.queue, ctx),
     mondayClient: dryRunMondayClient(deps.mondayClient, deps.config.monday.boards, ctx),
     employerAnswers: dryRunEmployerAnswers(deps.employerAnswers, ctx),
+    newsletter: dryRunNewsletter(deps.newsletter, ctx),
   };
 }
 
