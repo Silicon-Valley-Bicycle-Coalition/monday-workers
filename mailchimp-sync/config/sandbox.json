@@ -174,7 +174,7 @@
       "renewalMonthsEarly": 1,
       "renewalMinGapDays": 3,
       "welcomeMaxDaysLate": 60,
-      "catchUpFrom": "2026-11-30",
+      "catchUpFrom": "2026-11-20",
       "lapsedStatusValue": "Lapsed",
       "lapsedDaysAfter": 7,
       "lapsedMaxDaysAfter": 60
