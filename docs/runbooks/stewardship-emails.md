@@ -276,7 +276,8 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   `match-people-columns.mjs` checks). Each run reads the column's labels first; while one is
   missing it logs `stewardship-label-missing` with the stage and holds that stage back (below).
   Nobody else whose membership already lapsed is emailed.
-- **Who is skipped:** Member Emails Off (or an opt-out saved but not yet ticked), Do Not Solicit, no
+- **Who is skipped:** Member Emails Off (or an opt-out saved but not yet ticked) on the person's
+  item or on any other People item with the same Personal Email, Do Not Solicit, no
   Personal Email, a Personal Email whose Mailchimp consent is Cleaned (it bounces), no gift on record
   (222 active members on 2026-11-24, 193 of them Member Type New), recurring donors, Lifetime, not
   Active (except `Lapsed`, for the lapsed email, which skips all the rest the same way). Mailchimp
@@ -294,7 +295,8 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
 - **After the first morning**, read the log line `stewardship-run` (counts: `welcome`, `renewal`
   (the three reminders) and `lapsed` are emails sent; `skippedNoGift` is people due an email but with
   no gift; `skippedOptOut` and `skippedUndeliverable` are people left out for an opt-out or a Cleaned
-  address; `skippedLabelMissing` is sends held back for a missing label (non-lapsed ones are in
+  address; `skippedBadAddress` is people whose Personal Email is not one usable address (two
+  addresses in the cell, a name, a stray space), so fix it on People; `skippedLabelMissing` is sends held back for a missing label (non-lapsed ones are in
   `deferred` too); `windowFrom` is the window's first day, `late` counts sends whose due
   date was before today less `catchUpDays`, never the lapsed email, `cursorAdvanced` says whether the cursor moved) and the Email Sending log in Cloudflare.
 - **Replies** go to `membership@`, which Martha manages in Gmail. The mailbox is no longer connected

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { formatGiftAmount } from '../consumer/mapDonor';
-import { addDays, hasGiftAmount, planStewardship, sendOrder, windowFrom, type StewardshipPerson, type StewardshipPlan, type StewardshipPlanOptions, type StewardshipWrite } from './plan';
+import { addDays, hasGiftAmount, planStewardship, sendOrder, spreadOptOutsByAddress, windowFrom, type StewardshipPerson, type StewardshipPlan, type StewardshipPlanOptions, type StewardshipWrite } from './plan';
 
 const LABELS = {
   welcomeDayAfter: 'Welcome: day after',
@@ -179,7 +179,7 @@ describe('people who never gave', () => {
       expect(plan([person(due)])).toMatchObject({ writes: [{ itemId: '1' }], skippedNoGift: 0 });
       // Unreadable text counts as no gift too: not emailing is the safe side.
       for (const lastGiftAmount of ['', '0', '0.00', '$0', '-5', 'n/a']) {
-        expect(plan([person({ ...due, lastGiftAmount })])).toEqual({ writes: [], skippedNoGift: 1, skippedOptOut: 0, skippedUndeliverable: 0 });
+        expect(plan([person({ ...due, lastGiftAmount })])).toEqual({ writes: [], skippedNoGift: 1, skippedOptOut: 0, skippedUndeliverable: 0, skippedBadAddress: 0 });
       }
     });
   }
@@ -199,7 +199,7 @@ describe('people who never gave', () => {
     expect(plan([
       person({ memberUntil: '2027-06-01', lastGiftAmount: '' }),
       person({ ...renewal1, doNotSolicit: true, lastGiftAmount: '' }),
-    ])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedUndeliverable: 0 });
+    ])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedUndeliverable: 0, skippedBadAddress: 0 });
   });
 });
 
@@ -208,8 +208,8 @@ describe('Member Emails Off', () => {
   const welcome = { memberType: 'New', memberSince: '2026-11-30', memberUntil: '2027-11-30' };
 
   it('sends no renewal or welcome, and counts the person once', () => {
-    expect(plan([person({ ...renewal, memberEmailsOff: true })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 1, skippedUndeliverable: 0 });
-    expect(plan([person({ ...welcome, memberEmailsOff: true })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 1, skippedUndeliverable: 0 });
+    expect(plan([person({ ...renewal, memberEmailsOff: true })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 1, skippedUndeliverable: 0, skippedBadAddress: 0 });
+    expect(plan([person({ ...welcome, memberEmailsOff: true })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 1, skippedUndeliverable: 0, skippedBadAddress: 0 });
   });
 
   it('counts only people who were due an email', () => {
@@ -227,8 +227,15 @@ describe('an address that bounces', () => {
   const welcome = { memberType: 'New', memberSince: '2026-11-30', memberUntil: '2027-11-30' };
 
   it('sends nothing to a Cleaned address, and counts the person once', () => {
-    expect(plan([person({ ...renewal, emailConsent: 'Cleaned' })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedUndeliverable: 1 });
-    expect(plan([person({ ...welcome, emailConsent: 'Cleaned' })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedUndeliverable: 1 });
+    expect(plan([person({ ...renewal, emailConsent: 'Cleaned' })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedUndeliverable: 1, skippedBadAddress: 0 });
+    expect(plan([person({ ...welcome, emailConsent: 'Cleaned' })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedUndeliverable: 1, skippedBadAddress: 0 });
+  });
+
+  it('sends nothing to a Personal Email that is not one usable address, and counts the person once', () => {
+    for (const email of ['a@x.org, b@x.org', 'Jordan Rivera', 'a @x.org', 'a@x', '"a"@x.org']) {
+      expect(plan([person({ ...renewal, email })])).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedUndeliverable: 0, skippedBadAddress: 1 });
+    }
+    expect(plan([person({ ...renewal, email: 'first.last+tag@sub.x.org' })]).writes).toHaveLength(1);
   });
 
   it('still emails an Unsubscribed or blank consent (the newsletter is separate)', () => {
@@ -338,6 +345,22 @@ describe('renewalMinGapDays: no two reminders a day or two apart', () => {
   });
 });
 
+describe('spreadOptOutsByAddress', () => {
+  it('turns member emails off on every item sharing an address with one that has it', () => {
+    const out = spreadOptOutsByAddress([
+      person({ itemId: '1', email: 'a@x.org', memberEmailsOff: true }),
+      person({ itemId: '2', email: ' A@X.org ' }),
+      person({ itemId: '3', email: 'b@x.org' }),
+    ]);
+    expect(out.map((p) => [p.itemId, p.memberEmailsOff])).toEqual([['1', true], ['2', true], ['3', false]]);
+  });
+
+  it('never matches on a blank address', () => {
+    const out = spreadOptOutsByAddress([person({ itemId: '1', email: '', memberEmailsOff: true }), person({ itemId: '2', email: '' })]);
+    expect(out.map((p) => p.memberEmailsOff)).toEqual([true, false]);
+  });
+});
+
 describe('sendOrder', () => {
   const w = (itemId: string, kind: StewardshipWrite['kind'], stage: StewardshipWrite['stage'], cycleKey: string, due: string): StewardshipWrite => ({
     itemId, email: '', label: '', kind, stage, cycleKey, due, firstName: '', lastGiftAmount: '', memberUntil: '',
@@ -416,10 +439,10 @@ describe('the lapsed email', () => {
       lapsed({ itemId: '2', hasActiveRecurringGift: true }),
       lapsed({ itemId: '3', doNotSolicit: true }),
       lapsed({ itemId: '4', email: '' }),
-    ], launch)).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedUndeliverable: 0 });
-    expect(plan([lapsed({ memberEmailsOff: true })], launch)).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 1, skippedUndeliverable: 0 });
-    expect(plan([lapsed({ emailConsent: 'Cleaned' })], launch)).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedUndeliverable: 1 });
-    expect(plan([lapsed({ lastGiftAmount: '' })], launch)).toEqual({ writes: [], skippedNoGift: 1, skippedOptOut: 0, skippedUndeliverable: 0 });
+    ], launch)).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedUndeliverable: 0, skippedBadAddress: 0 });
+    expect(plan([lapsed({ memberEmailsOff: true })], launch)).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 1, skippedUndeliverable: 0, skippedBadAddress: 0 });
+    expect(plan([lapsed({ emailConsent: 'Cleaned' })], launch)).toEqual({ writes: [], skippedNoGift: 0, skippedOptOut: 0, skippedUndeliverable: 1, skippedBadAddress: 0 });
+    expect(plan([lapsed({ lastGiftAmount: '' })], launch)).toEqual({ writes: [], skippedNoGift: 1, skippedOptOut: 0, skippedUndeliverable: 0, skippedBadAddress: 0 });
   });
 
   it('is for Lapsed status only, and needs a real Member Until', () => {
