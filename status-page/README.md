@@ -100,10 +100,10 @@ Deploy `sync-watchdog` first (it writes `snapshot:latest`), or the syncs section
 watchdog hasn't reported until its next hourly run.
 
 ```sh
-npm test
-npm run typecheck
-npm run deploy:sandbox   # then check status.sandbox.bikesiliconvalley.org through Access
-npm run deploy
+pnpm test
+pnpm run typecheck
+pnpm run deploy:sandbox   # then check status.sandbox.bikesiliconvalley.org through Access
+pnpm run deploy
 ```
 
 The sandbox page shows the watchdog as not reporting most of the time, which is expected:
@@ -113,8 +113,8 @@ the sandbox watchdog has no crons, so its snapshot only updates when someone run
 
 ```sh
 echo 'ACCESS_DEV_BYPASS=1' > .dev.vars     # git-ignored
-npm run dev                                 # http://localhost:8787/
-npx wrangler kv key put --local --binding WATCHDOG_STATE snapshot:latest '{"runAt":"…","subjects":[]}'
+pnpm run dev                                 # http://localhost:8787/
+pnpm exec wrangler kv key put --local --binding WATCHDOG_STATE snapshot:latest '{"runAt":"…","subjects":[]}'
 ```
 
 `ACCESS_DEV_BYPASS=1` skips the Access check **only for requests whose URL host is localhost**.

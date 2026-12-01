@@ -94,7 +94,7 @@ the invocation, so it shows as an error in the Worker's cron events.
 
 ## Secrets and vars
 
-Set with `npx wrangler secret put NAME [--env sandbox]` (values come from that environment's apps):
+Set with `pnpm exec wrangler secret put NAME [--env sandbox]` (values come from that environment's apps):
 
 | Secret | Notes |
 |---|---|
@@ -123,12 +123,12 @@ if it errors; the key check is the gate.
 Run from `monday-auth/`:
 
 ```sh
-npm test                                   # vitest; never touches Monday
-npm run typecheck                          # wrangler types, then tsc --noEmit
-npm run deploy:sandbox                     # wrangler deploy --env sandbox
-npm run deploy                             # production
-npx wrangler d1 migrations apply svbc-monday-auth-sandbox --env sandbox --remote
-npx wrangler d1 migrations apply svbc-monday-auth --remote
+pnpm test                                   # vitest; never touches Monday
+pnpm run typecheck                          # wrangler types, then tsc --noEmit
+pnpm run deploy:sandbox                     # wrangler deploy --env sandbox
+pnpm run deploy                             # production
+pnpm exec wrangler d1 migrations apply svbc-monday-auth-sandbox --env sandbox --remote
+pnpm exec wrangler d1 migrations apply svbc-monday-auth --remote
 ```
 
 ## Deploying
@@ -144,12 +144,12 @@ must be applied before deploying any version that has it.
 scope check there, turn it on for one deploy from the command line rather than editing the file,
 so the next ordinary deploy turns it off again:
 
-1. From `monday-auth/`: `npx wrangler deploy --var PROBE_ENABLED:true` (production; the
+1. From `monday-auth/`: `pnpm exec wrangler deploy --var PROBE_ENABLED:true` (production; the
    command-line `--var` overrides the file's value for this deploy only).
 2. Run the probe: open `https://svbc-monday-auth.svbc-account.workers.dev/oauth/probe/<app>` for
    `portal`, `sync` and `readonly`, enter `START_KEY` and workspace `18201685`, and paste each JSON
    report into the cutover log.
-3. `npm run deploy`, which restores `"false"`.
+3. `pnpm run deploy`, which restores `"false"`.
 4. Confirm it is off: `curl -s -o /dev/null -w '%{http_code}\n' https://svbc-monday-auth.svbc-account.workers.dev/oauth/probe/portal`
    prints `404`.
 
@@ -168,7 +168,7 @@ when `MONDAY_AUTH_URL` and `START_KEY` are set. Per environment, sandbox first:
 0. Once per environment: the Staff sync app needs `webhooks:read` and `webhooks:write` (without
    them every call fails with "missing required scopes" on `Query.webhooks`). Tick both in the
    Developer Center, deploy this Worker, then re-consent `sync` ("Consent and re-consent" above).
-1. From `monday-auth/`: `npx wrangler deploy --env sandbox --var WEBHOOKS_ENABLED:true` (drop
+1. From `monday-auth/`: `pnpm exec wrangler deploy --env sandbox --var WEBHOOKS_ENABLED:true` (drop
    `--env sandbox` for production). As with the probe, the command-line `--var` lasts one deploy.
 2. Run the scripts with `MONDAY_AUTH_URL=https://svbc-monday-auth-sandbox.svbc-account.workers.dev`
    (production: `svbc-monday-auth`) and `START_KEY`: `setup-webhooks.mjs` and
@@ -178,7 +178,7 @@ when `MONDAY_AUTH_URL` and `START_KEY` are set. Per environment, sandbox first:
    creator delete it, so through the broker `delete_webhook` returns `null` and leaves them, and
    `--prune` / `--replace-webhooks` do nothing. The scripts skip an event a board already has, so
    while the old ones remain nothing new is created. (Sandbox, 2026-11-16: [GL#110](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/110).)
-3. `npm run deploy:sandbox` (or `npm run deploy`), which restores `"false"`, and confirm
+3. `pnpm run deploy:sandbox` (or `pnpm run deploy`), which restores `"false"`, and confirm
    `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://svbc-monday-auth-sandbox.svbc-account.workers.dev/oauth/webhooks/sync`
    prints `404`.
 

@@ -1,6 +1,6 @@
 import type { Snapshot } from './snapshot';
 
-export const USAGE = `Usage: npm run restore -- <snapshot-dir> --workspace <id> [options]
+export const USAGE = `Usage: pnpm run restore -- <snapshot-dir> --workspace <id> [options]
 
 Rebuilds a monday-backup snapshot (a run folder downloaded from Drive) into a Monday workspace.
 Dry run by default: prints what it would create and writes nothing. See RESTORE.md.

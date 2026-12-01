@@ -296,7 +296,7 @@ export interface NewsletterOptInConfig {
 }
 
 // Bindings (DB, queues, rate limiters) come from the generated Cloudflare.Env
-// (`npm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
+// (`pnpm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
 // only secrets, the narrowed queue message type, and MONDAY_AUTH are declared here. MONDAY_AUTH is
 // generated as an untyped Service, so it is omitted and restated as the broker's RPC shape.
 export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'EMPLOYER_ANSWERS' | 'NEWSLETTER'> {

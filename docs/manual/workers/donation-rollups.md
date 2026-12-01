@@ -172,14 +172,14 @@ Run from `donation-rollups/`. Scripts take `MONDAY_API_TOKEN` from the shell unl
 |---|---|---|
 | `setup-webhooks.mjs` | After any board change, deploy to a new environment, or secret rotation | `MONDAY_AUTH_URL=https://svbc-monday-auth.svbc-account.workers.dev START_KEY=... WEBHOOK_SECRET=... node scripts/setup-webhooks.mjs --worker-url https://svbc-donation-rollups.svbc-account.workers.dev [--config config/sandbox.json] [--prune <boardIds>]` (needs `WEBHOOKS_ENABLED` on the broker for that deploy) |
 | `redrive-pending.mjs` | Re-send stuck or failed pending rows, one per owner, with a canary | `MONDAY_WEBHOOK_SECRET=... node scripts/redrive-pending.mjs --worker-url <url> [--status queued,received,failed] --dry-run`, then without `--dry-run` (add `--bookkeep` to mark settled owners' other rows) |
-| `redrive-pending-bookkeeping.sql` | Mark leftover rows of already-recomputed owners `written` | `npx wrangler d1 execute <db> --remote --file=scripts/redrive-pending-bookkeeping.sql` |
+| `redrive-pending-bookkeeping.sql` | Mark leftover rows of already-recomputed owners `written` | `pnpm exec wrangler d1 execute <db> --remote --file=scripts/redrive-pending-bookkeeping.sql` |
 | `setup-owner-columns.mjs` | Create the rollup columns on an owner board | `node scripts/setup-owner-columns.mjs <boardId> [...]` |
 | `setup-membership-columns.mjs` | Create membership columns; prints config blocks | `node scripts/setup-membership-columns.mjs <peopleBoardId> [...] [--registrations <boardId>]` |
 | `setup-classification-columns.mjs` | Create chart label columns on Donations | `node scripts/setup-classification-columns.mjs <donationsBoardId>` |
 | `setup-affiliation-columns.mjs` | Create affiliation rollup columns | `node scripts/setup-affiliation-columns.mjs <affiliationsBoardId> <peopleBoardId> [...]` |
 | `setup-annual-summary-board.mjs` | Create the Annual Giving Summary board | `node scripts/setup-annual-summary-board.mjs --workspace <id> --name "<name>" [--board <id>]` |
 | `setup-roll-call-board.mjs` | Create the Donor Roll Call board | `node scripts/setup-roll-call-board.mjs --workspace <id> --people <ids> --organizations <id> --donations <id>` |
-| `bootstrap-links-from-artifacts.mjs`, `bootstrap-gifts-from-artifacts.mjs` | Rebuild `donation_links` and `gifts` from `salesforce-import` run artifacts after a load | `node scripts/bootstrap-gifts-from-artifacts.mjs --payloads <p> --ledger <l> --boards <b> [--out file.sql]`, then `npx wrangler d1 execute <db> --remote --file=<file.sql>` |
+| `bootstrap-links-from-artifacts.mjs`, `bootstrap-gifts-from-artifacts.mjs` | Rebuild `donation_links` and `gifts` from `salesforce-import` run artifacts after a load | `node scripts/bootstrap-gifts-from-artifacts.mjs --payloads <p> --ledger <l> --boards <b> [--out file.sql]`, then `pnpm exec wrangler d1 execute <db> --remote --file=<file.sql>` |
 | `bootstrap-links.mjs` | Rebuild links from live Monday (cannot see archived gifts) | `node scripts/bootstrap-links.mjs [--config config/sandbox.json] --out bootstrap.sql` |
 
 Custodian on demand (long client timeout; repeat until `detail.remaining` is 0):
@@ -202,17 +202,17 @@ Gotchas:
 - **Apply D1 migrations before deploying** code that uses them. Several past migrations
   (`0007`, `0008`, `0010`) broke every message when the code went first.
   ```sh
-  npx wrangler d1 migrations apply svbc-donation-rollups-sandbox --env sandbox --remote
-  npx wrangler d1 migrations apply svbc-donation-rollups --remote
+  pnpm exec wrangler d1 migrations apply svbc-donation-rollups-sandbox --env sandbox --remote
+  pnpm exec wrangler d1 migrations apply svbc-donation-rollups --remote
   ```
 - Every batched `items(ids:)` read must pass `limit: 100`; Monday silently returns 25 otherwise.
 - A new Worker-written column on Donations must be added to the webhook ignore rule, or each
   write triggers a recompute.
 - Money columns are written from integer cents as two-decimal text.
 - `src/flags.ts` and `src/monday/graphql.ts` are byte-identical copies; edit the canonical files.
-- `npm run dev` uses the production config; use `npm run dev:sandbox`.
+- `pnpm run dev` uses the production config; use `pnpm run dev:sandbox`.
 
-Tests: `npm test`, `npm run typecheck`. Deploy: `npm run deploy:sandbox`, `npm run deploy`.
+Tests: `pnpm test`, `pnpm run typecheck`. Deploy: `pnpm run deploy:sandbox`, `pnpm run deploy`.
 
 ## Further reading
 

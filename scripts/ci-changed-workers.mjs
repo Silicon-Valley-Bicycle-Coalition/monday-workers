@@ -10,7 +10,9 @@
 // Writes `test=<json>`, `deploy=<json>` (sandbox entries) and `production=<json>` (entries with a
 // `production` key, the opt-in for deploy-production) to $GITHUB_OUTPUT (stdout when unset). Exits
 // 1 when a top-level directory with a package.json is missing from the roster, so a new Worker
-// can't skip CI. A base that is all zeros or not in the clone means "everything changed". --merge-base diffs
+// can't skip CI, or when one lacks a pnpm-lock.yaml or holds a package-lock.json (CI installs with
+// `pnpm install --frozen-lockfile`; an `npm install` left behind would otherwise ride along). A
+// base that is all zeros or not in the clone means "everything changed". --merge-base diffs
 // from the merge-base (`base...head`, for pull requests) instead of `base..head`.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -35,6 +37,14 @@ export function changedWorkers(files, workers, allDirs) {
   const production = affected.filter((w) => w.production);
   const listed = new Set(workers.map((w) => w.dir));
   return { test, deploy, production, unlisted: allDirs.filter((d) => !listed.has(d)) };
+}
+
+// Lockfile problems for each Worker directory; `has(dir, file)` says whether the file exists.
+export function lockfileProblems(allDirs, has) {
+  return allDirs.flatMap((d) => [
+    ...(has(d, 'pnpm-lock.yaml') ? [] : [`${d}: no pnpm-lock.yaml (run pnpm install there)`]),
+    ...(has(d, 'package-lock.json') ? [`${d}: package-lock.json found (this repo uses pnpm; delete it)`] : []),
+  ]);
 }
 
 const ZERO = /^0+$/;
@@ -73,6 +83,11 @@ function main(argv) {
   else process.stdout.write(out);
   if (unlisted.length) {
     console.error(`Not in .github/workers.json: ${unlisted.join(', ')}. Add each Worker so CI tests it.`);
+    return 1;
+  }
+  const lockfiles = lockfileProblems(allDirs, (d, f) => existsSync(join(root, d, f)));
+  if (lockfiles.length) {
+    console.error(lockfiles.join('\n'));
     return 1;
   }
   return 0;

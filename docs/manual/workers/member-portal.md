@@ -142,7 +142,7 @@ reads but logs skip lines instead of creating items or affiliations.
 | Letter never sent for one donor | `letter_sends` row stuck `sending` (crash between claim and send) or `skipped` (no email) | Fix the data; for `sending`, `UPDATE letter_sends SET status = 'queued' WHERE id = …`, then click the button |
 | Letter emails send twice after a board rebuild | `letter_sends` dedupe keyed on old item ids | Follow README "Resetting for new board ids" and settle with staff before re-arming |
 | Card verify page fails for everyone | Board rebuilt; `card_tokens` point at old items | Clear `card_tokens` (README reset); donors get new tokens on next visit |
-| Writer deploy fails to attach | Queues allow one consumer; the portal still consumes the change queue | Deploy the portal first, then `npm run deploy:writer` |
+| Writer deploy fails to attach | Queues allow one consumer; the portal still consumes the change queue | Deploy the portal first, then `pnpm run deploy:writer` |
 
 DLQs (`member-portal-change-requests-dlq`, `member-portal-letter-emails-dlq`) have no consumer.
 A non-empty DLQ is a backlog to inspect by hand; messages expire at the queue's retention.
@@ -172,15 +172,15 @@ Gotchas:
   sandbox and production sinks apart. The sandbox `EMAIL` binding only allows
   `sandbox@bikesiliconvalley.org`, and the code rewrites every recipient to it.
 - Every new config stanza must exist in all configs before code that reads it deploys.
-- `npm run dev` uses production config; use `npm run dev:sandbox` or `npm run dev:local`
+- `pnpm run dev` uses production config; use `pnpm run dev:sandbox` or `pnpm run dev:local`
   (`wrangler.local.jsonc`, local D1).
 
-Tests: `npm test` (workerd, D1 migrations per run), `npm run typecheck`. Deploy in this order:
+Tests: `pnpm test` (workerd, D1 migrations per run), `pnpm run typecheck`. Deploy in this order:
 
 ```sh
-npx wrangler d1 migrations apply svbc-member-portal --remote   # add --env sandbox and the -sandbox name for sandbox
-npm run deploy            # or deploy:sandbox
-npm run deploy:writer     # or deploy:writer:sandbox
+pnpm exec wrangler d1 migrations apply svbc-member-portal --remote   # add --env sandbox and the -sandbox name for sandbox
+pnpm run deploy            # or deploy:sandbox
+pnpm run deploy:writer     # or deploy:writer:sandbox
 ```
 
 The zone WAF rate-limit rule on the login form lives in the Cloudflare dashboard, not in

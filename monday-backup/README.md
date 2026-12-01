@@ -16,7 +16,7 @@ copies in the sandbox workspaces, and 4 legacy or scratch boards, none of which 
 subscribed to. Requires **Workers
 Paid** (see Cloudflare config below). The restore mutations in `src/restore/api.ts` have not been
 exercised against a live account yet.
-**Restore:** `npm run restore` rebuilds a snapshot into a workspace — procedure in
+**Restore:** `pnpm run restore` rebuilds a snapshot into a workspace — procedure in
 [`RESTORE.md`](RESTORE.md). The end-to-end **restore rehearsal into the sandbox is still
 outstanding**: the sandbox now backs up CRM Sandbox v4 (first complete snapshot 2026-11-10, run
 46), but it needs seeding first (RESTORE.md, "Restore rehearsal").
@@ -150,7 +150,7 @@ When this gets built, its `wrangler.jsonc` follows the conventions applied fleet
   (`src/deadline.ts`) inside its 30-minute timeout. Start a run by hand with:
 
   ```sh
-  npx wrangler workflows trigger svbc-monday-backup-snapshot
+  pnpm exec wrangler workflows trigger svbc-monday-backup-snapshot
   ```
 
   Each file logs one line with its counts, duration, requests and retries.
@@ -195,23 +195,23 @@ When this gets built, its `wrangler.jsonc` follows the conventions applied fleet
 
 ## Sandbox environment — inbound only, no outbound data
 
-`npm run deploy:sandbox` deploys `svbc-monday-backup-sandbox` (`wrangler.jsonc` `env.sandbox`),
+`pnpm run deploy:sandbox` deploys `svbc-monday-backup-sandbox` (`wrangler.jsonc` `env.sandbox`),
 which snapshots the boards in the workspace named by `workspaceIds` (CRM Sandbox v4), less
 `excludeBoardIds`, into the
 Drive folder in `config/backup.sandbox.json` (chosen at request time by the `ENVIRONMENT` var,
 `src/environment.ts`), alerting `#crm-sandbox` through the sandbox `SLACK_WEBHOOK_URL`. Both
 sinks are staff-only; `config/split.test.ts` fails if the two configs ever share the folder id.
 Own D1, no cron (sandbox crons are disabled to save cost; trigger runs manually), no public surface. The sandbox config leaves `apiUsageAlerts` off,
-because production already reports the shared account's API usage. Local development against the sandbox uses `npm run dev:sandbox`; `npm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. Secrets exist twice (`wrangler secret put … --env
+because production already reports the shared account's API usage. Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. Secrets exist twice (`wrangler secret put … --env
 sandbox`): a service account that is a Contributor on the sandbox Shared Drive only, the
 sandbox Slack webhook, and the sandbox's own `BACKUP_ENCRYPTION_KEY` (see "Snapshot encryption").
 Monday access comes from the `MONDAY_AUTH` binding, so no Monday secret is needed.
-`npm run deploy:sandbox` fails until `env.sandbox.d1_databases[0].database_id`
+`pnpm run deploy:sandbox` fails until `env.sandbox.d1_databases[0].database_id`
 is replaced with the id `wrangler d1 create` prints. Design:
 `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`npx wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
@@ -234,7 +234,7 @@ different service accounts, so rotate each separately (add `--env sandbox` for t
    is fine (`src/drive/jwt.ts` accepts both forms):
 
    ```sh
-   npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
+   pnpm exec wrangler secret put GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
    ```
 
    `GOOGLE_SERVICE_ACCOUNT_EMAIL` stays the same: a new key, not a new account.
@@ -287,8 +287,8 @@ wraps the Drive client; the format is documented at the top of `src/crypto/snaps
   the key itself. What that costs: someone who can read this Worker's secrets can decrypt the
   snapshots. Only the account's Super Administrators can, and they can already read the live CRM
   through the Monday binding, so the threat the issue names (the Drive side) is covered.
-* **Reading a snapshot back** is `npm run restore -- … --key-file <path>` (RESTORE.md "The
-  encryption key"), or `npm run decrypt -- <file>.jsonl.enc --key-file <path>` for one file. The
+* **Reading a snapshot back** is `pnpm run restore -- … --key-file <path>` (RESTORE.md "The
+  encryption key"), or `pnpm run decrypt -- <file>.jsonl.enc --key-file <path>` for one file. The
   restore still reads older `monday-backup/2` snapshots, which are plaintext and need no key
   but do need `--allow-plaintext-snapshot`.
 
@@ -298,13 +298,13 @@ manager they control, as a secure note named for the environment and the key id.
 `--env sandbox` and use a different key for the sandbox):
 
 1. `openssl rand -base64 32` — the key. Don't save it to a file in a repo or on the Shared Drive.
-2. `npx wrangler secret put BACKUP_ENCRYPTION_KEY` and paste it, **before** a build carrying
+2. `pnpm exec wrangler secret put BACKUP_ENCRYPTION_KEY` and paste it, **before** a build carrying
    this code deploys (Workers Builds deploys on merge to `main`); otherwise that night's run fails
    and alerts until it's set.
 3. Store the copy there, with the key id from the next run's
    `manifest.json` (`encryption.keyId`).
 4. After the next run, check the manifest's `format` is `monday-backup/3`, the files are
-   `*.jsonl.enc`, and `npm run decrypt` with the stored copy opens one of them. That proves the
+   `*.jsonl.enc`, and `pnpm run decrypt` with the stored copy opens one of them. That proves the
    stored copy is the deployed key.
 
 **Rotating** (whenever someone who held the key leaves, or at once if it may have leaked):

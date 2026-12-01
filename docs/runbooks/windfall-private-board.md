@@ -99,7 +99,7 @@ node scripts/windfall-board.mjs verify --people 18437342592 --historical 1843734
 
    Expected: exit 0.
 4. **No Worker token can read it.** Deploy `monday-auth` to the sandbox with the probe's board field
-   (`npm run deploy:sandbox` from `monday-auth/`), where the probe is already on. Open
+   (`pnpm run deploy:sandbox` from `monday-auth/`), where the probe is already on. Open
    `https://svbc-monday-auth-sandbox.svbc-account.workers.dev/oauth/probe/<app>` for `portal`, `sync`
    and `readonly`, and enter the sandbox `START_KEY`, workspace 18210301 and the new board's id. Each
    report must show `"board": { "id": "<id>", "empty": true }`. Anything else stops the work,
@@ -121,7 +121,7 @@ node scripts/windfall-board.mjs verify --people 18437342592 --historical 1843734
 
 ```sh
 openssl rand -hex 32   # paste this value at the prompt below and into monday-migration/.env
-npx wrangler secret put RECLASSIFY_SECRET --env sandbox
+pnpm exec wrangler secret put RECLASSIFY_SECRET --env sandbox
 set -a; . ../../monday-migration/.env; set +a   # path from the primary checkout; loads RECLASSIFY_SECRET_SANDBOX
 ```
 
@@ -242,7 +242,7 @@ node scripts/windfall-board.mjs verify --people 18437909781 --historical 1843790
    `monday-auth/README.md`, "Measuring production scope with the probe". From `monday-auth/`:
 
 ```sh
-npx wrangler deploy --var PROBE_ENABLED:true
+pnpm exec wrangler deploy --var PROBE_ENABLED:true
 ```
 
    Open `https://svbc-monday-auth.svbc-account.workers.dev/oauth/probe/<app>` for `portal`, `sync` and
@@ -252,7 +252,7 @@ npx wrangler deploy --var PROBE_ENABLED:true
    off, and confirm the `curl` prints `404`:
 
 ```sh
-npm run deploy
+pnpm run deploy
 ```
 
 ```sh

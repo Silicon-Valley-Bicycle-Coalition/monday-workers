@@ -1,5 +1,5 @@
 // Operator CLI: rebuild a monday-backup snapshot into a Monday workspace. Runs locally under Node
-// (`npm run restore -- …`), never in the Worker. All logic lives in src/restore/ (unit-tested);
+// (`pnpm run restore -- …`), never in the Worker. All logic lives in src/restore/ (unit-tested);
 // this file only does I/O. Procedure: RESTORE.md.
 import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';

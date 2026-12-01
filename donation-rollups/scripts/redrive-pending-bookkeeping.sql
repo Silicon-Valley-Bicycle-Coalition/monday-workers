@@ -8,7 +8,7 @@
 --
 -- '{{SINCE}}' is the re-drive's start time (ISO UTC). `redrive-pending.mjs --bookkeep` fills it
 -- in; for hand use, replace it first, then:
---   npx wrangler d1 execute svbc-donation-rollups --remote -y --file scripts/redrive-pending-bookkeeping.sql
+--   pnpm exec wrangler d1 execute svbc-donation-rollups --remote -y --file scripts/redrive-pending-bookkeeping.sql
 -- (-y matters without a TTY — wrangler's confirm prompt otherwise cancels silently with exit 0.)
 -- Only rows received before the run are touched, and only where an owner recompute from this
 -- run actually landed, so it is safe to run more than once.

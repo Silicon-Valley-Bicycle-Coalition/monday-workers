@@ -136,7 +136,7 @@ don't count when the cron decides whether a pass is due. Cron dry runs under `of
 | Historical-capacity warning, IT Requests item | Historical at 80% or more of the limit | Plan capacity; see the README's "Open" |
 | Continuation runs a day late | `decideCron` compares a UTC date with a Pacific one | Harmless; known |
 
-To inspect: `npx wrangler d1 execute svbc-people-reclassification --remote --command "SELECT * FROM moves WHERE status = 'dry-run'"`.
+To inspect: `pnpm exec wrangler d1 execute svbc-people-reclassification --remote --command "SELECT * FROM moves WHERE status = 'dry-run'"`.
 
 ## Operator scripts
 
@@ -195,12 +195,12 @@ Gotchas:
 Test and deploy from `people-reclassification/`:
 
 ```sh
-npm test
-npm run typecheck
-npx wrangler d1 migrations apply svbc-people-reclassification --remote
-npx wrangler d1 migrations apply svbc-people-reclassification-sandbox --remote --env sandbox
-npm run deploy
-npm run deploy:sandbox
+pnpm test
+pnpm run typecheck
+pnpm exec wrangler d1 migrations apply svbc-people-reclassification --remote
+pnpm exec wrangler d1 migrations apply svbc-people-reclassification-sandbox --remote --env sandbox
+pnpm run deploy
+pnpm run deploy:sandbox
 ```
 
 See [CI and deploy](../06-ci-and-deploy.md).

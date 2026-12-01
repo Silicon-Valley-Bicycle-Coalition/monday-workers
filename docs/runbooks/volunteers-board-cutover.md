@@ -68,7 +68,7 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
    (step 4). While all five are the placeholder, `eventbrite-sync` keeps writing volunteer
    sign-ups as Event Registrations rows (Role = Volunteer) and its class emails read them there,
    exactly as before; so a deploy from `main` before this step is safe. Fill all five or none: a
-   half-filled set fails config validation (`npm test`, and the Worker at load) rather than
+   half-filled set fails config validation (`pnpm test`, and the Worker at load) rather than
    splitting volunteers across two boards. `ticketTypeColumn` is not one of the five: left as the
    placeholder it only means Shift stays blank. The same goes for `attendeePhoneColumn` and
    Phone Number, and `shiftTimeColumn` and Shift Time.
@@ -79,7 +79,7 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
    node scripts/flags.mjs eventbrite-sync writes hold --env production
    ```
 
-4. **Deploy `eventbrite-sync` only** (`cd eventbrite-sync && npm run deploy`), from the commit
+4. **Deploy `eventbrite-sync` only** (`cd eventbrite-sync && pnpm run deploy`), from the commit
    with the step 2 ids: this deploy is the switch to the Volunteers board. **Not
    `donation-rollups` yet.**
 
@@ -87,11 +87,11 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
    from `eventbrite-sync/`, and write the bookmark down):
 
    ```sh
-   npx wrangler d1 time-travel info svbc-eventbrite-sync          # current bookmark; --timestamp <RFC3339|unix> for a past one; --json
+   pnpm exec wrangler d1 time-travel info svbc-eventbrite-sync          # current bookmark; --timestamp <RFC3339|unix> for a past one; --json
    ```
 
    Restore, if the rollback needs it, is
-   `npx wrangler d1 time-travel restore svbc-eventbrite-sync --bookmark <bookmark>` (or
+   `pnpm exec wrangler d1 time-travel restore svbc-eventbrite-sync --bookmark <bookmark>` (or
    `--timestamp`). It rewinds the **whole** database, so it is acceptable only before step 7
    (Worker on `hold`, the remap the only write since the bookmark), with the previous build
    deployed. After step 7 never restore it (see Rollback).
@@ -102,7 +102,7 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
    MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs                              # dry run: plan + report; read the skips
    MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs --apply
    MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs --remap-out data/remap.sql
-   npx wrangler d1 execute svbc-eventbrite-sync --remote --file data/remap.sql
+   pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote --file data/remap.sql
    ```
 
    The remap rewrites D1 `attendees.monday_item_id` and `class_email_recipients.registration_item_id`
@@ -124,7 +124,7 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
    any row this filter shows would start counting. If it shows any, stop and resolve them with
    staff (check Historical on migrated rows) before deploying.
 
-   **Then deploy `donation-rollups`** (`cd donation-rollups && npm run deploy`) **after** the
+   **Then deploy `donation-rollups`** (`cd donation-rollups && pnpm run deploy`) **after** the
    backfill, so no membership sweep runs while volunteer rows are in neither source. Its config
    already has `volunteerBoards: []` and the Volunteers board under `historicalVolunteerBoards`,
    with the optional `historical` checkbox column; the new nightly membership load pages the
@@ -165,7 +165,7 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
    Volunteers-board (`historical`) row; it should be `0`:
 
    ```sh
-   npx wrangler d1 execute svbc-donation-rollups --remote --command "SELECT COUNT(DISTINCT owner_item_id) AS uncovered FROM volunteer_activity WHERE source IN ('sweep','webhook') AND qualifies = 1 AND owner_item_id IS NOT NULL AND owner_item_id NOT IN (SELECT owner_item_id FROM volunteer_activity WHERE source = 'historical' AND qualifies = 1 AND owner_item_id IS NOT NULL)"
+   pnpm exec wrangler d1 execute svbc-donation-rollups --remote --command "SELECT COUNT(DISTINCT owner_item_id) AS uncovered FROM volunteer_activity WHERE source IN ('sweep','webhook') AND qualifies = 1 AND owner_item_id IS NOT NULL AND owner_item_id NOT IN (SELECT owner_item_id FROM volunteer_activity WHERE source = 'historical' AND qualifies = 1 AND owner_item_id IS NOT NULL)"
    ```
 
    A non-zero count means step 9 would remove those people's credit. Find out why before going on
@@ -181,8 +181,8 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
 
    ```sh
    mkdir -p data
-   npx wrangler d1 execute svbc-donation-rollups --remote --command "SELECT COUNT(*) AS qualifying FROM volunteer_activity WHERE source IN ('sweep','webhook') AND qualifies = 1"
-   npx wrangler d1 execute svbc-donation-rollups --remote --json --command "SELECT registration_item_id FROM volunteer_activity WHERE source IN ('sweep','webhook') AND qualifies = 1" > data/pre-step-9-qualifying.json
+   pnpm exec wrangler d1 execute svbc-donation-rollups --remote --command "SELECT COUNT(*) AS qualifying FROM volunteer_activity WHERE source IN ('sweep','webhook') AND qualifies = 1"
+   pnpm exec wrangler d1 execute svbc-donation-rollups --remote --json --command "SELECT registration_item_id FROM volunteer_activity WHERE source IN ('sweep','webhook') AND qualifies = 1" > data/pre-step-9-qualifying.json
    ```
 
    The count is the number of `sweep`/`webhook` rows that qualify now: it is what step 9 will
@@ -191,7 +191,7 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
    it holds registration item ids, so never commit it. Then run:
 
    ```sh
-   npx wrangler d1 execute svbc-donation-rollups --remote --command "UPDATE volunteer_activity SET qualifies = 0 WHERE source IN ('sweep','webhook') AND qualifies = 1"
+   pnpm exec wrangler d1 execute svbc-donation-rollups --remote --command "UPDATE volunteer_activity SET qualifies = 0 WHERE source IN ('sweep','webhook') AND qualifies = 1"
    ```
 
    The `AND qualifies = 1` writes only the rows being turned off (610 on the sandbox rehearsal)
@@ -226,7 +226,7 @@ throughout.
 2. **Unarchive** the original registrations in Monday (ids are in the ledger, below).
 3. **Restore the eventbrite-sync D1 from the Time Travel bookmark taken before step 5.** This is
    the real recovery path for `attendees` and `class_email_recipients`:
-   `npx wrangler d1 time-travel restore svbc-eventbrite-sync --bookmark <bookmark>`. It rewinds
+   `pnpm exec wrangler d1 time-travel restore svbc-eventbrite-sync --bookmark <bookmark>`. It rewinds
    the whole database to the bookmark, so it is acceptable **only before step 7**, while the
    Worker is on `hold` and the remap is the only write since the bookmark. **After step 7, never
    restore the whole DB**: it would also erase legitimately received attendees and class-email
@@ -264,7 +264,7 @@ throughout.
 
    ```sh
    node -e "const r = JSON.parse(require('fs').readFileSync('data/pre-step-9-qualifying.json', 'utf8'))[0].results; console.log('UPDATE volunteer_activity SET qualifies = 1 WHERE registration_item_id IN (' + r.map((x) => \"'\" + x.registration_item_id + \"'\").join(',') + ');')" > data/undo-step-9.sql
-   npx wrangler d1 execute svbc-donation-rollups --remote --file data/undo-step-9.sql
+   pnpm exec wrangler d1 execute svbc-donation-rollups --remote --file data/undo-step-9.sql
    ```
 
    The blanket
@@ -343,9 +343,9 @@ step. Never delete the Volunteers items the backfill created.
   Volunteers (sandbox v4) 18437342662, so an end-to-end rehearsal needs no config change. A
   sandbox deploy then needs its own sequence, the same as production's
   with `--env sandbox` throughout: `flags.mjs eventbrite-sync writes hold --env sandbox`, deploy
-  (`npm run deploy:sandbox`), `backfill-volunteers.mjs --env sandbox` (dry run, `--apply`,
+  (`pnpm run deploy:sandbox`), `backfill-volunteers.mjs --env sandbox` (dry run, `--apply`,
   `--remap-out`), the remap on `svbc-eventbrite-sync-sandbox`
-  (`npx wrangler d1 execute svbc-eventbrite-sync-sandbox --env sandbox --remote --file ...`),
+  (`pnpm exec wrangler d1 execute svbc-eventbrite-sync-sandbox --env sandbox --remote --file ...`),
   then `writes on --env sandbox`. The sandbox config is already `ready` (all five column ids set),
   so its next deploy writes to the Volunteers board.
 - The first nightly catch-up after cutover is capped at `ENQUEUE_PER_RUN` owners per night; step 10

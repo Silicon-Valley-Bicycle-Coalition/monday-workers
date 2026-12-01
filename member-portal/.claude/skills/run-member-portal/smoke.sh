@@ -32,8 +32,8 @@ start() {
     echo "already running on :$PORT" >&2
     return 0
   fi
-  npm run predev:local >"$RUN_DIR/migrate.log" 2>&1
-  nohup npm run dev:local >"$LOG" 2>&1 &
+  pnpm run predev:local >"$RUN_DIR/migrate.log" 2>&1
+  nohup pnpm run dev:local >"$LOG" 2>&1 &
   echo "launching (pid $!), log at $LOG"
   for _ in $(seq 1 30); do
     curl -sf "http://localhost:$PORT/" -o /dev/null && { echo "ready on :$PORT"; return 0; }
@@ -49,7 +49,7 @@ start() {
 # hammering the same fake donor email while iterating on this script silently stops
 # producing magic links with no error anywhere. Clear it between runs.
 reset_rate_limit() {
-  npx wrangler d1 execute svbc-member-portal-local --local --config wrangler.local.jsonc \
+  pnpm exec wrangler d1 execute svbc-member-portal-local --local --config wrangler.local.jsonc \
     --command "DELETE FROM login_attempts;" >/dev/null
   echo "cleared login_attempts"
 }

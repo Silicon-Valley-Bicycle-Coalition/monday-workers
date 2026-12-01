@@ -120,7 +120,7 @@
     { "binding": "EMPLOYER_ANSWERS", "service": "svbc-impact-attribution", "entrypoint": "EmployerAnswers" }
   ],
   // ── Sandbox environment ───────────────────────────────────────────────────────────────────
-  // `wrangler deploy --env sandbox` (npm run deploy:sandbox) deploys svbc-mailchimp-sync-sandbox
+  // `wrangler deploy --env sandbox` (pnpm run deploy:sandbox) deploys svbc-mailchimp-sync-sandbox
   // against the CRM Sandbox People board and the *sandbox* Mailchimp audience named in
   // config/sandbox.json (selected by the ENVIRONMENT var). Rule: inbound data only, no outbound
   // data — the sandbox may only upsert into the sandbox audience; config/split.test.ts fails if

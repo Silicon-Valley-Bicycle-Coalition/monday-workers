@@ -59,8 +59,8 @@ The Markdown copy, staff page, saved opt-outs, bounce skips, suppression handlin
 1. **Apply migration `0011`** before deploying the build that uses it (the unsubscribe page writes
    to the new table):
    ```sh
-   npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
-   npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
+   pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
+   pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync --remote
    ```
 2. **Timeline activity** (done 2026-11-30). Monday can't rename a custom activity (no API mutation,
    and the UI offers only delete), so a new one, **Member email** (`daf5d009-326a-4abd-be29-eaeec741430c`),
@@ -105,8 +105,8 @@ Google Analytics by `utm_campaign`.
 Totals by email, from D1 (from `mailchimp-sync/`):
 
 ```sh
-npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT stage, count(*) AS sent, sum(renewed_at IS NOT NULL) AS renewed_after, sum(error = 'E_RECIPIENT_SUPPRESSED') AS suppressed FROM stewardship_sends WHERE created_at >= date('now', '-90 days') GROUP BY stage"
-npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT coalesce(stage, 'unknown') AS from_email, count(*) AS unsubscribed FROM stewardship_unsubscribes WHERE requested_at >= date('now', '-90 days') GROUP BY stage"
+pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT stage, count(*) AS sent, sum(renewed_at IS NOT NULL) AS renewed_after, sum(error = 'E_RECIPIENT_SUPPRESSED') AS suppressed FROM stewardship_sends WHERE created_at >= date('now', '-90 days') GROUP BY stage"
+pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT coalesce(stage, 'unknown') AS from_email, count(*) AS unsubscribed FROM stewardship_unsubscribes WHERE requested_at >= date('now', '-90 days') GROUP BY stage"
 ```
 
 `renewed_after` credits every reminder a renewing person got, so the stages overlap; a person counts
@@ -133,7 +133,7 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
    - Add `email.bikesiliconvalley.org` to the Bot Fight / SBFM skip rule, so mail providers' one-click
      POSTs aren't challenged (the ids are in the project memory note "Cloudflare zone SBFM skip
      rule"). Without it the zone challenges every non-browser client.
-5. **Set the secret:** `cd mailchimp-sync && npx wrangler secret put STEWARDSHIP_UNSUBSCRIBE_SECRET`
+5. **Set the secret:** `cd mailchimp-sync && pnpm exec wrangler secret put STEWARDSHIP_UNSUBSCRIBE_SECRET`
    (and again with `--env sandbox`). Use a long random value. Without it the unsubscribe page
    answers 503 to everyone and the run logs `stewardship-no-secret`.
 6. **Add Member Emails Off** to People: a checkbox, staff-editable. Don't mark it 🔒: staff and the
@@ -144,8 +144,8 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
    Production People is `18437909781`; sandbox has `boolean_mm9knsht`.
 7. **Apply migration `0010`** (the `stewardship_sends` ledger):
    ```sh
-   npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
-   npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
+   pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
+   pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync --remote
    ```
    **Migration `0012`** (the `stewardship_state` cursor, see "How it behaves at launch") goes the same
    way, and a deploy that reads it needs it applied first. These apply every pending migration, `0011`
@@ -153,8 +153,8 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
    The sandbox D1 already has the cursor table, applied under its earlier name
    `0011_create_stewardship_state.sql`; `0012` creates it only if missing, so it applies cleanly there:
    ```sh
-   npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
-   npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
+   pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
+   pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync --remote
    ```
 8. **Seed Member Emails Off** for people who opted out of renewal reminders in Salesforce. They carry
    the Mailchimp tag `renewal-opt-out` (`renewal-opt-out.mjs` tagged every one, and also unticked
@@ -216,7 +216,7 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
 11. **Deploy, then test.**
     1. Set `mailchimp-sync:writes on` for the environment you're testing, **before** deploying a build
        that reads the switch (`scripts/flags.mjs mailchimp-sync writes on --env sandbox`).
-    2. Deploy the sandbox (`npm run deploy:sandbox`). Its sends go only to
+    2. Deploy the sandbox (`pnpm run deploy:sandbox`). Its sends go only to
        `sandbox@bikesiliconvalley.org` (the binding's `allowed_destination_addresses`, and the wrapper).
        Run it against a People item that has a gift and a Member Until, and forward the six emails
        to staff.
@@ -231,14 +231,14 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
        nothing and calls only Monday. The counts are an **upper bound**: it can't see the ledger, so
        anyone already emailed is still counted, and it can't tell a late welcome from an on-time one.
        If a cursor exists, read it
-       (`npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT value FROM stewardship_state"`)
+       (`pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT value FROM stewardship_state"`)
        and pass `--from` as that value **plus one day** (it returns `2026-12-03`, so `--from 2026-12-04`);
        without it the window starts at `catchUpFrom`. If the numbers look wrong, stop. **Never preview by
        running the Worker with writes `off`:** that advances the cursor and drops the backlog.
     5. Before the production deploy, confirm `mailchimp-sync:writes` is `on` in production:
        `node scripts/flags.mjs status --env production` (from the repo root). Under `off` the run only
        logs what it would send; under `hold` it skips.
-    6. Merge, deploy production (`npm run deploy`).
+    6. Merge, deploy production (`pnpm run deploy`).
 12. **Retire the Sequences.** In monday CRM, deactivate (they already are) and then delete the five
     Sequences and `TEST: HTML renewal (do not use)`. The five label automations were never built.
 
@@ -262,7 +262,7 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   Under `off` it always moves. Otherwise it stays, so the next good run's window
   starts where the last good one ended. A failed cursor read plans the normal window and leaves the
   cursor alone. Look at it with:
-  `npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT value FROM stewardship_state"`.
+  `pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT value FROM stewardship_state"`.
 - **First run.** With no cursor the window starts at `catchUpFrom`, so the first production run picks
   up everyone the migration left out whose window is still open. Run the preview first (step 11.4).
 - **The lapsed email.** Someone whose Membership Status is `Lapsed` gets one email
@@ -317,14 +317,14 @@ merges first, in its own pull request.
    `MemberEmails` entrypoint and changes nothing a donor sees).
    ```sh
    cd mailchimp-sync
-   npx wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
-   npx wrangler d1 migrations apply svbc-mailchimp-sync --remote
+   pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
+   pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync --remote
    ```
 2. **`member-portal`**: apply migration `0010` to both databases, then merge and let it deploy.
    ```sh
    cd member-portal
-   npx wrangler d1 migrations apply svbc-member-portal-sandbox --env sandbox --remote
-   npx wrangler d1 migrations apply svbc-member-portal --remote
+   pnpm exec wrangler d1 migrations apply svbc-member-portal-sandbox --env sandbox --remote
+   pnpm exec wrangler d1 migrations apply svbc-member-portal --remote
    ```
 3. **Check the sandbox.** Build a link for a sandbox test person (the token is the one the
    unsubscribe page takes; copy `t=` from a sandbox email's footer link) and open
@@ -360,7 +360,7 @@ on needs a sign-in, so a forwarded email can't undo someone's opt-out.
   deferred by the cap or an outage, a rejected send) also leaves the cursor in place.
 - **Rolling back to a build without the lapsed stage:** first settle any lapsed sends still owed a
   label, or that build's repair fails on them every day:
-  `npx wrangler d1 execute svbc-mailchimp-sync --remote --command "UPDATE stewardship_sends SET state = 'written', written_at = datetime('now') WHERE stage = 'lapsed' AND state = 'sent'"`
+  `pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command "UPDATE stewardship_sends SET state = 'written', written_at = datetime('now') WHERE stage = 'lapsed' AND state = 'sent'"`
   (the emails went; only their label and timeline entry are lost).
 - **Never set `stewardship` back to `null` once emails have gone out.** The unsubscribe page is only
   mounted while the block exists, so every link already in someone's inbox would turn into a 404 and

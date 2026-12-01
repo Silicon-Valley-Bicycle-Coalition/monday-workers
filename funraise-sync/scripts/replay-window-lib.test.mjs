@@ -82,7 +82,7 @@ describe('planRedrive as used by the replay', () => {
 
 describe('describeWranglerFailure', () => {
   it("uses wrangler's own JSON error from stdout", () => {
-    const err = Object.assign(new Error('Command failed: npx wrangler d1 execute ...'), {
+    const err = Object.assign(new Error('Command failed: pnpm exec wrangler d1 execute ...'), {
       stdout: JSON.stringify({ error: { text: 'set a CLOUDFLARE_API_TOKEN environment variable' } }),
       stderr: '',
     });
@@ -96,7 +96,7 @@ describe('describeWranglerFailure', () => {
   });
 
   it('falls back to the first line of the error message, never the whole command', () => {
-    expect(describeWranglerFailure(new Error('Command failed: npx wrangler ...\nsecond line'))).toBe('Command failed: npx wrangler ...');
+    expect(describeWranglerFailure(new Error('Command failed: pnpm exec wrangler ...\nsecond line'))).toBe('Command failed: pnpm exec wrangler ...');
   });
 
   it('copes with a non-error value', () => {

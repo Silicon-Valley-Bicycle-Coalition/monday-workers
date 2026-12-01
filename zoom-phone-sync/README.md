@@ -54,6 +54,6 @@ ids in `wrangler.jsonc`, `wrangler queues create zoom-phone-sync-writes` (and `-
 `"sandbox": {}` to the Worker's entry in `.github/workers.json` so CI deploys it.
 
 ```sh
-npm test
-npm run typecheck
+pnpm test
+pnpm run typecheck
 ```

@@ -4,7 +4,7 @@
 // Doesn't use `load`: that needs the ledger of the load being repaired, and without it would
 // recreate everything. Items are matched by their Salesforce ID column instead, so re-running is safe.
 //
-// Prerequisites: run `npm run cli -- transform` with the current config against the extract the
+// Prerequisites: run `pnpm run cli -- transform` with the current config against the extract the
 // board set was loaded from (it writes data/transform/payloads.ndjson), and use a token that can
 // see all four boards (the production donor boards are private).
 //

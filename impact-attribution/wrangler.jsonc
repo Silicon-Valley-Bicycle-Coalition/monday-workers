@@ -7,7 +7,7 @@
   "preview_urls": false,
   "upload_source_maps": true,
   // Match history (every Matching Donation ever seen, bootstrapped once from the import's
-  // artifacts) and the proposals ledger. Create with `npx wrangler d1 create svbc-impact-attribution`
+  // artifacts) and the proposals ledger. Create with `pnpm exec wrangler d1 create svbc-impact-attribution`
   // (README "Operator setup"); created 2026-11-16.
   "d1_databases": [
     {

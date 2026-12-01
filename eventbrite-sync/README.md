@@ -711,7 +711,7 @@ sign-ups are Event Registrations rows with Role = Volunteer, and their class ema
 Event Registrations. So a deploy from `main` before the cutover changes nothing. Once all five are
 real and `monday.boards.volunteers` is set, the next deploy switches to the Volunteers board. A
 half-filled set (some real, some placeholder, or real columns with a null board) fails config
-validation loudly, in `npm test` and at load; it never falls back to writing registrations.
+validation loudly, in `pnpm test` and at load; it never falls back to writing registrations.
 
 ### Backfill
 
@@ -870,8 +870,8 @@ missing `employerAnswers` block is refused as `disabled`, so nothing is recorded
 **Operator steps.** In order, sandbox first:
 
 1. `impact-attribution`: apply migration `0003_employer_answers.sql`
-   (`npx wrangler d1 migrations apply svbc-impact-attribution-sandbox --remote --env sandbox`; production
-   at its rollout) and deploy it (`npm run deploy:sandbox`) **before** deploying this Worker's sandbox, so the
+   (`pnpm exec wrangler d1 migrations apply svbc-impact-attribution-sandbox --remote --env sandbox`; production
+   at its rollout) and deploy it (`pnpm run deploy:sandbox`) **before** deploying this Worker's sandbox, so the
    binding resolves.
 2. Run the pre-enable checklist above for sandbox, then set `employerAnswers.enabled` to `true` in `config/sandbox.json`, deploy `eventbrite-sync` sandbox,
    and replay one past event: `node scripts/backfill-attendees.mjs --env sandbox --event-id <id> --worker-url …`.
@@ -947,15 +947,15 @@ production`) and disable the Eventbrite webhooks, so nothing is written back.
 
 ```sh
 # 1. Export, to somewhere outside the repo (it holds order amounts and item ids).
-npx wrangler d1 export svbc-eventbrite-sync --remote --output <dir>/svbc-eventbrite-sync.sql
+pnpm exec wrangler d1 export svbc-eventbrite-sync --remote --output <dir>/svbc-eventbrite-sync.sql
 
 # 2. Clear all three tables. -y answers any wrangler confirmation prompt; unanswered without a
 #    TTY, one cancels silently with exit 0.
-npx wrangler d1 execute svbc-eventbrite-sync --remote -y --command \
+pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote -y --command \
   "DELETE FROM attendees; DELETE FROM events; DELETE FROM orders;"
 
 # 3. Check: every count is 0.
-npx wrangler d1 execute svbc-eventbrite-sync --remote --command \
+pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote --command \
   "SELECT 'orders' AS t, COUNT(*) AS n FROM orders UNION ALL SELECT 'events', COUNT(*) FROM events UNION ALL SELECT 'attendees', COUNT(*) FROM attendees"
 ```
 
@@ -995,19 +995,19 @@ check reads 0). Not yet run against a deployed D1.
 ## Sandbox environment — inbound only, no outbound data
 
 Same split as every migration Worker (`wrangler.jsonc` `env.sandbox`, `config/sandbox.json`
-chosen by `ENVIRONMENT`, `src/environment.ts`): `npm run deploy:sandbox` deploys
+chosen by `ENVIRONMENT`, `src/environment.ts`): `pnpm run deploy:sandbox` deploys
 `svbc-eventbrite-sync-sandbox` with its own D1 (`svbc-eventbrite-sync-sandbox`), queues
 (`eventbrite-sync-writes-sandbox` / `-sandbox-dlq`), rate limiter and secrets
 (`wrangler secret put … --env sandbox`). This Worker writes only to Monday, so there is no
 outbound sink to lock; `config/split.test.ts` fails if the two configs share an id or
 `env.sandbox` shares a resource with the top level. Design:
 `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`. Local development against
-the sandbox is `npm run dev:sandbox`. The sandbox D1 now exists (created
+the sandbox is `pnpm run dev:sandbox`. The sandbox D1 now exists (created
 2026-10-26; migrations 0001–0002 applied, `svbc-eventbrite-sync-sandbox` deployed). Production's
 D1 `svbc-eventbrite-sync` was created 2026-11-02 and its id wired into `wrangler.jsonc` (c579d0d).
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`npx wrangler deploy --env sandbox` on each merge to `main` that touches this Worker. It never
+`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this Worker. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
@@ -1017,14 +1017,14 @@ Both have been run: the sandbox on 2026-10-26 (D1 `svbc-eventbrite-sync-sandbox`
 then production at cutover without it):
 
 ```sh
-cd eventbrite-sync && npm install
-npx wrangler d1 create svbc-eventbrite-sync-sandbox      # paste the id into wrangler.jsonc env.sandbox
-npx wrangler queues create eventbrite-sync-writes-sandbox
-npx wrangler queues create eventbrite-sync-writes-sandbox-dlq
-npx wrangler d1 migrations apply svbc-eventbrite-sync-sandbox --remote --env sandbox
-npx wrangler secret put EVENTBRITE_PRIVATE_TOKEN --env sandbox
-npx wrangler secret put EVENTBRITE_WEBHOOK_SECRET --env sandbox
-npm run deploy:sandbox
+cd eventbrite-sync && pnpm install
+pnpm exec wrangler d1 create svbc-eventbrite-sync-sandbox      # paste the id into wrangler.jsonc env.sandbox
+pnpm exec wrangler queues create eventbrite-sync-writes-sandbox
+pnpm exec wrangler queues create eventbrite-sync-writes-sandbox-dlq
+pnpm exec wrangler d1 migrations apply svbc-eventbrite-sync-sandbox --remote --env sandbox
+pnpm exec wrangler secret put EVENTBRITE_PRIVATE_TOKEN --env sandbox
+pnpm exec wrangler secret put EVENTBRITE_WEBHOOK_SECRET --env sandbox
+pnpm run deploy:sandbox
 ```
 
 Then the prerequisite column's id (created by the sandbox load) in `config/sandbox.json`, redeploy, and register a
@@ -1122,12 +1122,12 @@ beyond the table above:
 ## Development
 
 ```sh
-npm install
-npm test            # vitest, including scripts/backfill-orders-lib.test.mjs
-npm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
+pnpm install
+pnpm test            # vitest, including scripts/backfill-orders-lib.test.mjs
+pnpm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
 ```
 
-Type-check with `npm run typecheck`, never a bare `tsc --noEmit` (binding types come from the
+Type-check with `pnpm run typecheck`, never a bare `tsc --noEmit` (binding types come from the
 generated, gitignored `worker-configuration.d.ts`). `src/monday/graphql.ts` is a byte-identical
 copy of `monday-backup/src/monday/graphql.ts` checked by the `monday-graphql-copies` CI job —
 edit the canonical file, not the copy. `node ../scripts/check-log-safety.mjs eventbrite-sync/src`

@@ -153,13 +153,13 @@ Gotchas:
 Test and deploy from `report-digests/`:
 
 ```sh
-npm test
-npm run typecheck
-npm run deploy
-npm run deploy:sandbox
+pnpm test
+pnpm run typecheck
+pnpm run deploy
+pnpm run deploy:sandbox
 ```
 
-Local dev: `npm run dev:sandbox` with a `MONDAY_API_TOKEN` and `DIGESTS_SECRET` in `.dev.vars` (no
+Local dev: `pnpm run dev:sandbox` with a `MONDAY_API_TOKEN` and `DIGESTS_SECRET` in `.dev.vars` (no
 broker locally), then POST to `/digests/run`. See [CI and deploy](../06-ci-and-deploy.md).
 
 ## Further reading

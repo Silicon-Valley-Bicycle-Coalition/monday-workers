@@ -268,7 +268,7 @@ address against each person the session covers. Hashes only; no raw address is s
 
 ## Sandbox test accounts
 
-In the sandbox (and `npm run dev:local`), a fixed set of `test-*@example.org` addresses signs in
+In the sandbox (and `pnpm run dev:local`), a fixed set of `test-*@example.org` addresses signs in
 at once on `POST /`, with no magic link, rate limit or write-switch check, and reads dummy
 personas instead of Monday: one per membership state (Active Member, Active Lifetime, Lapsed,
 never joined), plus a renewal-window member, a shared household inbox and a Spanish speaker who
@@ -321,20 +321,20 @@ consume that queue. **`svbc-member-portal-writer`** (`wrangler.writer.jsonc`, en
 **`SyncToken`**, shares the portal's D1 database and `FLAGS` namespace (so the same write switch
 governs it), serves no traffic, and throws on any other queue. The portal keeps the letter-emails
 consumer, which only reads Monday. Deploy the portal first, then the writer
-(`npm run deploy:writer` / `deploy:writer:sandbox`): Cloudflare Queues allows one consumer
+(`pnpm run deploy:writer` / `deploy:writer:sandbox`): Cloudflare Queues allows one consumer
 Worker per queue, so the writer can't attach while the sandbox portal still consumes the queue.
 Change requests wait in the queue between the two deploys (see `DEPLOY.md` for the one-time
 sandbox detach);
 `config/split.test.ts` and `src/index.test.ts` pin the split.
 
-**Sandbox environment — inbound only, no outbound data.** `npm run deploy:sandbox` deploys
+**Sandbox environment — inbound only, no outbound data.** `pnpm run deploy:sandbox` deploys
 `svbc-member-portal-sandbox` (`wrangler.jsonc` `env.sandbox`) against the CRM Sandbox boards
 (`config/sandbox.json`, chosen at request time by the `ENVIRONMENT` var — see
 `src/environment.ts`). In the sandbox every email goes to `sandbox@bikesiliconvalley.org`, and
 nowhere else, two ways at once: the `EMAIL` binding is declared with
 `allowed_destination_addresses` of that one address, so Cloudflare rejects any other recipient
 with `E_RECIPIENT_NOT_ALLOWED`; and `src/email/sandboxBinding.ts` rewrites every recipient to
-it, prefixing the subject with `[sandbox → <original recipient>]` and prepending a notice. Local development against the sandbox uses `npm run dev:sandbox`; `npm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. Staff
+it, prefixing the subject with `[sandbox → <original recipient>]` and prepending a notice. Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. Staff
 can therefore request a login link as any real donor to test the portal end to end. The
 production and sandbox configs are kept apart by `config/split.test.ts`, which fails if they ever
 share a sink, a board id, or a column id (the id checks are latent until production boards exist
@@ -397,7 +397,7 @@ can open the portal instead of a one-purpose page. Design:
   Profile tab's Email preference (the change-request queue, then Mailchimp), and needs the
   portal's writes `on`.
 * Without the binding (`deps.memberEmails` undefined) the routes are 404 and the Profile tab
-  shows no Member emails switch. `npm run dev:local` uses an in-memory stand-in: open
+  shows no Member emails switch. `pnpm run dev:local` uses an in-memory stand-in: open
   `/email-settings?t=1001.` followed by 43 letters.
 * Code: `src/emailSettings/`. Deploy `mailchimp-sync` before this Worker, and apply migration
   `0010` to both D1 databases before the build that reads it
@@ -1146,8 +1146,8 @@ and creates `org_statement_sends`. Apply it to the sandbox and production D1 dat
 deploying code that reads it (`getSession` selects the new column), as for 0007/0008:
 
 ```sh
-npx wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
-npx wrangler d1 migrations apply svbc-member-portal --remote
+pnpm exec wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
+pnpm exec wrangler d1 migrations apply svbc-member-portal --remote
 ```
 
 **Acknowledgment switch.** The organization acknowledgment section (the only part that counts
@@ -1173,10 +1173,10 @@ fresh one (or, for a row stuck in `sending` where the rep got no email, the same
 that the rep's email did not go out.
 
 ```sh
-npx wrangler d1 execute svbc-member-portal --remote --command \
+pnpm exec wrangler d1 execute svbc-member-portal --remote --command \
   "SELECT id, org_item_id, affiliation_item_id, year, status, sent_at FROM org_statement_sends WHERE status IN ('skipped','sending')"
 # e.g. staff added a Work Email after a "no email on file" skip. Delete by id; add --env sandbox / the sandbox database name for the sandbox.
-npx wrangler d1 execute svbc-member-portal --remote --command "DELETE FROM org_statement_sends WHERE id = <id>"
+pnpm exec wrangler d1 execute svbc-member-portal --remote --command "DELETE FROM org_statement_sends WHERE id = <id>"
 ```
 
 **Translations.** The nine non-English locales' organization strings are drafts and need a native
@@ -1234,22 +1234,22 @@ boards are staff-created and may survive; D1 holds no ids for either.
 ```sh
 # 1. Export, to somewhere outside the repo — change requests hold donors' contact details. The
 #    database is unavailable while the export runs (seconds).
-npx wrangler d1 export svbc-member-portal --remote --output <dir>/svbc-member-portal.sql
+pnpm exec wrangler d1 export svbc-member-portal --remote --output <dir>/svbc-member-portal.sql
 
 # 2. Change requests donors submitted that never reached the board. Hand any real ones to staff
 #    (keep the output out of tickets and chat); they can't be replayed after the reset.
-npx wrangler d1 execute svbc-member-portal --remote --command \
+pnpm exec wrangler d1 execute svbc-member-portal --remote --command \
   "SELECT id, donor_name, field, old_value, new_value, created_at FROM change_requests WHERE status = 'queued' ORDER BY created_at"
 
 # 3. Reset. -y answers any wrangler confirmation prompt; unanswered without a TTY, one cancels
 #    silently with exit 0.
-npx wrangler d1 execute svbc-member-portal --remote -y --command \
+pnpm exec wrangler d1 execute svbc-member-portal --remote -y --command \
   "DELETE FROM sessions; DELETE FROM magic_link_tokens; DELETE FROM card_tokens; DELETE FROM change_requests;"
 
 # 4. Check: 0 for each cleared table, and what letter_sends still holds.
-npx wrangler d1 execute svbc-member-portal --remote --command \
+pnpm exec wrangler d1 execute svbc-member-portal --remote --command \
   "SELECT 'sessions' AS t, COUNT(*) AS n FROM sessions UNION ALL SELECT 'magic_link_tokens', COUNT(*) FROM magic_link_tokens UNION ALL SELECT 'card_tokens', COUNT(*) FROM card_tokens UNION ALL SELECT 'change_requests', COUNT(*) FROM change_requests"
-npx wrangler d1 execute svbc-member-portal --remote --command \
+pnpm exec wrangler d1 execute svbc-member-portal --remote --command \
   "SELECT year, status, COUNT(*) AS n FROM letter_sends GROUP BY year, status"
 ```
 
@@ -1279,27 +1279,27 @@ without 0007 every sign-in fails, existing emailed links and letter-ready links 
 `consumeToken` selects `email_hash`. From `member-portal/`:
 
 ```sh
-npx wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
-npx wrangler d1 migrations apply svbc-member-portal --remote
+pnpm exec wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
+pnpm exec wrangler d1 migrations apply svbc-member-portal --remote
 ```
 
 The same holds for any later migration: apply it to both databases before merging the code that
 reads it (DEPLOY.md, "Schema migrations").
 
 ```sh
-npm install
-npm test            # vitest in workerd (@cloudflare/vitest-plugin), D1 migrations applied per run
-npm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
+pnpm install
+pnpm test            # vitest in workerd (@cloudflare/vitest-plugin), D1 migrations applied per run
+pnpm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
 ```
 
-Type-check with `npm run typecheck`, never a bare `tsc --noEmit`. Binding types (`DB`, the queues,
+Type-check with `pnpm run typecheck`, never a bare `tsc --noEmit`. Binding types (`DB`, the queues,
 `LOGIN_RATE_LIMITER`, `REQUEST_RATE_LIMITER`, …) come from `worker-configuration.d.ts`, which
 `wrangler types` generates from `wrangler.jsonc` and which is deliberately not committed (root
 `.gitignore`: it can absorb local `.dev.vars` names, and every Worker here regenerates it). A bare
 `tsc` reads whatever copy is on disk — missing on a fresh clone, stale after a binding is added —
 and fails with errors like `Property 'REQUEST_RATE_LIMITER' does not exist on type 'Env'` that
-say nothing about the code. CI (`.github/workflows/workers.yml`) already runs `npm test` and
-`npm run typecheck`. The local preview's driver is `.claude/skills/run-member-portal/`.
+say nothing about the code. CI (`.github/workflows/workers.yml`) already runs `pnpm test` and
+`pnpm run typecheck`. The local preview's driver is `.claude/skills/run-member-portal/`.
 
 ## Future candidates
 

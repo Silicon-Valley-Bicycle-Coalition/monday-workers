@@ -17,5 +17,9 @@
 # These decide which `wrangler` binary and which dependencies run beside the deploy token, so
 # every dependency change, Dependabot's included, needs the owner's approval.
 **/package.json           @dwk-svbc
+**/pnpm-lock.yaml         @dwk-svbc
+# allowBuilds there decides which dependencies may run install scripts.
+**/pnpm-workspace.yaml    @dwk-svbc
+# npm lockfiles are gone (pnpm since 2026-12); owning the path keeps one from returning unreviewed.
 **/package-lock.json      @dwk-svbc
 **/.npmrc                 @dwk-svbc

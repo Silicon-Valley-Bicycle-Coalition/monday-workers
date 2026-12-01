@@ -9,7 +9,7 @@ is stored, is in the **private appendix** ([chapter 0](00-about.md#whats-public-
 - **Least privilege, by design.** Workers never use a person's credentials. Monday access goes
   through the broker's OAuth apps ([chapter 2](02-architecture.md#monday-access-the-token-broker)).
   Other vendors' keys are issued to SVBC's account and stored only as Cloudflare Worker secrets.
-- **Secrets belong in two places only:** as Cloudflare Worker secrets (`npx wrangler secret put`),
+- **Secrets belong in two places only:** as Cloudflare Worker secrets (`pnpm exec wrangler secret put`),
   and in Google Cloud Secret Manager, which is not set up yet
   ([below](#where-secret-values-live-secret-manager)). Operators also keep local `.env` files at the repo root,
   which are gitignored: `.env` (dev), `.env.sandbox` and `.env.production`. These hold the
@@ -40,8 +40,8 @@ Things to know:
   [chapter 2](02-architecture.md#webhook-secrets-in-the-url)). Don't add a member with Workers
   observability or Log Share access unless they could rotate secrets anyway. Never mint an API
   token with those permissions for a third party.
-- **Your own access from a terminal:** run `npx wrangler login`, which opens a browser to sign
-  in, then `npx wrangler whoami`. Wrangler stores an OAuth token in your user profile.
+- **Your own access from a terminal:** run `pnpm exec wrangler login`, which opens a browser to sign
+  in, then `pnpm exec wrangler whoami`. Wrangler stores an OAuth token in your user profile.
 - **API tokens in use:**
   - `sync-watchdog` holds a `CLOUDFLARE_API_TOKEN` to read queue backlogs, cron history and the
     zone's Custom Domains and routes. It is an account token with only Account Analytics Read,
@@ -178,7 +178,7 @@ openssl rand -hex 32 | tr -d '\n' | \
 
 # Copy it into the Worker
 gcloud secrets versions access latest --secret=sandbox-monday-auth-START_KEY | \
-  (cd monday-auth && npx wrangler secret put START_KEY --env sandbox)
+  (cd monday-auth && pnpm exec wrangler secret put START_KEY --env sandbox)
 
 # Rotate: add a new version (the old one stays until you disable or destroy it)
 openssl rand -hex 32 | tr -d '\n' | \
@@ -244,19 +244,19 @@ data, and Drive and Maps appear to be covered by their own terms.
 
 ```sh
 cd funraise-sync
-npx wrangler secret list                  # production names (never values)
-npx wrangler secret list --env sandbox    # sandbox names
-npx wrangler secret put FUNRAISE_API_KEY  # prompts for the new value; takes effect on the next request
+pnpm exec wrangler secret list                  # production names (never values)
+pnpm exec wrangler secret list --env sandbox    # sandbox names
+pnpm exec wrangler secret put FUNRAISE_API_KEY  # prompts for the new value; takes effect on the next request
 ```
 
 **No `MONDAY_API_TOKEN` should be set on any Worker.** Several Workers' code still falls back to
 that secret when their `MONDAY_AUTH` binding is missing. The leftover copies from before the
 broker were deleted on 2026-11-19, along with an unused `FUNRAISE_WEBHOOK_SECRET` on production
-`report-digests`. If `npx wrangler secret list` ever shows `MONDAY_API_TOKEN` again:
+`report-digests`. If `pnpm exec wrangler secret list` ever shows `MONDAY_API_TOKEN` again:
 
-1. Confirm the deployed version has its `MONDAY_AUTH` binding (`npx wrangler deployments status`,
-   then `npx wrangler versions view <id>`).
-2. Delete the secret with `npx wrangler secret delete MONDAY_API_TOKEN [--env sandbox]`.
+1. Confirm the deployed version has its `MONDAY_AUTH` binding (`pnpm exec wrangler deployments status`,
+   then `pnpm exec wrangler versions view <id>`).
+2. Delete the secret with `pnpm exec wrangler secret delete MONDAY_API_TOKEN [--env sandbox]`.
 
 Secret listings can lag a minute or two after a change. Check the deployed version's bindings
 rather than trusting a single listing.
@@ -269,8 +269,8 @@ sender. A secret change applies immediately and needs no deploy.
 
 1. Secret Manager (once it is [set up](#where-secret-values-live-secret-manager)): added to the IT Google group, then `gcloud auth login` and
    `gcloud secrets list` against the project named in the private appendix.
-2. Cloudflare: invited as a member of SVBC Account. Run `npx wrangler login`, then
-   `npx wrangler whoami`.
+2. Cloudflare: invited as a member of SVBC Account. Run `pnpm exec wrangler login`, then
+   `pnpm exec wrangler whoami`.
 3. GitHub: a member of the `Silicon-Valley-Bicycle-Coalition` organization with write access to
    both repos.
 4. Monday: an admin seat for yourself and a personal API token in your `.env.production` and

@@ -205,14 +205,14 @@ different board ids and a different `access.aud` (`config/split.test.ts`).
 
 ```sh
 cd nearby-search
-npx wrangler d1 create svbc-nearby-search            # then paste database_id into wrangler.jsonc
-npx wrangler queues create nearby-search-writes
-npx wrangler queues create nearby-search-writes-dlq
-npx wrangler d1 migrations apply svbc-nearby-search --remote
-npm run deploy
+pnpm exec wrangler d1 create svbc-nearby-search            # then paste database_id into wrangler.jsonc
+pnpm exec wrangler queues create nearby-search-writes
+pnpm exec wrangler queues create nearby-search-writes-dlq
+pnpm exec wrangler d1 migrations apply svbc-nearby-search --remote
+pnpm run deploy
 ```
 
-Repeat with the `-sandbox` names and `--env sandbox` / `npm run deploy:sandbox` for the sandbox.
+Repeat with the `-sandbox` names and `--env sandbox` / `pnpm run deploy:sandbox` for the sandbox.
 
 ## Verify during sandbox rollout
 
@@ -248,7 +248,7 @@ because the page sends `Referrer-Policy: no-referrer`. The tile layer now sends 
 ## Commands
 
 ```sh
-npm test            # vitest run
-npm run typecheck   # wrangler types && tsc --noEmit
-npm run dev         # wrangler dev (npm run dev:sandbox for the sandbox config)
+pnpm test            # vitest run
+pnpm run typecheck   # wrangler types && tsc --noEmit
+pnpm run dev         # wrangler dev (pnpm run dev:sandbox for the sandbox config)
 ```

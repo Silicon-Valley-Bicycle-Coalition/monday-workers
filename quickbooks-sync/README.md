@@ -135,7 +135,7 @@ adopted, the link moves to it if the other item was archived, and nothing is cre
 then redrive:
 
 ```sh
-npx wrangler d1 execute <db> --remote [--env sandbox] --command "
+pnpm exec wrangler d1 execute <db> --remote [--env sandbox] --command "
   UPDATE monday_events SET create_attempt = create_attempt + 1, create_sends = 0 WHERE event_id = '<Monday item id>'"
 ```
 
@@ -179,7 +179,7 @@ To seed or re-seed (initial handshake, or after that error), get a fresh pair fr
 Playground and write it with an expiry in the past so the first call refreshes immediately:
 
 ```sh
-npx wrangler d1 execute <db> --remote [--env sandbox] --command "
+pnpm exec wrangler d1 execute <db> --remote [--env sandbox] --command "
   INSERT INTO qb_oauth_tokens (id, realm_id, access_token, refresh_token, access_token_expires_at, updated_at)
   VALUES (1, '<realmId>', '<accessToken>', '<refreshToken>', '1970-01-01T00:00:00.000Z', datetime('now'))
   ON CONFLICT (id) DO UPDATE SET realm_id = excluded.realm_id, access_token = excluded.access_token,
@@ -197,7 +197,7 @@ instead of overwriting the new one.
 protect against someone who can also deploy to this Worker, which can read the secret.
 
 * **Set the key before the first deploy that carries this code**, per environment, each with its
-  own value: `openssl rand -base64 32 | npx wrangler secret put QB_TOKEN_ENCRYPTION_KEY [--env sandbox]`.
+  own value: `openssl rand -base64 32 | pnpm exec wrangler secret put QB_TOKEN_ENCRYPTION_KEY [--env sandbox]`.
   Without a usable key the consumer fails before calling Intuit, so messages retry instead of a
   rotated token being lost. The webhook route doesn't need the key.
 * **A hand seed is plaintext** (the SQL above can't encrypt), and is accepted as such. Its expiry
@@ -243,7 +243,7 @@ README's "Webhook secrets in the URL" for who holds log access. The Intuit route
 
 ## Sandbox environment — inbound only, no outbound data
 
-`npm run deploy:sandbox` deploys `svbc-quickbooks-sync-sandbox` (`wrangler.jsonc` `env.sandbox`)
+`pnpm run deploy:sandbox` deploys `svbc-quickbooks-sync-sandbox` (`wrangler.jsonc` `env.sandbox`)
 against **Intuit's sandbox host** — `config/sandbox.json`'s `quickbooks.apiBaseUrl` is
 `https://sandbox-quickbooks.api.intuit.com/v3/company`, chosen at request time by the
 `ENVIRONMENT` var (`src/environment.ts`); the host moved out of `src/quickbooks/client.ts` into
@@ -251,10 +251,10 @@ config for exactly this. A sandbox company is reachable only with the app's *dev
 so `QB_CLIENT_ID`/`QB_CLIENT_SECRET` and the seeded token pair are different secrets per
 environment (`wrangler secret put … --env sandbox`), and a production key presented to the sandbox
 host fails authentication. `config/split.test.ts` fails if the two configs ever share the host.
-Own D1 and queue (`quickbooks-sync-writes-sandbox` and its `-dlq`). Local development against the sandbox uses `npm run dev:sandbox`; `npm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. Production Monday board ids are `null`
+Own D1 and queue (`quickbooks-sync-writes-sandbox` and its `-dlq`). Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. Production Monday board ids are `null`
 until the production Customers/Invoices/Products boards exist; the sandbox ones are wired (below). Staff prerequisites (the step 3
 plan's Task 15): an Intuit sandbox company, development keys, a token pair seeded via the OAuth
-Playground, and a webhook subscription. `npm run deploy:sandbox` fails until
+Playground, and a webhook subscription. `pnpm run deploy:sandbox` fails until
 `env.sandbox.d1_databases[0].database_id` is replaced with the id `wrangler d1 create` prints.
 Design: `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
 
@@ -268,7 +268,7 @@ writing that column on its first real message. Applied it and confirmed
 full unit suite, `wrangler types && tsc --noEmit`, and `wrangler deploy --dry-run --env sandbox`
 all pass. (This note originally said the sandbox Worker auto-deployed via Workers Builds on the
 2026-09-21 merge; as of 2026-09-28 no sandbox Worker has a Workers Builds connection — deploy with
-`npm run deploy:sandbox` after merging. See the root README, "Deploys".) **`MONDAY_API_TOKEN` set 2026-09-22** — reused the existing shared `Sandbox Integration`
+`pnpm run deploy:sandbox` after merging. See the root README, "Deploys".) **`MONDAY_API_TOKEN` set 2026-09-22** — reused the existing shared `Sandbox Integration`
 user (`dwk+sandbox-integration@bikesiliconvalley.org`, the single sandbox-wide integration user
 the [sandbox design](../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md) §4
 calls for; verified via a `me` query before use, not minted fresh so the other sandbox Workers
@@ -285,7 +285,7 @@ QuickBooks Id column, so Monday → QuickBooks creates are enabled), `QuickBooks
 the staff prerequisites above (an Intuit sandbox company and development keys, a token pair
 seeded via the OAuth Playground) plus the Intuit app-review question below, now resolved.
 
-**Deploys:** by hand only (`npm run deploy:sandbox`). Since the postponement this Worker has no
+**Deploys:** by hand only (`pnpm run deploy:sandbox`). Since the postponement this Worker has no
 Workers Builds connection and no CI sandbox deploy: its `.github/workers.json` entry has no
 `sandbox` key, so `workers.yml`'s `deploy-sandbox` job skips it. Merging to `main` runs its tests
 and nothing else.
@@ -352,19 +352,19 @@ dead-letter consumer is D1 bookkeeping and runs in every mode.
 ## Development
 
 ```sh
-npm install
-npm test            # vitest
-npm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
+pnpm install
+pnpm test            # vitest
+pnpm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
 ```
 
-Type-check with `npm run typecheck`, never a bare `tsc --noEmit`. Binding types (`DB`,
+Type-check with `pnpm run typecheck`, never a bare `tsc --noEmit`. Binding types (`DB`,
 `SYNC_QUEUE`, `REQUEST_RATE_LIMITER`, …) come from `worker-configuration.d.ts`, which
 `wrangler types` generates from `wrangler.jsonc` and which is deliberately not committed (root
 `.gitignore`: it can absorb local `.dev.vars` names, and every Worker here regenerates it). A bare
 `tsc` reads whatever copy is on disk — missing on a fresh clone, stale after a binding is added —
 and fails with errors like `Property 'REQUEST_RATE_LIMITER' does not exist on type 'Env'` that
-say nothing about the code. CI (`.github/workflows/workers.yml`) already runs `npm test` and
-`npm run typecheck`.
+say nothing about the code. CI (`.github/workflows/workers.yml`) already runs `pnpm test` and
+`pnpm run typecheck`.
 
 ## Sources
 

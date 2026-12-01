@@ -1,6 +1,6 @@
 // Static-assets-only Worker: no script, Cloudflare serves _site/ (the Eleventy build) directly.
 // Moved from Cloudflare Pages (project svbc-bike-lanes) on the IT Requests item "Cloudflare
-// platform adoption backlog", part 2. Build first (`npm run build`), then `npm run deploy`.
+// platform adoption backlog", part 2. Build first (`pnpm run build`), then `pnpm run deploy`.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "svbc-bike-lanes",

@@ -12,7 +12,7 @@ import type { Env, ChangeQueueMessage } from './types';
 // enqueues to member-portal-change-requests; this Worker consumes that queue with the broker's
 // SyncToken. It shares the portal's D1 database, FLAGS namespace (and so its write switch, keyed
 // on the `member-portal` worker name) and config. No fetch or scheduled handler: nothing routes
-// to it. Config: wrangler.writer.jsonc (`npm run deploy:writer`).
+// to it. Config: wrangler.writer.jsonc (`pnpm run deploy:writer`).
 export default {
   async queue(batch: MessageBatch<ChangeQueueMessage>, env: Env): Promise<void> {
     // Checked before any config, D1 or Monday work: this Worker is bound to exactly one queue.

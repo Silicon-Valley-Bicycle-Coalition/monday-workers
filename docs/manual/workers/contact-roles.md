@@ -86,8 +86,8 @@ After provisioning, mark `Contacts` read-only with `node scripts/mark-read-only-
 - `src/reconcile.ts` holds the recompute and the guards. `src/contacts.ts` builds the role index. `src/config.ts` validates config at startup.
 - `src/flags.ts` and `src/monday/graphql.ts` are byte-identical copies. Edit the canonical files and copy them over (see [Development](../05-development.md)).
 - Roles are matched by label text. Renaming a label in Monday needs a matching config change.
-- Tests: `cd contact-roles && npm test` (Worker, Vitest), `npm run test:scripts` (script `node:test` files), `npm run typecheck`.
-- Deploy: `npm run deploy` (production), `npm run deploy:sandbox`. CI deploys the sandbox from `main`. There are no D1 migrations.
+- Tests: `cd contact-roles && pnpm test` (Worker, Vitest), `pnpm run test:scripts` (script `node:test` files), `pnpm run typecheck`.
+- Deploy: `pnpm run deploy` (production), `pnpm run deploy:sandbox`. CI deploys the sandbox from `main`. There are no D1 migrations.
 
 ## Further reading
 

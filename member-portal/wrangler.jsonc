@@ -85,7 +85,7 @@
     "issues": { "enabled": true }
   },
   // ── Sandbox environment ───────────────────────────────────────────────────────────────────
-  // `wrangler deploy --env sandbox` (npm run deploy:sandbox) deploys svbc-member-portal-sandbox
+  // `wrangler deploy --env sandbox` (pnpm run deploy:sandbox) deploys svbc-member-portal-sandbox
   // against the CRM Sandbox boards (config/sandbox.json, selected by the ENVIRONMENT var).
   // Rule: inbound data only, no outbound data — the EMAIL binding below may only deliver to the
   // one sink address, enforced by Cloudflare (E_RECIPIENT_NOT_ALLOWED otherwise); the code

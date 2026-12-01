@@ -145,7 +145,7 @@ throws a config error naming both. Local `wrangler dev` has no broker to call, s
 
 ## Sandbox environment
 
-`npm run deploy:sandbox` deploys `svbc-report-digests-sandbox` against the `(sandbox v4)` boards.
+`pnpm run deploy:sandbox` deploys `svbc-report-digests-sandbox` against the `(sandbox v4)` boards.
 The `EMAIL` binding may only deliver to `sandbox@bikesiliconvalley.org` (Cloudflare enforces it),
 and `src/email/sandboxBinding.ts` rewrites every recipient to that address, noting the original.
 `config/split.test.ts` keeps the two environments apart.
@@ -164,7 +164,7 @@ so the mailbox accepts mail now. A digest from the deployed Worker hasn't been r
 3. Confirm the production broker's Read-only app is consented (`MONDAY_AUTH`), and
    `wrangler secret put DIGESTS_SECRET`, then
    `node scripts/flags.mjs report-digests writes on --env production` (repo root), then
-   `npm run deploy`.
+   `pnpm run deploy`.
 4. Check one digest with the operator route, e.g. `key=fiscal-year-by-size`.
 5. Delete the Salesforce report subscriptions (three owned by `SVBC Integration`, three by
    Clarrissa, one by Violeta Palatto). No user is frozen at cutover, so they keep mailing
@@ -173,7 +173,7 @@ so the mailbox accepts mail now. A digest from the deployed Worker hasn't been r
 ## Commands
 
 ```sh
-npm test            # vitest, no network
-npm run typecheck
-npm run dev:sandbox # local; --env-file with MONDAY_API_TOKEN and DIGESTS_SECRET, then POST /digests/run
+pnpm test            # vitest, no network
+pnpm run typecheck
+pnpm run dev:sandbox # local; --env-file with MONDAY_API_TOKEN and DIGESTS_SECRET, then POST /digests/run
 ```

@@ -295,7 +295,7 @@ disbursements and rows already recorded.
 To find dead-lettered rows directly:
 
 ```sh
-npx wrangler d1 execute svbc-benevity-import --remote --command \
+pnpm exec wrangler d1 execute svbc-benevity-import --remote --command \
   "SELECT transaction_id, worklist_item_id, error FROM rows WHERE error LIKE 'dead-lettered after retries: %'"
 ```
 
@@ -361,16 +361,16 @@ boards. Reset D1 before deploying against the new boards, with the Uploads-board
 ```sh
 # 1. Export, to somewhere outside the repo — raw rows hold donor names and addresses. The
 #    database is unavailable while the export runs (seconds).
-npx wrangler d1 export svbc-benevity-import --remote --output <dir>/svbc-benevity-import.sql
+pnpm exec wrangler d1 export svbc-benevity-import --remote --output <dir>/svbc-benevity-import.sql
 
 # 2. Reset, in this order: rows → disbursements → uploads are foreign keys, and D1 enforces
 #    them. -y answers any wrangler confirmation prompt; unanswered without a TTY, one cancels
 #    silently with exit 0.
-npx wrangler d1 execute svbc-benevity-import --remote -y --command \
+pnpm exec wrangler d1 execute svbc-benevity-import --remote -y --command \
   "DELETE FROM rows; DELETE FROM disbursements; DELETE FROM uploads; DELETE FROM aliases;"
 
 # 3. Check: every count is 0.
-npx wrangler d1 execute svbc-benevity-import --remote --command \
+pnpm exec wrangler d1 execute svbc-benevity-import --remote --command \
   "SELECT 'rows' AS t, COUNT(*) AS n FROM rows UNION ALL SELECT 'disbursements', COUNT(*) FROM disbursements UNION ALL SELECT 'uploads', COUNT(*) FROM uploads UNION ALL SELECT 'aliases', COUNT(*) FROM aliases"
 ```
 
@@ -429,11 +429,11 @@ operator's shell. Local `wrangler dev` has no broker to call, so put a `MONDAY_A
 
 ## Sandbox environment — inbound only, no outbound data
 
-`npm run deploy:sandbox` deploys `svbc-benevity-import-sandbox` (`wrangler.jsonc` `env.sandbox`)
+`pnpm run deploy:sandbox` deploys `svbc-benevity-import-sandbox` (`wrangler.jsonc` `env.sandbox`)
 against the CRM Sandbox boards in `config/sandbox.json`, chosen at request time by the
 `ENVIRONMENT` var (`src/environment.ts`); `config/svbc.json` is production and holds
 placeholders until cutover. Own D1, queue (`benevity-import-writes-sandbox` and its `-dlq`), no cron (disabled to save cost),
-and secrets (`wrangler secret put … --env sandbox`). Local development against the sandbox uses `npm run dev:sandbox`; `npm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. This Worker writes only to Monday, so the
+and secrets (`wrangler secret put … --env sandbox`). Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. This Worker writes only to Monday, so the
 split exists so the two deployments can coexist. `config/split.test.ts` fails if any of the
 sandbox column ids appears in `config/svbc.json`. The Benevity Uploads board webhook must point at
 the sandbox Worker's `/webhooks/monday/benevity-upload` route (see "Data flow") with the sandbox
@@ -484,7 +484,7 @@ Two things the 2026-09-30 rebuild did not carry over:
   `salesforce-import` creates it, so it was added to the board by hand (`date_mm90rrgv`). Every
   rebuild, and production at cutover, needs it before the first upload: this Worker writes it on
   every gift, and Monday rejects a create that names a column the board doesn't have.
-* **The deployed Worker.** Merging didn't deploy the sandbox then, so `npm run deploy:sandbox` was
+* **The deployed Worker.** Merging didn't deploy the sandbox then, so `pnpm run deploy:sandbox` was
   run by hand after the remap.
 
 Then the same check as 2026-09-19: a synthetic one-row CSV (company `Google, LLC`, donor
@@ -506,7 +506,7 @@ writes the bare year too (see the column table above).
 Design: `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`npx wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 

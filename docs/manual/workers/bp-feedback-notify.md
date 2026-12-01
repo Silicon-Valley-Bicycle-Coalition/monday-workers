@@ -123,7 +123,7 @@ No scripts. Operator actions:
 - Allow a resend inside the cooldown:
 
   ```sh
-  npx wrangler d1 execute svbc-bp-feedback-notify --remote --command \
+  pnpm exec wrangler d1 execute svbc-bp-feedback-notify --remote --command \
     "DELETE FROM sends WHERE item_id = <itemId>"
   ```
 
@@ -148,12 +148,12 @@ The sandbox `EMAIL` binding can deliver only to the sandbox mailbox, enforced by
 Test and deploy from `bp-feedback-notify/`:
 
 ```sh
-npm test
-npm run typecheck
-npm run deploy             # production: emails real organizers
-npm run deploy:sandbox
-npx wrangler d1 migrations apply svbc-bp-feedback-notify --remote
-npx wrangler d1 migrations apply svbc-bp-feedback-notify-sandbox --remote --env sandbox
+pnpm test
+pnpm run typecheck
+pnpm run deploy             # production: emails real organizers
+pnpm run deploy:sandbox
+pnpm exec wrangler d1 migrations apply svbc-bp-feedback-notify --remote
+pnpm exec wrangler d1 migrations apply svbc-bp-feedback-notify-sandbox --remote --env sandbox
 ```
 
 A deploy without a `database_id` auto-provisions a database but doesn't apply migrations, so

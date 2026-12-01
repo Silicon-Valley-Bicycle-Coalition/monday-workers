@@ -130,7 +130,7 @@ the switch. While on `hold`, `flags.mjs status` may show `backlog 0 (no recent s
 | A refund never shows on the board; row `dead-lettered after retries:` | `Refunded` label missing on Donations Status | Add the label, then run `redrive-failed.mjs` |
 | Rows `failed` with `not retried: ` | Monday rejected the request (4xx, bad column value, missing column, board or item id). Acked at once, no retries | Fix the config or the board (a renamed or deleted column, a missing label), then re-drive |
 | Many rows `failed` or dead-lettered at once | Broker token rejected, Monday 429/5xx outage, or a deleted board (`UserUnauthorizedException`) | Check `monday-auth` `/health`; once fixed, re-drive. These still retry with backoff |
-| Rows in `needs_review` | Gift dated in an archived fiscal year with no active item | List them: `npx wrangler d1 execute svbc-funraise-sync --remote --command "SELECT entity_id, error, received_at FROM events WHERE status = 'needs_review'"`. Update the archived item by hand, or add a back-dated gift that was never migrated |
+| Rows in `needs_review` | Gift dated in an archived fiscal year with no active item | List them: `pnpm exec wrangler d1 execute svbc-funraise-sync --remote --command "SELECT entity_id, error, received_at FROM events WHERE status = 'needs_review'"`. Update the archived item by hand, or add a back-dated gift that was never migrated |
 | Donation lacks a Recurring Gift link | `FUNRAISE_API_KEY` unset, subscription lookup failed, or lost a create claim | Check the key; the hourly poll fills the ledger. Fix the link by hand if needed |
 | Recurring Gifts board falls behind | Poll failing (Funraise 500, API quota spent, key revoked); cursor stays put and the next run retries | Check Workers Logs for `subscriptions poll read …` lines and Funraise quota |
 | Re-drive reports rows it cannot replay | Retention purge emptied the payload | Recover the gift from Funraise by hand |
@@ -170,14 +170,14 @@ Gotchas:
   HTTP 500 for an `updtime` filter below about 2001 and pages are fixed at 10 rows.
 - After a board rebuild, reset D1 before pointing Funraise at the new boards (README "Resetting
   for new board ids").
-- `npm run dev` uses the production config. Use `npm run dev:sandbox`.
+- `pnpm run dev` uses the production config. Use `pnpm run dev:sandbox`.
 
-Tests: `npm test`, `npm run typecheck`. Deploy: `npm run deploy:sandbox`, `npm run deploy`.
+Tests: `pnpm test`, `pnpm run typecheck`. Deploy: `pnpm run deploy:sandbox`, `pnpm run deploy`.
 Migrations, before deploying code that needs them:
 
 ```sh
-npx wrangler d1 migrations apply svbc-funraise-sync-sandbox --env sandbox --remote
-npx wrangler d1 migrations apply svbc-funraise-sync --remote
+pnpm exec wrangler d1 migrations apply svbc-funraise-sync-sandbox --env sandbox --remote
+pnpm exec wrangler d1 migrations apply svbc-funraise-sync --remote
 ```
 
 ## Further reading

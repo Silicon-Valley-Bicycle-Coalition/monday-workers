@@ -41,9 +41,9 @@ no ongoing two-way-sync requirement to build for.
 **Run sequence:**
 
 ```sh
-npm run cli -- extract --consent path/to/mailchimp-export.csv   # refuses while Funraise sync errors exist
-npm run cli -- geocode
-npm run cli -- transform            # fails on assertion violations; read data/transform/report.json
+pnpm run cli -- extract --consent path/to/mailchimp-export.csv   # refuses while Funraise sync errors exist
+pnpm run cli -- geocode
+pnpm run cli -- transform            # fails on assertion violations; read data/transform/report.json
 #   transform also writes data/review/email-classification.csv (secondary addresses on a domain
 #   that is neither an affiliated org's nor a consumer mailbox — decide each one, copy rows into
 #   data/enrich/email-kinds.csv as email,kind,affiliationSfId, re-run transform; a work override
@@ -56,15 +56,15 @@ npm run cli -- transform            # fails on assertion violations; read data/t
 #   Optional: data/enrich/roster-contacts.txt, one Salesforce Contact id per line (# comments ok),
 #   adds staff-rostered volunteers to People (live) with no gift or check-in; generated from the
 #   board-linking survey's Volunteer Roster rows (private planning repo, docs/29).
-npm run cli -- load --dry-run       # prints the full per-board plan, writes nothing
-npm run cli -- load                 # idempotent; re-run to retry failures only (sequential by default;
+pnpm run cli -- load --dry-run       # prints the full per-board plan, writes nothing
+pnpm run cli -- load                 # idempotent; re-run to retry failures only (sequential by default;
                                     #   production runs --batched, see "Batched load" below)
-npm run cli -- validate             # reconciliation + data/validate/sample.csv (with review links) for the admin
-npm run cli -- validate --live      # also reads every board back from Monday (see below)
-npm run cli -- reconcile            # go/no-go gate: extract vs Monday, per fiscal year and per board
-npm run cli -- configure --dry-run  # UI-layer setup: descriptions, groups, columns, saved views
-npm run cli -- configure            # idempotent; --only key1,key2 scopes to specific boards
-npm run cli -- backfill-org-notes --board <Organizations id> --activity-id <id> [--dry-run]
+pnpm run cli -- validate             # reconciliation + data/validate/sample.csv (with review links) for the admin
+pnpm run cli -- validate --live      # also reads every board back from Monday (see below)
+pnpm run cli -- reconcile            # go/no-go gate: extract vs Monday, per fiscal year and per board
+pnpm run cli -- configure --dry-run  # UI-layer setup: descriptions, groups, columns, saved views
+pnpm run cli -- configure            # idempotent; --only key1,key2 scopes to specific boards
+pnpm run cli -- backfill-org-notes --board <Organizations id> --activity-id <id> [--dry-run]
                                     # Account.Description → Emails & Activities entry, per Organization
 ```
 
@@ -145,13 +145,13 @@ recorded under `readBackFailed`. The link and archive phases still run, and `loa
 board wasn't checked, so re-run `load` (or `validate --live`) before trusting it.
 
 ```sh
-npm run cli -- load --dry-run                     # per-board plan + old vs --batched request counts and hours
-npm run cli -- load --dry-run --request-ms 1100 --create-ms 435 --link-ms 700 --archive-ms 760  # override the measured cost defaults
-npm run cli -- load                               # DEFAULT: the pre-#22 sequential path, unchanged
-npm run cli -- load --sequential                  # the same thing, spelled out
-npm run cli -- load --batched                     # PRODUCTION: 10 per request, 3 in flight, inline links
-npm run cli -- load --batched --batch-size 25 --concurrency 4   # tune on top of --batched
-npm run cli -- load --batched --no-inline-links   # batch creates, but write every relation separately
+pnpm run cli -- load --dry-run                     # per-board plan + old vs --batched request counts and hours
+pnpm run cli -- load --dry-run --request-ms 1100 --create-ms 435 --link-ms 700 --archive-ms 760  # override the measured cost defaults
+pnpm run cli -- load                               # DEFAULT: the pre-#22 sequential path, unchanged
+pnpm run cli -- load --sequential                  # the same thing, spelled out
+pnpm run cli -- load --batched                     # PRODUCTION: 10 per request, 3 in flight, inline links
+pnpm run cli -- load --batched --batch-size 25 --concurrency 4   # tune on top of --batched
+pnpm run cli -- load --batched --no-inline-links   # batch creates, but write every relation separately
 ```
 
 **Cutover-weekend fallback:** if a `--batched` run misbehaves (unexpected Monday errors, relations
@@ -624,8 +624,8 @@ into the cutover log) and `data/reconcile/result.json`.
 | `top-N-donors` | Lifetime Giving and Gift Count the importer derived from the extract (Posted Opportunities and Eventbrite ticket orders, plus unique Click & Pledge, credited as the Donor link is) | the same columns on the owner item, which `donation-rollups` maintains |
 
 ```sh
-npm run cli -- reconcile                    # top 25 donors, boards from data/load/boards.json
-npm run cli -- reconcile --top 50 --boards path/to/boards.json
+pnpm run cli -- reconcile                    # top 25 donors, boards from data/load/boards.json
+pnpm run cli -- reconcile --top 50 --boards path/to/boards.json
 ```
 
 How it works:

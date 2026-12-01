@@ -110,7 +110,7 @@ No write switch: it writes nothing to Monday (the form check only reads). The sa
 posts to Slack. Run it by hand to see what it would say.
 
 ```sh
-npm test
-npm run typecheck
-npm run deploy
+pnpm test
+pnpm run typecheck
+pnpm run deploy
 ```

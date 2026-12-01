@@ -364,7 +364,7 @@ Deleting a pinned group aborts the run instead of moving people somewhere else.
 
 ## Sandbox environment — inbound only, no outbound data
 
-`wrangler.jsonc` `env.sandbox`: `npm run deploy:sandbox` deploys `svbc-people-reclassification-sandbox`
+`wrangler.jsonc` `env.sandbox`: `pnpm run deploy:sandbox` deploys `svbc-people-reclassification-sandbox`
 against the CRM Sandbox boards in `config/sandbox.json`, chosen at request time by the
 `ENVIRONMENT` var (`src/environment.ts`), with its own D1, FLAGS KV namespace and secrets; its write switch is independent of production's.
 This Worker writes only to Monday, so the split exists so the two deployments can coexist after
@@ -421,7 +421,7 @@ checks it (see "Move mechanics").
    svbc-people-reclassification-sandbox --env sandbox --remote`.
 2. `wrangler secret put RECLASSIFY_SECRET --env sandbox` (Monday access is the `MONDAY_AUTH`
    binding to the sandbox broker, consented as Sandbox Integration — no token secret).
-3. `npm run deploy:sandbox`. With the switch unset (`off`) the daily cron and
+3. `pnpm run deploy:sandbox`. With the switch unset (`off`) the daily cron and
    `POST /reclassify/run` only plan. Every operator call carries the secret as a header:
    `curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET" https://<worker>/reclassify/run`.
 4. Read the plan: `GET /reclassify/status` (the last ten runs with their reports) and
@@ -467,8 +467,8 @@ checks it (see "Move mechanics").
 ## Development
 
 ```sh
-npm test            # vitest, Workers runtime, D1 migrations applied per run
-npm run typecheck   # wrangler types --include-runtime=false && tsc --noEmit
+pnpm test            # vitest, Workers runtime, D1 migrations applied per run
+pnpm run typecheck   # wrangler types --include-runtime=false && tsc --noEmit
 node ../scripts/check-log-safety.mjs   # from the repo root; no names or emails are ever logged
 ```
 

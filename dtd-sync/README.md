@@ -218,13 +218,13 @@ Not yet done; in order. Commands marked *(dtd-sync/)* run from the `dtd-sync/` d
 rest from the repo root. Both crons are UTC: the hourly run is at :15 past each hour.
 
 1. Rotate the DTD private key (the old one was exposed in a working session on 2026-11-03).
-2. *(dtd-sync/)* `npx wrangler secret put DTD_PRIVATE_KEY --env sandbox` (and without `--env` for
+2. *(dtd-sync/)* `pnpm exec wrangler secret put DTD_PRIVATE_KEY --env sandbox` (and without `--env` for
    production).
-3. *(dtd-sync/)* `npx wrangler d1 migrations apply svbc-dtd-sync-sandbox --remote --env sandbox`
-   (production: `npx wrangler d1 migrations apply svbc-dtd-sync --remote`).
+3. *(dtd-sync/)* `pnpm exec wrangler d1 migrations apply svbc-dtd-sync-sandbox --remote --env sandbox`
+   (production: `pnpm exec wrangler d1 migrations apply svbc-dtd-sync --remote`).
 4. Add staff test addresses to `push.allowEmails` in `dtd-sync/config/sandbox.json` (while it is
    `null`, push sends nothing, so a dry run would only log "not-allow-listed").
-5. *(dtd-sync/)* `npm run deploy:sandbox` (production: `npm run deploy`).
+5. *(dtd-sync/)* `pnpm run deploy:sandbox` (production: `pnpm run deploy`).
 6. `node scripts/flags.mjs dtd-sync writes off --env sandbox` (an unset flag is already `off`, a
    dry run) and read one hourly run's logs. The first pull reaches back to July 1 of the previous
    fiscal year, so expect a large first batch. Pull should resolve sandbox gifts by Funraise ID;
@@ -355,7 +355,7 @@ to use the donor's Employer Name first.
    also asserts both ship `null` today: change that test in the same pull request).
 7. **Rehearse in the sandbox.** It has no cron and the Worker has no route, so nothing runs there until
    you give it one: set `env.sandbox.triggers.crons` to `["15 * * * *"]` in your working copy only, and
-   `npm run deploy:sandbox`. With writes `off`, `npx wrangler tail --env sandbox` shows a run's
+   `pnpm run deploy:sandbox`. With writes `off`, `pnpm exec wrangler tail --env sandbox` shows a run's
    `would-send` and `skip` lines. With writes `on`, one email reaches the sandbox inbox and the next
    run sends nothing. Then restore `[]` and deploy again; don't commit the cron (`config/split.test.ts`
    fails on it). `wrangler dev` can't rehearse this: it has no broker and simulates email.

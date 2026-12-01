@@ -4,7 +4,9 @@
 # directory (group-by: dependency-name), so one vitest release is one PR, not one per Worker.
 # Security updates are grouped the same way as minor and patch.
 #
-# The npm list is every directory holding a package-lock.json; add a new Worker's directory here.
+# The npm ecosystem covers pnpm too: Dependabot reads each directory's pnpm-lock.yaml and the
+# pnpm version pinned in its package.json `packageManager`. The list is every directory holding a
+# pnpm-lock.yaml; add a new Worker's directory here.
 version: 2
 updates:
   - package-ecosystem: npm

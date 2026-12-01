@@ -11,7 +11,7 @@ not for members. It reads Monday and **never writes it**.
 Status: **production deployed 2026-11-03** on `map.bikesiliconvalley.org`, behind the "SVBC
 Member Map" Access application (first snapshot taken the same day). The sandbox runs on
 `map.sandbox.bikesiliconvalley.org` behind "SVBC Member Map (sandbox)". Production has no CI
-deploy job: deploy it by hand with `npm run deploy` (see [Provisioning](#provisioning)).
+deploy job: deploy it by hand with `pnpm run deploy` (see [Provisioning](#provisioning)).
 
 ## What staff see
 
@@ -144,11 +144,11 @@ Nothing here runs against Cloudflare until an operator does it. Production comma
 
 ```sh
 cd member-map
-npx wrangler d1 create svbc-member-map-sandbox        # put the id in wrangler.jsonc env.sandbox
-npx wrangler d1 migrations apply svbc-member-map-sandbox --remote --env sandbox
-npx wrangler r2 bucket create svbc-member-map-sandbox
-npx wrangler queues create svbc-member-map-refresh-sandbox
-npm run deploy:sandbox
+pnpm exec wrangler d1 create svbc-member-map-sandbox        # put the id in wrangler.jsonc env.sandbox
+pnpm exec wrangler d1 migrations apply svbc-member-map-sandbox --remote --env sandbox
+pnpm exec wrangler r2 bucket create svbc-member-map-sandbox
+pnpm exec wrangler queues create svbc-member-map-refresh-sandbox
+pnpm run deploy:sandbox
 ```
 
 The sandbox resources exist (2026-11-03). Each merge to `main` that touches `member-map/`
@@ -168,20 +168,20 @@ cron fires (Mondays). Production's resources exist too (2026-11-03): `svbc-membe
 
 ```sh
 cd member-map
-npm install
+pnpm install
 echo 'ACCESS_DEV_BYPASS=1' > .dev.vars     # git-ignored
-npx wrangler r2 object put svbc-member-map/snapshot.json --file test/fixtures/snapshot.json --local
-npm run dev
+pnpm exec wrangler r2 object put svbc-member-map/snapshot.json --file test/fixtures/snapshot.json --local
+pnpm run dev
 ```
 
 `ACCESS_DEV_BYPASS=1` skips the Access check **only for requests whose URL host is localhost**.
-`npm run dev` passes `--infer-origin-from-routes=false` so `request.url` stays `localhost` instead
+`pnpm run dev` passes `--infer-origin-from-routes=false` so `request.url` stays `localhost` instead
 of the route's hostname. Never put `ACCESS_DEV_BYPASS` in `wrangler.jsonc` or a deployed secret.
-Plain `npm run dev` is the production config; use `npm run dev:sandbox` for the sandbox one.
+Plain `pnpm run dev` is the production config; use `pnpm run dev:sandbox` for the sandbox one.
 
 ```sh
-npm test            # vitest run, plus the reference-build script tests
-npm run typecheck   # wrangler types --include-runtime=false && tsc --noEmit
+pnpm test            # vitest run, plus the reference-build script tests
+pnpm run typecheck   # wrangler types --include-runtime=false && tsc --noEmit
 ```
 
 ## Geocoding
@@ -210,7 +210,7 @@ committed (all public data). Sources and vintages are recorded in
 `public/data/reference-meta.json`.
 
 ```sh
-npm run build:reference     # downloads into member-map/.cache/reference/ (git-ignored), rewrites public/data/
+pnpm run build:reference     # downloads into member-map/.cache/reference/ (git-ignored), rewrites public/data/
 ```
 
 Re-run it when the Census (ACS and TIGER, each autumn or winter) or MTC publish a new release, then
