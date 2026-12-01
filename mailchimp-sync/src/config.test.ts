@@ -453,6 +453,20 @@ describe('validateConfig: consent', () => {
     }
   });
 
+  it('takes an optional https preferencesBaseUrl for the portal footer link', () => {
+    const s = stewardship();
+    for (const value of [undefined, null, 'https://member.x.org']) {
+      const raw = validRaw() as Record<string, unknown>;
+      raw.stewardship = { ...s, email: { ...s.email, preferencesBaseUrl: value } };
+      expect(validateConfig(raw).stewardship!.email.preferencesBaseUrl ?? null).toBe(value ?? null);
+    }
+    for (const value of ['http://member.x.org', '', 7]) {
+      const raw = validRaw() as Record<string, unknown>;
+      raw.stewardship = { ...s, email: { ...s.email, preferencesBaseUrl: value } };
+      expect(() => validateConfig(raw)).toThrow('"stewardship.email.preferencesBaseUrl" must start with https://');
+    }
+  });
+
   it('accepts the lapsed days at their bounds', () => {
     const s = stewardship();
     for (const [lapsedDaysAfter, lapsedMaxDaysAfter] of [[1, 2], [30, 31], [7, 365]]) {

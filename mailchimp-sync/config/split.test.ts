@@ -228,6 +228,16 @@ describe('config split: stewardship labels', () => {
   });
 });
 
+describe('config split: the stewardship footer link', () => {
+  const base = (config: unknown) => (config as { stewardship: { email: { preferencesBaseUrl?: string | null } } | null }).stewardship?.email.preferencesBaseUrl ?? null;
+
+  it('never points production and the sandbox at the same portal', () => {
+    // Unset in both until the portal's email-settings page is deployed (runbook: stewardship-emails).
+    if (base(production) !== null) expect(base(production)).toBe('https://member.bikesiliconvalley.org');
+    if (base(sandbox) !== null) expect(base(sandbox)).toBe('https://member.sandbox.bikesiliconvalley.org');
+  });
+});
+
 describe('config split: the stewardship email sink', () => {
   const SINK = 'sandbox@bikesiliconvalley.org';
 

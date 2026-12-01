@@ -3,6 +3,7 @@ import { env } from 'cloudflare:test';
 import {
   createStewardshipMonday, emailValues, runStewardship, stewardshipEmailBinding,
   type StewardshipDeps, type StewardshipRunMonday,
+  unsubscribeEntry,
 } from './run';
 import { stewardshipCopy } from './copy';
 import { recordUnsubscribe } from '../db/stewardshipUnsubscribes';
@@ -962,5 +963,69 @@ describe('createStewardshipMonday', () => {
     expect(vars.b).toBe(100);
     expect(vars.i).toBe('9');
     expect(JSON.parse(vars.v)).toEqual({ off: { checked: 'true' } });
+  });
+
+  it('setMemberEmailsOn clears the checkbox with null', async () => {
+    const request = vi.fn(async () => ({ change_multiple_column_values: { id: '9' } }));
+    await createStewardshipMonday(request as unknown as GraphQLRequest).setMemberEmailsOn(settings, '9');
+    const [query, vars] = request.mock.calls[0] as unknown as [string, { b: number; i: string; v: string }];
+    expect(query).toContain('change_multiple_column_values');
+    expect(vars).toMatchObject({ b: 100, i: '9' });
+    expect(JSON.parse(vars.v)).toEqual({ off: null });
+  });
+
+  it.each([['v', true], ['', false], [null, false]] as const)('readMemberEmailsOff reads the checkbox text %j as %s', async (text, expected) => {
+    const request = vi.fn(async () => ({ items: [{ column_values: [{ id: 'off', text }] }] }));
+    expect(await createStewardshipMonday(request as unknown as GraphQLRequest).readMemberEmailsOff(settings, '9')).toBe(expected);
+    const [, vars] = request.mock.calls[0] as unknown as [string, { i: string[]; c: string[] }];
+    expect(vars).toEqual({ i: ['9'], c: ['off'] });
+  });
+
+  it('readMemberEmailsOff throws when the person is not readable', async () => {
+    const request = vi.fn(async () => ({ items: [] }));
+    await expect(createStewardshipMonday(request as unknown as GraphQLRequest).readMemberEmailsOff(settings, '9')).rejects.toThrow('not readable');
+  });
+});
+
+describe('the footer link', () => {
+  const ONE_CLICK = /^<https:\/\/email\.x\.org\/stewardship\/unsubscribe\?t=1\.[A-Za-z0-9_-]{43}&e=renewal-3-weeks>$/;
+
+  it('goes to the portal when preferencesBaseUrl is set, while one-click keeps the unsubscribe page', async () => {
+    const email = binding();
+    await runStewardship(gate('on'), deps(monday(), { email, settings: { ...settings, email: { ...settings.email, preferencesBaseUrl: 'https://member.x.org' } } }));
+    const renewal = email.send.mock.calls[0]![0] as unknown as { html: string; headers: Record<string, string> };
+    expect(renewal.html).toMatch(/href="https:\/\/member\.x\.org\/email-settings\?lang=en&amp;t=1\.[A-Za-z0-9_-]{43}&amp;e=renewal-3-weeks"[^>]*>Unsubscribe from member emails</);
+    expect(renewal.html).not.toContain('/stewardship/unsubscribe');
+    expect(renewal.headers['List-Unsubscribe']).toMatch(ONE_CLICK);
+  });
+
+  it.each([undefined, null])('is the unsubscribe page when preferencesBaseUrl is %s', async (value) => {
+    const email = binding();
+    await runStewardship(gate('on'), deps(monday(), { email, settings: { ...settings, email: { ...settings.email, preferencesBaseUrl: value } } }));
+    const renewal = email.send.mock.calls[0]![0] as unknown as { html: string; headers: Record<string, string> };
+    expect(renewal.html).toMatch(/href="https:\/\/email\.x\.org\/stewardship\/unsubscribe\?t=1\.[A-Za-z0-9_-]{43}&amp;e=renewal-3-weeks"/);
+    expect(renewal.html).not.toContain('email-settings');
+    expect(renewal.headers['List-Unsubscribe']).toMatch(ONE_CLICK);
+  });
+});
+
+describe('unsubscribeEntry', () => {
+  const row = { itemId: '5', stage: null, requestedAt: '2026-12-01T10:00:00.000Z', appliedAt: null, loggedAt: null };
+
+  it('says a link opt-out came from an unsubscribe link, with how to undo it', () => {
+    const entry = unsubscribeEntry(settings, { ...row, source: 'link' });
+    expect(entry).toMatchObject({ itemId: '5', customActivityId: 'activity-1', title: 'Unsubscribed from member emails', summary: 'From an unsubscribe link', timestamp: row.requestedAt });
+    expect(entry.content).toContain('To undo, untick Member Emails Off.');
+  });
+
+  it('says a portal opt-out was made in the member portal', () => {
+    const entry = unsubscribeEntry(settings, { ...row, source: 'portal' });
+    expect(entry.summary).toBe('Turned member emails off in the member portal');
+    expect(entry.content).toContain('in the member portal');
+    expect(entry.content).not.toContain('unsubscribe link');
+  });
+
+  it('leaves out the undo line when asked (the person has already turned them back on)', () => {
+    expect(unsubscribeEntry(settings, { ...row, source: 'link' }, { undoHint: false }).content).not.toContain('To undo');
   });
 });

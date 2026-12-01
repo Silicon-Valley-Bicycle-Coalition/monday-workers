@@ -268,6 +268,26 @@ here. The member portal README's "Communication preferences" has the whole flow.
 Deploy this Worker before member-portal-writer, which can't bind an entrypoint that isn't
 deployed yet. Code: `src/preferences/emailPreference.ts`, the class at the end of `src/index.ts`.
 
+## Member emails setting for the portal
+
+`member-portal` reads and changes one person's **Member Emails Off** setting through this
+Worker's **`MemberEmails`** entrypoint (service binding `MEMBER_EMAILS`), so the unsubscribe
+links' signing secret and the saved-first opt-out stay here.
+
+* `verify(token)` turns an email link's token into the person's item id, or null. The portal
+  then holds that id in a session that can change email settings only.
+* `state(itemId)` is `{ off }`: true while an opt-out is saved but not yet ticked, else the
+  People checkbox.
+* `turnOff(itemId, stageSlug, source)` is the unsubscribe page's own opt-out: saved in D1 first,
+  then Monday. `source` is `link` or `portal` and picks the timeline entry's wording.
+* `turnOn(itemId)` finishes the person's open opt-outs, unticks the box and adds a "Turned member
+  emails back on" timeline entry. Under anything but `on`, or if Monday fails, it changes
+  nothing more and answers `held`.
+
+This Worker's write switch governs these, as it does the unsubscribe page. Deploy this Worker
+before `member-portal`. Code: `src/stewardship/memberEmails.ts`, `memberEmailsDeps.ts`, the class
+in `src/index.ts`. Design: `docs/superpowers/specs/2026-11-30-unsubscribe-link-portal-session-design.md`.
+
 ## Usage report
 
 `sync-watchdog` warns staff before the Mailchimp plan's limits (its README, "Mailchimp usage").

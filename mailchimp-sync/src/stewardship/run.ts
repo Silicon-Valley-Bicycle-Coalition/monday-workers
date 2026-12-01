@@ -54,7 +54,7 @@ import { renderStewardshipEmail, stewardshipCopy } from './copy';
 import { previewUrl } from './staffPage';
 import { formatGiftDollars, formatMemberUntil } from './format';
 import { sendStewardshipEmail } from './send';
-import { unsubscribeToken, unsubscribeUrl } from './unsubscribe';
+import { emailSettingsUrl, unsubscribeToken, unsubscribeUrl } from './unsubscribe';
 
 const TIME_ZONE = 'America/Los_Angeles';
 
@@ -66,6 +66,13 @@ export interface StewardshipMonday {
   writeLabel(settings: StewardshipConfig, write: Pick<StewardshipWrite, 'itemId' | 'label'>): Promise<void>;
   // The unsubscribe page's one write (unsubscribe.ts): ticks Member Emails Off.
   setMemberEmailsOff(settings: StewardshipConfig, itemId: string): Promise<void>;
+}
+
+// The one person's Member Emails Off setting, read and cleared for the member portal
+// (memberEmails.ts); the daily run needs neither.
+export interface MemberEmailsMonday {
+  setMemberEmailsOn(settings: StewardshipConfig, itemId: string): Promise<void>;
+  readMemberEmailsOff(settings: StewardshipConfig, itemId: string): Promise<boolean>;
 }
 
 export type StewardshipRunMonday = StewardshipMonday & {
@@ -240,13 +247,18 @@ function suppressedEntry(settings: StewardshipConfig, itemId: string, stage: Sta
   };
 }
 
-// An opt-out's timeline entry names the email whose link it came from, when known.
-function unsubscribeEntry(settings: StewardshipConfig, row: UnsubscribeRow): TimelineEntry {
+// An opt-out's timeline entry names the email whose link it came from, when known; one made by a
+// signed-in member on the portal's Profile tab says so. `undoHint: false` drops the "To undo" line,
+// for an entry written when the person has already turned the emails back on (memberEmails.ts).
+export function unsubscribeEntry(settings: StewardshipConfig, row: UnsubscribeRow, options: { undoHint: boolean } = { undoHint: true }): TimelineEntry {
   const from = row.stage === null ? 'an unsubscribe link' : `the “${stewardshipCopy(row.stage).sequence}” email`;
+  const portal = row.source === 'portal';
+  const how = portal ? 'turned member emails off in the member portal' : `used ${from}`;
+  const undo = options.undoHint ? ' To undo, untick Member Emails Off.' : '';
   return {
     itemId: row.itemId, customActivityId: settings.timelineActivityId, title: 'Unsubscribed from member emails',
-    summary: `From ${from}`.slice(0, MAX_TIMELINE_TEXT),
-    content: `<p>${escapeHtml(`The person used ${from} to stop SVBC's welcome and renewal emails, so Member Emails Off was ticked. The newsletter isn't affected. To undo, untick Member Emails Off.`)}</p>`,
+    summary: (portal ? 'Turned member emails off in the member portal' : `From ${from}`).slice(0, MAX_TIMELINE_TEXT),
+    content: `<p>${escapeHtml(`The person ${how} to stop SVBC's welcome and renewal emails, so Member Emails Off was ticked. The newsletter isn't affected.${undo}`)}</p>`,
     timestamp: row.requestedAt,
   };
 }
@@ -544,8 +556,12 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     let rendered: ReturnType<typeof renderStewardshipEmail>;
     let url: string;
     try {
-      url = unsubscribeUrl(settings.email.unsubscribeBaseUrl, await unsubscribeToken(deps.unsubscribeSecret, write.itemId), stage);
-      rendered = renderStewardshipEmail(stage, { ...values, unsubscribeUrl: url });
+      // `url` is the List-Unsubscribe header's: always the unsubscribe page, which takes a mail
+      // app's one-click POST. The footer link goes to the portal's email settings once configured.
+      const token = await unsubscribeToken(deps.unsubscribeSecret, write.itemId);
+      url = unsubscribeUrl(settings.email.unsubscribeBaseUrl, token, stage);
+      const portal = settings.email.preferencesBaseUrl ?? null;
+      rendered = renderStewardshipEmail(stage, { ...values, unsubscribeUrl: portal === null ? url : emailSettingsUrl(portal, token, stage) });
     } catch (err) {
       // Nothing went out: let a later run claim it again.
       summary.failed += 1;
@@ -647,7 +663,7 @@ const PAGE = 500;
 const ITEM_FIELDS = 'cursor items { id column_values(ids: $columnIds) { id text ... on EmailValue { email } } }';
 interface ItemsPage { cursor: string | null; items: { id: string; column_values: { id: string; text: string | null; email?: string | null }[] }[] }
 
-export function createStewardshipMonday(request: StewardshipRequest): StewardshipRunMonday {
+export function createStewardshipMonday(request: StewardshipRequest): StewardshipRunMonday & MemberEmailsMonday {
   return {
     async readPeople(settings) {
       const c = settings.columns;
@@ -714,6 +730,22 @@ export function createStewardshipMonday(request: StewardshipRequest): Stewardshi
         'mutation ($b: ID!, $i: ID!, $v: JSON!) { change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id } }',
         { b: settings.boardId, i: itemId, v: JSON.stringify({ [settings.columns.memberEmailsOff]: { checked: 'true' } }) },
       );
+    },
+    async setMemberEmailsOn(settings, itemId) {
+      // null clears a checkbox; { checked: 'false' } is not a value Monday accepts.
+      await request(
+        'mutation ($b: ID!, $i: ID!, $v: JSON!) { change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id } }',
+        { b: settings.boardId, i: itemId, v: JSON.stringify({ [settings.columns.memberEmailsOff]: null }) },
+      );
+    },
+    async readMemberEmailsOff(settings, itemId) {
+      const data = await request<{ items: { column_values: { id: string; text: string | null }[] }[] }>(
+        'query ($i: [ID!], $c: [String!]) { items(ids: $i) { column_values(ids: $c) { id text } } }',
+        { i: [itemId], c: [settings.columns.memberEmailsOff] },
+      );
+      const item = data.items?.[0];
+      if (item === undefined) throw new Error(`stewardship: person ${itemId} is not readable`);
+      return (item.column_values[0]?.text ?? '').trim() !== '';
     },
     async createTimelineItem(entry) {
       const data = await request<{ create_timeline_item: { id: string } }>(

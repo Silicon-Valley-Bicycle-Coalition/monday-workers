@@ -1,24 +1,24 @@
-// The public member-emails unsubscribe page that every stewardship email links to (footer link and
-// List-Unsubscribe header). It ticks Member Emails Off on the person's People item.
+// The public member-emails unsubscribe page that every stewardship email links to: always the
+// List-Unsubscribe header, and the footer link too unless that goes to the member portal
+// (emailSettingsUrl below). It ticks Member Emails Off on the person's People item.
 //
 // - The link carries a token, `<item id>.<HMAC-SHA256 of the id, base64url>`, signed with
 //   STEWARDSHIP_UNSUBSCRIBE_SECRET. A forged or altered token changes nothing (400).
 // - GET only shows a confirm form: mail scanners and link previews fetch links, so a GET never
 //   unsubscribes. The form, and a mail app's RFC 8058 one-click POST (body
 //   `List-Unsubscribe=One-Click`), POST to the same path; the token comes from the query or the form.
-// - Saved first: a POST records the opt-out in D1 (db/stewardshipUnsubscribes.ts) and only then
-//   tries Monday. Once the row exists the person is unsubscribed: a mail provider's one-click POST
-//   is not obliged to retry, so a hold or a failed Monday write never turns into an error page. The
-//   daily run ticks Member Emails Off for rows still open, and treats them as opted out meanwhile.
-// - Write switch: `hold`/`unknown` save the row and leave Monday to the daily run; `on` and `off`
-//   both tick the box at once, so an opt-out is never dropped because sending is off.
+// - Saved first (memberEmails.ts turnOff, shared with the member portal): a POST records the
+//   opt-out in D1 and only then tries Monday. A mail provider's one-click POST is not obliged to
+//   retry, so a hold or a failed Monday write never turns into an error page.
 // - `e=<slug>` on the link names the email it came from, for the timeline entry. It isn't signed:
 //   it only labels the record, and an unknown value is ignored.
 // - No secret configured: every request is a 503 (fails closed).
 // - Logs carry the item id, stage and outcome only, never the token or an address.
 import { Hono, type Context } from 'hono';
 import type { WriteMode } from '../flags';
+import type { UnsubscribeSource } from '../db/stewardshipUnsubscribes';
 import { STEWARDSHIP_STAGES, type StageKey } from './emails';
+import { turnOff } from './memberEmails';
 
 export const UNSUBSCRIBE_PATH = '/stewardship/unsubscribe';
 
@@ -63,6 +63,14 @@ export function unsubscribeUrl(baseUrl: string, token: string, stage?: StageKey)
   return `${baseUrl.replace(/\/+$/, '')}${UNSUBSCRIBE_PATH}?t=${encodeURIComponent(token)}${slug === undefined ? '' : `&e=${slug}`}`;
 }
 
+// The footer link when the portal's email settings are on (config stewardship.email.preferencesBaseUrl):
+// member-portal's GET /email-settings, which exchanges the same token for a session that can change
+// email settings only. The emails are English, hence lang=en.
+export function emailSettingsUrl(baseUrl: string, token: string, stage?: StageKey): string {
+  const slug = stage === undefined ? undefined : STEWARDSHIP_STAGES.find((s) => s.key === stage)?.slug;
+  return `${baseUrl.replace(/\/+$/, '')}/email-settings?lang=en&t=${encodeURIComponent(token)}${slug === undefined ? '' : `&e=${slug}`}`;
+}
+
 // The stage a link's `e` names; null for none or anything unknown.
 export function stageFromSlug(slug: string | undefined): StageKey | null {
   return STEWARDSHIP_STAGES.find((s) => s.slug === slug)?.key ?? null;
@@ -73,7 +81,7 @@ export interface UnsubscribeDeps {
   secret: string | undefined;
   setMemberEmailsOff(itemId: string): Promise<void>;
   // D1: save the opt-out (before Monday is tried), then mark it applied once the box is ticked.
-  recordUnsubscribe(itemId: string, stage: StageKey | null): Promise<void>;
+  recordUnsubscribe(itemId: string, stage: StageKey | null, source: UnsubscribeSource): Promise<void>;
   markApplied(itemId: string): Promise<void>;
   // Read once per POST.
   writeMode: () => Promise<WriteMode>;
@@ -144,8 +152,6 @@ const HEADERS = {
 type Status = 200 | 400 | 503;
 const respond = (c: Context, status: Status, html: string) => c.body(html, status, HEADERS);
 
-const errName = (err: unknown): string => (err instanceof Error ? err.name : 'UnknownError');
-
 export function createUnsubscribeApp(deps: UnsubscribeDeps): Hono {
   const app = new Hono();
   const log = (level: 'log' | 'warn' | 'error', outcome: string, extra: Record<string, unknown> = {}) =>
@@ -191,28 +197,12 @@ export function createUnsubscribeApp(deps: UnsubscribeDeps): Hono {
     }
     const stage = stageFromSlug(c.req.query('e'));
     try {
-      await deps.recordUnsubscribe(itemId, stage);
-    } catch (err) {
-      // Nothing saved: the one case the person must try again.
-      log('error', 'record-failed', { itemId, stage, error: errName(err) });
+      await turnOff({ ...deps, log }, itemId, stage, 'link');
+    } catch {
+      // Nothing saved (turnOff logged it): the one case the person must try again.
       return failed(c);
     }
-    const done = () => respond(c, 200, page(COPY.doneHeading, COPY.doneText));
-    const mode = await deps.writeMode();
-    if (mode === 'hold' || mode === 'unknown') {
-      log('warn', 'saved-held', { itemId, stage, mode });
-      return done();
-    }
-    try {
-      await deps.setMemberEmailsOff(itemId);
-    } catch (err) {
-      log('warn', 'saved-write-deferred', { itemId, stage, mode, error: errName(err) });
-      return done();
-    }
-    // A failure here only means the daily run ticks the box again (harmless) before logging it.
-    await deps.markApplied(itemId).catch((err: unknown) => log('warn', 'mark-applied-failed', { itemId, error: errName(err) }));
-    log('log', 'unsubscribed', { itemId, stage, mode });
-    return done();
+    return respond(c, 200, page(COPY.doneHeading, COPY.doneText));
   });
 
   return app;
