@@ -589,12 +589,14 @@ describe('runStewardship', () => {
       expect(await runStewardship(gate('on'), deps(monday([{ ...joined, itemId: '23', email: 'edge@x.org' }]), { email }))).toMatchObject({ sent: 1 });
     });
 
-    it('treats a failed ledger read as no late welcomes', async () => {
+    it('on a failed ledger read, holds back every welcome 2 and keeps the cursor', async () => {
       await seedWelcome('21', '2026-11-16T18:00:00.000Z');
+      const email = binding();
       const logs = captureLogs();
       try {
-        const summary = await runStewardship(gate('on'), deps(monday([{ ...joined, itemId: '21', email: 'late@x.org' }]), { db: failingDb(/stage = 'welcomeDayAfter'/) }));
-        expect(summary).toMatchObject({ sent: 1 });
+        const summary = await runStewardship(gate('on'), deps(monday([{ ...joined, itemId: '21', email: 'late@x.org' }, base]), { email, db: failingDb(/stage = 'welcomeDayAfter'/) }));
+        expect(summary).toMatchObject({ sent: 1, welcome: 0, renewal: 1, deferred: 1, cursorAdvanced: false });
+        expect(sentTo(email)).toEqual(['due@x.org']);
         expect(logs.events().filter((e) => e.event === 'stewardship-welcome-read-failed')).toHaveLength(1);
       } finally {
         logs.restore();

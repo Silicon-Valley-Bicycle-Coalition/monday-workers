@@ -19,7 +19,8 @@
 //   advances to today always under `off`, and otherwise only when the run settled: nothing
 //   deferred (cap, outage, stop, D1) and no send this run rejected or failed to render. A cursor
 //   read failure plans the normal window and keeps the cursor. Welcome 1s claimed more than
-//   1 + catchUpDays days after Member Since are late, and get no welcome 2.
+//   1 + catchUpDays days after Member Since are late, and get no welcome 2; if those claims can't
+//   be read, no welcome 2 goes that run.
 // - No unsubscribe secret: nothing is sent (an email without a working opt-out must not go out).
 // - Logs carry item ids, stages, counts and error names or codes only, never an address or name.
 import { runDisposition, type WriteMode } from '../flags';
@@ -248,8 +249,10 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
 
   // Welcome 1s claimed late, by SVBC-time claim date: these people get no welcome 2. createdAt is
   // the latest claim (claimSend rewrites it on a retry), so a retried welcome counts from the
-  // retry; that only errs towards calling it late.
+  // retry; that only errs towards calling it late. If the read fails, no welcome 2 goes this run
+  // (deferred, so the cursor stays; welcome 2's catchUpDays window lets a later run send it).
   const lateWelcomes = new Set<string>();
+  let welcomeReadFailed = false;
   if (!summary.dryRun) {
     try {
       for (const claim of await welcomeClaims(deps.db)) {
@@ -258,6 +261,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
         if (todayIn(TIME_ZONE, claimed) > addDays(claim.cycleKey, 1 + catchUpDays)) lateWelcomes.add(`${claim.itemId}:${claim.cycleKey}`);
       }
     } catch (err) {
+      welcomeReadFailed = true;
       logError('stewardship-welcome-read-failed', { error: errName(err) });
     }
   }
@@ -279,6 +283,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   let sendsLeft = Math.max(sendBudget, 0);
   const work = sendOrder(writes, { today, catchUpDays, welcomeMaxDaysLate: p.welcomeMaxDaysLate }).filter((w) => {
     if (w.kind === 'clear' || w.stage === null) return true;
+    if (welcomeReadFailed && w.stage === 'welcome3Weeks') return false;
     if (sendsLeft === 0) return false;
     sendsLeft -= 1;
     return true;
