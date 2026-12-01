@@ -273,6 +273,11 @@ describe('wrangler.jsonc env.sandbox', () => {
     expect(binding(wrangler)).toEqual({ binding: 'EMPLOYER_ANSWERS', service: 'svbc-impact-attribution', entrypoint: 'EmployerAnswers' });
   });
 
+  it('ships newsletterOptIn off in both configs, until the Eventbrite question exists and its wording is listed', () => {
+    expect(production.newsletterOptIn).toEqual({ enabled: false, questions: [], yesAnswers: [] });
+    expect(sandbox.newsletterOptIn).toEqual({ enabled: false, questions: [], yesAnswers: [] });
+  });
+
   it('turns employerAnswers on in both configs (#127, after the pre-enable checklist passed in each)', () => {
     expect(production.employerAnswers).toEqual({ enabled: true });
     expect(sandbox.employerAnswers).toEqual({ enabled: true });

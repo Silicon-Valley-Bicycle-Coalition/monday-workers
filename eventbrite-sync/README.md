@@ -881,6 +881,45 @@ A backfill records answers given before the switch was on, or by an attendee who
 a normal webhook delivery doesn't revisit those. For backfill pacing, each answered attendee adds one
 People read to the costs in "Backfill pace" under Pledge to Ride, so keep the `--pause-ms` advice there.
 
+## Newsletter opt-in
+
+**Status:** drafted 2026-11-30, shipped **off** in both environments
+(`newsletterOptIn.enabled: false`). Nothing changes until the question exists on an Eventbrite order
+form and its wording is listed in config.
+
+Eventbrite registrants never reached the Mailchimp audience: this Worker writes Monday only, and
+`mailchimp-sync` updates contacts but never creates one. When an order form asks for the newsletter
+and the attendee says yes, the attendee consumer now hands their own email address to
+`mailchimp-sync`'s `PreferenceSync` RPC (the `NEWSLETTER` service binding), the entrypoint the member
+portal's opt-in uses. It sets the address to **pending**, so Mailchimp sends its confirm email and
+only the person's click subscribes them. An address already subscribed or pending is left alone.
+The Mailchimp key stays in `mailchimp-sync`, and so does the decision to write: its own write
+switch gates the call (`off` dry-runs it, `hold`/`unknown` throw and this Worker's queue retries).
+
+- **What counts as yes** (`src/mapping/newsletter.ts`): a question whose wording is in
+  `newsletterOptIn.questions`, answered with one of `newsletterOptIn.yesAnswers`. Exact matches,
+  case and surrounding space aside. No pattern matching: this is consent, so a question nobody
+  listed is never read as one. Wording, not question ids, because an id belongs to one event.
+- **Once per attendee** (`src/consumer/newsletterOptIn.ts`): only on the attendee's first
+  successful write (`written_at` still null), after the board write and before the ledger says
+  `written`, so a failure retries. Eventbrite re-delivers an attendee on every check-in and edit;
+  asking again would send someone who has since unsubscribed another confirm email. So an answer
+  changed to yes after registering is not acted on, and neither is anyone written before this was
+  enabled.
+- **Skipped:** cancelled or refunded attendees, and `Info Requested` placeholders (no address of
+  their own).
+- **Under this Worker's `off`:** a `Newsletter opt-in` skip line with the request id
+  (`eventbrite:<attendee id>`), never the address.
+- **Not wired yet:** Pledge to Ride attendees (`processPledge`) and Volunteers-board sign-ups
+  (`processVolunteer`). Only Event Registrations attendees are covered. The pledge's own consent
+  question still only ticks Contact Consent on its board.
+
+To turn it on: add the question to the Eventbrite order form, register a test attendee in the
+sandbox, set `questions` and `yesAnswers` in `config/sandbox.json` to the wording Eventbrite
+returns, set `enabled: true`, and confirm the address shows as pending in the "SVBC Sandbox"
+audience. Then the same in `config/svbc.json`. `validateConfig` refuses `enabled: true` with an
+empty list.
+
 ## Resetting for new board ids
 
 When the boards this Worker writes are deleted and rebuilt (a cutover retry — private runbook,

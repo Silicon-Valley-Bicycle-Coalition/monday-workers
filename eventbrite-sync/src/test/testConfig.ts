@@ -71,6 +71,7 @@ export function testConfig(
       zipCounty: { lists: {}, overrides: {} },
     },
     employerAnswers: { enabled: true },
+    newsletterOptIn: { enabled: false, questions: [], yesAnswers: [] },
   };
 }
 
