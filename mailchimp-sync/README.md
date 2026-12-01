@@ -474,7 +474,8 @@ is never retried and is logged every run as `stewardship-stuck`. A send that suc
 or timeline write failed is repaired at the start of the next run from the `sent` row. A `failed` row is
 retried only while the plan still picks that stage (inside `catchUpDays`). A sender, quota or account error
 stops the run without costing anyone an attempt. At most `stewardship.maxSendsPerRun` (100) per run,
-repairs included: they go first and take from the same budget, and the sends get what is left. Label
+repairs included: they go first and take from the same budget, and the sends get what is left, on-time
+sends before late ones (late by soonest limit). Label
 clears don't count against it.
 **Catch-up.** A run's window starts the day after the last good run (D1 `stewardship_state.last_good_day`,
 migration `0011`; `plan.catchUpFrom` before the first) and each person gets only the latest email due in
@@ -546,7 +547,8 @@ including `skippedNoGift`, `windowFrom`, `late`, `cursorAdvanced`), `stewardship
 `stewardship-already-claimed`, `stewardship-claim-failed`, `stewardship-missing-value`,
 `stewardship-render-failed`, `stewardship-send-rejected`, `stewardship-send-stopped`,
 `stewardship-send-unknown`, `stewardship-record-failed`, `stewardship-write-failed`,
-`stewardship-failed`, `stewardship-stuck`, `stewardship-stuck-read-failed`, `stewardship-cursor-write-failed`, `stewardship-no-secret`,
+`stewardship-failed`, `stewardship-stuck`, `stewardship-stuck-read-failed`, `stewardship-cursor-read-failed`,
+`stewardship-cursor-write-failed`, `stewardship-welcome-read-failed` (no welcome 2 that run), `stewardship-no-secret`,
 `stewardship-sending-off`,
 and `stewardship-unsubscribe` (an `outcome` field).
 

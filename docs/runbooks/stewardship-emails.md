@@ -178,7 +178,9 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   gets no second.
 - **The cursor.** D1 `stewardship_state.last_good_day` (migration `0011`). It moves to today only
   after a run with nothing deferred (cap, outage, stop, D1 error) and no send rejected or failed to
-  render this run. Under `off` it always moves. Otherwise it stays, so the next good run's window
+  render this run. Under the cap (`maxSendsPerRun`) on-time sends go first, then late ones by the
+  soonest day they stop going, so a backlog of late ones can't hold up today's.
+  Under `off` it always moves. Otherwise it stays, so the next good run's window
   starts where the last good one ended. A failed cursor read plans the normal window and leaves the
   cursor alone. Look at it with:
   `npx wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT value FROM stewardship_state"`.
@@ -206,7 +208,8 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
   good run catches up.
 - **`off` drops, it doesn't pause.** `off` logs `stewardship-would-send`, sends nothing and advances
   the cursor, so what it skipped stays skipped. For a maintenance pause use `send: false` or `hold`,
-  which both catch up afterwards. Under `hold`/`unknown` a failed run also leaves the cursor in place.
+  which both catch up afterwards. A run that doesn't finish its work (a failed People read, sends
+  deferred by the cap or an outage, a rejected send) also leaves the cursor in place.
 - **Never set `stewardship` back to `null` once emails have gone out.** The unsubscribe page is only
   mounted while the block exists, so every link already in someone's inbox would turn into a 404 and
   that person could no longer opt out from the email.
