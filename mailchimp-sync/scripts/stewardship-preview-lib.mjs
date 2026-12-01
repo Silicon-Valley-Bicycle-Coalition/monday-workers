@@ -1,0 +1,72 @@
+// Pure parts of stewardship-preview.mjs: People rows to StewardshipPerson, and the counts printed.
+// Type-stripped imports only (plan.ts has type-only imports so Node can load it).
+import { addDays, planStewardship, windowFrom } from '../src/stewardship/plan.ts';
+
+// The field rules of createStewardshipMonday().readPeople (src/stewardship/run.ts): `item` is
+// { id, [columnId]: trimmed text } with the email column already preferring its email value, and a
+// checkbox is checked when its text is non-empty.
+export function toPerson(item, columns) {
+  const c = columns;
+  return {
+    itemId: item.id,
+    email: item[c.email] ?? '',
+    firstName: item[c.firstName] ?? '',
+    memberEmailsOff: (item[c.memberEmailsOff] ?? '') !== '',
+    label: item[c.label] ?? '',
+    membershipStatus: item[c.membershipStatus] ?? '',
+    membershipTier: item[c.membershipTier] ?? '',
+    memberType: item[c.memberType] ?? '',
+    memberSince: item[c.memberSince] ?? '',
+    memberUntil: item[c.memberUntil] ?? '',
+    hasActiveRecurringGift: (item[c.hasActiveRecurringGift] ?? '') !== '',
+    doNotSolicit: (item[c.doNotSolicit] ?? '') !== '',
+    lastGiftAmount: item[c.lastGiftAmount] ?? '',
+  };
+}
+
+// Counts only. `late` = sends due before the normal window (today less catchUpDays); `runs` = how
+// many capped runs the sends would take.
+export function summarize(writes, { today, catchUpDays, maxSendsPerRun }) {
+  const byStage = {};
+  let cleared = 0;
+  let late = 0;
+  let sends = 0;
+  const normalStart = addDays(today, -catchUpDays);
+  for (const w of writes) {
+    if (w.kind === 'clear') {
+      cleared += 1;
+      continue;
+    }
+    sends += 1;
+    byStage[w.stage] = (byStage[w.stage] ?? 0) + 1;
+    if (w.due < normalStart) late += 1;
+  }
+  return { byStage, cleared, late, runs: Math.ceil(sends / maxSendsPerRun) };
+}
+
+// `from` (YYYY-MM-DD) overrides the window start; without it the first run's start, as windowFrom
+// gives it with no cursor. The ledger is out of sight, so lateWelcomes is empty and anyone already
+// emailed still counts: the result is an upper bound. Contains no address or name.
+export function preview(items, settings, { today, from }) {
+  const { plan, columns, maxSendsPerRun } = settings;
+  const windowStart = from ?? windowFrom(null, plan.catchUpFrom, today, plan.catchUpDays);
+  const result = planStewardship(items.map((item) => toPerson(item, columns)), {
+    today,
+    from: windowStart,
+    labels: plan.labels,
+    activeStatusValue: plan.activeStatusValue,
+    lifetimeTierValue: plan.lifetimeTierValue,
+    newMemberTypeValue: plan.newMemberTypeValue,
+    catchUpDays: plan.catchUpDays,
+    renewalMonthsEarly: plan.renewalMonthsEarly,
+    welcomeMaxDaysLate: plan.welcomeMaxDaysLate,
+    lateWelcomes: new Set(),
+  });
+  return {
+    from: windowStart,
+    today,
+    skippedNoGift: result.skippedNoGift,
+    skippedOptOut: result.skippedOptOut,
+    summary: summarize(result.writes, { today, catchUpDays: plan.catchUpDays, maxSendsPerRun }),
+  };
+}
