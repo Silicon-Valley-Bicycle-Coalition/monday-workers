@@ -43,7 +43,8 @@
     "matchedGiftDollars": "numeric_mm8rack1",
     "newMatchingCompanies": "numeric_mm8rthth",
     "firstTimeMatchedDonors": "numeric_mm8rerpk",
-    "asOf": "date_mm8r1fmr"
+    "asOf": "date_mm8r1fmr",
+    "dtdDataFrom": "date_mm9nhx8w"
   },
   "push": {
     "giftTypes": [
@@ -68,11 +69,11 @@
     "amountTolerance": 0.01
   },
   "dtdSyncBoard": {
-    "boardId": 0,
-    "fromDtd": "REPLACE_WITH_COLUMN_ID",
-    "status": "REPLACE_WITH_COLUMN_ID",
-    "owner": "REPLACE_WITH_COLUMN_ID",
-    "ownerUserId": 0
+    "boardId": 18442466387,
+    "fromDtd": "file_mm9nwxye",
+    "status": "color_mm9n7vrd",
+    "owner": "multiple_person_mm9nkj4s",
+    "ownerUserId": 74336833
   },
   "outreach": null,
   "exportColumns": {

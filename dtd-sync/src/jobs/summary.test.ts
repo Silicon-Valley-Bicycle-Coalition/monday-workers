@@ -8,7 +8,9 @@ import type { DonationItem, DtdMondayClient } from '../monday/client';
 import { upsertRecord } from '../db/records';
 import sandbox from '../../config/sandbox.json';
 
-const config = validateConfig(sandbox);
+// The tests pick whether the DTD data from column is configured, so start without it.
+const sandboxConfig = validateConfig(sandbox);
+const config: DtdSyncConfig = { ...sandboxConfig, programSummary: { ...sandboxConfig.programSummary, dtdDataFrom: null } };
 const S = config.programSummary;
 const withDtdColumn: DtdSyncConfig = { ...config, programSummary: { ...S, dtdDataFrom: 'date_dtd_from' } };
 const DTD_FROM = 'date_dtd_from';

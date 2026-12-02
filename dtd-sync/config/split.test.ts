@@ -55,9 +55,10 @@ describe('config split', () => {
     expect(production.push.allowEmails).toBe('*');
   });
 
-  it('the weekly board ships unset, owned by the routine owner in production and by nobody in the sandbox', () => {
-    expect(production.dtdSyncBoard).toMatchObject({ boardId: 0, ownerUserId: 68302743 });
-    expect(sandbox.dtdSyncBoard).toMatchObject({ boardId: 0, ownerUserId: 0 });
+  it('the weekly board is its own per environment, and the sandbox never assigns the routine owner', () => {
+    expect(production.dtdSyncBoard).toMatchObject({ ownerUserId: 68302743 });
+    expect(sandbox.dtdSyncBoard.boardId).not.toBe(production.dtdSyncBoard.boardId);
+    expect(sandbox.dtdSyncBoard.ownerUserId).not.toBe(production.dtdSyncBoard.ownerUserId);
   });
 
   it('both environments ship with the post-gift email off', () => {
