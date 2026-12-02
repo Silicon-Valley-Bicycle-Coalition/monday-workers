@@ -356,9 +356,8 @@ check-ins themselves now go to Event Registrations through the eventbrite-sync i
 
 [Grants Pipeline (demo)](https://bikesiliconvalley.monday.com/boards/8846256606) and
 [Grant Providers](https://bikesiliconvalley.monday.com/boards/8846256609): already in daily use,
-the most mature area here. Bike parking contracts are meant to live on this same board as a
-category rather than on a board of their own; say if that model is wrong for how you think about
-bike parking work.
+the most mature area here. Bike parking bookings don't live here: they stay on BP Request Form
+(next section).
 
 **Try it:** log a prospective grant (Status New, Owner, Due Date, Grant Amount, link a Provider),
 walk it New → Working on it → Submitted → Awarded, and add a delivery-task subitem to an Awarded
@@ -367,31 +366,30 @@ item.
 **Don't report these:** no Type (Renewal, New, One-off, Bike Parking) or Probability field yet;
 Awarded doesn't spin up a delivery project automatically.
 
-### Bike Parking: book an event and get the invoice reminder ([GL#120](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/120))
+### Bike Parking: track a booking and get the invoice reminder ([#4](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/4))
 
-Built on [Grants & Contracts (sandbox v4)](https://bikesiliconvalley.monday.com/boards/18439568066)
-only; production waits on the Opportunities merge and the stage vocabulary sign-off.
+Lives on the production [BP Request Form](https://bikesiliconvalley.monday.com/boards/18395469629)
+board (decision 2026-11-20), not on the Opportunities boards. Each organizer request arrives there
+from the public Bicycle Parking Request Form.
 
 **Try it (Bike Parking manager):**
 
-1. Open the organizer on Organizations (e.g. City of Sunnyvale) and check it carries the primary
-   contact.
-2. On Grants & Contracts, add an item named for the engagement ("Bike Parking at Sunnyvale Earth
-   Day Festival"). Set Type = Bike Parking, Contract Status = Requested, **Event Date**, Hours and
-   Hourly Rate (Bike Parking Total fills in), and link the organizer in **Funder**. Link the
-   request in BP Request and the event in Linked event if they exist.
-3. Open the organizer again: the new item shows in its **Opportunities (Grants)** column.
-4. Walk Contract Status Requested → Quoted → Contract Sent → Signed.
+1. Open a request on BP Request Form. Check **Event Date(s)** is filled in (the reminder keys off
+   its end date).
+2. Walk **Booking Status** Requested → Quoted → Confirmed as the booking firms up. Set
+   **Cancelled** if it falls through.
+3. After the event, set **Event Done** (optional: Confirmed is enough for the reminder).
 
-**What happens next:** at 9:00 the day after the Event Date, if Type is Bike Parking and Contract
-Status is Signed or Event Done, Monday adds a subitem **"Send invoice: \<item name\>"** under the
-item, assigned to the bookkeeper. Once the invoice goes out, the bookkeeper marks the subitem Done
-and sets Contract Status to **Invoiced**. A Quoted, Requested or Cancelled item gets no reminder.
+**What happens next:** at 9:00 the day after the Event Date(s) end date, if Booking Status is
+Confirmed or Event Done, Monday adds a subitem **"Send invoice: \<item name\>"** and notifies
+Deanna. Once the invoice goes out, she marks the subitem Done and sets Booking Status to
+**Invoiced**. A Requested, Quoted or Cancelled booking gets no reminder.
 
-**Known limits:** the reminder only fires when Event Date is filled in on the item itself (a date
-only on the linked Event or BP Request doesn't count), and it doesn't fire for an Event Date set
-in the past. The subitem has no Deadline yet. In the sandbox it is assigned to David, not Deanna,
-so tests don't notify her.
+**Known limits:** no reminder without an Event Date(s) end date, or for one already in the past
+when the status is set. The subitem has no Owner or due date; the notification is what reaches
+Deanna. Billing details stay in the free-text "Contract Signatory + Invoicing Instructions" and
+"Hours on ground x Hourly Rate" columns. There is no sandbox copy of this board, so test with a
+throwaway request and delete it afterwards.
 
 ## Sponsorships
 
