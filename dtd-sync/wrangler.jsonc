@@ -26,10 +26,10 @@
   // whose consumer only logs (src/consumer/deadLetters.ts). `retry_delay` is the floor for a whole
   // batch redelivered after a throw from queue() itself.
   "queues": {
-    "producers": [{ "queue": "svbc-dtd-sync-exports", "binding": "EXPORT_QUEUE" }],
+    "producers": [{ "queue": "dtd-sync-exports", "binding": "EXPORT_QUEUE" }],
     "consumers": [
-      { "queue": "svbc-dtd-sync-exports", "max_retries": 100, "retry_delay": 60, "max_concurrency": 1, "dead_letter_queue": "svbc-dtd-sync-exports-dlq" },
-      { "queue": "svbc-dtd-sync-exports-dlq", "max_batch_size": 10, "max_retries": 2, "max_concurrency": 1 }
+      { "queue": "dtd-sync-exports", "max_retries": 100, "retry_delay": 60, "max_concurrency": 1, "dead_letter_queue": "dtd-sync-exports-dlq" },
+      { "queue": "dtd-sync-exports-dlq", "max_batch_size": 10, "max_retries": 2, "max_concurrency": 1 }
     ]
   },
   // Blanket per-IP limit, checked before any routing (src/rateLimit.ts). The namespace_id must be
@@ -88,10 +88,10 @@
         }
       ],
       "queues": {
-        "producers": [{ "queue": "svbc-dtd-sync-exports-sandbox", "binding": "EXPORT_QUEUE" }],
+        "producers": [{ "queue": "dtd-sync-exports-sandbox", "binding": "EXPORT_QUEUE" }],
         "consumers": [
-          { "queue": "svbc-dtd-sync-exports-sandbox", "max_retries": 100, "retry_delay": 60, "max_concurrency": 1, "dead_letter_queue": "svbc-dtd-sync-exports-dlq-sandbox" },
-          { "queue": "svbc-dtd-sync-exports-dlq-sandbox", "max_batch_size": 10, "max_retries": 2, "max_concurrency": 1 }
+          { "queue": "dtd-sync-exports-sandbox", "max_retries": 100, "retry_delay": 60, "max_concurrency": 1, "dead_letter_queue": "dtd-sync-exports-sandbox-dlq" },
+          { "queue": "dtd-sync-exports-sandbox-dlq", "max_batch_size": 10, "max_retries": 2, "max_concurrency": 1 }
         ]
       },
       "ratelimits": [{ "name": "REQUEST_RATE_LIMITER", "namespace_id": "2108", "simple": { "limit": 60, "period": 60 } }],

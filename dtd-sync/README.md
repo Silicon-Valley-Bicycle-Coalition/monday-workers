@@ -64,7 +64,7 @@ Staff (Felicia)
 
 Monday webhook on From DTD  →  POST /webhooks/monday/dtd-export  (JWT-verified)
   └─ webhook   records the file in D1 `uploads` (deduped by asset id) and enqueues it
-  └─ queue     svbc-dtd-sync-exports → consumer/ingestExport.ts → jobs/applyRecords.ts
+  └─ queue     dtd-sync-exports → consumer/ingestExport.ts → jobs/applyRecords.ts
                  · Status `Done` and an update with counts, or `Needs review` and an update saying why
                  · on a weekly item whose file was read and applied (Done, or Needs review caused only by row problems: malformed rows or ownership mismatches), FLAGS `dtd-sync:weekly-done` = now (the watchdog's heartbeat); nothing is written when nothing was applied
 
@@ -204,7 +204,7 @@ Values seen in the all-time export (537 records, which reach back only to 2026-0
 | DTD | None. No API calls, no DTD secret and nothing sent: staff carry one export file from DTD's web app to the DTD Sync board by hand each week. | DTD's 2026-12-01 answer: the API needs a paid upgrade, which SVBC is not buying. |
 | Monday | The `monday-auth` broker's Staff sync app, bound as `MONDAY_AUTH` (`SyncToken` entrypoint). | Same arrangement as the other Workers; no Monday token here. |
 | Monday webhook | `POST /webhooks/monday/dtd-export` on the Worker's workers.dev hostname (`workers_dev` true in both environments; the sandbox has `routes: []`). Monday's JWT is required: secret `MONDAY_SIGNING_SECRET` (the Staff sync app's), var `MONDAY_WEBHOOK_JWT_REQUIRED` `"true"`, account id from `config.monday.accountId`. | Subscribed by `scripts/setup-webhook.mjs`. The route ignores any event that isn't the From DTD column of the DTD Sync board, so a placeholder `boardId` of 0 ignores everything. |
-| Queues | `svbc-dtd-sync-exports` and its `-dlq` (`-sandbox` suffix in the sandbox). | The consumer retries with the fleet's outage policy (about four days); the DLQ consumer only logs. |
+| Queues | `dtd-sync-exports` and its `-dlq` (`-sandbox` suffix in the sandbox). | The consumer retries with the fleet's outage policy (about four days); the DLQ consumer only logs. |
 | D1 | `DB`: `dtd_records` (rows not yet resolved to a gift), `pushes` (the export ledger), `uploads` (one row per accepted file), `sync_state` (pairing review sweep), `prompts` (post-gift email). | Migrations `0001` to `0006`; `0005_manual_ledger.sql` and `0006_uploads.sql` are the weekly sync's. |
 
 **Decided 2026-12-02 (David): email mode, no DTD API, no gifts sent to DTD.** DTD's API needs a paid add-on (about $5k a year, offered at half that), SVBC isn't renewing DTD after July 2028, and the manual CSV export covers DTD's own records meanwhile. So `dtd-sync` is meant to run with `outreach.mode: "email"` and no `DTD_PRIVATE_KEY`: it pairs matches and emails non-Funraise donors itself, and never calls DTD. Both configs still ship `outreach: null` until the sign-offs under "Post-gift email (off)" are done.
@@ -304,7 +304,7 @@ that follows, is in [`docs/runbooks/dtd-weekly-sync.md`](../docs/runbooks/dtd-we
 production deploy would be refused anyway while D1 has migrations `0005` and `0006` unapplied, and
 the go-live change (production step 4) adds `"production": {}`. The sandbox deploy
 (`wrangler deploy --env sandbox`) has **no** migrations check: it fails only if the sandbox queues
-`svbc-dtd-sync-exports-sandbox` and `svbc-dtd-sync-exports-dlq-sandbox` don't exist, so **create them
+`dtd-sync-exports-sandbox` and `dtd-sync-exports-sandbox-dlq` don't exist, so **create them
 before merging** (sandbox step 2), or `main` goes red. Unapplied sandbox migrations don't fail it: the
 deployed sandbox build is inert until the board id is set (no cron, flag `off`, the route ignores
 events while `boardId` is 0). `config/svbc.json` as shipped would throw at config load in every
@@ -320,8 +320,8 @@ handler, so even an accidental production deploy reads and writes nothing.
    `config/sandbox.json`, and set `dtdSyncBoard.ownerUserId` to a sandbox staff user. Add staff to the
    board by hand.
 2. *(dtd-sync/)* **Pre-merge:** create the two sandbox queues, and apply migrations:
-   `pnpm exec wrangler queues create svbc-dtd-sync-exports-sandbox`, the same for
-   `svbc-dtd-sync-exports-dlq-sandbox`, then
+   `pnpm exec wrangler queues create dtd-sync-exports-sandbox`, the same for
+   `dtd-sync-exports-sandbox-dlq`, then
    `pnpm exec wrangler d1 migrations apply svbc-dtd-sync-sandbox --remote --env sandbox`.
 3. Add staff test addresses to `push.allowEmails` in `config/sandbox.json` (only the post-gift email reads it).
 4. *(dtd-sync/)* `pnpm exec wrangler secret put MONDAY_SIGNING_SECRET --env sandbox` (the sandbox
@@ -351,7 +351,7 @@ Only after the sandbox UAT passes.
    `MONDAY_API_TOKEN=... node scripts/mark-read-only-columns.mjs --workspace <id>` to preview the 🔒
    renames, and again with `--apply`; it renames anything else unmarked in that workspace, so read the
    preview first.
-2. Create the queues `svbc-dtd-sync-exports` and `svbc-dtd-sync-exports-dlq` and confirm the
+2. Create the queues `dtd-sync-exports` and `dtd-sync-exports-dlq` and confirm the
    production D1 `svbc-dtd-sync` still exists (the Worker was deleted on 2026-12-02; its database may
    remain), then apply migrations `0005` and `0006` (all of `0001` to `0006` if it is new):
    `pnpm exec wrangler d1 migrations apply svbc-dtd-sync --remote`.

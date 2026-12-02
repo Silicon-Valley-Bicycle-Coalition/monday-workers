@@ -42,8 +42,8 @@ export const WEEKLY_CRON = '0 15 * * 1';
 
 // The export queue and its dead-letter queue, per environment (wrangler.jsonc). Anything else is
 // refused rather than guessed at.
-const EXPORT_QUEUES: readonly string[] = ['svbc-dtd-sync-exports', 'svbc-dtd-sync-exports-sandbox'];
-const DEAD_LETTER_QUEUES: readonly string[] = ['svbc-dtd-sync-exports-dlq', 'svbc-dtd-sync-exports-dlq-sandbox'];
+const EXPORT_QUEUES: readonly string[] = ['dtd-sync-exports', 'dtd-sync-exports-sandbox'];
+const DEAD_LETTER_QUEUES: readonly string[] = ['dtd-sync-exports-dlq', 'dtd-sync-exports-sandbox-dlq'];
 
 // The generated Env types MONDAY_AUTH as a bare Service; at runtime it is the broker's SyncToken
 // entrypoint.
