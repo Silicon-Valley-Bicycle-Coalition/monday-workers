@@ -20,7 +20,7 @@ publishing; each one is listed under "Before publishing". "What changed" explain
 
 Done since the review, so no bracket is needed: the policy owner (Deanna approves), who sees wealth
 data (three staff, on a private board, since 2026-11-15), the divorce and death flags (removed
-from Monday 2026-11-15), the other life-event flags (kept, disclosed in general terms), and the Double the
+from Monday 2026-11-15), the other life-event flags (kept, disclosed in general terms), the Double the
 Donation widget (no cookies; checked 2026-11-16), where it's published (it stays a file in
 Deanna's Google Drive for now, decided 2026-12-01: update that file in place so the website and
 portal links keep working), and when the wealth data was last updated
