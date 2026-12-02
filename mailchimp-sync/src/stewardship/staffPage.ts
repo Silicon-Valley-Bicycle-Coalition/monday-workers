@@ -50,7 +50,7 @@ function rules(settings: StewardshipConfig): string[] {
   return [
     'The Worker checks People once a day, at 7 a.m. Pacific (8 a.m. in summer), and sends each email at most once a cycle. After a missed day or a pause the next run catches up, but each person gets only the latest email due, never one they have already moved past, so nobody gets a burst.',
     'Nobody is emailed who has Member Emails Off or Do Not Solicit ticked, has no Personal Email, or has no gift on record (a volunteer membership).',
-    `Nobody is emailed at an address that bounces (Personal Email consent “${p.undeliverableConsentValue}”).`,
+    `Nobody is emailed at an address that bounces (Personal Email consent “${p.undeliverableConsentValue}”). When one of these emails bounces, the person's timeline gets “Not delivered” with the reason, and emails to that address stop until Personal Email is corrected on People; then they resume by themselves. Someone who reports an email as spam gets no more.`,
     `Renewal reminders go only to people whose Membership Status is ${p.activeStatusValue}, who aren't ${p.lifetimeTierValue}, and who have no active recurring gift, and only on or before Member Until. A late 3-week or 1-week reminder waits for the next one when that is due within ${plural(p.renewalMinGapDays, 'day')}, so nobody gets two reminders a day or two apart. Renewing (Member Until moves on) clears the reminder or lapsed label for next year and adds “Renewed after a reminder” to the person's timeline.`,
     `Someone whose first welcome email fell due before ${p.catchUpFrom}, when catching up started, gets no welcome email. Unsubscribing stops these emails only; the newsletter is separate.`,
     `Sending is ${settings.send ? 'on' : 'off'}.`,

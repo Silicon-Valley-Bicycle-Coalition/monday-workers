@@ -55,6 +55,14 @@ describe('sendStewardshipEmail', () => {
     expect(sent.replyTo).toBe('b@example.org');
   });
 
+  it("returns the provider's message id, or null when there is none", async () => {
+    expect(await sendStewardshipEmail(fakeBinding(), email, 'member@example.org', rendered, url)).toBe('id');
+    for (const result of [{ messageId: '' }, {}, undefined]) {
+      const binding = { send: vi.fn().mockResolvedValue(result) };
+      expect(await sendStewardshipEmail(binding as unknown as SendEmail, email, 'member@example.org', rendered, url)).toBeNull();
+    }
+  });
+
   it('lets a send failure propagate for the caller to classify', async () => {
     const binding = { send: vi.fn().mockRejectedValue(Object.assign(new Error('x'), { code: 'E_RATE_LIMIT_EXCEEDED' })) };
     await expect(sendStewardshipEmail(binding, email, 'm@example.org', rendered, url)).rejects.toThrow('x');

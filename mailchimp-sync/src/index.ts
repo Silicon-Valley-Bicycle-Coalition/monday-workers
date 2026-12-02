@@ -29,6 +29,7 @@ import { state as memberEmailsState, turnOff as turnMemberEmailsOff, turnOn as t
 import { memberEmailsDeps } from './stewardship/memberEmailsDeps';
 import { markUnsubscribeApplied, recordUnsubscribe, type UnsubscribeSource } from './db/stewardshipUnsubscribes';
 import { createStaffPageApp } from './stewardship/staffPage';
+import { consumeEmailEvents } from './stewardship/bounces';
 import { JOURNEY_LOG_CRON, runJourneyLog } from './journeyLog/run';
 import { createJourneyLogMonday } from './journeyLog/monday';
 import { listJourneyEmails, readAddress, readSendTime, readSentTo } from './journeyLog/mailchimp';
@@ -54,6 +55,7 @@ import { jwtRequired } from './mondayJwt';
 const configFor = createConfigSelector({ production: productionConfig, sandbox: sandboxConfig, validate: validateConfig });
 
 const DLQ_SUFFIX = '-dlq';
+const EMAIL_EVENTS_QUEUE = 'mailchimp-sync-email-events';
 const WORKER = 'mailchimp-sync';
 
 // The write switch's mode and log level, read once per queue batch or cron run (never cached per
@@ -162,6 +164,30 @@ export default {
 
     if (isDeadLetterQueue && queueName === 'mailchimp-sync-inbound') {
       await processInboundDeadLetters(batch.messages as readonly Message<InboundSyncMessage>[], { store: new D1PendingInboundStore(env.DB), alert });
+      return;
+    }
+
+    // Email Sending's bounce and complaint events for the stewardship emails (stewardship/bounces.ts).
+    // A dead one is only logged: the daily run then never learns of that bounce, and the next
+    // email to the address bounces again and is recorded then.
+    if (queueName === EMAIL_EVENTS_QUEUE) {
+      if (isDeadLetterQueue) {
+        for (const message of batch.messages) {
+          const payload = (message.body as { payload?: { eventId?: unknown } } | null)?.payload;
+          console.error(JSON.stringify({ worker: WORKER, event: 'stewardship-bounce-dead-letter', environment: environmentOf(env), eventId: typeof payload?.eventId === 'string' ? payload.eventId : null }));
+          message.ack();
+        }
+        return;
+      }
+      // Same tuning as the daily run's: a few in-process tries, then the queue's backoff.
+      const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 3, requestTimeoutMs: 20_000 });
+      await consumeEmailEvents(batch.messages, {
+        settings: config.stewardship,
+        db: env.DB,
+        monday: createStewardshipMonday((query, variables, options) => transport.request(query, variables, options)),
+        secret: env.STEWARDSHIP_UNSUBSCRIBE_SECRET ?? '',
+        isOutage: isMondayOutage,
+      }, await skipContext(env));
       return;
     }
 

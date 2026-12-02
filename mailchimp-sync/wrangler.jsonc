@@ -72,6 +72,16 @@
         "max_concurrency": 1,
         "dead_letter_queue": "mailchimp-sync-inbound-dlq"
       },
+      // Email Sending's bounce and complaint events for bikesiliconvalley.org, by an event
+      // subscription (production only: docs/runbooks/stewardship-emails.md "Bounces"). No producer
+      // binding: only Cloudflare writes to it. src/stewardship/bounces.ts.
+      {
+        "queue": "mailchimp-sync-email-events",
+        "max_retries": 100,
+        "retry_delay": 60,
+        "max_concurrency": 1,
+        "dead_letter_queue": "mailchimp-sync-email-events-dlq"
+      },
       // GL#37: dead messages stamp their pending row "dead-lettered after retries: …" and log one
       // error — and one Slack alert when SLACK_WEBHOOK_URL is set — per batch
       // (src/consumer/deadLetters.ts) instead of expiring
@@ -87,6 +97,13 @@
       },
       {
         "queue": "mailchimp-sync-inbound-dlq",
+        "max_batch_size": 10,
+        "max_retries": 2,
+        "max_concurrency": 1
+      },
+      // Logged and acked (src/index.ts): no D1 row to stamp.
+      {
+        "queue": "mailchimp-sync-email-events-dlq",
         "max_batch_size": 10,
         "max_retries": 2,
         "max_concurrency": 1
@@ -176,6 +193,16 @@
             "max_concurrency": 1,
             "dead_letter_queue": "mailchimp-sync-inbound-sandbox-dlq"
           },
+          // Email Sending's bounce and complaint events for bikesiliconvalley.org, by an event
+          // subscription (production only, so this one stays empty: docs/runbooks/stewardship-emails.md "Bounces"). No producer
+          // binding: only Cloudflare writes to it. src/stewardship/bounces.ts.
+          {
+            "queue": "mailchimp-sync-email-events-sandbox",
+            "max_retries": 100,
+            "retry_delay": 60,
+            "max_concurrency": 1,
+            "dead_letter_queue": "mailchimp-sync-email-events-sandbox-dlq"
+          },
           // Restated from the top level (named envs don't inherit queues) — see GL#37 above.
           {
             "queue": "mailchimp-sync-outbound-sandbox-dlq",
@@ -185,6 +212,13 @@
           },
           {
             "queue": "mailchimp-sync-inbound-sandbox-dlq",
+            "max_batch_size": 10,
+            "max_retries": 2,
+            "max_concurrency": 1
+          },
+          // Logged and acked (src/index.ts): no D1 row to stamp.
+          {
+            "queue": "mailchimp-sync-email-events-sandbox-dlq",
             "max_batch_size": 10,
             "max_retries": 2,
             "max_concurrency": 1
