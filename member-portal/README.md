@@ -471,6 +471,9 @@ can open the portal instead of a one-purpose page. Design:
   this is one host under a domain whose apex and siblings are run elsewhere, and preload is
   only possible for the apex. `/email/logo.png` alone is `Cross-Origin-Resource-Policy:
   cross-origin`, since webmail clients load it from their own origins.
+  Every HTML response also carries `Cache-Control: no-transform`, which keeps the zone's
+  automatic Cloudflare Web Analytics injection (an inline loader `script-src 'self'` would block)
+  off the portal, so a donor's visits aren't reported to a third party.
 * Third-party JavaScript never runs on the portal's origin (issue [GL#102](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/102)). The one third-party
   script, Double the Donation's `ddplugin.js`, is served only in
   `GET /:locale/portal/matching-gifts/search`. That document's CSP starts with
