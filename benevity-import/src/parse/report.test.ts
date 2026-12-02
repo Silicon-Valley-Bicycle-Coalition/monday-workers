@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseBenevityReport, type ParsedBlock } from './report';
+import { parseBenevityReport, transactionIdProblem, type ParsedBlock } from './report';
 
 // Structure matches a real SVBC export verified 2026-09-15 (see benevity-import/README.md,
 // Input format) — all names/amounts below are synthetic.
@@ -108,6 +108,19 @@ describe('parseBenevityReport', () => {
     expect(result.rows).toEqual([]);
   });
 
+  it.each([
+    ['empty', '', /is empty/],
+    ['a formula', '=HYPERLINK("x")', /starts with/],
+    ['spaced', 'TXN 001', /space or control/],
+  ])('refuses a block whose row has a Transaction ID that is %s, without quoting it', (_label, id, pattern) => {
+    const row = `"Acme, Inc.",Silicon Valley Bicycle Coalition,2025-12-06T01:40:55Z,Jordan,Rivera,jordan@acme.example,,,,94043,,,${JSON.stringify(id).replace(/\\"/g, '""')},One Time,USD,,BlueSnap,User Donation,50.00,100.00,0.00,0.00,`;
+    const [result] = parseBenevityReport(block({ rows: [row] })) as [ParsedBlock];
+    expect(result.headerError).toMatch(pattern);
+    expect(result.headerError).toMatch(/row 1/);
+    if (id !== '') expect(result.headerError).not.toContain(id);
+    expect(result.rows).toEqual([]);
+  });
+
   it('parses a file bundling two disbursements into two independent blocks', () => {
     const csv = block({ disbursementId: 'FIRST01' }) + block({ disbursementId: 'SECOND02' });
     const results = parseBenevityReport(csv);
@@ -127,5 +140,24 @@ describe('parseBenevityReport', () => {
 
   it('throws if the file contains no "Donations Report" block at all', () => {
     expect(() => parseBenevityReport('not,a,benevity,file\n')).toThrow(/no "Donations Report" block/);
+  });
+});
+
+describe('transactionIdProblem', () => {
+  it.each(['TXN001', '1234567890', 'A1B2-C3D4_E5', 'abc.def:ghi/jkl', 'x'.repeat(100)])('accepts %s', (id) => {
+    expect(transactionIdProblem(id)).toBeNull();
+  });
+
+  it.each([
+    ['', 'is empty'],
+    ['x'.repeat(101), 'is longer than 100 characters'],
+    ['TXN\t1', 'contains a space or control character'],
+    ['TXN\u00a01', 'contains a space or control character'],
+    ['=1+1', 'starts with =, +, - or @'],
+    ['+1', 'starts with =, +, - or @'],
+    ['-1', 'starts with =, +, - or @'],
+    ['@SUM(A1)', 'starts with =, +, - or @'],
+  ])('refuses %j: %s', (id, reason) => {
+    expect(transactionIdProblem(id)).toBe(reason);
   });
 });
