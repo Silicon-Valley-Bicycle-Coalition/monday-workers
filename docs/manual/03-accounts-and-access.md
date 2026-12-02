@@ -96,11 +96,14 @@ Things to know:
 Rules:
 
 - **Never create or use a personal API token for an integration user.** It would be unscoped and
-  never expire. Operator scripts use the operator's own personal admin token, in
-  `MONDAY_API_TOKEN` in the shell or the `.env.*` files. As of 2026-11-19 the operator
-  `.env.production` file still held the **SVBC Integration** user's personal token (an account
-  admin). Regenerate that token as the integration user (which invalidates it) and switch the
-  file to your own.
+  never expire. Operator scripts use the operator's own personal admin token, as
+  `MONDAY_API_TOKEN` from the keychain (`scripts/keychain-env.mjs`; `.env` files are gone since
+  2026-12-01). Until 2026-12-01 the operator's `production` token was the **SVBC Integration**
+  user's personal token (an account admin), and `migration` and `sandbox` held the **Sandbox
+  Integration** user's. On 2026-12-01 the SVBC Integration token was regenerated (the old one now
+  gets "Not authenticated"), and all four keychain environments were switched to the operator's own
+  token. To check whose token an environment holds, run a `{ me { id name } }` query through
+  `node scripts/keychain-env.mjs run --env <name> -- …`; it prints the user, never the token.
 - **Integration users' email.** Monday emails a user each time they're subscribed to a board.
   Turn off email notifications in the integration user's profile, or filter that subject in its
   mailbox.
