@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { runWeekly, FILE_RETENTION_DAYS } from './weekly';
 import type { SyncBoardClient } from '../monday/syncBoard';
-import { getExport } from '../db/pushes';
+import { getExport, recordExports } from '../db/pushes';
 import { validateConfig, type DtdSyncConfig } from '../config';
 import type { DonationItem, DtdMondayClient, PersonItem } from '../monday/client';
 import { dryRunDb } from '../writeSwitch';
@@ -173,6 +173,13 @@ describe('runWeekly', () => {
     const text = board.updates.join('\n');
     expect(text).toContain('unsafe-email');
     expect(text).not.toMatch(/@example\.org/);
+  });
+
+  it('reports gifts that expired unconfirmed this week as a count', async () => {
+    await recordExports(env.DB, [{ mondayItemId: 'old1', giftDate: '2026-09-05' }, { mondayItemId: 'old2', giftDate: '2026-09-03' }], '2026-09-06T00:00:00Z');
+    const board = fakeBoard();
+    await runWeekly({ board, monday: happy(), db: env.DB, config: config(), dryRun: false }, NOW);
+    expect(board.updates.join('\n')).toContain('expired unconfirmed: 2');
   });
 
   it('skips with a log line when the board is not set up yet', async () => {

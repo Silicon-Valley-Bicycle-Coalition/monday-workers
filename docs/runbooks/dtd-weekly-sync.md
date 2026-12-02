@@ -75,14 +75,24 @@ show, and the next file picks it up.
 
 ### If it says Needs review
 
-Read the note on the item; it says which of these happened.
+Read the note on the item; it says which of these happened. Some problems mean **nothing was
+applied**; for two of them the good rows **were applied** and only the bad ones were held back.
+
+**Nothing was applied** (the note ends "Nothing was applied"): a missing column, a quote left open,
+a file over 10 MB, a file not in this item's From DTD column, or a file that is gone from the board.
+Fix the cause and drop a new file; nothing needs undoing.
+
+**The good rows were applied** (the note gives counts, and Status is still Needs review): malformed
+rows, or an identifier whose donor email or amount does not agree. Every other row in the file was
+written to Monday already; only the bad ones were skipped. Dropping a corrected file again is safe:
+applying a file is idempotent, so rows already applied just show as unchanged.
 
 | The note says | What to do |
 |---|---|
 | The file is missing a required column | You downloaded the wrong file. Download it again from **Donations** with **CSV Download** (not from Data Export or Import History) and drop the new file on the same item's **From DTD** column |
-| A quote left open, or rows with too few cells | The file was edited or cut off. Download it again from DTD and drop the new one |
+| A quote left open (nothing applied), or rows with too few cells (the other rows were applied) | The file was edited or cut off. Download it again from DTD and drop the new one |
 | The file is over 10 MB | Use a shorter date range, such as the last 30 days, and download again |
-| The identifier points at a gift whose donor email or amount does not agree | One of our gifts shows up in DTD with a different email or amount. Check that record in DTD. If the Monday gift or the donor's email on People is wrong, fix it there, then drop the file again. If you are unsure, ask the development team |
+| The identifier points at a gift whose donor email or amount does not agree (the other rows were applied) | One of our gifts shows up in DTD with a different email or amount. Check that record in DTD. If the Monday gift or the donor's email on People is wrong, fix it there, then drop the file again. If you are unsure, ask the development team |
 | The file was not in this item's From DTD column | Drop it on the **From DTD** column of the right item |
 
 To try again, drop a new file on the same column. Don't delete the item.
@@ -99,7 +109,10 @@ also posts a Slack alert when a week goes more than eight days without reaching 
 
 Do the routine whenever you can; nothing is lost. A gift stays in each week's file until DTD shows
 it back, so a missed week's gifts appear in the next file. A gift is dropped from the file only once
-it is 90 days past its gift date, so don't leave it more than a few weeks.
+it is 90 days past its gift date, and the week that happens the item's note says `expired
+unconfirmed: N`: that many gifts never came back from DTD and will not be sent again. If you see
+that count, ask the development team to check those gifts. Don't leave the routine more than a few
+weeks.
 
 ### Privacy
 
@@ -135,7 +148,10 @@ The exact commands, in order, are in the README's "Operator setup". In short:
    `Nothing to send`, `Done` and `Needs review`, and re-run. Paste the printed ids into
    `dtd-sync/config/sandbox.json`, and set `dtdSyncBoard.ownerUserId`.
 2. Add the staff who use the board to it. It must stay private.
-3. Create the two sandbox queues and apply D1 migrations `0005` and `0006` (`--remote --env sandbox`).
+3. **Before merging this branch:** create the two sandbox queues. The sandbox deploy that runs on
+   merge has no migrations check and fails only if those queues are missing (`main` goes red). Also
+   apply D1 migrations `0005` and `0006` (`--remote --env sandbox`); not needed for the deploy to
+   pass, but the Worker needs them before the UAT.
 4. `wrangler secret put MONDAY_SIGNING_SECRET --env sandbox` (the sandbox Staff sync app's signing secret).
 5. Deploy, then run `dtd-sync/scripts/setup-webhook.mjs` to subscribe the From DTD webhook (plan
    first; `--apply` makes it).
@@ -146,9 +162,12 @@ The exact commands, in order, are in the README's "Operator setup". In short:
 1. The same `setup-columns.mjs` run against the production boards. Paste the ids into
    `dtd-sync/config/svbc.json`, then run `scripts/mark-read-only-columns.mjs` (preview, then
    `--apply`).
-2. Create the two production queues and apply D1 migrations `0005` and `0006`. CI will not deploy
-   production until they are applied.
-3. `wrangler secret put MONDAY_SIGNING_SECRET`, merge the config, let CI deploy, subscribe the webhook.
+2. Create the two production queues and apply D1 migrations `0005` and `0006`. CI refuses a
+   production deploy until they are applied.
+3. `wrangler secret put MONDAY_SIGNING_SECRET`. Then, in one change, add `"production": {}` to the
+   `dtd-sync` entry in `.github/workers.json` (it ships with `sandbox`
+   only, so main never deploys production by accident), together with the filled `config/svbc.json`.
+   Merge, let CI deploy, subscribe the webhook.
 4. `node scripts/flags.mjs dtd-sync writes on`.
 5. **One-time history load**, before the first weekly run. Create an item named `DTD backfill` on the
    DTD Sync board. In DTD, Donations, set the date range from before 2026-07-11 (DTD's records start

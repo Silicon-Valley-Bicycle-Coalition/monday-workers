@@ -8,6 +8,8 @@
 //   MONDAY_AUTH_URL=https://<broker> START_KEY=... node dtd-sync/scripts/setup-webhook.mjs \
 //     --config dtd-sync/config/<env>.json --worker-url https://<worker>.workers.dev [--apply]
 //
+// Deliberately environment-agnostic: it acts on whichever config and broker you point it at, and is
+// guarded by plan-first (nothing is written without --apply) and by the broker's own URL allow-list.
 // Without --apply it only prints what it would subscribe. The broker must allow the Worker's URL
 // (its WEBHOOK_URL_PREFIXES) and have WEBHOOKS_ENABLED set; see monday-auth/README.md.
 import { readFileSync } from 'node:fs';

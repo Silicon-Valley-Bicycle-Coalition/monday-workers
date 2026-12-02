@@ -48,11 +48,11 @@ The weekly steps for staff are in [`docs/runbooks/dtd-weekly-sync.md`](../docs/r
 ```
 Cron 0 15 * * 1  (Mondays 15:00 UTC, 7 or 8 am Pacific)
   └─ weekly   create the "DTD sync <YYYY-MM-DD>" item on the DTD Sync board (jobs/weekly.ts)
-                 · Owner = dtdSyncBoard.ownerUserId (Felicia Ward in production), so Monday notifies her
+                 · Owner = dtdSyncBoard.ownerUserId (Felicia Ward in production; a staff test user in the sandbox), so Monday notifies her
                  · To DTD = dtd-import-<date>.csv, Status `Ready to upload`
                    (no eligible gift: no file, Status `Nothing to send`)
-                 · an update with the row count and, if any, how many were left out and why (today only
-                   `unsafe-email`: an address that could read as a spreadsheet formula)
+                 · an update with the row count and, if any, what was left out: `N left out (unsafe-email)`
+                   (an address that could read as a spreadsheet formula) and `expired unconfirmed: N`
               then remove the files from items older than 8 weeks (the items and their notes stay)
 
 Staff (Felicia)
@@ -119,9 +119,9 @@ Eventbrite orders go at the full order amount, as the old Salesforce feed did); 
 Amount > 0; the donor is a Person with an email; the gift date is inside the window (45 days,
 `push.windowDays`, wide enough that one missed week is still covered); DTD hasn't confirmed it yet.
 A gift stays in each week's file until DTD's export shows its `monday-<id>` Identifier (DTD skips
-repeats) or it is `push.keepUnconfirmedDays` (90) past its gift date, when it drops out silently:
-nothing counts or flags a gift DTD never confirmed, so a long-unconfirmed gift is only noticed by
-comparing the week's file with DTD.
+repeats) or it is `push.keepUnconfirmedDays` (90) past its gift date, when it drops out. The week
+it does, the item's update says `expired unconfirmed: N` (gifts exported but never confirmed whose
+gift date crossed the 90-day floor since the last run), so a gift DTD never took is visible.
 
 **Never sent** (each is a config list or a hard rule in `src/mapping/eligibility.ts`):
 
@@ -226,7 +226,7 @@ ignores events).
 | `people.*` | Email, household email, phone, first and last name, and the one it writes (DTD Company) |
 | `programSummary.*` | The Matching Gift Program columns, including `dtdDataFrom` (a date: the earliest DTD record held, written nightly, empty while none are held; optional until the column exists) |
 | `dtdSyncBoard.boardId`, `toDtd`, `fromDtd`, `status`, `owner` | The DTD Sync board and its columns. `boardId` 0 means not set up |
-| `dtdSyncBoard.ownerUserId` | The Monday user the weekly item is assigned to (Felicia Ward in production) |
+| `dtdSyncBoard.ownerUserId` | The Monday user the weekly item is assigned to (Felicia Ward in production; set a staff test user in the sandbox) |
 | `push.giftTypes`, `excludeGiftTypes`, `receivedStatus` | Send rules |
 | `push.windowDays` (45), `keepUnconfirmedDays` (90) | How far back a new gift is looked up, and how long an exported gift DTD hasn't confirmed stays in the file |
 | `push.backfillFromISO` | Earliest gift date eligible, overriding the rolling window when earlier |
@@ -301,14 +301,16 @@ Not yet done; in order. Commands marked *(dtd-sync/)* run from the `dtd-sync/` d
 from the repo root. All crons are UTC. The checklist for the people who do it, with the staff routine
 that follows, is in [`docs/runbooks/dtd-weekly-sync.md`](../docs/runbooks/dtd-weekly-sync.md).
 
-**What CI does with this Worker.** `dtd-sync` has `sandbox` and `production` entries in
-`.github/workers.json`, so a merge to `main` deploys it. With the placeholder ids and the queues and
-migrations not yet created, that run **fails safe**: the sandbox deploy needs its queues (create them
-first or it fails); the production deploy is refused by `scripts/ci-pending-migrations.mjs` while D1
-has migrations `0005` and `0006` unapplied; and even a deployed build with `config/svbc.json` as it is
-throws at config load in every handler (its Donations column ids are placeholders) and so reads and
-writes nothing. The sandbox config loads (its `dtdSyncBoard` may keep placeholders while `boardId` is
-0), so a sandbox deploy before the sandbox steps below does nothing: it has no cron and the flag is `off`.
+**What CI does with this Worker.** `dtd-sync` has a `sandbox` entry (and deliberately **no
+`production` entry**) in `.github/workers.json`, so a merge to `main` deploys the sandbox only. A
+production deploy would be refused anyway while D1 has migrations `0005` and `0006` unapplied, and
+the go-live change (production step 4) adds `"production": {}`. The sandbox deploy
+(`wrangler deploy --env sandbox`) has **no** migrations check: it fails only if the sandbox queues
+`svbc-dtd-sync-exports-sandbox` and `svbc-dtd-sync-exports-dlq-sandbox` don't exist, so **create them
+before merging** (sandbox step 2), or `main` goes red. Unapplied sandbox migrations don't fail it: the
+deployed sandbox build is inert until the board id is set (no cron, flag `off`, the route ignores
+events while `boardId` is 0). `config/svbc.json` as shipped would throw at config load in every
+handler, so even an accidental production deploy reads and writes nothing.
 
 ### Sandbox
 
@@ -319,7 +321,7 @@ writes nothing. The sandbox config loads (its `dtdSyncBoard` may keep placeholde
    re-run. Paste the printed `dtdSyncBoard` and `programSummary.dtdDataFrom` into
    `config/sandbox.json`, and set `dtdSyncBoard.ownerUserId` to a sandbox staff user. Add staff to the
    board by hand.
-2. *(dtd-sync/)* Create the two sandbox queues and apply migrations:
+2. *(dtd-sync/)* **Pre-merge:** create the two sandbox queues, and apply migrations:
    `pnpm exec wrangler queues create svbc-dtd-sync-exports-sandbox`, the same for
    `svbc-dtd-sync-exports-dlq-sandbox`, then
    `pnpm exec wrangler d1 migrations apply svbc-dtd-sync-sandbox --remote --env sandbox`.
@@ -347,7 +349,7 @@ Only after the sandbox UAT passes.
    `people-reclassification/config/svbc.json`), then paste the printed ids, including
    `boards.programSummary`, `dtdSyncBoard` and `programSummary.dtdDataFrom`. The script must finish: if
    DTD Company lands on People but not People (Historical), `people-reclassification` stops moving
-   anyone until they match. `ownerUserId` is already Felicia Ward's. Add the staff by hand. Then
+   anyone until they match. `ownerUserId` is already Felicia Ward's in `config/svbc.json`. Add the staff by hand. Then
    `MONDAY_API_TOKEN=... node scripts/mark-read-only-columns.mjs --workspace <id>` to preview the 🔒
    renames, and again with `--apply`; it renames anything else unmarked in that workspace, so read the
    preview first.
@@ -356,8 +358,9 @@ Only after the sandbox UAT passes.
    remain), then apply migrations `0005` and `0006` (all of `0001` to `0006` if it is new):
    `pnpm exec wrangler d1 migrations apply svbc-dtd-sync --remote`.
 3. `pnpm exec wrangler secret put MONDAY_SIGNING_SECRET` (production Staff sync app).
-4. Merge the config change; CI deploys production once the migrations are applied. The flag is unset,
-   so `off`. Subscribe the webhook as in the sandbox, with the production config and Worker URL.
+4. Add `"production": {}` to the `dtd-sync` entry in `.github/workers.json` in the same change as the
+   `config/svbc.json` ids, and merge; CI deploys production once the migrations are applied. The flag
+   is unset, so `off`. Subscribe the webhook as in the sandbox, with the production config and Worker URL.
 5. `node scripts/flags.mjs dtd-sync writes on`. An unset flag is `off`, which drops an upload, so
    turn it on before step 6.
 6. **Load the history once**, before the first weekly run: in DTD, Donations, set the date range from

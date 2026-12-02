@@ -50,7 +50,7 @@ export async function runWeekly(deps: WeeklyDeps, now: Date): Promise<{ itemId: 
   const skipped = new Map<string, number>();
   const rows = await selectOutbound({ monday, db, config }, now, (reason) => skipped.set(reason, (skipped.get(reason) ?? 0) + 1));
   const itemId = existing ?? (await board.createWeeklyItem(name, config.dtdSyncBoard.ownerUserId));
-  const skipNote = [...skipped].map(([reason, n]) => `${n} left out (${reason})`).join(', ');
+  const skipNote = [...skipped].map(([reason, n]) => (reason === 'expired-unconfirmed' ? `expired unconfirmed: ${n}` : `${n} left out (${reason})`)).join(', ');
 
   if (rows.length === 0) {
     await board.setStatus(itemId, STATUS.nothing);

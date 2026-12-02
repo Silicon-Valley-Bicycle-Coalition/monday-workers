@@ -28,7 +28,7 @@ upgrade. SVBC is not buying it. The Worker makes no DTD calls; a person moves tw
 
 | Trigger | What happens |
 |---|---|
-| Cron `0 15 * * 1` (Mondays, UTC) | **weekly:** creates the `DTD sync <YYYY-MM-DD>` item on the DTD Sync board, assigned to the owner (`dtdSyncBoard.ownerUserId`, Felicia Ward in production), attaches the **To DTD** import CSV and sets Status `Ready to upload` (or `Nothing to send` with no file). An update on the item carries the row count and any left-out count. Then it removes the files from items older than 8 weeks |
+| Cron `0 15 * * 1` (Mondays, UTC) | **weekly:** creates the `DTD sync <YYYY-MM-DD>` item on the DTD Sync board, assigned to the owner (`dtdSyncBoard.ownerUserId`, Felicia Ward in production), attaches the **To DTD** import CSV and sets Status `Ready to upload` (or `Nothing to send` with no file). An update on the item carries the row count, any left-out count and `expired unconfirmed: N` (exported gifts DTD never confirmed that just passed 90 days past their gift date). Then it removes the files from items older than 8 weeks |
 | Monday webhook on the **From DTD** file column | Verifies Monday's JWT, records the file in D1 `uploads` (once per asset id) and enqueues it |
 | Queue `svbc-dtd-sync-exports` | Downloads the file (10 MB cap), parses it by header name, applies it, sets Status `Done` or `Needs review`, and posts an update with counts |
 | Cron `15 * * * *` (hourly) | pairing; with `outreach` in email mode (off), then the post-gift email |
@@ -114,11 +114,11 @@ copy from the Worker and rotate the key in DTD's dashboard.) No Monday secret: a
 broker.
 
 **Before the first deploy:** create the queues, apply D1 migrations `0005` and `0006`, set the secret
-and fill the config ids. `.github/workers.json` has `sandbox` and `production` entries for this Worker,
-so a merge to `main` runs both deploys: they fail safe. The sandbox deploy fails without its queues,
-and the production deploy is refused by `scripts/ci-pending-migrations.mjs` while migrations are
-pending. A production build deployed with the placeholder config throws at load in every handler and
-writes nothing.
+and fill the config ids. `.github/workers.json` has a `sandbox` entry only, so a merge to `main`
+deploys the sandbox; the sandbox deploy fails without its queues (create them before merging) and
+has no migrations check. The go-live change adds `"production": {}`; until migrations are applied
+`scripts/ci-pending-migrations.mjs` would refuse that deploy. A production build deployed with the
+placeholder config throws at load in every handler and writes nothing.
 
 ## Write switch
 

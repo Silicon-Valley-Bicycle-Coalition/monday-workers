@@ -47,6 +47,18 @@ export async function confirmExport(db: D1Database, mondayItemId: string, nowISO
   return res.meta.changes > 0;
 }
 
+/** Exported items DTD hasn't confirmed whose gift date is in [fromISO, toISO). */
+export async function unconfirmedBetween(db: D1Database, fromISO: string, toISO: string): Promise<ExportRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM pushes WHERE confirmed_at IS NULL AND first_exported_at != '' AND gift_date >= ? AND gift_date < ?
+       ORDER BY gift_date, monday_item_id`,
+    )
+    .bind(fromISO, toISO)
+    .all<ExportDbRow>();
+  return results.map(toExport);
+}
+
 export async function getExport(db: D1Database, mondayItemId: string): Promise<ExportRow | null> {
   const r = await db.prepare('SELECT * FROM pushes WHERE monday_item_id = ?').bind(mondayItemId).first<ExportDbRow>();
   return r ? toExport(r) : null;

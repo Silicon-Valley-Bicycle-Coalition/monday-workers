@@ -74,6 +74,23 @@ describe('selectOutbound', () => {
   });
 });
 
+describe('selectOutbound expired unconfirmed', () => {
+  // NOW is 2026-12-01, so the 90-day keep floor is 2026-09-02 and last week's was 2026-08-26.
+  it('reports each unconfirmed export whose gift date crossed the floor since last week, once', async () => {
+    await recordExports(env.DB, [
+      { mondayItemId: 'a', giftDate: '2026-08-30' }, // crossed this week
+      { mondayItemId: 'b', giftDate: '2026-08-26' }, // crossed this week (first day)
+      { mondayItemId: 'c', giftDate: '2026-08-20' }, // reported in an earlier week
+      { mondayItemId: 'd', giftDate: '2026-09-05' }, // still kept
+      { mondayItemId: 'e', giftDate: '2026-08-31' }, // confirmed, so nothing expired
+    ], '2026-08-31T00:00:00Z');
+    await confirmExport(env.DB, 'e', '2026-09-01T00:00:00Z');
+    const skips: string[] = [];
+    await selectOutbound({ monday: fakeMonday([], []), db: env.DB, config: config() }, NOW, (r) => skips.push(r));
+    expect(skips).toEqual(['expired-unconfirmed', 'expired-unconfirmed']);
+  });
+});
+
 describe('selectOutbound email shape', () => {
   it.each([['=', '=cmd@example.org'], ['@', '@example.org'], ['+', '+x@example.org'], ['two @', 'a@b@example.org'], ['space', 'a b@example.org']])(
     'skips a gift whose email starts with or contains %s', async (_n, email) => {

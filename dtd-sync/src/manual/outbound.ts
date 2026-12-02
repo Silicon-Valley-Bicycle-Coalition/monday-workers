@@ -1,8 +1,11 @@
 import type { DtdSyncConfig } from '../config';
-import { getExport, unconfirmedSince } from '../db/pushes';
+import { getExport, unconfirmedBetween, unconfirmedSince } from '../db/pushes';
 import { pushDecision, windowFloor } from '../mapping/eligibility';
 import type { DonationItem, DtdMondayClient } from '../monday/client';
 import { spreadsheetSafe } from '../util/spreadsheetSafe';
+
+/** Why a gift is left out of the file in a way staff should hear about. */
+export type OutboundSkip = 'unsafe-email' | 'expired-unconfirmed';
 
 /** One gift to hand DTD in the weekly import file. */
 export interface OutboundRow {
@@ -22,7 +25,7 @@ const HEADER = ['Campaign', 'Identifier', 'Donation Amount', 'Email', 'Phone', '
  * date. Confirmed gifts are never sent again. The caller records the export once the file is delivered.
  */
 export async function selectOutbound(
-  deps: OutboundDeps, now: Date, onSkip?: (reason: 'unsafe-email') => void,
+  deps: OutboundDeps, now: Date, onSkip?: (reason: OutboundSkip) => void,
 ): Promise<OutboundRow[]> {
   const { monday, db, config } = deps;
   const push = config.push;
@@ -30,6 +33,12 @@ export async function selectOutbound(
   // pushDecision applies one window; judge by the longer one, since the shorter window only decides
   // which gifts are looked up fresh, not which carried-over ones stay eligible.
   const judge = { ...push, windowDays: push.keepUnconfirmedDays, backfillFromISO: null };
+
+  // Gifts exported but never confirmed whose gift date has just passed the keep floor drop out of the
+  // file for good. Count the ones that crossed it since last week's run (gift date in the 7 days before
+  // the floor), so each is reported once.
+  const priorFloor = new Date(Date.parse(`${keepFloor}T00:00:00Z`) - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  for (const _row of await unconfirmedBetween(db, priorFloor, keepFloor)) onSkip?.('expired-unconfirmed');
 
   const dated = await monday.listDonationsDatedSince(windowFloor(push, now));
   const have = new Set(dated.map((g) => g.id));
