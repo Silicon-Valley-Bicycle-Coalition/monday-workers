@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import sandbox from '../config/sandbox.json';
 import { validateConfig } from './config';
-import worker, { runScheduledDigests, type Env } from './index';
+import worker, { RUN_COOLDOWN_SECONDS, runScheduledDigests, type Env } from './index';
 import type { WriteMode } from './flags';
 import type { BatchSkipContext } from './writeSwitch';
 import { FakeMonday, item } from '../test/fakeMonday';
@@ -112,7 +112,7 @@ describe('Monday token from the monday-auth broker', () => {
       REQUEST_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) },
       ENVIRONMENT: 'sandbox',
       SANDBOX_EMAIL_SINK: 'sandbox@bikesiliconvalley.org',
-      FLAGS: { get: vi.fn().mockResolvedValue('on') },
+      FLAGS: { get: vi.fn(async (k: string) => (k.endsWith(':writes') ? 'on' : null)), put: vi.fn().mockResolvedValue(undefined) },
     } as unknown as Env;
 
     await worker.fetch(new Request('https://digests.example/digests/run?key=renewals', { method: 'POST', headers: { Authorization: 'Bearer s3cret' } }), env);
@@ -121,5 +121,55 @@ describe('Monday token from the monday-auth broker', () => {
     expect(fetchMock).toHaveBeenCalled();
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect((init.headers as Record<string, string>).Authorization).toBe('brokered');
+  });
+});
+
+describe('POST /digests/run cooldown', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const request = (key = 'renewals') => new Request(`https://digests.example/digests/run?key=${key}`, { method: 'POST', headers: { Authorization: 'Bearer s3cret' } });
+  function envWithStore(mode: string, store = new Map<string, string>(), failPut = false) {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ data: { boards: [] } }), { status: 200 }))));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const FLAGS = {
+      get: vi.fn(async (k: string) => (k.endsWith(':writes') ? mode : store.get(k) ?? null)),
+      put: vi.fn(async (k: string, v: string) => { if (failPut) throw new Error('KV down'); store.set(k, v); }),
+    };
+    const env = {
+      EMAIL: { send: vi.fn() }, MONDAY_AUTH: { token: vi.fn().mockResolvedValue('t') }, DIGESTS_SECRET: 's3cret',
+      REQUEST_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) },
+      ENVIRONMENT: 'sandbox', SANDBOX_EMAIL_SINK: 'sandbox@bikesiliconvalley.org', FLAGS,
+    } as unknown as Env;
+    return { env, FLAGS, store };
+  }
+
+  it('claims the cooldown on a send, then refuses the same digest with 429 and Retry-After', async () => {
+    const { env, FLAGS } = envWithStore('on');
+    const first = await worker.fetch(request(), env);
+    expect(first.status).not.toBe(429);
+    expect(FLAGS.put).toHaveBeenCalledWith('report-digests:cooldown:renewals', expect.any(String), { expirationTtl: RUN_COOLDOWN_SECONDS });
+    const second = await worker.fetch(request(), env);
+    expect(second.status).toBe(429);
+    expect(Number(second.headers.get('Retry-After'))).toBeGreaterThan(0);
+  });
+
+  it('keeps each digest on its own cooldown', async () => {
+    const { env, store } = envWithStore('on');
+    store.set('report-digests:cooldown:renewals', new Date().toISOString());
+    const res = await worker.fetch(request('recent-gifts'), env);
+    expect(res.status).not.toBe(429);
+  });
+
+  it('an off dry run neither checks nor claims the cooldown', async () => {
+    const { env, FLAGS } = envWithStore('off');
+    await worker.fetch(request(), env);
+    await worker.fetch(request(), env);
+    expect(FLAGS.put).not.toHaveBeenCalled();
+  });
+
+  it('refuses to send when the cooldown cannot be recorded', async () => {
+    const { env } = envWithStore('on', new Map(), true);
+    const res = await worker.fetch(request(), env);
+    expect(res.status).toBe(503);
+    expect(env.EMAIL.send).not.toHaveBeenCalled();
   });
 });

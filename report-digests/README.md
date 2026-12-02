@@ -75,7 +75,9 @@ subscriptions are dropped, since nobody reads that mailbox.
   monitoring").
 * **Operator route**: `POST /digests/run?key=<key>[&date=YYYY-MM-DD]` with
   `Authorization: Bearer <DIGESTS_SECRET>` sends one digest now, even an empty one. `date` sets
-  the digest's date windows, not the data.
+  the digest's date windows, not the data. Each digest can be sent this way once per 10 minutes; a repeat gets a 429
+  with `Retry-After` (the marker is `report-digests:cooldown:<key>` in `FLAGS`, and expires on its
+  own). An `off` dry run doesn't count.
 
 ```sh
 curl -X POST -H "Authorization: Bearer $DIGESTS_SECRET" \
