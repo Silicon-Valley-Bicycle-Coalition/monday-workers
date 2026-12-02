@@ -252,7 +252,7 @@ export class HttpNearbyMondayClient implements NearbyMondayClient {
   async listMissingCoordinates(src: SourceBoard, limit: number): Promise<{ id: string; address: string }[]> {
     if (src.address === null) return [];
     const a = src.address;
-    const columnIds = [a.street, a.city, a.state, a.zip];
+    const columnIds = [a.street, a.city, a.state, a.zip].filter((c): c is string => c !== null);
     const fields = 'id column_values(ids: $columnIds) { id text }';
     const queryParams = {
       operator: 'and',

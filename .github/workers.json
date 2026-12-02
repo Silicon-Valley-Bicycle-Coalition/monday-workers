@@ -67,7 +67,8 @@
   },
   {
     "dir": "nearby-search",
-    "sandbox": {}
+    "sandbox": {},
+    "production": {}
   },
   {
     "dir": "people-reclassification",
