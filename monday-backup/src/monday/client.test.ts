@@ -187,7 +187,7 @@ describe('HttpMondayClient', () => {
   });
 
   // Issue GL#30: connect-boards/mirror columns return text: null on current API versions.
-  it('captures linked item ids and display values for connect, dependency and mirror columns, plus asset metadata', async () => {
+  it('captures linked item ids and display values for connect and dependency columns, plus asset metadata', async () => {
     const fetchMock = mockFetchSequence([
       {
         data: {
@@ -207,7 +207,7 @@ describe('HttpMondayClient', () => {
                     parent_item: null,
                     column_values: [
                       { id: 'donor', type: 'board_relation', text: null, value: null, linked_item_ids: ['501', 502], display_value: 'Ada, Grace' },
-                      { id: 'donor_email', type: 'mirror', text: null, value: null, display_value: 'ada@example.org' },
+                      { id: 'donor_email', type: 'mirror', text: null, value: null },
                       { id: 'status', type: 'status', text: 'Received', value: '{"index":1}' },
                     ],
                     assets: [
@@ -234,7 +234,7 @@ describe('HttpMondayClient', () => {
     const item = pages[0]![0]!;
     expect(item.columnValues).toEqual([
       { id: 'donor', type: 'board_relation', text: null, value: null, linkedItemIds: ['501', '502'], displayValue: 'Ada, Grace' },
-      { id: 'donor_email', type: 'mirror', text: null, value: null, displayValue: 'ada@example.org' },
+      { id: 'donor_email', type: 'mirror', text: null, value: null },
       { id: 'status', type: 'status', text: 'Received', value: '{"index":1}' },
     ]);
     expect(item.assets).toEqual([
@@ -250,8 +250,31 @@ describe('HttpMondayClient', () => {
     ]);
     const query = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string).query as string;
     expect(query).toContain('... on BoardRelationValue { linked_item_ids display_value }');
-    expect(query).toContain('... on MirrorValue { display_value }');
     expect(query).toContain('parent_item { id }');
+  });
+
+  // A mirror's display_value is resolved through the linked board on every read, and a mirror
+  // that reaches a second board through it (Organizations' People, via Affiliations) took about
+  // 0.9 s an item, so even a 50-item page ran past the 60 s timeout from 2026-11-20 on. Restore
+  // never writes mirror values (they're derived from the connect column, whose linked ids are
+  // kept), so none of the three items queries asks for it.
+  it('never asks for mirror display values', async () => {
+    const page = (cursor: string | null) => ({ cursor, items: [] });
+    const fetchMock = mockFetchSequence([
+      { data: { boards: [{ columns: [], groups: [], items_page: page('c1'), updates: [] }] } },
+      { data: { next_items_page: page(null) } },
+      { data: { boards: [{ items_page: page(null) }] } },
+    ]);
+    const client = new HttpMondayClient('https://api.monday.com/v2', 'token-123');
+    await client.getBoardSchema('1');
+    for await (const _ of client.boardItemPages('1'));
+    for await (const _ of client.boardItemPages('2'));
+    const queries = fetchMock.mock.calls.map((call) => JSON.parse((call[1] as RequestInit).body as string).query as string);
+    expect(queries).toHaveLength(3);
+    for (const query of queries) {
+      expect(query).toContain('column_values');
+      expect(query).not.toContain('MirrorValue');
+    }
   });
 
   // Issue GL#30: updates (comments) and their replies were not captured at all.

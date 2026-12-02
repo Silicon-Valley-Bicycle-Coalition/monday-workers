@@ -86,9 +86,16 @@ function toUpdate(u: RawUpdate): UpdateRecord {
   };
 }
 
-// Everything a restore needs from an item (issue GL#30). Connect-boards, mirror and dependency
-// columns return `text: null` (and connect-boards `value: null`) on current API versions, so the
-// linked item ids and display values are captured through their typed fragments explicitly.
+// Everything a restore needs from an item (issue GL#30). Connect-boards and dependency columns
+// return `text: null` and `value: null` on current API versions, so the linked item ids and display
+// values are captured through their typed fragments explicitly.
+//
+// Mirror columns are left at `text`/`value` (both null): their display_value is resolved through
+// the linked board on every read, and it was the whole cost of Organizations' items. Its People
+// mirror reads Affiliations' own connect column, and once Affiliations was linked up on 2026-11-19
+// that came to about 0.9 s an item, so even a 50-item page ran past the 60 s timeout and every run
+// from 2026-11-20 was partial. A restore never writes mirror values (src/restore/columnValues.ts):
+// they come back from the connect column, whose linked item ids are kept.
 // Subitems are items of their own `sub_items_board`, backed up like any board; `parent_item`
 // is the link back.
 const UPDATE_FIELDS = `
@@ -119,7 +126,6 @@ const ITEM_FIELDS = `
     value
     ... on BoardRelationValue { linked_item_ids display_value }
     ... on DependencyValue { linked_item_ids display_value }
-    ... on MirrorValue { display_value }
   }
   assets { ${ASSET_FIELDS} }
 `;
