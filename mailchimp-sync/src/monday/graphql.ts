@@ -86,7 +86,7 @@ export class MondayApiError extends Error {
   readonly retryAfterSeconds: number | undefined;
 
   constructor(message: string, details: MondayErrorDetails = {}) {
-    super(message);
+    super(cappedMessage(message));
     this.name = 'MondayApiError';
     this.httpStatus = details.httpStatus;
     this.code = details.code;
@@ -102,6 +102,17 @@ export class AmbiguousWriteError extends MondayApiError {
     super(message, details);
     this.name = 'AmbiguousWriteError';
   }
+}
+
+// Monday's error text is quoted in the message, and it can be as long as the request that caused
+// it (a rejected mutation echoes its values; a non-JSON body is passed through whole). Callers log
+// the message and store it in D1, so it is cut here, once, for every error the transport throws.
+// The code, status and retry hint travel in their own fields and are never cut.
+const MAX_ERROR_MESSAGE_LENGTH = 2000;
+
+function cappedMessage(message: string): string {
+  if (message.length <= MAX_ERROR_MESSAGE_LENGTH) return message;
+  return `${message.slice(0, MAX_ERROR_MESSAGE_LENGTH)}… (${message.length - MAX_ERROR_MESSAGE_LENGTH} more characters)`;
 }
 
 function nonNegativeNumber(value: unknown): number | undefined {
