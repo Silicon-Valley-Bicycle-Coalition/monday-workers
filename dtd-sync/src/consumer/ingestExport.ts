@@ -112,16 +112,14 @@ function summary(result: ApplyResult, malformedRows: number): string {
   return lines.join(' ');
 }
 
-async function finish(message: ExportMessage, deps: IngestDeps, outcome: 'done' | 'needs-review', note: string): Promise<void> {
+async function finish(message: ExportMessage, deps: IngestDeps, outcome: 'done' | 'needs-review', note: string, itemName: string): Promise<void> {
   const { board, db, flags } = deps;
-  await board.postUpdate(message.itemId, note);
   await board.setStatus(message.itemId, outcome === 'done' ? STATUS.done : STATUS.review);
-  if (outcome === 'done') {
-    // Only a weekly item is the heartbeat; the watchdog reads it to tell a missed week from a quiet one.
-    const name = await board.getItemName(message.itemId);
-    if (name?.startsWith(WEEKLY_ITEM_PREFIX)) await flags.put(WEEKLY_DONE_KEY, deps.now().toISOString());
-  }
-  // Last, so a failure above retries the whole message instead of being skipped as finished.
+  // Only a weekly item is the heartbeat; the watchdog reads it to tell a missed week from a quiet one.
+  if (outcome === 'done' && itemName.startsWith(WEEKLY_ITEM_PREFIX)) await flags.put(WEEKLY_DONE_KEY, deps.now().toISOString());
+  // The note comes after the steps that are likelier to fail, and before the ledger row that stops
+  // a redelivery, so a retry repeats it only if finishing the ledger itself fails.
+  await board.postUpdate(message.itemId, note);
   await finishUpload(db, message.assetId, outcome);
 }
 
@@ -135,7 +133,17 @@ export async function ingestExport(message: ExportMessage, deps: IngestDeps): Pr
   const known = await getUploadStatus(deps.db, message.assetId);
   if (known === 'done' || known === 'needs-review') return; // a redelivery of a file already handled
 
-  const review = (note: string) => finish(message, deps, 'needs-review', `${note} Nothing was applied.`);
+  // The webhook's JWT does not sign its body, so the asset id and item are checked against Monday.
+  const context = await board.getUploadContext(message.itemId, config.dtdSyncBoard.fromDtd);
+  if (context === null || context.boardId !== String(config.dtdSyncBoard.boardId)) {
+    // Not an item on the DTD Sync board: there is nothing of ours to report on, so only log.
+    console.error(`dtd-sync: export asset ${message.assetId} refused: item ${message.itemId} is not on the DTD Sync board`);
+    return;
+  }
+  const review = (note: string) => finish(message, deps, 'needs-review', `${note} Nothing was applied.`, context.name);
+  if (!context.assetIds.includes(message.assetId)) {
+    return review('The file the webhook named is not in the From DTD column of this item.');
+  }
 
   const asset = await board.getAsset(message.assetId);
   if (asset === null) return review('The file is no longer on the board, so it could not be read. Upload it again.');
@@ -159,7 +167,7 @@ export async function ingestExport(message: ExportMessage, deps: IngestDeps): Pr
   const result = await deps.apply({ monday: deps.monday, db: deps.db, config }, parsed.records, deps.now());
   console.log(`dtd-sync: export applied, ${result.rows} rows, ${result.written} written, ${result.unresolved} unresolved, ${result.notOnPeople} not on People, ${result.ownMismatch} ownership mismatches, ${parsed.malformedRows} malformed`);
   const clean = parsed.malformedRows === 0 && result.ownMismatch === 0;
-  await finish(message, deps, clean ? 'done' : 'needs-review', summary(result, parsed.malformedRows));
+  await finish(message, deps, clean ? 'done' : 'needs-review', summary(result, parsed.malformedRows), context.name);
 }
 
 export interface QueueMessageLike<T> {

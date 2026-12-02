@@ -123,12 +123,15 @@ describe('POST /webhooks/monday/dtd-export', () => {
     expect(sent).toEqual([{ itemId: '42', assetId: 'a1' }]);
   });
 
-  it('hold and unknown answer 503 and enqueue nothing', async () => {
+  it('hold and unknown record and enqueue like on, for the consumer to hold and retry', async () => {
     for (const m of ['hold', 'unknown'] as const) {
       mode = m;
-      expect((await signed(event())).status).toBe(503);
+      sent = [];
+      await env.DB.prepare('DELETE FROM uploads').run();
+      expect((await signed(event())).status, m).toBe(200);
+      expect(sent, m).toEqual([{ itemId: '42', assetId: 'a1' }]);
+      expect((await env.DB.prepare("SELECT status FROM uploads WHERE asset_id = 'a1'").first<{ status: string }>())?.status).toBe('queued');
     }
-    expect(sent).toEqual([]);
   });
 
   it('off records nothing and stamps the message dropped', async () => {

@@ -16,8 +16,8 @@ export interface SyncBoardClient {
   uploadFile(itemId: string, columnId: string, fileName: string, csv: string): Promise<void>;
   /** A file on the board by asset id, or null when it is gone. */
   getAsset(assetId: string): Promise<SyncBoardAsset | null>;
-  /** An item's name, or null when it is gone. */
-  getItemName(itemId: string): Promise<string | null>;
+  /** What the consumer checks before trusting a webhook's asset id: the item's name, its board and the assets in its From DTD column. Null when the item is gone. */
+  getUploadContext(itemId: string, fromDtdColumnId: string): Promise<{ name: string; boardId: string; assetIds: string[] } | null>;
   setStatus(itemId: string, label: string): Promise<void>;
   postUpdate(itemId: string, body: string): Promise<void>;
   /** Items created before `dateISO` (YYYY-MM-DD), each with whether either file column holds a file. */
@@ -138,9 +138,21 @@ export class HttpSyncBoardClient implements SyncBoardClient {
     return a ? { id: String(a.id), name: a.name, publicUrl: a.public_url } : null;
   }
 
-  async getItemName(itemId: string): Promise<string | null> {
-    const data = await this.transport.request<{ items: { name: string }[] }>(`query ($ids: [ID!]) { items(ids: $ids) { name } }`, { ids: [itemId] });
-    return data.items[0]?.name ?? null;
+  async getUploadContext(itemId: string, fromDtdColumnId: string): Promise<{ name: string; boardId: string; assetIds: string[] } | null> {
+    const data = await this.transport.request<{ items: { name: string; board: { id: string } | null; column_values: RawCol[] }[] }>(
+      `query ($ids: [ID!], $columnIds: [String!]) { items(ids: $ids) { name board { id } column_values(ids: $columnIds) { id value } } }`,
+      { ids: [itemId], columnIds: [fromDtdColumnId] },
+    );
+    const item = data.items[0];
+    if (!item) return null;
+    let assetIds: string[] = [];
+    try {
+      const files = (JSON.parse(item.column_values.find((c) => c.id === fromDtdColumnId)?.value ?? 'null') as { files?: { assetId?: unknown }[] } | null)?.files;
+      if (Array.isArray(files)) assetIds = files.map((f) => f?.assetId).filter((id): id is string | number => typeof id === 'string' || typeof id === 'number').map(String);
+    } catch {
+      // an unreadable column value holds no files we can vouch for
+    }
+    return { name: item.name, boardId: String(item.board?.id ?? ''), assetIds };
   }
 
   async setStatus(itemId: string, label: string): Promise<void> {

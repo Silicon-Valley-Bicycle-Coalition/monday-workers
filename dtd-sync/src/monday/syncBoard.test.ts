@@ -111,8 +111,13 @@ describe('HttpSyncBoardClient reads and writes', () => {
     expect(await gone.getAsset('5')).toBeNull();
   });
 
-  it('getItemName returns the item’s name, or null when it is gone', async () => {
-    expect(await client(() => ({ data: { items: [{ name: 'DTD sync 2026-12-07' }] } })).getItemName('5')).toBe('DTD sync 2026-12-07');
-    expect(await client(() => ({ data: { items: [] } })).getItemName('5')).toBeNull();
+  it('getUploadContext returns name, board and the From DTD asset ids, or null when the item is gone', async () => {
+    const calls: Call[] = [];
+    const c = client(() => ({ data: { items: [{ name: 'DTD sync 2026-12-07', board: { id: '99' }, column_values: [{ id: 'files_from', value: '{"files":[{"assetId":11,"name":"a.csv"},{"assetId":"12"}]}' }] }] } }), calls);
+    expect(await c.getUploadContext('5', 'files_from')).toEqual({ name: 'DTD sync 2026-12-07', boardId: '99', assetIds: ['11', '12'] });
+    expect(JSON.parse(calls[0]!.init.body as string).variables).toEqual({ ids: ['5'], columnIds: ['files_from'] });
+    const empty = client(() => ({ data: { items: [{ name: 'x', board: { id: '99' }, column_values: [{ id: 'files_from', value: null }] }] } }));
+    expect((await empty.getUploadContext('5', 'files_from'))!.assetIds).toEqual([]);
+    expect(await client(() => ({ data: { items: [] } })).getUploadContext('5', 'files_from')).toBeNull();
   });
 });

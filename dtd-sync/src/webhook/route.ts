@@ -14,7 +14,7 @@ export interface AppDeps {
   db: D1Database;
   config: DtdSyncConfig;
   queue: { sendBatch(messages: { body: ExportMessage }[]): Promise<unknown> };
-  /** The write switch's mode and log level, read once per accepted request, after the challenge echo. */
+  /** The write switch's mode and log level, read once per accepted request, after the JWT check. */
   gate: () => Promise<SkipContext>;
   jwtPolicy: MondayJwtPolicy;
   now: () => string;
@@ -67,17 +67,17 @@ export function createApp(deps: AppDeps) {
     }
 
     const gate = await deps.gate();
-    if (gate.mode !== 'on' && gate.mode !== 'off') return c.json({ ok: false, error: 'writes are on hold' }, 503); // Monday redelivers
-
     const board = deps.config.dtdSyncBoard;
     const event = exportEvent(body);
     if (event === null || board.boardId === 0 || event.boardId !== String(board.boardId) || event.columnId !== board.fromDtd || event.assetIds.length === 0) {
       return c.json({ ok: true, ignored: true }, 200);
     }
 
-    // One message per file not seen before. Under `off` nothing is recorded (the consumer only
-    // dry-runs it), so the same file is accepted again once writes are `on`.
-    const live = gate.mode === 'on';
+    // One message per file not seen before. Under `hold` or `unknown` the file is recorded and
+    // enqueued as under `on`: the consumer holds the message and retries it with backoff, so a long
+    // hold loses nothing. Under `off` nothing is recorded (the consumer only dry-runs it), so the
+    // same file is accepted again once writes are `on`.
+    const live = gate.mode !== 'off';
     const stamp = stampFor(gate.mode);
     const fresh: string[] = [];
     try {
