@@ -135,8 +135,9 @@ run re-checks this for each linked Matching Donation in the window, Staff links 
 
 Endpoints used: `get_updated_donations` (pull, capped at 100,000 per call), `register_donation`
 (push). DTD's docs label the custom API **Enterprise-only**; it worked on SVBC's **Standard** plan
-on 2026-11-03. Treat continued access as a risk and **confirm with DTD** that it is supported, not
-incidental.
+on 2026-11-03, but DTD has since said ongoing access needs its paid API add-on.
+
+**Decided 2026-12-02 (David): email mode, no DTD API.** DTD's API needs a paid add-on (about $5k a year, offered at half that), SVBC isn't renewing DTD after July 2028, and the manual CSV export covers DTD's own records meanwhile. So `dtd-sync` runs with `outreach.mode: "email"` and no `DTD_PRIVATE_KEY`: it pairs matches and emails non-Funraise donors itself, and never calls DTD.
 
 **No endpoint updates a match stage, so "match paid" is not written back to DTD.** "Matched" in
 Monday comes from pairing a Matching Donation to its gift, not from DTD.
@@ -217,7 +218,7 @@ afterwards from DTD's Donations page.
 Not yet done; in order. Commands marked *(dtd-sync/)* run from the `dtd-sync/` directory, the
 rest from the repo root. Both crons are UTC: the hourly run is at :15 past each hour.
 
-1. Rotate the DTD private key (the old one was exposed in a working session on 2026-11-03).
+1. **DTD mode only** (not planned; see the decision under "APIs & auth"): rotate the DTD private key (the old one was exposed in a working session on 2026-11-03). Email mode skips this step and step 2.
 2. *(dtd-sync/)* `pnpm exec wrangler secret put DTD_PRIVATE_KEY --env sandbox` (and without `--env` for
    production).
 3. *(dtd-sync/)* `pnpm exec wrangler d1 migrations apply svbc-dtd-sync-sandbox --remote --env sandbox`
@@ -374,6 +375,6 @@ browser check under the CSP (watch for blocked inline styles in the widget's sha
 
 ## Open questions
 
-* Confirm with DTD that API access on the Standard plan is supported.
+* ~~Confirm with DTD that API access on the Standard plan is supported.~~ Answered: it needs a paid add-on; email mode instead (2026-12-02).
 * Whether Gift Types beyond Donation and Event Ticket should be sent (default: no).
 * Whether to cache DTD `companies/{id}` details (program forms, guidelines, ratio).
