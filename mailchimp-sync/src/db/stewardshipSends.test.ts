@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import {
   claimSend, markSent, markFailed, markWritten, releaseClaim, unwrittenSends, stuckSends, welcomeClaims,
+  findSendByMessageId, findRecentSendByAddressHash,
   type SendKey,
 } from './stewardshipSends';
 
@@ -161,5 +162,41 @@ describe('welcomeClaims', () => {
       { itemId: 'w1', cycleKey: '2026-11-28', createdAt: NOW },
       { itemId: 'w2', cycleKey: '2026-10-01', createdAt: '2026-10-09T18:00:00.000Z' },
     ]);
+  });
+});
+
+describe('message id and address fingerprint', () => {
+  const sendAt = async (k: SendKey, at: string, delivery: { messageId: string | null; addressHash: string }) => {
+    await claimSend(env.DB, k, at);
+    await markSent(env.DB, k, at, 'v1', delivery);
+  };
+
+  it('markSent stores them, and findSendByMessageId finds the row', async () => {
+    const k = key({ itemId: 'm1' });
+    await sendAt(k, NOW, { messageId: 'msg-m1', addressHash: 'hash-m1' });
+    expect(await findSendByMessageId(env.DB, 'msg-m1')).toMatchObject({ itemId: 'm1', messageId: 'msg-m1', addressHash: 'hash-m1', state: 'sent' });
+    expect(await findSendByMessageId(env.DB, 'msg-nobody')).toBeNull();
+  });
+
+  it('markSent without them leaves both null', async () => {
+    const k = key({ itemId: 'm2' });
+    await claimSend(env.DB, k, NOW);
+    await markSent(env.DB, k, NOW, 'v1');
+    const row = await env.DB.prepare('SELECT message_id, address_hash FROM stewardship_sends WHERE item_id = ?1').bind('m2').first();
+    expect(row).toEqual({ message_id: null, address_hash: null });
+  });
+
+  it('findRecentSendByAddressHash returns the latest send in the window', async () => {
+    const before = '2026-12-01T12:00:00.000Z';
+    await sendAt(key({ itemId: 'r-old', stage: 'renewal3Weeks' }), '2026-11-23T11:00:00.000Z', { messageId: null, addressHash: 'hash-r' });
+    await sendAt(key({ itemId: 'r-a', stage: 'renewal1Week' }), '2026-11-28T10:00:00.000Z', { messageId: null, addressHash: 'hash-r' });
+    await sendAt(key({ itemId: 'r-b', stage: 'renewalDayOf' }), '2026-11-30T10:00:00.000Z', { messageId: null, addressHash: 'hash-r' });
+    const failed = key({ itemId: 'r-failed', stage: 'lapsed' });
+    await claimSend(env.DB, failed, '2026-12-01T11:00:00.000Z');
+    await markFailed(env.DB, failed, 'boom');
+    expect((await findRecentSendByAddressHash(env.DB, 'hash-r', before, 7))?.itemId).toBe('r-b');
+    expect(await findRecentSendByAddressHash(env.DB, 'hash-r', '2026-11-22T00:00:00.000Z', 7)).toBeNull();
+    expect((await findRecentSendByAddressHash(env.DB, 'hash-r', '2026-11-30T09:30:00.000Z', 1))?.itemId).toBe('r-b');
+    expect(await findRecentSendByAddressHash(env.DB, 'hash-other', before, 7)).toBeNull();
   });
 });
