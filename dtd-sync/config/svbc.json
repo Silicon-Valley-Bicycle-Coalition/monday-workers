@@ -1,10 +1,7 @@
 {
   "monday": { "accountId": 26331880 },
   "dtd": {
-    "apiBase": "https://doublethedonation.com/api/360matchpro/v1/",
-    "campaign": "SVBC",
-    "publicKey": "mw47OxaEInD5J4MD",
-    "pullOverlapMinutes": 120
+    "campaign": "SVBC"
   },
   "boards": { "donations": 18437909794, "people": 18437909781, "organizations": 18437909779, "programSummary": 0 },
   "donations": {
@@ -20,7 +17,8 @@
   "programSummary": {
     "fiscalYear": "REPLACE_WITH_COLUMN_ID", "screened": "REPLACE_WITH_COLUMN_ID", "employerIdentified": "REPLACE_WITH_COLUMN_ID", "eligible": "REPLACE_WITH_COLUMN_ID",
     "submitted": "REPLACE_WITH_COLUMN_ID", "matchesPaid": "REPLACE_WITH_COLUMN_ID", "matchDollars": "REPLACE_WITH_COLUMN_ID", "matchedGiftDollars": "REPLACE_WITH_COLUMN_ID",
-    "newMatchingCompanies": "REPLACE_WITH_COLUMN_ID", "firstTimeMatchedDonors": "REPLACE_WITH_COLUMN_ID", "asOf": "REPLACE_WITH_COLUMN_ID"
+    "newMatchingCompanies": "REPLACE_WITH_COLUMN_ID", "firstTimeMatchedDonors": "REPLACE_WITH_COLUMN_ID", "asOf": "REPLACE_WITH_COLUMN_ID",
+    "dtdDataFrom": "REPLACE_WITH_COLUMN_ID"
   },
   "push": {
     "giftTypes": ["Donation", "Event Ticket", "Board Donations"],

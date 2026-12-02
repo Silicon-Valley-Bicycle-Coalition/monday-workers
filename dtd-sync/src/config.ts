@@ -32,7 +32,7 @@ export interface OutreachConfig {
 export interface DtdSyncConfig {
   /** The Monday account a webhook's JWT must name (src/mondayJwt.ts). */
   monday: { accountId: number };
-  dtd: { apiBase: string; campaign: string; publicKey: string; pullOverlapMinutes: number };
+  dtd: { campaign: string };
   boards: { donations: number; people: number; organizations: number; programSummary: number };
   donations: {
     amount: string; date: string; status: string; giftType: string; funraiseId: string;
@@ -45,6 +45,8 @@ export interface DtdSyncConfig {
     fiscalYear: string; screened: string; employerIdentified: string; eligible: string;
     submitted: string; matchesPaid: string; matchDollars: string; matchedGiftDollars: string;
     newMatchingCompanies: string; firstTimeMatchedDonors: string; asOf: string;
+    /** Date column for the earliest stored DTD record; null (key absent) writes nothing until the column exists. */
+    dtdDataFrom: string | null;
   };
   push: {
     giftTypes: string[]; excludeGiftTypes: string[]; receivedStatus: string; windowDays: number; keepUnconfirmedDays: number;
@@ -107,6 +109,13 @@ function columns<K extends string>(raw: unknown, path: string, keys: readonly K[
     out[key] = id;
   }
   return out;
+}
+
+/** A column added after the board was built: absent or null means not set up yet, a placeholder is still an error. */
+function optionalColumn(raw: unknown, key: string, path: string): string | null {
+  const v = object(raw, path)[key];
+  if (v === undefined || v === null) return null;
+  return columns(raw, path, [key])[key] ?? null;
 }
 
 function allowEmails(o: Record<string, unknown>): string[] | '*' | null {
@@ -257,10 +266,7 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
   return {
     monday: { accountId },
     dtd: {
-      apiBase: string(dtd, 'apiBase', 'dtd'),
       campaign: string(dtd, 'campaign', 'dtd'),
-      publicKey: string(dtd, 'publicKey', 'dtd'),
-      pullOverlapMinutes: positiveNumber(dtd, 'pullOverlapMinutes', 'dtd'),
     },
     boards: {
       donations: positiveNumber(boards, 'donations', 'boards'),
@@ -274,10 +280,13 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
       'matchesGift', 'matchPairing', 'sentToDtd',
     ] as const),
     people: columns(root.people, 'people', ['email', 'householdEmail', 'firstName', 'lastName', 'phone', 'dtdCompany'] as const),
-    programSummary: columns(root.programSummary, 'programSummary', [
-      'fiscalYear', 'screened', 'employerIdentified', 'eligible', 'submitted', 'matchesPaid', 'matchDollars',
-      'matchedGiftDollars', 'newMatchingCompanies', 'firstTimeMatchedDonors', 'asOf',
-    ] as const),
+    programSummary: {
+      ...columns(root.programSummary, 'programSummary', [
+        'fiscalYear', 'screened', 'employerIdentified', 'eligible', 'submitted', 'matchesPaid', 'matchDollars',
+        'matchedGiftDollars', 'newMatchingCompanies', 'firstTimeMatchedDonors', 'asOf',
+      ] as const),
+      dtdDataFrom: optionalColumn(root.programSummary, 'dtdDataFrom', 'programSummary'),
+    },
     push: {
       giftTypes: stringArray(push, 'giftTypes', 'push'),
       excludeGiftTypes: stringArray(push, 'excludeGiftTypes', 'push'),

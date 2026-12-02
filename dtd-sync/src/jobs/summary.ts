@@ -1,7 +1,7 @@
 import type { DtdSyncConfig } from '../config';
 import type { DtdMondayClient } from '../monday/client';
 import { sentPromptsForGiftDates } from '../db/prompts';
-import { recordsForFiscalYear } from '../db/records';
+import { earliestRecordDatetime, recordsForFiscalYear } from '../db/records';
 import { MATCHING_GIFT_TYPE } from '../pairing/pair';
 import { computePromptSummary, computeSummary, fiscalYearBounds, fiscalYearOf } from '../reporting/summary';
 
@@ -15,6 +15,11 @@ export async function runSummary(deps: SummaryDeps, now: Date): Promise<void> {
   const matchingDonations = (await monday.listDonationsOfTypeDatedSince(MATCHING_GIFT_TYPE, '2000-01-01')).filter(
     (i) => i.date !== null,
   );
+
+  // The oldest record in D1, so staff can see how far back the DTD figures reach. `{}` clears the
+  // date cell when nothing is stored.
+  const earliest = await earliestRecordDatetime(db);
+  const dtdDataFrom = earliest ? { date: earliest.slice(0, 10) } : {};
 
   const currentEnd = Number(fiscalYearOf(today).slice(2));
   for (const fy of [`FY${currentEnd}`, `FY${currentEnd - 1}`]) {
@@ -55,6 +60,7 @@ export async function runSummary(deps: SummaryDeps, now: Date): Promise<void> {
       [c.firstTimeMatchedDonors]: String(s.firstTimeMatchedDonors),
       ...prompts,
       [c.asOf]: { date: today },
+      ...(c.dtdDataFrom ? { [c.dtdDataFrom]: dtdDataFrom } : {}),
     });
     console.log(JSON.stringify({ job: 'summary', fiscalYear: fy, screened: s.screened, matchesPaid: s.matchesPaid }));
   }

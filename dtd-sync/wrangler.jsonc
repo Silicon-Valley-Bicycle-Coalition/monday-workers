@@ -47,15 +47,14 @@
   // The daily run walks Donations and People; CPU time excludes DTD/Monday/D1 I/O wait. Keep in
   // step with env.sandbox below.
   "limits": { "cpu_ms": 30000 },
-  // DTD takes its private key (DTD_PRIVATE_KEY) as the `key` query parameter, so every outbound
-  // DTD URL carries it. Keep observability to logs + Issues: don't enable request traces or a
-  // Logpush job that captures subrequest URLs, here or in env.sandbox.
+  // No DTD API calls and no DTD secret: staff upload DTD's export to the DTD Sync board by hand
+  // each week and the queue consumer applies it. Observability stays at logs + Issues.
   "observability": {
     "enabled": true,
     "issues": { "enabled": true }
   },
   // Monday access: the monday-auth broker's Staff sync app (SyncToken entrypoint), which owns
-  // the OAuth token and its refresh. DTD_PRIVATE_KEY is a Worker secret (wrangler secret put).
+  // the OAuth token and its refresh.
   "services": [{ "binding": "MONDAY_AUTH", "service": "svbc-monday-auth", "entrypoint": "SyncToken" }],
   // No send_email binding in production: the post-gift matching email (src/jobs/prompt.ts) is off
   // (config/svbc.json outreach is null), and an unused binding that could write to any address is
@@ -67,7 +66,6 @@
   // (config/sandbox.json, selected by the ENVIRONMENT var). Everything here is non-inheritable in
   // Wrangler and deliberately restated: the sandbox shares nothing with production. DTD has no
   // sandbox, so config/sandbox.json's push.allowEmails is the guard against reaching real donors.
-  // Secrets exist twice — set the sandbox copy with `wrangler secret put DTD_PRIVATE_KEY --env sandbox`.
   "env": {
     "sandbox": {
       "workers_dev": true,

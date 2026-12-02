@@ -1,6 +1,7 @@
 # dtd-sync
 
-**Status:** Built, sandbox not yet deployed (2026-11-03). Code and tests are complete; the operator
+**Status:** Reworked to a weekly manual CSV sync: the DTD API path (pull, push, the client and
+its key) is gone, and sections below that still describe it are historical until the docs pass. Built, sandbox not yet deployed (2026-11-03). Code and tests are complete; the operator
 steps under "Operator setup" (secret, D1 migrations, deploy, dry run) have not been run, and
 production ids in `config/svbc.json` are still `REPLACE_WITH_COLUMN_ID`.
 **Priority:** Post-migration, non-blocking. Donors who give outside Funraise get no matching-gift
@@ -34,10 +35,14 @@ This Worker:
 ## Data flow
 
 ```
+Cron 0 15 * * 1  (Mondays, UTC)
+  └─ weekly   the "DTD sync <date>" item on the DTD Sync board with the import CSV (jobs/weekly.ts);
+              staff upload DTD's export back to that item, and the queue consumer applies it
+              (jobs/applyRecords.ts) as below
+
 Cron 15 * * * *  (hourly, UTC)
   │
-  ├─ pull     DTD get_updated_donations(since watermark − overlap; first run: July 1 of the
-  │             previous fiscal year)
+  ├─ apply    (on export upload, not on this cron)  each record in DTD's export file
   │             → find the Donations item (Funraise ID, else Salesforce ID, else our own pushed id,
   │               which counts only if the push ledger shows we sent it;
   │               an item on another board doesn't count)
@@ -47,15 +52,9 @@ Cron 15 * * * *  (hourly, UTC)
   │           unmatched records, and records whose Monday write failed, are stored in D1 and
   │           retried next run (50 a run, oldest first, rotating), never created in Monday
   │
-  ├─ push     only when pull completed this run: Donations items that pass the send rules and
-  │           are not yet sent
-  │             → DTD register_donation (id `monday-<itemId>`)
-  │             → D1 `pushes` ledger first, then Donations → Sent to DTD
-  │
   └─ pairing  Matching Donation items with no link → Matches gift + Match pairing; then every
               linked Matching Donation (Staff included) → its gift's Match Status `Matched`
-              (runs even when DTD_PRIVATE_KEY is missing or pull failed; it only reads and
-              writes Monday)
+              (it only reads and writes Monday)
 
 Cron 0 10 * * *  (nightly, UTC)
   └─ summary  Matching Gift Program board: one row per fiscal year (current and previous),
@@ -166,19 +165,12 @@ Values seen in the all-time export (537 records, which reach back only to 2026-0
 
 | System | How | Notes |
 |---|---|---|
-| DTD | Base `https://doublethedonation.com/api/360matchpro/v1/` (`dtd.apiBase`). The private key is the Worker secret `DTD_PRIVATE_KEY`, sent as the `key` query parameter. | `register_donation` also carries the public key (`dtd.publicKey`, not a secret; the same one the member-portal employer-search widget uses). Never logged. |
+| DTD | None. No API calls and no DTD secret: staff upload DTD's export to the DTD Sync board by hand each week. | |
 | Monday | The `monday-auth` broker's Staff sync app, bound as `MONDAY_AUTH` (`SyncToken` entrypoint). | Same arrangement as the other Workers; no Monday secret here. |
-| D1 | `DB`: `dtd_records` (DTD records seen), `pushes` (sent ledger), `sync_state` (pull watermark). | Migrations `migrations/0001_create_tables.sql`, `0002_add_donor_email_hash.sql`. |
-
-Endpoints used: `get_updated_donations` (pull, capped at 100,000 per call), `register_donation`
-(push). DTD's docs label the custom API **Enterprise-only**; it worked on SVBC's **Standard** plan
-on 2026-11-03. Treat continued access as a risk and **confirm with DTD** that it is supported, not
-incidental.
+| D1 | `DB`: `dtd_records` (DTD records seen), `pushes` (sent ledger), `sync_state` (pairing review sweep). | Migrations `migrations/0001_create_tables.sql`, `0002_add_donor_email_hash.sql`. |
 
 **No endpoint updates a match stage, so "match paid" is not written back to DTD.** "Matched" in
 Monday comes from pairing a Matching Donation to its gift, not from DTD.
-
-If `DTD_PRIVATE_KEY` is not set, pull and push are skipped (logged) and pairing still runs.
 
 ## Monday targets and config
 
@@ -187,12 +179,11 @@ If `DTD_PRIVATE_KEY` is not set, pull and push are skipped (logged) and pairing 
 
 | Key | What it is |
 |---|---|
-| `dtd.apiBase`, `dtd.campaign`, `dtd.publicKey` | DTD endpoint, the campaign gifts are registered under (the sandbox uses `SVBC Sandbox Test`), the public key |
-| `dtd.pullOverlapMinutes` | Overlap added to the pull watermark so a late update is not missed (120) |
+| `dtd.campaign` | The DTD campaign name (the sandbox uses `SVBC Sandbox Test`) |
 | `boards.donations`, `people`, `organizations`, `programSummary` | Board ids |
 | `donations.*` | Existing columns it reads (amount, date, status, gift type, Funraise ID, Salesforce ID, Benevity Transaction ID, anonymous, donor, matched by) and the six it writes (below) |
 | `people.*` | Email, household email, phone, and the three it writes (below) |
-| `programSummary.*` | The Matching Gift Program columns |
+| `programSummary.*` | The Matching Gift Program columns, including `dtdDataFrom` (a date: the earliest stored DTD record, written nightly, empty while none are stored) |
 | `push.giftTypes`, `excludeGiftTypes`, `receivedStatus`, `windowDays` | Send rules |
 | `push.backfillFromISO` | Earliest gift date eligible, overriding the rolling window when earlier (see "Cutover backfill") |
 | `push.allowEmails` | `"*"` sends to any donor; an array sends only to those addresses; `null` sends nothing |
@@ -230,7 +221,7 @@ Gated by the fleet write switch (`dtd-sync:writes`, set with `scripts/flags.mjs`
 An unset flag reads as `off`, so a new deployment starts as a dry run.
 
 * `off`: **dry run.** Reads both systems and logs one line per would-be write. D1 writes are
-  dropped too, so a dry run never advances the watermark or records pushes.
+  dropped too, so a dry run never advances the review sweep or records exports.
 * `hold` or unknown: the run is skipped.
 
 ```sh
@@ -254,9 +245,9 @@ afterwards from DTD's Donations page.
 Not yet done; in order. Commands marked *(dtd-sync/)* run from the `dtd-sync/` directory, the
 rest from the repo root. Both crons are UTC: the hourly run is at :15 past each hour.
 
-1. Rotate the DTD private key (the old one was exposed in a working session on 2026-11-03).
-2. *(dtd-sync/)* `pnpm exec wrangler secret put DTD_PRIVATE_KEY --env sandbox` (and without `--env` for
-   production).
+1. No DTD secret is needed: the Worker makes no DTD API calls. (Delete any leftover DTD key secret
+   on the Worker, and rotate the key in DTD's dashboard.)
+2. Add the `dtdDataFrom` date column to the Program Summary board and paste its id into both config files.
 3. *(dtd-sync/)* `pnpm exec wrangler d1 migrations apply svbc-dtd-sync-sandbox --remote --env sandbox`
    (production: `pnpm exec wrangler d1 migrations apply svbc-dtd-sync --remote`).
 4. Add staff test addresses to `push.allowEmails` in `dtd-sync/config/sandbox.json` (while it is

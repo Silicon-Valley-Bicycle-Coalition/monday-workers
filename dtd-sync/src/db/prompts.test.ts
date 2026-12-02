@@ -4,7 +4,7 @@ import {
   claimPrompt, getPrompt, itemsKnownToDtd, markPromptFailed, markPromptSent, markPromptWritten, promptedDonors,
   promptRows, releasePrompt, sentPromptsForGiftDates, stuckPrompts, unwrittenPrompts,
 } from './prompts';
-import { recordPush, recordPushFailure } from './pushes';
+import { seedLegacyPush } from '../../test/legacyPushes';
 import { upsertRecord } from './records';
 
 const db = env.DB;
@@ -135,8 +135,8 @@ describe('batched lookups', () => {
       donationIdentifier: 'monday-2', mondayItemId: '2', source: null, status: null, matchingGiftStatus: null, employerStatus: null, companyId: null,
       companyName: null, matchedAmount: null, donationDatetime: null, updatedSeenAt: T0, unmatched: false, donorEmailHash: null, donationAmount: null,
     });
-    await recordPush(db, '200', 'monday-200', T0);
-    await recordPushFailure(db, '7', 'monday-7', 'nope');
+    await seedLegacyPush(db, '200', 'sent', T0);
+    await seedLegacyPush(db, '7', 'failed');
     expect([...(await itemsKnownToDtd(db, many))].sort()).toEqual(['2', '200']);
   });
 });

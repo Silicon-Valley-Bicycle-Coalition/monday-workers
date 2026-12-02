@@ -7,7 +7,7 @@ const PLACEHOLDER = 'REPLACE_WITH_COLUMN_ID';
 function validRaw(): Record<string, any> {
   return {
     monday: { accountId: 26331880 },
-    dtd: { apiBase: 'https://doublethedonation.com/api/360matchpro/v1/', campaign: 'Test', publicKey: 'test-public-key', pullOverlapMinutes: 120 },
+    dtd: { campaign: 'Test' },
     boards: { donations: 1, people: 2, organizations: 3, programSummary: 4 },
     donations: {
       amount: 'a', date: 'd', status: 's', giftType: 'gt', funraiseId: 'fi', salesforceId: 'si',
@@ -17,7 +17,7 @@ function validRaw(): Record<string, any> {
     people: { email: 'e', householdEmail: 'he', firstName: 'fn', lastName: 'ln', phone: 'p', dtdCompany: 'cn' },
     programSummary: {
       fiscalYear: 'fy', screened: 'sc', employerIdentified: 'ei', eligible: 'el', submitted: 'su', matchesPaid: 'mp',
-      matchDollars: 'md', matchedGiftDollars: 'mgd', newMatchingCompanies: 'nmc', firstTimeMatchedDonors: 'ftd', asOf: 'ao',
+      matchDollars: 'md', matchedGiftDollars: 'mgd', newMatchingCompanies: 'nmc', firstTimeMatchedDonors: 'ftd', asOf: 'ao', dtdDataFrom: 'dd',
     },
     push: {
       giftTypes: ['Donation', 'Event Ticket'], excludeGiftTypes: ['Matching Donation'], receivedStatus: 'Received',
@@ -73,10 +73,19 @@ describe('validateConfig', () => {
     expect(() => validateConfig(raw)).toThrow(/ownerUserId/);
   });
 
-  it('requires dtd.publicKey', () => {
+  it('dtdDataFrom is optional, but a placeholder is rejected', () => {
     const raw = validRaw();
-    delete raw.dtd.publicKey;
-    expect(() => validateConfig(raw)).toThrow(/dtd\.publicKey/);
+    expect(validateConfig(raw).programSummary.dtdDataFrom).toBe('dd');
+    delete raw.programSummary.dtdDataFrom;
+    expect(validateConfig(raw).programSummary.dtdDataFrom).toBeNull();
+    raw.programSummary.dtdDataFrom = 'REPLACE_WITH_COLUMN_ID';
+    expect(() => validateConfig(raw)).toThrow(/programSummary\.dtdDataFrom/);
+  });
+
+  it('requires dtd.campaign', () => {
+    const raw = validRaw();
+    delete raw.dtd.campaign;
+    expect(() => validateConfig(raw)).toThrow(/dtd\.campaign/);
   });
 
   it('rejects push.allowEmails missing', () => {

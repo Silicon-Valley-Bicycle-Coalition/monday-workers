@@ -1,10 +1,7 @@
 {
   "monday": { "accountId": 26331880 },
   "dtd": {
-    "apiBase": "https://doublethedonation.com/api/360matchpro/v1/",
-    "campaign": "SVBC Sandbox Test",
-    "publicKey": "mw47OxaEInD5J4MD",
-    "pullOverlapMinutes": 120
+    "campaign": "SVBC Sandbox Test"
   },
   "boards": {
     "donations": 18437342657,

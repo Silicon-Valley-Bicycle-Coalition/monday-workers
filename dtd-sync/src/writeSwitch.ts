@@ -1,19 +1,15 @@
-// dtd-sync's side of the write switch (src/flags.ts): the dry-run versions of the three things the
-// jobs write to. A dry run reads DTD, Monday and D1 exactly as a live run does; only the writes are
+// dtd-sync's side of the write switch (src/flags.ts): the dry-run versions of the things the
+// jobs write to. A dry run reads Monday and D1 exactly as a live run does; only the writes are
 // swapped for a skip line (logSkip) here.
 //
 //   Monday  - updateDonation / updatePerson / upsertProgramSummary (recordingProxy)
-//   DTD     - registerDonation (recordingProxy)
 //   Email   - send (dryRunEmail; prompt doesn't reach it in a dry run, this is the second lock)
 //   D1      - every statement that isn't a SELECT (dryRunDb)
 //
-// A dry run never advances the watermark or records pushes, so each dry-run hour re-reads the same window.
+// A dry run never advances the review sweep or records exports, so each dry-run hour re-reads the same window.
 import { logSkip, recordingProxy, type SkipContext } from './flags';
-import type { DtdClient } from './dtd/client';
 import type { DtdMondayClient } from './monday/client';
 import type { SyncBoardClient } from './monday/syncBoard';
-
-export type DryRunnableDtd = Pick<DtdClient, 'getUpdatedDonations' | 'registerDonation'>;
 
 const noop = async (): Promise<void> => undefined;
 
@@ -24,10 +20,6 @@ export function dryRunMonday(monday: DtdMondayClient, ctx: SkipContext): DtdMond
 /** The DTD Sync board with its status and note writes logged instead of made (the export consumer). */
 export function dryRunBoard(board: SyncBoardClient, ctx: SkipContext): SyncBoardClient {
   return recordingProxy(board, 'Monday', { setStatus: noop, postUpdate: noop }, ctx);
-}
-
-export function dryRunDtd(dtd: DryRunnableDtd, ctx: SkipContext): DryRunnableDtd {
-  return recordingProxy(dtd, 'DTD', { registerDonation: noop }, ctx);
 }
 
 /** Sends nothing and logs no argument: the message is a donor's address and a letter to them. */
