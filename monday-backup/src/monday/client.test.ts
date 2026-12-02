@@ -584,10 +584,67 @@ describe('HttpMondayClient retry/backoff (issue #29)', () => {
     });
 
     it('does not shrink on an ordinary error', async () => {
-      const fetchMock = mockFetchSequence([{ errors: [{ message: 'Field x does not exist' }] }]);
+      // The single-attempt try at 500 hands the error to the full transport, still at 500, which
+      // throws it straight away.
+      const fetchMock = mockFetchSequence([{ errors: [{ message: 'Field x does not exist' }] }, { errors: [{ message: 'Field x does not exist' }] }]);
       const client = new HttpMondayClient('https://api.monday.com/v2', 'token-123');
       await expect(client.getBoardSchema('7')).rejects.toThrow(/does not exist/);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls.map((_, n) => bodyOf(fetchMock, n).variables.limit)).toEqual([500, 500]);
+    });
+
+    it('retries a rate limit at the same size rather than shrinking for it', async () => {
+      const budget = {
+        errors: [{ message: 'Complexity budget exhausted, query cost 30001 budget remaining 1 out of 1000000', extensions: { code: 'ComplexityException', retry_in_seconds: 1 } }],
+      };
+      const fetchMock = mockFetchSequence([budget, budget, head(null)]);
+      const client = new HttpMondayClient('https://api.monday.com/v2', 'token-123', { sleepFn: async () => {} });
+      await client.getBoardSchema('7');
+      expect(fetchMock.mock.calls.map((_, n) => bodyOf(fetchMock, n).variables.limit)).toEqual([500, 500, 500]);
+    });
+
+    // 2026-11-20 on: a 500-item Organizations page spent all five 60 s attempts before halving, so the
+    // board took 25 minutes to reach the 50 floor and ran out of its step's budget. Above the floor a
+    // timeout now halves at once; only the floor gets the full retries.
+    describe('a timeout', () => {
+      const timeout = () => Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+      const fetchAnswering = (answers: unknown[]) => {
+        const fetchMock = vi.fn();
+        for (const a of answers) {
+          if (a instanceof Error) fetchMock.mockRejectedValueOnce(a);
+          else fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => a });
+        }
+        vi.stubGlobal('fetch', fetchMock);
+        return fetchMock;
+      };
+      const limits = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls.map((_, n) => bodyOf(fetchMock, n).variables.limit);
+      const client = () => new HttpMondayClient('https://api.monday.com/v2', 'token-123', { sleepFn: async () => {} });
+
+      it('halves the page after the first timeout instead of retrying it', async () => {
+        const fetchMock = fetchAnswering([timeout(), head(null)]);
+        await client().getBoardSchema('7');
+        expect(limits(fetchMock)).toEqual([500, 250]);
+      });
+
+      it('halves a later page the same way, on the same cursor', async () => {
+        const fetchMock = fetchAnswering([head('c1'), timeout(), { data: { next_items_page: { cursor: null, items: [rawItem('i2')] } } }]);
+        const c = client();
+        await c.getBoardSchema('7');
+        for await (const _ of c.boardItemPages('7'));
+        expect(bodyOf(fetchMock, 1).variables).toEqual({ cursor: 'c1', limit: 500 });
+        expect(bodyOf(fetchMock, 2).variables).toEqual({ cursor: 'c1', limit: 250 });
+      });
+
+      it('still retries at the 50 floor, where there is no smaller page to try', async () => {
+        const fetchMock = fetchAnswering([timeout(), timeout(), timeout(), timeout(), timeout(), timeout(), head(null)]);
+        await client().getBoardSchema('7');
+        expect(limits(fetchMock)).toEqual([500, 250, 125, 62, 50, 50, 50]);
+      });
+
+      it('gives up at the floor after the full attempts', async () => {
+        const fetchMock = fetchAnswering(Array.from({ length: 9 }, timeout));
+        await expect(client().getBoardSchema('7')).rejects.toThrow(/exhausted 5 attempts — last error: request timed out/);
+        expect(limits(fetchMock)).toEqual([500, 250, 125, 62, 50, 50, 50, 50, 50]);
+      });
     });
   });
 
