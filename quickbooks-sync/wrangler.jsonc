@@ -7,6 +7,9 @@
   "vars": { "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-08-01",
+  // Production is not deployed: it waits on Deanna's sign-off (README, "Status"). No public
+  // workers.dev hostname if it is deployed by mistake; the sandbox turns it back on below.
+  "workers_dev": false,
   "preview_urls": false,
   "upload_source_maps": true,
   // Secrets (set with `wrangler secret put <NAME>`, never committed):
@@ -99,6 +102,8 @@
   // access comes from the MONDAY_AUTH binding, not a MONDAY_API_TOKEN secret.
   "env": {
     "sandbox": {
+      // Monday and QuickBooks webhooks reach the sandbox at its workers.dev hostname (no routes).
+      "workers_dev": true,
       "preview_urls": false,
       "vars": { "ENVIRONMENT": "sandbox", "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
       // Same purge as production (the split test asserts they match).

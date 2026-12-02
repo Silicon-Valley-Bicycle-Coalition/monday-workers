@@ -7,7 +7,7 @@
     "test": "vitest run",
     "dev": "wrangler dev",
     "dev:sandbox": "wrangler dev --env sandbox",
-    "deploy": "wrangler deploy",
+    "deploy": "echo \"quickbooks-sync production waits on Deanna's sign-off: see README.md, Status\" >&2 && exit 1",
     "deploy:sandbox": "wrangler deploy --env sandbox",
     "typecheck": "wrangler types --include-runtime=false && tsc --noEmit"
   },
