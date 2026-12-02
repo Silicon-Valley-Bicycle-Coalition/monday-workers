@@ -82,8 +82,10 @@ export const SYNC_BOARD_COLUMN_SPECS = [
 ];
 
 // The labels of `spec` that the existing column lacks, so a Status column a new board came with
-// (Monday's default labels) is caught instead of being treated as done.
+// (Monday's default labels) is caught instead of being treated as done. In a plan the board is
+// not created yet, so its Status is plan-first's stand-in, not JSON: nothing to check until --apply.
 export function missingStatusLabels(settingsStr, labels) {
+  if (typeof settingsStr !== 'string') return [];
   const have = new Set(Object.values(JSON.parse(settingsStr).labels ?? {}));
   return labels.filter((l) => !have.has(l));
 }

@@ -62,6 +62,12 @@ test('missingStatusLabels names the labels a board default Status column lacks',
   assert.deepEqual(missingStatusLabels(ours, SYNC_STATUS_LABELS), []);
 });
 
+test('missingStatusLabels skips a board the plan has not created yet', () => {
+  // planFirst stands in for a skipped create_board with a proxy that is not a string.
+  const standIn = new Proxy(function () {}, { get: () => standIn });
+  assert.deepEqual(missingStatusLabels(standIn, SYNC_STATUS_LABELS), []);
+});
+
 test('planColumns matches by bare title, ignoring lock markers', () => {
   const specs = donationColumnSpecs(STATUS_LABELS);
   const { have, missing } = planColumns(specs, [
