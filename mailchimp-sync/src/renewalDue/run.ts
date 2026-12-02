@@ -16,6 +16,8 @@ export interface RenewalDueDeps {
   fetchFn: typeof fetch;
   apiKey: string;
   now?: () => Date;
+  // First wait before a member page is read again (doubles each try); tests pass 0.
+  readRetryDelayMs?: number;
 }
 
 export interface RenewalDueSummary {
@@ -31,6 +33,14 @@ export interface RenewalDueSummary {
 
 const PAGE = 1000;
 const REQUEST_TIMEOUT_MS = 20_000;
+// The read is some 36 pages and one bad page costs the whole day (production, 2026-12-01: a single
+// timeout, nothing tagged), so each page is tried this many times. Only for what another try can
+// change: a timeout or network error, 429, 5xx.
+const READ_ATTEMPTS = 3;
+const READ_RETRY_DELAY_MS = 1000;
+
+// Marks a failed page read that trying again won't change (a 4xx other than 429).
+class PermanentReadError extends Error {}
 // A normal day adds and removes a handful; this bounds a first run or a bad date import. The rest
 // is picked up the next day.
 export const RENEWAL_DUE_MAX_CHANGES = 1000;
@@ -44,12 +54,26 @@ async function readMembers(deps: RenewalDueDeps, untilField: string): Promise<Re
   let total: number | null = null;
   for (let offset = 0; total === null || offset < total; offset += PAGE) {
     const params = new URLSearchParams({ count: String(PAGE), offset: String(offset), fields });
-    const res = await deps.fetchFn(`${apiBaseUrl}/lists/${audienceId}/members?${params}`, {
-      headers: { Authorization: auth },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!res.ok) throw new Error(`list members: HTTP ${res.status} at offset ${offset}`);
-    const page = (await res.json()) as { total_items: number; members: RenewalMember[] };
+    const readPage = async () => {
+      const res = await deps.fetchFn(`${apiBaseUrl}/lists/${audienceId}/members?${params}`, {
+        headers: { Authorization: auth },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        const message = `list members: HTTP ${res.status} at offset ${offset}`;
+        throw res.status === 429 || res.status >= 500 ? new Error(message) : new PermanentReadError(message);
+      }
+      return (await res.json()) as { total_items: number; members: RenewalMember[] };
+    };
+    let page: { total_items: number; members: RenewalMember[] } | undefined;
+    for (let attempt = 1; page === undefined; attempt += 1) {
+      try {
+        page = await readPage();
+      } catch (err) {
+        if (err instanceof PermanentReadError || attempt >= READ_ATTEMPTS) throw err;
+        await new Promise((resolve) => setTimeout(resolve, (deps.readRetryDelayMs ?? READ_RETRY_DELAY_MS) * 2 ** (attempt - 1)));
+      }
+    }
     // Offset paging shifts if a member is added or archived mid-read; a member skipped would keep
     // or miss the tag for a day, so start over tomorrow instead.
     if (total !== null && page.total_items !== total) throw new Error(`audience changed while paging (${total} → ${page.total_items})`);

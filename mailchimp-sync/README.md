@@ -876,7 +876,9 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
 * **The `renewal-due` tag** (`mailchimp.renewalDue`, `src/renewalDue/`): the daily cron
   (`0 15 * * *`) tags every member tagged `active-member` whose Member Until is today or within
   `daysBefore` (28) days, in Pacific time, and untags everyone else who has it: renewed (the date
-  moved out), lapsed or past. Mailchimp's own date trigger can't do this: it repeats every year on
+  moved out), lapsed or past. It reads the whole audience a page at a time and tries a page up to
+  three times after a timeout, 429 or 5xx; a read that still fails writes nothing that day and the
+  next day's run catches up. Mailchimp's own date trigger can't do this: it repeats every year on
   the field's month and day, and segments can't test a future date, so a Recurring-date Journey
   would remind members whose term runs past a year (148 of 801 on 2026-11-17) a year early, and
   lapsed members on every old anniversary. Start the renewal Journey on **Tag added:
