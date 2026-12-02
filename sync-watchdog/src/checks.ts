@@ -1,4 +1,4 @@
-// The four checks. Each returns one result per subject; an error reading a subject's state makes
+// The checks (cron, write switch, heartbeat, queue, domains). Each returns one result per subject; an error reading a subject's state makes
 // that subject 'check-failed' (logged by src/run.ts, state left alone), never healthy.
 
 import type { CloudflareApi, CronRun } from './cloudflare';

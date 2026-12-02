@@ -162,6 +162,9 @@ export function validateConfig(raw: unknown): WatchdogConfig {
         fail('each heartbeat needs a subject and a key');
       }
       if (!positive(h.maxAgeHours)) fail(`heartbeat ${h.subject}: maxAgeHours must be a positive number`);
+      // A Worker that isn't live can't write its key, so its heartbeat would page falsely.
+      const worker = h.subject.split(':')[0]!;
+      if (worker in (raw.notLive as Json)) fail(`heartbeat ${h.subject}: ${worker} is in notLive; add the heartbeat when it moves to watched`);
     }
   }
   return raw as unknown as WatchdogConfig;
