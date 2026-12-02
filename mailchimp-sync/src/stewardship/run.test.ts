@@ -6,6 +6,7 @@ import {
   unsubscribeEntry,
 } from './run';
 import { stewardshipCopy } from './copy';
+import { addressHash } from './addressHash';
 import { recordUnsubscribe } from '../db/stewardshipUnsubscribes';
 import type { StewardshipPerson, StewardshipWrite } from './plan';
 import type { StewardshipConfig } from '../types';
@@ -122,6 +123,16 @@ beforeEach(async () => {
 });
 
 describe('runStewardship', () => {
+  it("keeps the provider's message id and a fingerprint of the address with each send, never the address", async () => {
+    const email = { send: vi.fn(async (m: EmailMessageBuilder) => ({ messageId: `msg-${String(m.to)}` })) };
+    await runStewardship(gate('on'), deps(monday(), { email }));
+    const kept = (await env.DB.prepare('SELECT item_id, message_id, address_hash FROM stewardship_sends ORDER BY item_id').all<{ item_id: string; message_id: string; address_hash: string }>()).results;
+    expect(kept.map((r) => [r.item_id, r.message_id])).toEqual([['1', 'msg-due@x.org'], ['4', 'msg-new@x.org']]);
+    expect(kept[0]!.address_hash).toBe(await addressHash('secret', 'due@x.org'));
+    expect(kept[1]!.address_hash).toBe(await addressHash('secret', 'NEW@x.org '));
+    expect(JSON.stringify(kept.map((r) => r.address_hash))).not.toContain('@');
+  });
+
   it('claims, sends once, records, labels and logs each planned email, and clears without D1', async () => {
     const m = monday();
     const email = binding();

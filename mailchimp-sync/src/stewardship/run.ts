@@ -46,6 +46,7 @@ import { classifySendError, sendErrorCode } from '../email/sendErrors';
 import { errorText } from '../logSafe';
 import { sandboxEmailBinding } from '../email/sandboxBinding';
 import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
+import { addressHash } from './addressHash';
 import { claimSend, MAX_SEND_ATTEMPTS, markFailed, markRenewed, markUndeliverable, markSent, markWritten, releaseClaim, stuckSends, unwrittenSends, welcomeClaims, type SendKey } from '../db/stewardshipSends';
 import { advanceLastGoodDay, readLastGoodDay } from '../db/stewardshipState';
 import { markUnsubscribeApplied, markUnsubscribeLogged, openUnsubscribes, unappliedUnsubscribeItems, type UnsubscribeRow } from '../db/stewardshipUnsubscribes';
@@ -566,7 +567,10 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     const copyVersion = stewardshipCopy(stage).version;
     let rendered: ReturnType<typeof renderStewardshipEmail>;
     let url: string;
+    // What a later bounce is matched to this send by (bounces.ts): the address is never kept.
+    let sentToHash: string;
     try {
+      sentToHash = await addressHash(deps.unsubscribeSecret, write.email);
       // `url` is the List-Unsubscribe header's: always the unsubscribe page, which takes a mail
       // app's one-click POST. The footer link goes to the portal's email settings once configured.
       const token = await unsubscribeToken(deps.unsubscribeSecret, write.itemId);
@@ -582,8 +586,9 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
       continue;
     }
 
+    let messageId: string | null;
     try {
-      await sendStewardshipEmail(deps.email, settings.email, write.email, rendered, url);
+      messageId = await sendStewardshipEmail(deps.email, settings.email, write.email, rendered, url);
     } catch (err) {
       const kind = classifySendError(err);
       const error = sendErrorCode(err) ?? errName(err);
@@ -629,7 +634,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
     countLate(write);
     log('stewardship-sent', { itemId: write.itemId, stage });
     try {
-      await markSent(deps.db, key, sentAt, copyVersion);
+      await markSent(deps.db, key, sentAt, copyVersion, { messageId, addressHash: sentToHash });
     } catch (err) {
       // Sent but still pending: reported stuck later, never resent. D1 is failing, so stop.
       logError('stewardship-record-failed', { itemId: write.itemId, stage, error: errName(err) });
