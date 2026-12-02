@@ -108,9 +108,10 @@ bodies as length only). See [Operations](../07-operations.md).
 | Operator route 401 | Wrong or missing bearer secret | Use the current `DIGESTS_SECRET` |
 | Operator route 503 | Switch is `hold` or unreadable | Set writes `on` |
 
-The sandbox mailbox accepts mail: a test email to it, sent with `wrangler email sending send`, arrived
-on 2026-11-24. Sandbox sends from this Worker were rejected on 2026-10-26; a digest send hasn't been
-retried as part of #45.
+The sandbox mailbox accepts mail: a digest sent through the sandbox operator route arrived there on
+2026-12-01 (#45). Sandbox sends from this Worker were rejected on 2026-10-26, before the mailbox was
+fixed. The sandbox `DIGESTS_SECRET` is in the operator keychain's `sandbox` environment
+(`scripts/keychain-env.mjs run --env sandbox -- …`).
 
 Production's `EMAIL` binding has no platform destination allowlist, because that would list staff
 addresses in the repo. `recipientDomains` is the guard; don't remove it.
