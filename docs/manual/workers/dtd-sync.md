@@ -113,6 +113,10 @@ There is no DTD secret. (The old `DTD_PRIVATE_KEY` was exposed on 2026-11-03; de
 copy from the Worker and rotate the key in DTD's dashboard.) No Monday secret: access comes from the
 broker.
 
+**Decided 2026-12-02 (David): email mode, no DTD API.** DTD's API needs a paid add-on (about $5k a year, offered at half that), SVBC isn't renewing DTD after July 2028, and the manual CSV export covers DTD's own records meanwhile. So `dtd-sync` runs with `outreach.mode: "email"` and no `DTD_PRIVATE_KEY`: it pairs matches and emails non-Funraise donors itself, and never calls DTD. Leave `DTD_PRIVATE_KEY` unset; the key exposed on 2026-11-03 still needs rotating in DTD only
+if DTD mode is ever revived. Before the first deploy: the email-mode sign-offs in the Worker README,
+"Post-gift email (off)".
+
 **Before the first deploy:** create the queues, apply D1 migrations `0005` and `0006`, set the secret
 and fill the config ids. `.github/workers.json` has a `sandbox` entry only, so a merge to `main`
 deploys the sandbox; the sandbox deploy fails without its queues (create them before merging) and

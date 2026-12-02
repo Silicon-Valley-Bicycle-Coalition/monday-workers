@@ -207,6 +207,8 @@ Values seen in the all-time export (537 records, which reach back only to 2026-0
 | Queues | `svbc-dtd-sync-exports` and its `-dlq` (`-sandbox` suffix in the sandbox). | The consumer retries with the fleet's outage policy (about four days); the DLQ consumer only logs. |
 | D1 | `DB`: `dtd_records` (rows not yet resolved to a gift), `pushes` (the export ledger), `uploads` (one row per accepted file), `sync_state` (pairing review sweep), `prompts` (post-gift email). | Migrations `0001` to `0006`; `0005_manual_ledger.sql` and `0006_uploads.sql` are the weekly sync's. |
 
+**Decided 2026-12-02 (David): email mode, no DTD API.** DTD's API needs a paid add-on (about $5k a year, offered at half that), SVBC isn't renewing DTD after July 2028, and the manual CSV export covers DTD's own records meanwhile. So `dtd-sync` runs with `outreach.mode: "email"` and no `DTD_PRIVATE_KEY`: it pairs matches and emails non-Funraise donors itself, and never calls DTD.
+
 **No endpoint updates a match stage, so "match paid" is not written back to DTD.** "Matched" in
 Monday comes from pairing a Matching Donation to its gift, not from DTD.
 
@@ -491,6 +493,7 @@ browser check under the CSP (watch for blocked inline styles in the widget's sha
 
 ## Open questions
 
+* ~~Confirm with DTD that API access on the Standard plan is supported.~~ Answered: it needs a paid add-on; email mode instead (2026-12-02).
 * Whether Gift Types beyond Donation, Event Ticket and Board Donations should be sent (default: no).
 * Whether the weekly routine is worth a paid DTD upgrade later (the API is the only way to drop the two
   file moves); not planned.
