@@ -313,7 +313,10 @@ to use the donor's Employer Name first.
    that have matched gifts. Staff pick which to include and fill in each URL and deadline.
 5. *(dtd-sync/)* Apply migration `0004_create_prompts.sql`.
 6. Set `outreach`, sandbox first, with one staff address in `push.allowEmails`, and
-   `push.backfillFromISO` `null` (otherwise it widens the 30 days for this email too):
+   `push.backfillFromISO` `null` (otherwise it widens the 30 days for this email too). For
+   production, add `"send_email": [{ "name": "EMAIL" }]` back to the top level of `wrangler.jsonc` in
+   the same change: production carries no email binding while outreach is off, and
+   `config/split.test.ts` fails if the two disagree:
 
    ```json
    "outreach": {
