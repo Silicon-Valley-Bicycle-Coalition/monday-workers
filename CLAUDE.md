@@ -36,9 +36,12 @@ when a Worker directory isn't listed). `ci-ok` and `checks` are the required che
   `wrangler.json` or `wrangler.toml`, which Wrangler would read first or instead; every workflow
   `wrangler deploy` passes `-c`; a workflow job that reads `CLOUDFLARE_API_TOKEN` restores no
   dependency cache, so its `setup-node` step sets `package-manager-cache: false`).
-- `.github/CODEOWNERS` gives a second account (`dwk-svbc`) the review on what decides a deploy:
-  `.github/`, `scripts/`, `.githooks/`, every Wrangler config, and every `package.json`,
-  `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `.npmrc`. A dependency change, Dependabot's included, waits for it.
+- `.github/CODEOWNERS` gives `davidwkeith` the review on what decides a deploy: `.github/`,
+  `scripts/`, `.githooks/`, every Wrangler config, and every `package.json`, `pnpm-lock.yaml`,
+  `pnpm-workspace.yaml` and `.npmrc`. A dependency change, Dependabot's included, waits for it.
+  Since 2026-12-02 there is one maintainer account (the second, `dwk-svbc`, was folded in), so
+  the maintainer's own PRs on those paths merge through the `main` ruleset's pull-request bypass
+  for org admins; never use it on someone else's PR without reviewing it.
 - Operator tools, not CI checks: `keychain-env.mjs` (operator secrets in a locked macOS keychain
   of their own instead of plaintext `.env.*` files; `run --env <name> -- <cmd>` asks for its
   password each time; never try to unlock it or read the user's `.env.*` files for them), `flags.mjs`, `mark-read-only-columns.mjs`,
