@@ -3,6 +3,7 @@ import type { CodeFailureStore } from '../db/codeFailures';
 import { sha256Hex } from '../crypto/hash';
 import { secretsMatch } from '../crypto/secretsMatch';
 import { errorText } from '../logSafe';
+import { clientHash } from '../db/loginAttempts';
 import { startSession, type StartSessionDeps } from './session';
 
 // Tries one request's code may take, right or wrong.
@@ -14,6 +15,8 @@ const NO_CODE = 'no-code';
 export interface VerifyCodeDeps extends StartSessionDeps {
   tokenStore: MagicLinkTokenStore;
   codeFailureStore: CodeFailureStore;
+  // Wrong codes allowed per address from one client, and from all clients, per rolling 24 hours.
+  codeFailuresPerClientDaily: number;
   codeFailuresPerAddressDaily: number;
   // Wrong codes across all addresses in an hour that log an alert (rateLimit.codeFailuresGlobalHourlyAlert).
   codeFailuresGlobalHourlyAlert: number;
@@ -21,7 +24,8 @@ export interface VerifyCodeDeps extends StartSessionDeps {
 
 // requestId is the raw id the sign-in form carried; null for anything that isn't a live, matching
 // code (the caller shows one generic error either way).
-export async function verifyCode(requestId: string, code: string, deps: VerifyCodeDeps): Promise<string | null> {
+// client is the caller's rate-limit key (clientIpKey: an IPv4 address or IPv6 /64).
+export async function verifyCode(requestId: string, code: string, client: string, deps: VerifyCodeDeps): Promise<string | null> {
   const now = deps.now();
   const nowISO = now.toISOString();
   const requestHash = await sha256Hex(requestId);
@@ -33,11 +37,13 @@ export async function verifyCode(requestId: string, code: string, deps: VerifyCo
   const since = new Date(now.getTime() - 24 * 3_600_000).toISOString();
   const attempt = await deps.tokenStore.takeCodeAttempt(requestHash, nowISO, MAX_CODE_ATTEMPTS, {
     sinceISO: since,
-    max: deps.codeFailuresPerAddressDaily,
+    clientHash: await clientHash(client),
+    perClient: deps.codeFailuresPerClientDaily,
+    perAddress: deps.codeFailuresPerAddressDaily,
   });
   const presented = await sha256Hex(`${requestId}:${code}`);
-  // With no row, or the address's failure budget spent, compare against a value no hash can equal:
-  // the real code is never checked, but the work matches a checked one.
+  // With no row, or a failure budget spent, compare against a value no hash can equal: the real
+  // code is never checked, but the work matches a checked one.
   const usable = attempt !== null && attempt.failureSlot !== null;
   const matched = await secretsMatch(presented, usable ? attempt.codeHash : NO_CODE);
   if (!usable || !matched) {

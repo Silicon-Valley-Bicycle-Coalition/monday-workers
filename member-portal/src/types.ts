@@ -298,17 +298,25 @@ export interface Config {
     emailSessionTtlHours: number;
     portalBaseUrl: string;
   };
-  // Per-address login-email limits (issue GL#62), on top of the per-IP limiter. Only requests these
-  // let through are recorded in login_attempts, so a denied request never extends a lockout.
+  // Login-email limits (issue GL#62), on top of the per-IP limiter. The first four count per address
+  // and client (an IPv4 address or IPv6 /64), so one client can't use up a donor's sign-in; the
+  // per-address ceiling caps all clients together. Only requests these let through are recorded
+  // in login_attempts, so a denied request never extends a lockout.
   rateLimit: {
-    // Minimum gap between two login emails to one address.
+    // Minimum gap between two login emails to one address from one client.
     emailCooldownSeconds: number;
     emailWindowSeconds: number;
-    // Login emails allowed per address per emailWindowSeconds.
+    // Login emails allowed per address and client per emailWindowSeconds.
     emailMaxAttempts: number;
-    // Login emails allowed per address per rolling 24 hours.
+    // Login emails allowed per address and client per rolling 24 hours.
     emailDailyMax: number;
-    // Wrong sign-in codes allowed per address per rolling 24 hours.
+    // Login emails allowed per address across all clients per rolling 24 hours (at least
+    // emailDailyMax). With 5 tries per code it also bounds guesses against one address's codes.
+    emailDailyMaxPerAddress: number;
+    // Wrong sign-in codes allowed per address from one client, and from all clients together, per
+    // rolling 24 hours. Each code also has 5 tries. The per-client cap keeps a guesser from using up
+    // the donor's tries; the per-address ceiling (at least the per-client cap) bounds the guessing.
+    codeFailuresPerClientDaily: number;
     codeFailuresPerAddressDaily: number;
     // Wrong sign-in codes across all addresses in a rolling hour that log an alert (verifyCode).
     codeFailuresGlobalHourlyAlert: number;

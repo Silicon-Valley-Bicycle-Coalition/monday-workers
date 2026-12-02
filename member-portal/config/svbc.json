@@ -59,7 +59,9 @@
     "emailWindowSeconds": 900,
     "emailMaxAttempts": 5,
     "emailDailyMax": 10,
-    "codeFailuresPerAddressDaily": 10,
+    "emailDailyMaxPerAddress": 25,
+    "codeFailuresPerClientDaily": 10,
+    "codeFailuresPerAddressDaily": 50,
     "codeFailuresGlobalHourlyAlert": 50,
     "attemptRetentionHours": 24
   },
