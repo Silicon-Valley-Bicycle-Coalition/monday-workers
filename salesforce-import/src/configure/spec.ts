@@ -606,13 +606,8 @@ export const BOARD_SPECS: Record<string, BoardSpec> = {
         groupBy: { columnTitle: 'Event' }, sort: [{ columnTitle: 'Class Date' }] },
       { name: 'Volunteers', tag: 'Report', columns: ['Event', 'Attendee', 'Attendee Name', 'Attendance'],
         filter: { rules: [{ columnTitle: 'Role', operator: 'any_of', labelValues: ['Volunteer'] }] } },
-      // Quarterly active-volunteer count (svbc-monday-migration#22). Class Date is written by eventbrite-sync only, so
-      // migrated history and Funraise tickets are missing from this view.
-      { name: 'Volunteers, last 12 months', tag: 'Report', columns: ['Event', 'Attendee', 'Attendee Name', 'Class Date', 'Attendance'],
-        filter: { rules: [{ columnTitle: 'Role', operator: 'any_of', labelValues: ['Volunteer'] },
-          { columnTitle: 'Attendance', operator: 'any_of', labelValues: ['Attended'] },
-          { columnTitle: 'Class Date', operator: 'within_the_last', compareValue: ['MONTHS', 12] }] },
-        sort: [{ columnTitle: 'Class Date', direction: 'desc' }] },
+      // No "Volunteers, last 12 months" view here: volunteer sign-ups moved to the Volunteers board on 2026-11-13, and
+      // the quarterly active-volunteer count uses its Completed by event view (monday-migration#4).
       { name: 'Attended', tag: 'Reference', columns: ['Event', 'Attendee', 'Attendee Name', 'First Name', 'Attendee Email', 'Role'],
         filter: { rules: [{ columnTitle: 'Attendance', operator: 'any_of', labelValues: ['Attended'] }] } },
       { name: 'Unlinked attendees', tag: 'Worklist', columns: ['Attendee Name', 'Attendee Email', 'Event'],
