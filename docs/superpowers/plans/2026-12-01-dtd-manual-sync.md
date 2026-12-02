@@ -84,7 +84,7 @@ git add dtd-sync/README.md && git commit -m "docs(dtd-sync): record DTD import a
   - `selectOutbound(deps: { monday: DtdMondayClient; db: D1Database; config: DtdSyncConfig }, now: Date): Promise<OutboundRow[]>`
   - `toDtdImportCsv(rows: OutboundRow[], campaign: string): string`
 
-- [ ] **Step 1: Failing tests:**
+- [ ] **Step 1: Failing tests** (header row is exactly `Campaign,Identifier,Donation Amount,Email,Phone,First Name,Last Name,Company,Timestamp`, recorded in `dtd-sync/README.md` "DTD file formats"):
   - `selects eligible gifts in the 45-day window that are not confirmed` (confirmed excluded, unconfirmed included, Funraise ID excluded, Matching Donation excluded).
   - `keeps an unconfirmed gift older than 45 days until 90 days past its gift date`, then drops it.
   - `uses personal email, else household email`.
@@ -104,7 +104,7 @@ git add dtd-sync/README.md && git commit -m "docs(dtd-sync): record DTD import a
 - Test: `dtd-sync/src/manual/exportCsv.test.ts`
 
 **Interfaces:**
-- Produces: `parseDtdExport(text: string, columns: DtdSyncConfig['exportColumns']): { records: DtdDonation[]; missingHeaders: string[] }`. Each row maps to the existing `DtdDonation` (`src/dtd/types.ts`, kept): `donation_identifier`←Identifier, `source`←Source (`null` when it names Funraise, matching today's resolve rule; exact rule from Task 0), `donation_datetime`←Date, `donor_email`←Email, `donation_amount`←Donation Amount (strip `$` and commas), `company_name`←Company, `status`←Matching Gift Stage, `employer_identification_status`←Employer Identification, `matching_gift_status`←`null`, `doublethedonation_company_id`←`null`, `matched_amount`←`null`, `plugin_link`←`null`.
+- Produces: `parseDtdExport(text: string, columns: DtdSyncConfig['exportColumns']): { records: DtdDonation[]; missingHeaders: string[] }`. Each row maps to the existing `DtdDonation` (`src/dtd/types.ts`, kept): `donation_identifier`←Identifier, `source`←Source (`null` when it names Funraise, matching today's resolve rule; exact rule from Task 0), `donation_datetime`←Timestamp, `donor_email`←Email, `donation_amount`←Donation Amount (strip `$` and commas), `company_name`←Company, `status`←Matching Gift Stage, `employer_identification_status`←Employer Identification, `matching_gift_status`←Status, `matched_amount`←Matched Amount (blank → `null`), `doublethedonation_company_id`←`null`, `plugin_link`←`null`. Source rule: `Funraise` → `source: null` (resolve looks up the Funraise ID, today's rule); any other value is kept as is (`Salesforce` → Salesforce ID lookup; `CSV Import` rows carry `monday-<id>` and resolve through the ledger). `statusLabels` keys become the Matching Gift Stage values: `Employer Identification in Progress`→`Identifying employer`, `Waiting for Donor`→`Waiting for donor`, `Match Initiated`→`Submitted`, `Closed (Program Eligibility)`→`Not eligible`, `Closed (No Matching Gift Program)`→`No program`, `Closed (Declined to Provide)`→`Employer unknown`.
 
 - [ ] **Step 1: Failing tests** with a fixture built from Task 0's real header row (fake donors only): `maps each column by header name`; `reordered and extra columns parse the same` (Review Focus 3); `missing Identifier header returns missingHeaders ['Identifier'] and no records`; `blank Identifier rows are skipped`; `amount "$1,250.00" parses to 1250`; `BOM and CRLF tolerated`.
 - [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS + typecheck.

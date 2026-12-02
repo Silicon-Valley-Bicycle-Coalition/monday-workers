@@ -66,7 +66,7 @@ Donations, plus the integration user), gets one item per week.
    **To DTD** (a CSV file) to it. The item's **Status** is `Ready to upload`. If no gift is
    eligible, the item still appears, with Status `Nothing to send`, so staff still do step 3.
 2. Staff download **To DTD**, then in DTD: Data Import/Export → Data Import → **Add New Records** →
-   upload → map → import. DTD skips duplicates by Identifier.
+   upload → map (time zone Pacific) → import. DTD skips duplicates by Identifier. Then Import History → **Send Emails** on that import: importing alone sends DTD's emails to no one.
 3. In DTD: Donations, set the date range to the last 90 days, then **CSV Download**. Staff drop
    that file into the item's **From DTD** file column.
 4. The Worker reads it and sets Status to `Done` (with counts in an update on the item) or
@@ -181,7 +181,7 @@ switch like every other write). Items themselves stay as the run history.
 ### Program Summary history
 
 Production has no stored DTD records. Once, before the first weekly run, staff export DTD's
-Donations CSV from July 1, 2025 (start of the previous fiscal year) and drop it on a one-off
+Donations CSV for all dates (DTD's records start 2026-07-11, about 155 KB) and drop it on a one-off
 `DTD backfill` item. The parse cap is raised from 2 MB to 10 MB for this Worker; if the file is
 still bigger, staff export it in date ranges onto separate items. Until it runs, the summary notes
 that DTD counts start from the first import.
