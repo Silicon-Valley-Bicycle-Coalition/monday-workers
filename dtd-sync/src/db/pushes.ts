@@ -28,8 +28,10 @@ export async function getPush(db: D1Database, mondayItemId: string): Promise<Pus
     : null;
 }
 
-/** @deprecated removed in Task 7 with push.ts */
-/** Marks the item sent (clearing any earlier failure) and counts the attempt. */
+/**
+ * Marks the item sent (clearing any earlier failure) and counts the attempt.
+ * @deprecated removed in Task 7 with push.ts
+ */
 export async function recordPush(db: D1Database, mondayItemId: string, dtdIdentifier: string, sentAtISO: string): Promise<void> {
   await db
     .prepare(
@@ -42,8 +44,10 @@ export async function recordPush(db: D1Database, mondayItemId: string, dtdIdenti
     .run();
 }
 
-/** @deprecated removed in Task 7 with push.ts */
-/** Records a failed attempt; emails in `error` are replaced with `[email]` before storing. */
+/**
+ * Records a failed attempt; emails in `error` are replaced with `[email]` before storing.
+ * @deprecated removed in Task 7 with push.ts
+ */
 export async function recordPushFailure(db: D1Database, mondayItemId: string, dtdIdentifier: string, error: string): Promise<void> {
   await db
     .prepare(
@@ -85,11 +89,13 @@ export async function recordExports(
   nowISO: string,
 ): Promise<void> {
   if (rows.length === 0) return;
-  // pushes.dtd_identifier and .state are API-era NOT NULL columns; 'failed' keeps push.ts from treating an export as sent.
+  // Export rows carry state='failed', attempts=0 and dtd_identifier='' until Task 7 removes push.ts and the
+  // API-era columns lose their meaning; 'failed' keeps push.ts from treating an export as sent.
   const stmt = db.prepare(
     `INSERT INTO pushes (monday_item_id, dtd_identifier, state, attempts, first_exported_at, last_exported_at, gift_date)
      VALUES (?, '', 'failed', 0, ?2, ?2, ?3)
-     ON CONFLICT(monday_item_id) DO UPDATE SET last_exported_at = excluded.last_exported_at, gift_date = excluded.gift_date`,
+     ON CONFLICT(monday_item_id) DO UPDATE SET last_exported_at = excluded.last_exported_at, gift_date = excluded.gift_date,
+       first_exported_at = CASE WHEN pushes.first_exported_at = '' THEN excluded.first_exported_at ELSE pushes.first_exported_at END`,
   );
   await db.batch(rows.map((r) => stmt.bind(r.mondayItemId, nowISO, r.giftDate)));
 }

@@ -64,6 +64,13 @@ describe('export ledger', () => {
     const rows = await unconfirmedSince(env.DB, '2026-11-01');
     expect(rows.map((r) => r.mondayItemId)).toEqual(['open-a', 'open-b']);
   });
+  it('exporting an item with an API-era failed row sets firstExportedAt and lists it as unconfirmed', async () => {
+    await recordPushFailure(env.DB, 'm-1', 'd-1', 'timeout');
+    expect(await unconfirmedSince(env.DB, '2026-01-01')).toEqual([]);
+    await recordExports(env.DB, [{ mondayItemId: 'm-1', giftDate: '2026-11-20' }], '2026-12-01T00:00:00Z');
+    expect(await getExport(env.DB, 'm-1')).toMatchObject({ firstExportedAt: '2026-12-01T00:00:00Z', lastExportedAt: '2026-12-01T00:00:00Z' });
+    expect((await unconfirmedSince(env.DB, '2026-01-01')).map((r) => r.mondayItemId)).toEqual(['m-1']);
+  });
   it("an existing 'sent' row from the API era migrates as confirmed", async () => {
     const migrations = env.TEST_MIGRATIONS as { name: string; queries: string[] }[];
     const m = migrations.find((x) => x.name.startsWith('0005'));
@@ -74,7 +81,9 @@ describe('export ledger', () => {
     // Reset the columns 0005 added, then re-run its backfill over a 0001-shape row.
     await env.DB.prepare("UPDATE pushes SET confirmed_at = NULL, first_exported_at = '', last_exported_at = ''").run();
     await env.DB.prepare(backfill as string).run();
-    expect((await getExport(env.DB, 'm-sent'))?.confirmedAt).toBe('2026-03-01T00:00:00Z');
+    expect(await getExport(env.DB, 'm-sent')).toMatchObject({
+      confirmedAt: '2026-03-01T00:00:00Z', firstExportedAt: '2026-03-01T00:00:00Z', lastExportedAt: '2026-03-01T00:00:00Z',
+    });
     expect((await getExport(env.DB, 'm-failed'))?.confirmedAt).toBeNull();
   });
 });
