@@ -3,11 +3,12 @@
 // column title, so a 🔒 marker added later never causes a duplicate) and printing a config-ready
 // JSON block of every column id:
 //   Donations: Match Status, DTD Status (raw), Match Company, Matches gift, Match pairing, Sent to DTD
-//   People:    DTD Company ID, DTD Company, DTD match link
-//   People (Historical): the same three, same titles and types. dtd-sync never writes them there, and
-//     the printed block omits their ids; people-reclassification moves nobody while a value-bearing
+//   People:    DTD Company
+//   People (Historical): the same column, same title and type. dtd-sync never writes it there, and
+//     the printed block omits its id; people-reclassification moves nobody while a value-bearing
 //     column is on only one of the two boards.
-//   Board "Matching Gift Program" (program summary) in the given workspace
+//   Board "Matching Gift Program" (program summary) in the given workspace, with DTD data from
+//   Board "DTD Sync" (the weekly file routine) in the given workspace: Owner, To DTD, From DTD, Status
 //   Donations table view "Matching gifts to follow up" (Match Status = Waiting for donor, newest first)
 // Run once per environment, then paste the output into config/sandbox.json or config/svbc.json.
 //
@@ -26,6 +27,9 @@ export const PROGRAM_BOARD_NAME = 'Matching Gift Program';
 export const VIEW_NAME = 'Matching gifts to follow up';
 export const WAITING_LABEL = 'Waiting for donor';
 export const PAIRING_LABELS = ['Auto', 'Needs review', 'Staff'];
+export const SYNC_BOARD_NAME = 'DTD Sync';
+// The Status labels the Worker writes by name (src/jobs/weekly.ts STATUS); a write with another label fails.
+export const SYNC_STATUS_LABELS = ['Ready to upload', 'Nothing to send', 'Done', 'Needs review'];
 // Monday reads an empty status cell as label id 5, so a real label must never sit on it.
 export const RESERVED_LABEL_ID = 5;
 
@@ -63,11 +67,27 @@ export function donationColumnSpecs(statusLabels) {
   ];
 }
 
+// DTD's export carries no company id or per-donor link, so the old DTD Company ID and DTD match
+// link columns are no longer created (an existing one is left alone).
 export const PEOPLE_COLUMN_SPECS = [
-  { key: 'dtdCompanyId', title: 'DTD Company ID', type: 'text', description: WRITTEN_BY },
   { key: 'dtdCompany', title: 'DTD Company', type: 'text', description: WRITTEN_BY },
-  { key: 'dtdLink', title: 'DTD match link', type: 'link', description: WRITTEN_BY },
 ];
+
+// The DTD Sync board's columns. Status is the board's own Status column; `owner` is the People
+// column the weekly item is assigned through.
+export const SYNC_BOARD_COLUMN_SPECS = [
+  { key: 'owner', title: 'Owner', type: 'people', description: WRITTEN_BY },
+  { key: 'toDtd', title: 'To DTD', type: 'file', description: 'Download this and import it in DTD' },
+  { key: 'fromDtd', title: 'From DTD', type: 'file', description: 'Drop DTD\'s Donations CSV here' },
+  { key: 'status', title: 'Status', type: 'status', description: WRITTEN_BY, labels: SYNC_STATUS_LABELS },
+];
+
+// The labels of `spec` that the existing column lacks, so a Status column a new board came with
+// (Monday's default labels) is caught instead of being treated as done.
+export function missingStatusLabels(settingsStr, labels) {
+  const have = new Set(Object.values(JSON.parse(settingsStr).labels ?? {}));
+  return labels.filter((l) => !have.has(l));
+}
 
 const CURRENCY = JSON.stringify({ unit: { symbol: '$', direction: 'left', precision: 2 } });
 const PROGRAM_TITLES = {
@@ -81,11 +101,13 @@ const PROGRAM_TITLES = {
   newMatchingCompanies: ['New matching companies', 'numbers'],
   firstTimeMatchedDonors: ['First-time matched donors', 'numbers'],
   asOf: ['As of', 'date'],
+  dtdDataFrom: ['DTD data from', 'date'],
 };
 
 // One spec per key of config.programSummary, in config order; fiscalYear is the text column.
+// dtdDataFrom is always included: a config written before the column existed doesn't name it.
 export function programSummarySpecs(programSummaryKeys) {
-  return programSummaryKeys.map((key) => {
+  return [...new Set([...programSummaryKeys, 'dtdDataFrom'])].map((key) => {
     if (key === 'fiscalYear') return { key, title: 'Fiscal Year', type: 'text', description: WRITTEN_BY };
     const entry = PROGRAM_TITLES[key];
     if (!entry) throw new Error(`setup-columns: no column title for programSummary.${key}`);
@@ -256,6 +278,27 @@ async function main() {
     };
   }
 
+  // The DTD Sync board: private (the weekly files hold donor emails), created by name in the
+  // workspace. Staff are added to it by hand afterwards (docs/runbooks/dtd-weekly-sync.md).
+  let syncBoard = inWorkspace.boards.find((b) => b.name === SYNC_BOARD_NAME);
+  if (syncBoard) log(`exists board "${SYNC_BOARD_NAME}" → ${syncBoard.id}`);
+  else {
+    const created = await graphql(
+      'mutation ($name: String!, $ws: ID) { create_board (board_name: $name, board_kind: private, workspace_id: $ws) { id } }',
+      { name: SYNC_BOARD_NAME, ws: args.workspace });
+    syncBoard = { id: created.create_board.id };
+    if (apply) log(`created board "${SYNC_BOARD_NAME}" → ${syncBoard.id}`);
+  }
+  const syncBoardRead = await readBoard(syncBoard.id);
+  // A new board comes with its own Status column and Monday's default labels; the Worker writes
+  // four named labels, and a write with any other fails, so stop rather than call it done.
+  const syncStatus = syncBoardRead.columns.find((c) => c.type === 'status' && bareTitle(c.title) === 'Status');
+  const absent = syncStatus ? missingStatusLabels(syncStatus.settings_str, SYNC_STATUS_LABELS) : [];
+  if (absent.length > 0) {
+    throw new Error(`setup-columns: ${SYNC_BOARD_NAME}: Status lacks the label(s) ${absent.map((l) => `"${l}"`).join(', ')}; edit its labels by hand to exactly ${SYNC_STATUS_LABELS.join(', ')} and re-run`);
+  }
+  const dtdSyncBoard = { boardId: Number(syncBoard.id) || null, ...(await ensureColumns(syncBoardRead, SYNC_BOARD_COLUMN_SPECS)) };
+
   // View: re-read Match Status for its label index, then create unless a view of that name exists.
   const fresh = await readBoard(args.donations);
   const statusCol = fresh.columns.find((c) => c.id === donations.matchStatus);
@@ -263,7 +306,7 @@ async function main() {
   // to filter on until --apply has made it.
   if (!apply && statusCol === undefined) {
     log(`would create view "${VIEW_NAME}" once Match Status exists`);
-    console.log(JSON.stringify({ boards: { programSummary: Number(summary.id) || null }, donations, people, programSummary, ...(outreach ? { outreach } : {}) }, null, 2));
+    console.log(JSON.stringify({ boards: { programSummary: Number(summary.id) || null }, donations, people, programSummary, dtdSyncBoard, ...(outreach ? { outreach } : {}) }, null, 2));
     planSummary('setup-columns', apply, graphql.planned + 1);
     return;
   }
@@ -284,7 +327,7 @@ async function main() {
     if (apply) log(`created view "${VIEW_NAME}" → ${viewId}`);
   }
 
-  console.log(JSON.stringify({ boards: { programSummary: Number(summary.id) || null }, donations, people, programSummary, ...(outreach ? { outreach } : {}), viewId }, null, 2));
+  console.log(JSON.stringify({ boards: { programSummary: Number(summary.id) || null }, donations, people, programSummary, dtdSyncBoard, ...(outreach ? { outreach } : {}), viewId }, null, 2));
   planSummary('setup-columns', apply, graphql.planned);
 }
 

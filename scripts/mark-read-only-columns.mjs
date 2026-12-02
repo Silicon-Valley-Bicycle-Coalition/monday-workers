@@ -93,7 +93,8 @@ export const MARKED_COLUMNS = {
   'Leads': { locked: ['Contacts'], history: [] },
   'Matching Gift Program': {
     locked: ['Fiscal Year', 'Screened', 'Employer identified', 'Eligible', 'Submitted', 'Matches paid',
-      'Match dollars', 'Matched gift dollars', 'New matching companies', 'First-time matched donors', 'As of'],
+      'Match dollars', 'Matched gift dollars', 'New matching companies', 'First-time matched donors', 'As of',
+      'DTD data from'],
     history: [],
   },
   'Recurring Gifts': {
