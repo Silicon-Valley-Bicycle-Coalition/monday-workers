@@ -417,16 +417,31 @@ can open the portal instead of a one-purpose page. Design:
   `GET /auth/callback` stays inert — an inline script copies the token into the confirm form and
   strips it from the address bar, without submitting, under a CSP that allows only that script by
   hash; the `POST` consumes it. Without JavaScript the form posts no token and the donor sees the
-  invalid-link page. Links sent before [GL#61](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/61) (`?token=…`) still work until they expire; drop that
-  branch in `routes.ts` once `auth.letterLinkTtlHours` has passed since the [GL#61](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/61) deploy. Workers
+  invalid-link page. Links sent before [GL#61](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/61) (`?token=…`) have all expired, and that branch was
+  removed (monday-workers#180): a `?token=` link shows the invalid-link page. Workers
   Logs still hold other URL secrets (`/webhooks/monday/letters?secret=`, `/verify/<card token>`),
   so keep log access (Workers observability, Logpush destinations) to the people who need it.
 * Session cookies get an explicit server-side TTL too (hours to low days, not indefinite) —
   sessions live in D1, so expiry and logout are server-enforced, not cookie-only.
+* Ending a person's sessions: a session keeps the person ids it opened with until it expires,
+  even after staff correct or remove an email in Monday or merge the contact. To end it sooner,
+  run `node scripts/end-sessions.mjs --env production --email <address>` (sessions opened with
+  that address) or `--person <People item id>` (every session and unused letter or sign-in link
+  that lists the item, an organization rep's work-email sign-in included). It counts first and deletes only with `--apply`; it uses wrangler's login.
+  The member can sign in again with any address still on their People item.
+* Sign-in alert: wrong codes are capped per address (`rateLimit.codeFailuresPerAddressDaily`);
+  a guess spread across many addresses is caught by a global count instead. When wrong codes
+  across all addresses in the last hour reach `rateLimit.codeFailuresGlobalHourlyAlert` (50),
+  each refusal logs `member-portal sign-in alert: …` with `console.error` (at most once per 10
+  minutes per isolate), which Workers Observability raises as an issue. Nothing changes for
+  donors. If it fires, look at Workers Logs for the source IPs and add a WAF rule or rate limit
+  for them; a sign-in code is only sent to the address it is for, so a spike without matching
+  emails sent is guessing, not typos.
 * Retention: the daily cron deletes expired `sessions` and `magic_link_tokens` rows, and
   `login_attempts` rows (one per login email allowed, donor or not, keyed by a SHA-256 of the
   lowercased address since migration `0006`) older than `rateLimit.attemptRetentionHours` (24;
-  validated to cover the 24-hour daily cap). Deletes are batched and capped per run
+  validated to cover the 24-hour daily cap), and `verified_emails` rows (the "verified" mark beside
+  an address) not re-verified in two years. Deletes are batched and capped per run
   (`src/db/authRetention.ts`); indexes in migrations `0005`/`0006`. The hash is unkeyed: it keeps
   addresses out of D1 dumps, not out of reach of someone testing a known address.
 * The Worker's Monday token comes from the `monday-auth` broker's Portal app (`PortalToken`,
@@ -447,9 +462,11 @@ can open the portal instead of a one-purpose page. Design:
   webhook is exempt (server-to-server, no `Origin`; it authenticates with its shared secret).
 * Response headers on every route (`src/securityHeaders.ts`, Hono `secureHeaders()`): no framing
   (`X-Frame-Options: DENY` + CSP `frame-ancestors 'none'` — nothing embeds the portal), a
-  baseline CSP of `frame-ancestors`/`base-uri`/`object-src`/`form-action` only (the pages use
-  an inline `<style>` and inline event handlers, so a `script-src`/`style-src` policy needs a
-  nonce refactor first), `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and
+  baseline CSP of `script-src 'self'` plus `frame-ancestors`/`base-uri`/`object-src`/
+  `form-action`/`font-src` (no `style-src`: the pages use an inline `<style>`). Only the
+  portal's own hashed script files run: no page has an inline event handler (the language
+  picker, Print buttons and matching-gifts frame are in `src/assets/pageScript.ts`), and the
+  two pages with one inline script add its hash with `scriptHashCsp()`. `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and
   `Strict-Transport-Security: max-age=31536000` **without** `includeSubDomains` or `preload` —
   this is one host under a domain whose apex and siblings are run elsewhere, and preload is
   only possible for the apex. `/email/logo.png` alone is `Cross-Origin-Resource-Policy:

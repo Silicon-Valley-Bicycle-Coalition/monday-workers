@@ -8,6 +8,7 @@ function fakeStore(overrides: Partial<AuthRetentionStore> = {}): AuthRetentionSt
     purgeSessionsExpiredBefore: vi.fn().mockResolvedValue(2),
     purgeMagicLinkTokensExpiredBefore: vi.fn().mockResolvedValue(1),
     purgeCodeFailuresBefore: vi.fn().mockResolvedValue(4),
+    purgeVerifiedEmailsBefore: vi.fn().mockResolvedValue(5),
     ...overrides,
   };
 }
@@ -24,7 +25,9 @@ describe('purgeExpiredAuthRows', () => {
     expect(store.purgeSessionsExpiredBefore).toHaveBeenCalledWith('2026-08-24T12:00:00.000Z');
     expect(store.purgeMagicLinkTokensExpiredBefore).toHaveBeenCalledWith('2026-08-24T12:00:00.000Z');
     expect(store.purgeCodeFailuresBefore).toHaveBeenCalledWith('2026-08-23T12:00:00.000Z');
-    expect(result).toEqual({ loginAttempts: 3, sessions: 2, magicLinkTokens: 1, codeFailures: 4 });
+    // Two years (730 days) before now.
+    expect(store.purgeVerifiedEmailsBefore).toHaveBeenCalledWith('2024-08-24T12:00:00.000Z');
+    expect(result).toEqual({ loginAttempts: 3, sessions: 2, magicLinkTokens: 1, codeFailures: 4, verifiedEmails: 5 });
   });
 
   // Runs inside scheduled() ahead of the letter cron: one table's D1 error must not skip the
@@ -35,7 +38,7 @@ describe('purgeExpiredAuthRows', () => {
 
     const result = await purgeExpiredAuthRows({ store, attemptRetentionHours: 24, now });
 
-    expect(result).toEqual({ loginAttempts: 3, sessions: null, magicLinkTokens: 1, codeFailures: 4 });
+    expect(result).toEqual({ loginAttempts: 3, sessions: null, magicLinkTokens: 1, codeFailures: 4, verifiedEmails: 5 });
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('sessions'));
     errorSpy.mockRestore();
   });
@@ -46,7 +49,7 @@ describe('purgeExpiredAuthRows', () => {
 
     const result = await purgeExpiredAuthRows({ store, attemptRetentionHours: 24, now });
 
-    expect(result).toEqual({ loginAttempts: 3, sessions: 2, magicLinkTokens: 1, codeFailures: null });
+    expect(result).toEqual({ loginAttempts: 3, sessions: 2, magicLinkTokens: 1, codeFailures: null, verifiedEmails: 5 });
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('code_failures'));
     errorSpy.mockRestore();
   });

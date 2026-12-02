@@ -1,11 +1,12 @@
 import type { MiddlewareHandler } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 
-// Baseline CSP for every response that doesn't ship its own. Deliberately limited to the
-// directives that can't break the server-rendered pages: they use an inline <style>, inline
-// event handlers (the footer's language <select>, the letter page's Print button) and inline
-// SVG style attributes, so a script-src/style-src policy would need a nonce + handler refactor
-// first. What this does cover:
+// Baseline CSP for every response that doesn't ship its own. No style-src: the pages use an
+// inline <style> and inline SVG style attributes. What it covers:
+//   script-src 'self'      — only the portal's own hashed script files run (assets/static.ts); no
+//                            inline <script> or event-handler attribute does, so injected markup
+//                            can't run script. Pages with one inline script of their own send
+//                            scriptHashCsp() instead.
 //   frame-ancestors 'none' — clickjacking (issue GL#32). Nothing embeds the portal: not
 //                            bikesiliconvalley.org, not an email client, not a Wallet flow.
 //   base-uri 'none'        — an injected <base> can't re-point relative form actions/links.
@@ -13,7 +14,14 @@ import { secureHeaders } from 'hono/secure-headers';
 //   form-action 'self'     — every form posts (and redirects) same-origin.
 //   font-src 'self'        — Nunito Sans (and Poppins Devanagari) are served from /assets/ (GL#123); no page loads
 //                            a font from anywhere else, Google Fonts included.
-export const DEFAULT_CSP = "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; font-src 'self'";
+const BASE_CSP = "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; font-src 'self'";
+export const DEFAULT_CSP = `${BASE_CSP}; script-src 'self'`;
+
+// For a page that carries one inline <script>: the baseline plus that script's hash. A second
+// script-src directive appended to DEFAULT_CSP would be ignored (the first one wins), so build it here.
+export function scriptHashCsp(hash: string): string {
+  return `${BASE_CSP}; script-src 'self' '${hash}'`;
+}
 
 // Not Hono's default no-referrer: under no-referrer, browsers send `Origin: null` on same-origin
 // form POSTs, which would defeat the Origin half of the CSRF check. This still strips path + query

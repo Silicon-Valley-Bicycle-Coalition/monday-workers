@@ -14,7 +14,12 @@ export interface PurgeExpiredAuthResult {
   sessions: number | null;
   magicLinkTokens: number | null;
   codeFailures: number | null;
+  verifiedEmails: number | null;
 }
+
+// verified_emails rows are kept two years after an address was last verified (decided on the
+// 2026-11-25 security review follow-up), not forever.
+export const VERIFIED_EMAIL_RETENTION_DAYS = 730;
 
 // Daily retention purge for the auth tables (issue GL#31): login_attempts kept a row per submitted
 // email forever, and expired sessions/magic-link tokens were never deleted. Each table is purged
@@ -24,12 +29,14 @@ export async function purgeExpiredAuthRows(deps: PurgeExpiredAuthDeps): Promise<
   const now = deps.now();
   const nowISO = now.toISOString();
   const attemptCutoffISO = new Date(now.getTime() - deps.attemptRetentionHours * 3_600_000).toISOString();
+  const verifiedCutoffISO = new Date(now.getTime() - VERIFIED_EMAIL_RETENTION_DAYS * 86_400_000).toISOString();
 
   return {
     loginAttempts: await attempt('login_attempts', () => deps.store.purgeLoginAttemptsBefore(attemptCutoffISO)),
     sessions: await attempt('sessions', () => deps.store.purgeSessionsExpiredBefore(nowISO)),
     magicLinkTokens: await attempt('magic_link_tokens', () => deps.store.purgeMagicLinkTokensExpiredBefore(nowISO)),
     codeFailures: await attempt('code_failures', () => deps.store.purgeCodeFailuresBefore(attemptCutoffISO)),
+    verifiedEmails: await attempt('verified_emails', () => deps.store.purgeVerifiedEmailsBefore(verifiedCutoffISO)),
   };
 }
 
