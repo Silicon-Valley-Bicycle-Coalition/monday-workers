@@ -10,7 +10,7 @@ export interface DonationItem {
   /** Match Prompt Sent; null while config.outreach is null (the column isn't read). */
   matchPromptSent?: string | null;
 }
-export interface PersonItem { id: string; email: string | null; householdEmail: string | null; firstName: string; lastName: string; phone: string | null; dtdCompanyId: string | null }
+export interface PersonItem { id: string; email: string | null; householdEmail: string | null; firstName: string; lastName: string; phone: string | null }
 
 /**
  * A People donor with what the post-gift email needs. `greetingName` is the stored First Name or null:
@@ -300,7 +300,7 @@ export class HttpDtdMondayClient implements DtdMondayClient {
         `query ($ids: [ID!], $columnIds: [String!]) {
           items(ids: $ids, limit: 100) { id name state board { id } column_values(ids: $columnIds) { id${extraColumns.length > 0 ? ' type' : ''} text value } }
         }`,
-        { ids: chunk, columnIds: [p.email, p.householdEmail, p.firstName, p.lastName, p.phone, p.dtdCompanyId, ...extraColumns] },
+        { ids: chunk, columnIds: [p.email, p.householdEmail, p.firstName, p.lastName, p.phone, ...extraColumns] },
       );
       // Only People-board donors: an Organizations or People (Historical) donor has no DTD columns.
       for (const item of data.items.filter((i) => live(i) && onBoard(i, peopleBoard))) {
@@ -311,7 +311,6 @@ export class HttpDtdMondayClient implements DtdMondayClient {
           householdEmail: text(byId.get(p.householdEmail)),
           ...personName(text(byId.get(p.firstName)), text(byId.get(p.lastName)), item.name ?? ''),
           phone: text(byId.get(p.phone)),
-          dtdCompanyId: text(byId.get(p.dtdCompanyId)),
         };
         out.push({ person, byId });
       }

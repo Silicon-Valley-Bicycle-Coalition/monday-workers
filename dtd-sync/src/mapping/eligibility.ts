@@ -23,14 +23,14 @@ function allowed(email: string, allow: PushConfig['allowEmails']): boolean {
 }
 
 /**
- * Whether a Monday gift may be registered with DTD (which then emails the donor).
+ * Whether a Monday gift may receive the post-gift email (nothing is registered with DTD any more).
  * Pure; every "no" carries a short reason so dry runs and tests can see why.
  */
 export function pushDecision(item: DonationItem, donor: PersonItem | null, cfg: PushConfig, now: Date): PushDecision {
   const no = (reason: string): PushDecision => ({ send: false, reason });
 
-  // Sent to DTD is set after a successful register; the D1 pushes ledger is the primary guard, this
-  // one also covers a ledger that was reset or an item staff marked by hand.
+  // Sent to DTD is a legacy field: nothing sets it now except applying a DTD export row for a gift
+  // an earlier build exported. It still blocks a gift staff or that ledger marked.
   if (item.sentToDtd) return no('already-sent');
 
   if (item.giftType === null || !cfg.giftTypes.includes(item.giftType) || cfg.excludeGiftTypes.includes(item.giftType)) return no('gift-type');

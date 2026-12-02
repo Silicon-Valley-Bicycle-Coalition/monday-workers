@@ -36,6 +36,7 @@
     "quickbooks-sync": "sandbox only, postponed indefinitely",
     "zoom-phone-sync": "not deployed (D1, queues and consumer pending, #54/#55)"
   },
+  "heartbeats": [],
   "queues": [
     { "name": "benevity-import-writes", "maxBacklogAgeHours": 6 },
     { "name": "donation-rollups-recompute", "maxBacklogAgeHours": 6 },

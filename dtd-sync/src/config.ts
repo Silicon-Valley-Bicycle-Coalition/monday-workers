@@ -30,7 +30,8 @@ export interface OutreachConfig {
 }
 
 export interface DtdSyncConfig {
-  dtd: { apiBase: string; campaign: string; publicKey: string; pullOverlapMinutes: number };
+  /** The Monday account a webhook's JWT must name (src/mondayJwt.ts). */
+  monday: { accountId: number };
   boards: { donations: number; people: number; organizations: number; programSummary: number };
   donations: {
     amount: string; date: string; status: string; giftType: string; funraiseId: string;
@@ -38,19 +39,35 @@ export interface DtdSyncConfig {
     matchedBy: string; matchStatus: string; dtdStatusRaw: string; matchCompany: string;
     matchesGift: string; matchPairing: string; sentToDtd: string;
   };
-  people: { email: string; householdEmail: string; firstName: string; lastName: string; phone: string; dtdCompanyId: string; dtdCompany: string; dtdLink: string };
+  people: { email: string; householdEmail: string; firstName: string; lastName: string; phone: string; dtdCompany: string };
   programSummary: {
     fiscalYear: string; screened: string; employerIdentified: string; eligible: string;
     submitted: string; matchesPaid: string; matchDollars: string; matchedGiftDollars: string;
     newMatchingCompanies: string; firstTimeMatchedDonors: string; asOf: string;
+    /** Date column for the earliest stored DTD record; null (key absent) writes nothing until the column exists. */
+    dtdDataFrom: string | null;
   };
   push: {
     giftTypes: string[]; excludeGiftTypes: string[]; receivedStatus: string; windowDays: number;
     backfillFromISO: string | null; allowEmails: string[] | '*' | null;
   };
   pairing: { windowMonths: number; amountTolerance: number };
-  statusLabels: Record<string, string>; // DTD keyword (e.g. ":waiting-for-donor-action") → Match Status label
+  /** DTD Donations export header name for each logical field (src/manual/exportCsv.ts). */
+  exportColumns: {
+    identifier: string; source: string; date: string; email: string; amount: string; company: string;
+    stage: string; employerIdentification: string; matchedAmount: string;
+  };
+  statusLabels: Record<string, string>; // DTD Matching Gift Stage (e.g. "Waiting for Donor") → Match Status label
   outreach: OutreachConfig | null;
+  /**
+   * The weekly "DTD sync <date>" board (jobs/weekly.ts). boardId 0 means it isn't set up yet: the
+   * weekly cron logs and skips, and the column ids may still be placeholders.
+   */
+  dtdSyncBoard: {
+    boardId: number; fromDtd: string; status: string; owner: string;
+    /** Monday user id the weekly item is assigned to; 0 assigns nobody. */
+    ownerUserId: number;
+  };
 }
 
 const PLACEHOLDER = 'REPLACE_WITH_COLUMN_ID';
@@ -91,6 +108,13 @@ function columns<K extends string>(raw: unknown, path: string, keys: readonly K[
     out[key] = id;
   }
   return out;
+}
+
+/** A column added after the board was built: absent or null means not set up yet, a placeholder is still an error. */
+function optionalColumn(raw: unknown, key: string, path: string): string | null {
+  const v = object(raw, path)[key];
+  if (v === undefined || v === null) return null;
+  return columns(raw, path, [key])[key] ?? null;
 }
 
 function allowEmails(o: Record<string, unknown>): string[] | '*' | null {
@@ -194,14 +218,34 @@ function outreach(raw: unknown): OutreachConfig | null {
   };
 }
 
+function nonNegativeInteger(o: Record<string, unknown>, key: string, path: string): number {
+  const v = o[key];
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) throw new Error(`config: ${path}.${key} must be a non-negative integer`);
+  return v;
+}
+
+function dtdSyncBoard(raw: unknown): DtdSyncConfig['dtdSyncBoard'] {
+  const path = 'dtdSyncBoard';
+  const o = object(raw, path);
+  const boardId = nonNegativeInteger(o, 'boardId', path);
+  const ownerUserId = nonNegativeInteger(o, 'ownerUserId', path);
+  const keys = ['fromDtd', 'status', 'owner'] as const;
+  // A board that isn't set up (boardId 0) may keep the placeholders; a live one may not.
+  if (boardId === 0) {
+    return { boardId, ownerUserId, ...Object.fromEntries(keys.map((k) => [k, string(o, k, path)])) } as DtdSyncConfig['dtdSyncBoard'];
+  }
+  return { boardId, ownerUserId, ...columns(o, path, keys) };
+}
+
 export function validateConfig(raw: unknown): DtdSyncConfig {
   const root = object(raw, 'root');
 
-  const dtd = object(root.dtd, 'dtd');
+  const monday = object(root.monday, 'monday');
   const boards = object(root.boards, 'boards');
   const push = object(root.push, 'push');
   const pairing = object(root.pairing, 'pairing');
   const labels = object(root.statusLabels, 'statusLabels');
+  const exportColumns = object(root.exportColumns, 'exportColumns');
 
   for (const [keyword, label] of Object.entries(labels)) {
     if (typeof label !== 'string' || label === '') throw new Error(`config: statusLabels["${keyword}"] must be a non-empty string`);
@@ -212,13 +256,13 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
     throw new Error('config: push.backfillFromISO must be an ISO date string or null');
   }
 
+  const accountId = monday.accountId;
+  if (typeof accountId !== 'number' || !Number.isInteger(accountId) || accountId < 1) {
+    throw new Error('config: monday.accountId must be a positive integer (the account webhook JWTs must name)');
+  }
+
   return {
-    dtd: {
-      apiBase: string(dtd, 'apiBase', 'dtd'),
-      campaign: string(dtd, 'campaign', 'dtd'),
-      publicKey: string(dtd, 'publicKey', 'dtd'),
-      pullOverlapMinutes: positiveNumber(dtd, 'pullOverlapMinutes', 'dtd'),
-    },
+    monday: { accountId },
     boards: {
       donations: positiveNumber(boards, 'donations', 'boards'),
       people: positiveNumber(boards, 'people', 'boards'),
@@ -230,11 +274,14 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
       'anonymousDonor', 'donor', 'matchedBy', 'matchStatus', 'dtdStatusRaw', 'matchCompany',
       'matchesGift', 'matchPairing', 'sentToDtd',
     ] as const),
-    people: columns(root.people, 'people', ['email', 'householdEmail', 'firstName', 'lastName', 'phone', 'dtdCompanyId', 'dtdCompany', 'dtdLink'] as const),
-    programSummary: columns(root.programSummary, 'programSummary', [
-      'fiscalYear', 'screened', 'employerIdentified', 'eligible', 'submitted', 'matchesPaid', 'matchDollars',
-      'matchedGiftDollars', 'newMatchingCompanies', 'firstTimeMatchedDonors', 'asOf',
-    ] as const),
+    people: columns(root.people, 'people', ['email', 'householdEmail', 'firstName', 'lastName', 'phone', 'dtdCompany'] as const),
+    programSummary: {
+      ...columns(root.programSummary, 'programSummary', [
+        'fiscalYear', 'screened', 'employerIdentified', 'eligible', 'submitted', 'matchesPaid', 'matchDollars',
+        'matchedGiftDollars', 'newMatchingCompanies', 'firstTimeMatchedDonors', 'asOf',
+      ] as const),
+      dtdDataFrom: optionalColumn(root.programSummary, 'dtdDataFrom', 'programSummary'),
+    },
     push: {
       giftTypes: stringArray(push, 'giftTypes', 'push'),
       excludeGiftTypes: stringArray(push, 'excludeGiftTypes', 'push'),
@@ -247,8 +294,20 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
       windowMonths: positiveNumber(pairing, 'windowMonths', 'pairing'),
       amountTolerance: positiveNumber(pairing, 'amountTolerance', 'pairing'),
     },
+    exportColumns: {
+      identifier: string(exportColumns, 'identifier', 'exportColumns'),
+      source: string(exportColumns, 'source', 'exportColumns'),
+      date: string(exportColumns, 'date', 'exportColumns'),
+      email: string(exportColumns, 'email', 'exportColumns'),
+      amount: string(exportColumns, 'amount', 'exportColumns'),
+      company: string(exportColumns, 'company', 'exportColumns'),
+      stage: string(exportColumns, 'stage', 'exportColumns'),
+      employerIdentification: string(exportColumns, 'employerIdentification', 'exportColumns'),
+      matchedAmount: string(exportColumns, 'matchedAmount', 'exportColumns'),
+    },
     statusLabels: labels as Record<string, string>,
     outreach: outreach(root.outreach),
+    dtdSyncBoard: dtdSyncBoard(root.dtdSyncBoard),
   };
 }
 

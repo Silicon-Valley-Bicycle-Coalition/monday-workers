@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   matchStatusLabels, labelIds, donationColumnSpecs, PEOPLE_COLUMN_SPECS, programSummarySpecs,
   planColumns, createColumnDefaults, labelIndex, viewFilter, parseArgs, RESERVED_LABEL_ID,
-  typeConflicts, ensurePeopleColumns, OUTREACH_DONATION_SPECS, OUTREACH_PROGRAM_SPECS, outreachPeopleIds,
+  typeConflicts, ensurePeopleColumns, SYNC_BOARD_COLUMN_SPECS, SYNC_STATUS_LABELS, missingStatusLabels, OUTREACH_DONATION_SPECS, OUTREACH_PROGRAM_SPECS, outreachPeopleIds,
 } from './setup-columns.mjs';
 
 const STATUS_LABELS = {
@@ -31,13 +31,35 @@ test('specs cover every config key with the right titles and descriptions', () =
   assert.ok(d.every((s) => s.description));
   assert.equal(d.find((s) => s.key === 'matchPairing').description, 'Set Staff to lock a link you made by hand');
   assert.deepEqual(d.find((s) => s.key === 'matchPairing').labels, ['Auto', 'Needs review', 'Staff']);
-  assert.deepEqual(PEOPLE_COLUMN_SPECS.map((s) => s.type), ['text', 'text', 'link']);
+  assert.deepEqual(PEOPLE_COLUMN_SPECS.map((s) => [s.key, s.type]), [['dtdCompany', 'text']]);
 });
 
 test('program summary specs follow the config keys and reject unknown ones', () => {
   const specs = programSummarySpecs(['fiscalYear', 'screened', 'matchDollars', 'asOf']);
-  assert.deepEqual(specs.map((s) => [s.title, s.type]), [['Fiscal Year', 'text'], ['Screened', 'numbers'], ['Match dollars', 'numbers'], ['As of', 'date']]);
+  assert.deepEqual(specs.map((s) => [s.title, s.type]), [['Fiscal Year', 'text'], ['Screened', 'numbers'], ['Match dollars', 'numbers'], ['As of', 'date'], ['DTD data from', 'date']]);
   assert.throws(() => programSummarySpecs(['bogus']), /bogus/);
+});
+
+test('program summary specs always include DTD data from, even when the config predates it', () => {
+  const specs = programSummarySpecs(['fiscalYear', 'asOf']);
+  assert.deepEqual(specs.map((s) => [s.key, s.title, s.type]), [['fiscalYear', 'Fiscal Year', 'text'], ['asOf', 'As of', 'date'], ['dtdDataFrom', 'DTD data from', 'date']]);
+  assert.equal(programSummarySpecs(['dtdDataFrom', 'asOf']).filter((s) => s.key === 'dtdDataFrom').length, 1);
+});
+
+test('the DTD Sync board specs match config.dtdSyncBoard and the labels the Worker writes', () => {
+  assert.deepEqual(SYNC_BOARD_COLUMN_SPECS.map((s) => [s.key, s.title, s.type]), [
+    ['owner', 'Owner', 'people'], ['fromDtd', 'From DTD', 'file'], ['status', 'Status', 'status'],
+  ]);
+  assert.deepEqual(SYNC_STATUS_LABELS, ['Waiting for export', 'Done', 'Needs review']);
+  const status = SYNC_BOARD_COLUMN_SPECS.find((s) => s.key === 'status');
+  assert.deepEqual(Object.values(JSON.parse(createColumnDefaults(status, '1')).labels), SYNC_STATUS_LABELS);
+});
+
+test('missingStatusLabels names the labels a board default Status column lacks', () => {
+  const monday = JSON.stringify({ labels: { 0: 'Working on it', 1: 'Done', 2: 'Stuck' } });
+  assert.deepEqual(missingStatusLabels(monday, SYNC_STATUS_LABELS), ['Waiting for export', 'Needs review']);
+  const ours = JSON.stringify({ labels: Object.fromEntries(SYNC_STATUS_LABELS.map((l, i) => [i, l])) });
+  assert.deepEqual(missingStatusLabels(ours, SYNC_STATUS_LABELS), []);
 });
 
 test('planColumns matches by bare title, ignoring lock markers', () => {
@@ -82,20 +104,21 @@ test('parseArgs refuses the same board as People and People (Historical)', () =>
   assert.throws(() => parseArgs(['--donations', '1', '--people', '2', '--people-historical', '2', '--workspace', '3']), /different boards/);
 });
 
-test('planColumns finds People columns on Historical by bare title', () => {
+test('planColumns finds the People column on Historical by bare title', () => {
   const { have, missing } = planColumns(PEOPLE_COLUMN_SPECS, [
-    { id: 'text_h', title: '🔒 DTD Company ID', type: 'text' }, { id: 'link_h', title: 'DTD match link', type: 'link' },
+    { id: 'text_h', title: '🔒 DTD Company', type: 'text' }, { id: 'link_h', title: 'DTD match link', type: 'link' },
   ]);
-  assert.deepEqual(have, { dtdCompanyId: 'text_h', dtdLink: 'link_h' });
-  assert.deepEqual(missing.map((s) => s.key), ['dtdCompany']);
+  assert.deepEqual(have, { dtdCompany: 'text_h' });
+  assert.deepEqual(missing, []);
 });
 
 test('typeConflicts names a same-title column of another type, ignoring markers', () => {
   assert.deepEqual(typeConflicts(PEOPLE_COLUMN_SPECS, [
-    { id: 'a', title: '🔒 DTD match link', type: 'text' },
-    { id: 'b', title: '📜 DTD Company', type: 'text' },
+    { id: 'a', title: '🔒 DTD Company', type: 'long_text' },
     { id: 'c', title: 'Unrelated', type: 'link' },
-  ]), [{ title: 'DTD match link', expected: 'link', actual: 'text' }]);
+  ]), [{ title: 'DTD Company', expected: 'text', actual: 'long_text' }]);
+  // The retired columns are no longer ours to check, so a leftover one never conflicts.
+  assert.deepEqual(typeConflicts(PEOPLE_COLUMN_SPECS, [{ id: 'b', title: 'DTD match link', type: 'text' }]), []);
 });
 
 // Boards keyed by id, with an ensureColumns that records what it was asked to provision.
@@ -123,12 +146,12 @@ test('ensurePeopleColumns provisions identical specs on both boards', async () =
 
 test('ensurePeopleColumns returns only the People ids, the ones config needs', async () => {
   const monday = fakeMonday({ 2: { id: '2', name: 'People', columns: [] }, 4: { id: '4', name: 'People (Historical)', columns: [] } });
-  assert.deepEqual(await ensurePeopleColumns(PEOPLE_ARGS, monday), { dtdCompanyId: '2:dtdCompanyId', dtdCompany: '2:dtdCompany', dtdLink: '2:dtdLink' });
+  assert.deepEqual(await ensurePeopleColumns(PEOPLE_ARGS, monday), { dtdCompany: '2:dtdCompany' });
 });
 
 for (const [label, peopleColumns, historicalColumns, named] of [
   ['Historical', [], [{ id: 'x', title: 'DTD Company', type: 'long_text' }], 'People (Historical)'],
-  ['People', [{ id: 'x', title: 'DTD match link', type: 'text' }], [], 'People'],
+  ['People', [{ id: 'x', title: 'DTD Company', type: 'long_text' }], [], 'People'],
 ]) {
   test(`ensurePeopleColumns creates nothing when ${label} has a wrong-typed column`, async () => {
     const monday = fakeMonday({ 2: { id: '2', name: 'People', columns: peopleColumns }, 4: { id: '4', name: 'People (Historical)', columns: historicalColumns } });

@@ -94,6 +94,20 @@ describe('runWatchdog', () => {
     expect(errors[0]).toContain('metrics down');
   });
 
+  it('a stale heartbeat posts through the run', async () => {
+    await armAll();
+    const hb = { ...cfg, heartbeats: [{ subject: 'dtd-sync:weekly', key: 'dtd-sync:weekly-done', maxAgeHours: 192 }] };
+    await env.STATE.put('subject:dtd-sync:weekly', JSON.stringify({ armedAt: LONG_AGO, bad: false, lastAlertAt: null, detail: null }));
+    try {
+      await env.FLAGS.put('dtd-sync:weekly-done', new Date(TUESDAY.getTime() - 10 * 24 * 3_600_000).toISOString());
+      await runWatchdog(deps({ cfg: hb }));
+      expect(slack.posts).toEqual(['sync-watchdog: dtd-sync:weekly: last done 10 days ago']);
+    } finally {
+      await env.STATE.delete('subject:dtd-sync:weekly');
+      await env.FLAGS.delete('dtd-sync:weekly-done');
+    }
+  });
+
   it('heartbeat posts on Monday at 16:xx UTC only', async () => {
     await armAll();
     await runWatchdog(deps());

@@ -33,9 +33,15 @@ describe('config split', () => {
     }
   });
 
+  it('the DTD Sync board is never the same in both environments', () => {
+    const { boardId } = production.dtdSyncBoard;
+    expect(boardId === 0 || boardId !== sandbox.dtdSyncBoard.boardId).toBe(true);
+  });
+
   it('no sandbox column id appears in production', () => {
+    const { ownerUserId: _owner, boardId: _board, ...syncColumns } = sandbox.dtdSyncBoard;
     const sandboxIds = new Set(
-      [sandbox.donations, sandbox.people, sandbox.programSummary].flatMap(leafStrings).filter((id) => id !== 'REPLACE_WITH_COLUMN_ID'),
+      [sandbox.donations, sandbox.people, sandbox.programSummary, syncColumns].flatMap(leafStrings).filter((id) => id !== 'REPLACE_WITH_COLUMN_ID'),
     );
     const productionText = JSON.stringify(production);
     for (const id of sandboxIds) expect(productionText, id).not.toContain(`"${id}"`);
@@ -49,8 +55,9 @@ describe('config split', () => {
     expect(production.push.allowEmails).toBe('*');
   });
 
-  it('sandbox uses a DTD campaign that differs from production', () => {
-    expect(sandbox.dtd.campaign).not.toBe(production.dtd.campaign);
+  it('the weekly board ships unset, owned by the routine owner in production and by nobody in the sandbox', () => {
+    expect(production.dtdSyncBoard).toMatchObject({ boardId: 0, ownerUserId: 68302743 });
+    expect(sandbox.dtdSyncBoard).toMatchObject({ boardId: 0, ownerUserId: 0 });
   });
 
   it('both environments ship with the post-gift email off', () => {
@@ -68,7 +75,8 @@ describe('config split', () => {
 
   it('the shipped configs fail loudly until their column ids are filled in', () => {
     // Task 2 (scripts/setup-columns.mjs) creates the program-summary board and fills the placeholders; until then request-time validation throws.
-    const filled = (c: unknown) => !leafStrings(c).includes('REPLACE_WITH_COLUMN_ID');
+    // dtdSyncBoard is exempt: while its boardId is 0 the weekly cron skips and its placeholders are allowed.
+    const filled = (c: unknown) => !leafStrings({ ...(c as object), dtdSyncBoard: undefined }).includes('REPLACE_WITH_COLUMN_ID');
     for (const config of [sandbox, production]) {
       if (filled(config)) expect(() => validateConfig(config)).not.toThrow();
       else expect(() => validateConfig(config)).toThrow();
@@ -77,9 +85,22 @@ describe('config split', () => {
 });
 
 describe('wrangler.jsonc env.sandbox', () => {
-  it('sets only ENVIRONMENT and the email sink, and neither at the top level', () => {
-    expect(sandboxEnv.vars).toEqual({ ENVIRONMENT: 'sandbox', SANDBOX_EMAIL_SINK: SINK });
-    expect(wrangler.vars).toBeUndefined();
+  it('sets ENVIRONMENT, the email sink and the JWT switch, and only the JWT switch at the top level', () => {
+    expect(sandboxEnv.vars).toEqual({ ENVIRONMENT: 'sandbox', SANDBOX_EMAIL_SINK: SINK, MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+    expect(wrangler.vars).toEqual({ MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+  });
+
+  it('shares no queue, dead-letter queue or rate-limit namespace between the environments, and takes no route', () => {
+    const queues = (scope: Json) => {
+      const q = scope.queues as { producers: { queue: string }[]; consumers: { queue: string; dead_letter_queue?: string }[] };
+      return [...q.producers.map((p) => p.queue), ...q.consumers.flatMap((c) => [c.queue, c.dead_letter_queue ?? ''])].filter(Boolean);
+    };
+    const shared = queues(wrangler).filter((name) => queues(sandboxEnv).includes(name));
+    expect(shared).toEqual([]);
+    const ns = (scope: Json) => (scope.ratelimits as { namespace_id: string }[]).map((r) => r.namespace_id);
+    expect(ns(wrangler)).not.toEqual(ns(sandboxEnv));
+    expect(sandboxEnv.routes).toEqual([]);
+    expect(wrangler.routes).toBeUndefined();
   });
 
   it('locks the sandbox EMAIL binding to exactly the sink', () => {

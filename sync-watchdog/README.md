@@ -40,6 +40,10 @@ script that declares it: in `customDomains` once deployed, in `pending` until th
 Cron expressions must be ones `src/cron.ts` can read (numbers, `*`, `*/n`, ranges and lists; no
 names, `L`, `W` or `#`); config validation rejects the rest. Weekdays are Cloudflare's: 1 is Sunday.
 
+Heartbeats (`heartbeats` in config) watch a FLAGS key a Worker writes on success. The `dtd-sync:weekly`
+entry (`dtd-sync:weekly-done`, 192 h) goes in when dtd-sync goes live: `validateConfig` rejects a
+heartbeat for a Worker still in `notLive`, so add it in the change that moves dtd-sync to `watched`.
+
 ## How cron runs are read
 
 From Cloudflare's GraphQL `workersInvocationsAdaptive`, filtered to `eventType: "cron"`. It gives

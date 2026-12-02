@@ -23,7 +23,8 @@
   {
     "dir": "dtd-sync",
     "extraPaths": ["scripts/lib/**"],
-    "extraTest": "test:scripts"
+    "extraTest": "test:scripts",
+    "sandbox": {}
   },
   {
     "dir": "eventbrite-sync",

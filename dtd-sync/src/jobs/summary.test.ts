@@ -10,6 +10,8 @@ import sandbox from '../../config/sandbox.json';
 
 const config = validateConfig(sandbox);
 const S = config.programSummary;
+const withDtdColumn: DtdSyncConfig = { ...config, programSummary: { ...S, dtdDataFrom: 'date_dtd_from' } };
+const DTD_FROM = 'date_dtd_from';
 const NOW = new Date('2026-11-03T12:00:00Z');
 
 function item(over: Partial<DonationItem> = {}): DonationItem {
@@ -63,6 +65,28 @@ describe('runSummary', () => {
     expect(writes[1]!.values[S.screened]).toBe('1');
   });
 
+  it('writes DTD data from = earliest stored record date, on every fiscal year row', async () => {
+    await seed('1', '2026-09-01T00:00:00Z');
+    await seed('2', '2026-05-17T08:30:00Z');
+    const { deps, writes } = setup([item(), matchItem()], withDtdColumn);
+    await runSummary(deps, NOW);
+    expect(writes.map((w) => w.values[DTD_FROM])).toEqual([{ date: '2026-05-17' }, { date: '2026-05-17' }]);
+  });
+
+  it('leaves DTD data from empty when no records are stored', async () => {
+    const { deps, writes } = setup([item(), matchItem()], withDtdColumn);
+    await runSummary(deps, NOW);
+    expect(writes[0]!.values[DTD_FROM]).toEqual({});
+  });
+
+  it('writes no DTD data from key when the column is not configured', async () => {
+    await seed('1', '2026-09-01T00:00:00Z');
+    const { deps, writes } = setup([item(), matchItem()]);
+    await runSummary(deps, NOW);
+    expect(Object.keys(writes[0]!.values)).not.toContain('undefined');
+    expect(Object.keys(writes[0]!.values)).toHaveLength(10);
+  });
+
   it('treats earlier matches as priors', async () => {
     const items = [item(), matchItem(), matchItem({ id: '40', date: '2026-03-01', matchesGiftItemId: null })];
     const { deps, writes } = setup(items);
@@ -94,7 +118,7 @@ describe('runSummary', () => {
       await prompted('1', '2026-09-01');
       const { deps, writes } = setup([item()]);
       await runSummary(deps, NOW);
-      expect(Object.keys(writes[0]!.values).sort()).toEqual(Object.entries(S).filter(([k]) => k !== 'fiscalYear').map(([, id]) => id).sort());
+      expect(Object.keys(writes[0]!.values).sort()).toEqual(Object.entries(S).filter(([k, id]) => k !== 'fiscalYear' && id !== null).map(([, id]) => id).sort());
     });
   });
 });

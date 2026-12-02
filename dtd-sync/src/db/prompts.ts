@@ -117,12 +117,12 @@ export async function promptedDonors(db: D1Database, donorIds: string[], sinceIS
   return rows.map((r) => ({ donorItemId: r.donor_item_id, itemId: r.monday_item_id }));
 }
 
-/** Items DTD already has: a record pulled from it, or a push that went through. */
+/** Items DTD already has: a record pulled from it, or an export its own file confirmed (migration 0005 backfilled confirmed_at for legacy API pushes). */
 export async function itemsKnownToDtd(db: D1Database, itemIds: string[]): Promise<Set<string>> {
   const read = (sql: (marks: string) => string) =>
     inChunks(itemIds, async (chunk, marks) => (await db.prepare(sql(marks)).bind(...chunk).all<{ id: string }>()).results);
   const records = await read((marks) => `SELECT DISTINCT monday_item_id AS id FROM dtd_records WHERE monday_item_id IN (${marks})`);
-  const pushes = await read((marks) => `SELECT monday_item_id AS id FROM pushes WHERE state = 'sent' AND monday_item_id IN (${marks})`);
+  const pushes = await read((marks) => `SELECT monday_item_id AS id FROM pushes WHERE confirmed_at IS NOT NULL AND monday_item_id IN (${marks})`);
   return new Set([...records, ...pushes].map((r) => r.id));
 }
 

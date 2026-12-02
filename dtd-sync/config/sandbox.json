@@ -1,10 +1,5 @@
 {
-  "dtd": {
-    "apiBase": "https://doublethedonation.com/api/360matchpro/v1/",
-    "campaign": "SVBC Sandbox Test",
-    "publicKey": "mw47OxaEInD5J4MD",
-    "pullOverlapMinutes": 120
-  },
+  "monday": { "accountId": 26331880 },
   "boards": {
     "donations": 18437342657,
     "people": 18437342592,
@@ -35,9 +30,7 @@
     "firstName": "text_mm8sz56r",
     "lastName": "text_mm8s4jbf",
     "phone": "phone_mm8ht3gd",
-    "dtdCompanyId": "text_mm8rbnx0",
-    "dtdCompany": "text_mm8r5jac",
-    "dtdLink": "link_mm8rdcn5"
+    "dtdCompany": "text_mm8r5jac"
   },
   "programSummary": {
     "fiscalYear": "text_mm8rcdjd",
@@ -66,7 +59,7 @@
       "Membership"
     ],
     "receivedStatus": "Received",
-    "windowDays": 30,
+    "windowDays": 45,
     "backfillFromISO": null,
     "allowEmails": null
   },
@@ -74,14 +67,31 @@
     "windowMonths": 18,
     "amountTolerance": 0.01
   },
+  "dtdSyncBoard": {
+    "boardId": 0,
+    "fromDtd": "REPLACE_WITH_COLUMN_ID",
+    "status": "REPLACE_WITH_COLUMN_ID",
+    "owner": "REPLACE_WITH_COLUMN_ID",
+    "ownerUserId": 0
+  },
   "outreach": null,
+  "exportColumns": {
+    "identifier": "Identifier",
+    "source": "Source",
+    "date": "Timestamp",
+    "email": "Email",
+    "amount": "Donation Amount",
+    "company": "Company",
+    "stage": "Matching Gift Stage",
+    "employerIdentification": "Employer Identification",
+    "matchedAmount": "Matched Amount"
+  },
   "statusLabels": {
-    ":identification-in-progress": "Identifying employer",
-    ":waiting-for-donor-action": "Waiting for donor",
-    ":waiting-for-verification": "Submitted",
-    ":closed-program-eligibility": "Not eligible",
-    ":closed-no-matching-gift-program": "No program",
-    ":ineligible": "Not eligible",
-    ":unknown-employer": "Employer unknown"
+    "Employer Identification in Progress": "Identifying employer",
+    "Waiting for Donor": "Waiting for donor",
+    "Match Initiated": "Submitted",
+    "Closed (Program Eligibility)": "Not eligible",
+    "Closed (No Matching Gift Program)": "No program",
+    "Closed (Declined to Provide)": "Employer unknown"
   }
 }

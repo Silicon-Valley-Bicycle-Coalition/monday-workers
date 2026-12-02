@@ -4,7 +4,7 @@ import { runPrompt, type PromptDeps } from './prompt';
 import { validateConfig, type DtdSyncConfig, type OutreachConfig } from '../config';
 import type { DonationItem, DtdMondayClient, PromptDonor } from '../monday/client';
 import { claimPrompt, getPrompt } from '../db/prompts';
-import { recordPush } from '../db/pushes';
+import { seedLegacyPush } from '../../test/legacyPushes';
 import { upsertRecord } from '../db/records';
 import { rawOutreach } from '../../test/outreach';
 import sandbox from '../../config/sandbox.json';
@@ -25,7 +25,7 @@ function item(over: Partial<DonationItem> = {}): DonationItem {
 }
 function person(over: Partial<PromptDonor> = {}): PromptDonor {
   return {
-    id: '900', email: 'pat@example.org', householdEmail: null, firstName: 'Pat', lastName: 'Okafor', phone: null, dtdCompanyId: null,
+    id: '900', email: 'pat@example.org', householdEmail: null, firstName: 'Pat', lastName: 'Okafor', phone: null,
     employerName: 'Google', doNotSolicit: false, greetingName: 'Pat', ...over,
   };
 }
@@ -358,7 +358,8 @@ describe('runPrompt', () => {
       donationIdentifier: 'monday-2', mondayItemId: '2', source: null, status: null, matchingGiftStatus: null, employerStatus: null, companyId: null,
       companyName: null, matchedAmount: null, donationDatetime: null, updatedSeenAt: NOW.toISOString(), unmatched: false, donorEmailHash: null, donationAmount: null,
     });
-    await recordPush(env.DB, '3', 'monday-3', NOW.toISOString());
+    await seedLegacyPush(env.DB, '3', 'sent', NOW.toISOString());
+    await env.DB.prepare("UPDATE pushes SET confirmed_at = sent_at WHERE monday_item_id = '3'").run(); // migration 0005's backfill
     expect(await runPrompt(h.deps, NOW)).toMatchObject({ sent: 0 });
     expect(h.mail).toHaveLength(0);
   });

@@ -6,30 +6,44 @@ const PLACEHOLDER = 'REPLACE_WITH_COLUMN_ID';
 
 function validRaw(): Record<string, any> {
   return {
-    dtd: { apiBase: 'https://doublethedonation.com/api/360matchpro/v1/', campaign: 'Test', publicKey: 'test-public-key', pullOverlapMinutes: 120 },
+    monday: { accountId: 26331880 },
     boards: { donations: 1, people: 2, organizations: 3, programSummary: 4 },
     donations: {
       amount: 'a', date: 'd', status: 's', giftType: 'gt', funraiseId: 'fi', salesforceId: 'si',
       benevityTransactionId: 'bt', anonymousDonor: 'ad', donor: 'dn', matchedBy: 'mb', matchStatus: 'ms',
       dtdStatusRaw: 'raw', matchCompany: 'mc', matchesGift: 'mg', matchPairing: 'mp', sentToDtd: 'std',
     },
-    people: { email: 'e', householdEmail: 'he', firstName: 'fn', lastName: 'ln', phone: 'p', dtdCompanyId: 'ci', dtdCompany: 'cn', dtdLink: 'lk' },
+    people: { email: 'e', householdEmail: 'he', firstName: 'fn', lastName: 'ln', phone: 'p', dtdCompany: 'cn' },
     programSummary: {
       fiscalYear: 'fy', screened: 'sc', employerIdentified: 'ei', eligible: 'el', submitted: 'su', matchesPaid: 'mp',
-      matchDollars: 'md', matchedGiftDollars: 'mgd', newMatchingCompanies: 'nmc', firstTimeMatchedDonors: 'ftd', asOf: 'ao',
+      matchDollars: 'md', matchedGiftDollars: 'mgd', newMatchingCompanies: 'nmc', firstTimeMatchedDonors: 'ftd', asOf: 'ao', dtdDataFrom: 'dd',
     },
     push: {
       giftTypes: ['Donation', 'Event Ticket'], excludeGiftTypes: ['Matching Donation'], receivedStatus: 'Received',
-      windowDays: 30, backfillFromISO: null, allowEmails: '*',
+      windowDays: 45, backfillFromISO: null, allowEmails: '*',
     },
     pairing: { windowMonths: 18, amountTolerance: 0.01 },
-    statusLabels: { ':waiting-for-donor-action': 'Waiting for donor' },
+    exportColumns: {
+      identifier: 'Identifier', source: 'Source', date: 'Timestamp', email: 'Email', amount: 'Donation Amount', company: 'Company',
+      stage: 'Matching Gift Stage', employerIdentification: 'Employer Identification', matchedAmount: 'Matched Amount',
+    },
+    statusLabels: { 'Waiting for Donor': 'Waiting for donor' },
+    dtdSyncBoard: { boardId: 5, fromDtd: 'from', status: 'st', owner: 'ow', ownerUserId: 7 },
   };
 }
 
 describe('validateConfig', () => {
+  it('monday.accountId must be a positive integer, the account a webhook JWT names', () => {
+    expect(validateConfig(validRaw()).monday.accountId).toBe(26331880);
+    for (const bad of [undefined, 0, 1.5, '26331880']) {
+      const raw = validRaw() as Record<string, unknown>;
+      raw.monday = { accountId: bad };
+      expect(() => validateConfig(raw), String(bad)).toThrow(/monday.accountId/);
+    }
+  });
+
   it('accepts a complete config', () => {
-    expect(validateConfig(validRaw()).dtd.campaign).toBe('Test');
+    expect(validateConfig(validRaw()).monday.accountId).toBeGreaterThan(0);
   });
 
   it('rejects REPLACE_WITH_COLUMN_ID in any column', () => {
@@ -48,10 +62,23 @@ describe('validateConfig', () => {
     expect(() => validateConfig(raw)).toThrow(/firstName/);
   });
 
-  it('requires dtd.publicKey', () => {
+  it('dtdSyncBoard: a board not set up (0) may keep placeholders, a live one may not', () => {
     const raw = validRaw();
-    delete raw.dtd.publicKey;
-    expect(() => validateConfig(raw)).toThrow(/dtd\.publicKey/);
+    raw.dtdSyncBoard = { boardId: 0, fromDtd: PLACEHOLDER, status: PLACEHOLDER, owner: PLACEHOLDER, ownerUserId: 0 };
+    expect(validateConfig(raw).dtdSyncBoard.boardId).toBe(0);
+    raw.dtdSyncBoard.boardId = 5;
+    expect(() => validateConfig(raw)).toThrow(/dtdSyncBoard\.fromDtd/);
+    raw.dtdSyncBoard = { ...validRaw().dtdSyncBoard, ownerUserId: -1 };
+    expect(() => validateConfig(raw)).toThrow(/ownerUserId/);
+  });
+
+  it('dtdDataFrom is optional, but a placeholder is rejected', () => {
+    const raw = validRaw();
+    expect(validateConfig(raw).programSummary.dtdDataFrom).toBe('dd');
+    delete raw.programSummary.dtdDataFrom;
+    expect(validateConfig(raw).programSummary.dtdDataFrom).toBeNull();
+    raw.programSummary.dtdDataFrom = 'REPLACE_WITH_COLUMN_ID';
+    expect(() => validateConfig(raw)).toThrow(/programSummary\.dtdDataFrom/);
   });
 
   it('rejects push.allowEmails missing', () => {
@@ -78,8 +105,17 @@ describe('validateConfig', () => {
 
   it('statusLabels values must be strings', () => {
     const raw = validRaw();
-    raw.statusLabels[':ineligible'] = 5;
+    raw.statusLabels['Waiting for Donor'] = 5;
     expect(() => validateConfig(raw)).toThrow(/statusLabels/);
+  });
+
+  it('rejects a missing or empty exportColumns entry', () => {
+    const raw = validRaw();
+    raw.exportColumns.identifier = '';
+    expect(() => validateConfig(raw)).toThrow(/exportColumns\.identifier/);
+    const gone = validRaw() as Record<string, unknown>;
+    delete gone.exportColumns;
+    expect(() => validateConfig(gone)).toThrow(/exportColumns/);
   });
 
   it('rejects a missing board id', () => {

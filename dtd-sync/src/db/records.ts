@@ -80,20 +80,12 @@ export async function upsertRecord(db: D1Database, r: StoredRecord): Promise<voi
     .run();
 }
 
-/**
- * Records still waiting for a Monday Donations item, longest-waiting first. A record whose
- * donation_datetime is before `donatedAfterISO` is dropped: its gift is too old to appear now, and
- * an archived or deleted one never will. Records with no datetime are kept.
- */
-export async function listUnmatched(db: D1Database, limit: number, donatedAfterISO: string): Promise<StoredRecord[]> {
-  const { results } = await db
-    .prepare(
-      `SELECT * FROM dtd_records WHERE unmatched = 1 AND (donation_datetime IS NULL OR donation_datetime >= ?)
-       ORDER BY updated_seen_at ASC, donation_identifier ASC LIMIT ?`,
-    )
-    .bind(donatedAfterISO, limit)
-    .all<Row>();
-  return results.map(fromRow);
+/** The earliest donation_datetime among all stored records (any state), or null when there are none. */
+export async function earliestRecordDatetime(db: D1Database): Promise<string | null> {
+  const row = await db
+    .prepare('SELECT MIN(donation_datetime) AS earliest FROM dtd_records WHERE donation_datetime IS NOT NULL')
+    .first<{ earliest: string | null }>();
+  return row?.earliest ?? null;
 }
 
 /**

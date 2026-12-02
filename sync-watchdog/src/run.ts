@@ -1,5 +1,5 @@
 import { postToSlack } from './alert';
-import { cronSubjects, domainSubjects, queueSubjects, writeSwitchSubjects, type SubjectResult } from './checks';
+import { cronSubjects, domainSubjects, heartbeatSubjects, queueSubjects, writeSwitchSubjects, type SubjectResult } from './checks';
 import type { CloudflareApi } from './cloudflare';
 import type { WatchdogConfig } from './config';
 import { donationFormSubjects, type FormReader } from './forms';
@@ -65,9 +65,16 @@ export async function runWatchdog(deps: RunDeps): Promise<void> {
     }
   }
 
+  const heartbeatStates = new Map<string, SubjectState>();
+  for (const { subject } of cfg.heartbeats ?? []) {
+    const s = await loadState(state, subject);
+    if (s) heartbeatStates.set(subject, s);
+  }
+
   const results: SubjectResult[] = [
     ...(await cronSubjects(cfg, api, cronStates, now)),
     ...(await writeSwitchSubjects(cfg, flags)),
+    ...(await heartbeatSubjects(cfg, flags, now, heartbeatStates)),
     ...(await queueSubjects(cfg, api)),
     ...(await domainSubjects(cfg, api)),
     ...(await mailchimpSubjects(cfg.mailchimp, deps.mailchimpUsage, state, now)),

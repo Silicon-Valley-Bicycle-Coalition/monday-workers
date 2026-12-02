@@ -3,8 +3,14 @@
   "main": "src/index.ts",
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-08-01",
-  "workers_dev": false, // cron-only: no public hostname
+  // The one HTTP surface is POST /webhooks/monday/dtd-export (Monday's webhook, JWT-verified), so the
+  // workers.dev hostname is on. Wrangler would turn it off if `routes` were set; env.sandbox restates
+  // `routes: []` so it can never take a custom domain.
+  "workers_dev": true,
   "preview_urls": false,
+  // Reject Monday deliveries without a verified Authorization JWT. Restated in env.sandbox. The
+  // signing secret is the Staff sync app's: `wrangler secret put MONDAY_SIGNING_SECRET` (also --env sandbox).
+  "vars": { "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
   "upload_source_maps": true,
   "d1_databases": [
     {
@@ -14,27 +20,41 @@
       "migrations_dir": "migrations"
     }
   ],
+  // The weekly export file: the webhook enqueues, the consumer reads it and sets the item's status.
+  // Retries back off 1 minute doubling to an hour (retryDelaySeconds in src/flags.ts), so 100
+  // retries ride out about four days of Monday outage (or a write-switch `hold`) before the DLQ,
+  // whose consumer only logs (src/consumer/deadLetters.ts). `retry_delay` is the floor for a whole
+  // batch redelivered after a throw from queue() itself.
+  "queues": {
+    "producers": [{ "queue": "dtd-sync-exports", "binding": "EXPORT_QUEUE" }],
+    "consumers": [
+      { "queue": "dtd-sync-exports", "max_retries": 100, "retry_delay": 60, "max_concurrency": 1, "dead_letter_queue": "dtd-sync-exports-dlq" },
+      { "queue": "dtd-sync-exports-dlq", "max_batch_size": 10, "max_retries": 2, "max_concurrency": 1 }
+    ]
+  },
+  // Blanket per-IP limit, checked before any routing (src/rateLimit.ts). The namespace_id must be
+  // unique across every wrangler*.jsonc (scripts/check-rate-limit-namespaces.mjs).
+  "ratelimits": [{ "name": "REQUEST_RATE_LIMITER", "namespace_id": "2107", "simple": { "limit": 60, "period": 60 } }],
   // Write-switch flags (scripts/flags.mjs). The namespace is `FLAGS` (`sandbox-FLAGS` under
   // env.sandbox); every in-scope Worker carries the same two ids, which
   // scripts/check-worker-flags.mjs verifies.
   "kv_namespaces": [{ "binding": "FLAGS", "id": "1dec1f10ebcc41e7a464179ba2b37628" }],
-  // Cron-only Worker, no routes. Hourly at :15 pushes eligible gifts to Double the Donation and
-  // pulls match status back; 10:00 UTC daily refreshes the Matching Gift Program summary.
+  // No routes (workers.dev only). Hourly at :15 runs pairing; 10:00 UTC daily refreshes the Matching
+  // Gift Program summary; Mondays 15:00 UTC create the week's item on the DTD Sync board asking for DTD's export.
   "triggers": {
-    "crons": ["15 * * * *", "0 10 * * *"]
+    "crons": ["15 * * * *", "0 10 * * *", "0 15 * * 1"]
   },
   // The daily run walks Donations and People; CPU time excludes DTD/Monday/D1 I/O wait. Keep in
   // step with env.sandbox below.
   "limits": { "cpu_ms": 30000 },
-  // DTD takes its private key (DTD_PRIVATE_KEY) as the `key` query parameter, so every outbound
-  // DTD URL carries it. Keep observability to logs + Issues: don't enable request traces or a
-  // Logpush job that captures subrequest URLs, here or in env.sandbox.
+  // No DTD API calls and no DTD secret: staff upload DTD's export to the DTD Sync board by hand
+  // each week and the queue consumer applies it. Observability stays at logs + Issues.
   "observability": {
     "enabled": true,
     "issues": { "enabled": true }
   },
   // Monday access: the monday-auth broker's Staff sync app (SyncToken entrypoint), which owns
-  // the OAuth token and its refresh. DTD_PRIVATE_KEY is a Worker secret (wrangler secret put).
+  // the OAuth token and its refresh.
   "services": [{ "binding": "MONDAY_AUTH", "service": "svbc-monday-auth", "entrypoint": "SyncToken" }],
   // No send_email binding in production: the post-gift matching email (src/jobs/prompt.ts) is off
   // (config/svbc.json outreach is null), and an unused binding that could write to any address is
@@ -46,13 +66,15 @@
   // (config/sandbox.json, selected by the ENVIRONMENT var). Everything here is non-inheritable in
   // Wrangler and deliberately restated: the sandbox shares nothing with production. DTD has no
   // sandbox, so config/sandbox.json's push.allowEmails is the guard against reaching real donors.
-  // Secrets exist twice — set the sandbox copy with `wrangler secret put DTD_PRIVATE_KEY --env sandbox`.
   "env": {
     "sandbox": {
-      "workers_dev": false,
+      "workers_dev": true,
+      // Explicit: an env block with no routes inherits none, but say so, so it can never take a custom domain.
+      "routes": [],
       "preview_urls": false,
       "vars": {
         "ENVIRONMENT": "sandbox",
+        "MONDAY_WEBHOOK_JWT_REQUIRED": "true",
         // Must equal allowed_destination_addresses[0] below — config/split.test.ts checks.
         "SANDBOX_EMAIL_SINK": "sandbox@bikesiliconvalley.org"
       },
@@ -65,6 +87,14 @@
           "migrations_dir": "migrations"
         }
       ],
+      "queues": {
+        "producers": [{ "queue": "dtd-sync-exports-sandbox", "binding": "EXPORT_QUEUE" }],
+        "consumers": [
+          { "queue": "dtd-sync-exports-sandbox", "max_retries": 100, "retry_delay": 60, "max_concurrency": 1, "dead_letter_queue": "dtd-sync-exports-sandbox-dlq" },
+          { "queue": "dtd-sync-exports-sandbox-dlq", "max_batch_size": 10, "max_retries": 2, "max_concurrency": 1 }
+        ]
+      },
+      "ratelimits": [{ "name": "REQUEST_RATE_LIMITER", "namespace_id": "2108", "simple": { "limit": 60, "period": 60 } }],
       // The sandbox-FLAGS namespace.
       "kv_namespaces": [{ "binding": "FLAGS", "id": "a80c21a348064e07bb9c1bff16bee1a4" }],
       "triggers": {

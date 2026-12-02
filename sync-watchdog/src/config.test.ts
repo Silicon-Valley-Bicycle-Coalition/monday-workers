@@ -21,6 +21,14 @@ describe('validateConfig', () => {
     expect(() => validateConfig(c)).toThrow(/donationForm.name/);
   });
 
+  it('rejects a heartbeat for a notLive worker', () => {
+    const c = base();
+    c.heartbeats = [{ subject: 'dtd-sync:weekly', key: 'dtd-sync:weekly-done', maxAgeHours: 192 }];
+    expect(() => validateConfig(c)).toThrow(/dtd-sync is in notLive/);
+    delete c.notLive['dtd-sync'];
+    expect(() => validateConfig(c)).not.toThrow();
+  });
+
   it('rejects a missing accountId', () => {
     const c = base();
     delete c.accountId;

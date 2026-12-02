@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { env } from 'cloudflare:workers';
 import {
-  companyForItem, getRecord, hasDtdRecordForItem, listUnmatched, recordsForFiscalYear, upsertRecord,
+  companyForItem, getRecord, hasDtdRecordForItem, recordsForFiscalYear, upsertRecord,
   type StoredRecord,
 } from './records';
 
@@ -30,13 +30,6 @@ describe('records', () => {
     await upsertRecord(env.DB, rec());
     await upsertRecord(env.DB, rec({ status: 'paid', matchedAmount: 40 }));
     expect(await getRecord(env.DB, 'd-1')).toEqual(rec({ status: 'paid', matchedAmount: 40 }));
-  });
-  it('listUnmatched returns only unmatched rows, oldest seen first, up to the limit', async () => {
-    await upsertRecord(env.DB, rec({ donationIdentifier: 'a', unmatched: true, updatedSeenAt: '2026-03-03T00:00:00Z' }));
-    await upsertRecord(env.DB, rec({ donationIdentifier: 'b', unmatched: true, updatedSeenAt: '2026-03-01T00:00:00Z' }));
-    await upsertRecord(env.DB, rec({ donationIdentifier: 'c', unmatched: false }));
-    expect((await listUnmatched(env.DB, 10, '2000-01-01T00:00:00Z')).map((r) => r.donationIdentifier)).toEqual(['b', 'a']);
-    expect((await listUnmatched(env.DB, 1, '2000-01-01T00:00:00Z')).map((r) => r.donationIdentifier)).toEqual(['b']);
   });
   it('recordsForFiscalYear is half-open on donation_datetime', async () => {
     await upsertRecord(env.DB, rec({ donationIdentifier: 'before', donationDatetime: '2025-06-30T23:59:59Z' }));

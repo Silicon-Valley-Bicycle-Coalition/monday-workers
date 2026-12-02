@@ -1,10 +1,5 @@
 {
-  "dtd": {
-    "apiBase": "https://doublethedonation.com/api/360matchpro/v1/",
-    "campaign": "SVBC",
-    "publicKey": "mw47OxaEInD5J4MD",
-    "pullOverlapMinutes": 120
-  },
+  "monday": { "accountId": 26331880 },
   "boards": { "donations": 18437909794, "people": 18437909781, "organizations": 18437909779, "programSummary": 0 },
   "donations": {
     "amount": "numeric_mm8nsb7t", "date": "date_mm8nty3x", "status": "color_mm8nspep", "giftType": "color_mm9afjhr", "funraiseId": "link_mm8nbqv8",
@@ -14,30 +9,48 @@
   },
   "people": {
     "email": "REPLACE_WITH_COLUMN_ID", "householdEmail": "REPLACE_WITH_COLUMN_ID", "firstName": "text_mm8scaqj", "lastName": "text_mm8ssty4", "phone": "REPLACE_WITH_COLUMN_ID",
-    "dtdCompanyId": "REPLACE_WITH_COLUMN_ID", "dtdCompany": "REPLACE_WITH_COLUMN_ID", "dtdLink": "REPLACE_WITH_COLUMN_ID"
+    "dtdCompany": "REPLACE_WITH_COLUMN_ID"
   },
   "programSummary": {
     "fiscalYear": "REPLACE_WITH_COLUMN_ID", "screened": "REPLACE_WITH_COLUMN_ID", "employerIdentified": "REPLACE_WITH_COLUMN_ID", "eligible": "REPLACE_WITH_COLUMN_ID",
     "submitted": "REPLACE_WITH_COLUMN_ID", "matchesPaid": "REPLACE_WITH_COLUMN_ID", "matchDollars": "REPLACE_WITH_COLUMN_ID", "matchedGiftDollars": "REPLACE_WITH_COLUMN_ID",
-    "newMatchingCompanies": "REPLACE_WITH_COLUMN_ID", "firstTimeMatchedDonors": "REPLACE_WITH_COLUMN_ID", "asOf": "REPLACE_WITH_COLUMN_ID"
+    "newMatchingCompanies": "REPLACE_WITH_COLUMN_ID", "firstTimeMatchedDonors": "REPLACE_WITH_COLUMN_ID", "asOf": "REPLACE_WITH_COLUMN_ID",
+    "dtdDataFrom": "REPLACE_WITH_COLUMN_ID"
   },
   "push": {
     "giftTypes": ["Donation", "Event Ticket", "Board Donations"],
     "excludeGiftTypes": ["Matching Donation", "Sponsorship", "Grants", "Contracts", "Membership"],
     "receivedStatus": "Received",
-    "windowDays": 30,
+    "windowDays": 45,
     "backfillFromISO": null,
     "allowEmails": "*"
   },
   "pairing": { "windowMonths": 18, "amountTolerance": 0.01 },
+  "dtdSyncBoard": {
+    "boardId": 0,
+    "fromDtd": "REPLACE_WITH_COLUMN_ID",
+    "status": "REPLACE_WITH_COLUMN_ID",
+    "owner": "REPLACE_WITH_COLUMN_ID",
+    "ownerUserId": 68302743
+  },
   "outreach": null,
+  "exportColumns": {
+    "identifier": "Identifier",
+    "source": "Source",
+    "date": "Timestamp",
+    "email": "Email",
+    "amount": "Donation Amount",
+    "company": "Company",
+    "stage": "Matching Gift Stage",
+    "employerIdentification": "Employer Identification",
+    "matchedAmount": "Matched Amount"
+  },
   "statusLabels": {
-    ":identification-in-progress": "Identifying employer",
-    ":waiting-for-donor-action": "Waiting for donor",
-    ":waiting-for-verification": "Submitted",
-    ":closed-program-eligibility": "Not eligible",
-    ":closed-no-matching-gift-program": "No program",
-    ":ineligible": "Not eligible",
-    ":unknown-employer": "Employer unknown"
+    "Employer Identification in Progress": "Identifying employer",
+    "Waiting for Donor": "Waiting for donor",
+    "Match Initiated": "Submitted",
+    "Closed (Program Eligibility)": "Not eligible",
+    "Closed (No Matching Gift Program)": "No program",
+    "Closed (Declined to Provide)": "Employer unknown"
   }
 }

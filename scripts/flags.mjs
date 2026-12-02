@@ -40,7 +40,7 @@ export const QUEUES = {
   'bp-feedback-notify': [],
   'contact-roles': [],
   'donation-rollups': ['donation-rollups-recompute'],
-  'dtd-sync': [], // cron-only: no queues to pause; the write switch is the dtd-sync-writes flag
+  'dtd-sync': ['dtd-sync-exports'],
   'eventbrite-sync': ['eventbrite-sync-writes'],
   'funraise-sync': ['funraise-sync-writes'],
   'impact-attribution': [], // cron-only: no queues to pause
