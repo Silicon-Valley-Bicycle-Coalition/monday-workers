@@ -73,7 +73,11 @@ export default {
     // cost limits". Covers both branches below, except a Monday webhook delivery that already
     // passed verification (issue GL#27 — Monday's own bulk-edit traffic must not be throttled).
     // REQUEST_RATE_LIMITER is provisioned in wrangler.jsonc.
-    return isVerifiedMondayWebhook(request, env.MONDAY_WEBHOOK_SECRET).then((verified) => verified
+    const jwtPolicy = {
+      signingSecret: env.MONDAY_SIGNING_SECRET, required: jwtRequired(env.MONDAY_WEBHOOK_JWT_REQUIRED),
+      ...(config.monday.accountId !== undefined ? { accountId: String(config.monday.accountId) } : {}),
+    };
+    return isVerifiedMondayWebhook(request, env.MONDAY_WEBHOOK_SECRET, jwtPolicy).then((verified) => verified
       ? null
       : checkRequestRateLimit(request, { limit: (key) => env.REQUEST_RATE_LIMITER.limit({ key }) }),
     ).then((limited) => {
@@ -110,10 +114,7 @@ export default {
           send: (message: RecomputeQueueMessage, opts?: { delaySeconds: number }) => env.RECOMPUTE_QUEUE.send(message, opts).then(() => undefined),
         },
         webhookSecret: env.MONDAY_WEBHOOK_SECRET,
-        jwtPolicy: {
-          signingSecret: env.MONDAY_SIGNING_SECRET, required: jwtRequired(env.MONDAY_WEBHOOK_JWT_REQUIRED),
-          ...(config.monday.accountId !== undefined ? { accountId: String(config.monday.accountId) } : {}),
-        },
+        jwtPolicy,
         writeMode: () => readWriteMode(env, WORKER),
       });
       return app.fetch(request, env, ctx);

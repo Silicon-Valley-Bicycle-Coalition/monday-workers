@@ -362,6 +362,13 @@ async function processRegistration(message: RecomputeQueueMessage, deps: Process
   const owners: { ownerItemId: string; ownerBoardId: string }[] = [];
 
   const reg = await mondayClient.getRegistration(registrationItemId, board);
+  // items(ids:) reads an item on any board, so the webhook's boardId only chose the config. An item
+  // that is really elsewhere (a forged or misrouted event) must not be read with this board's
+  // columns or move anyone's counts.
+  // Fails closed: a record that doesn't say its board is refused too.
+  if (reg !== null && reg.boardId !== boardId) {
+    throw new NonRetryableError(`registration "${registrationItemId}" is on board ${reg.boardId ?? 'unknown'}, not ${boardId}`);
+  }
   if (reg !== null && reg.state === 'archived') {
     // An archived item reads its board relations back empty (the archived-gift trap, issue GL#26),
     // so a re-read would wrongly unlink the attendee: keep the stored row as it was, recompute nobody.
@@ -419,6 +426,10 @@ async function processAffiliation(message: RecomputeQueueMessage, deps: ProcessB
   let owner: { ownerItemId: string; ownerBoard: string } | undefined;
   if (affiliations && sync) {
     const summary = await mondayClient.getAffiliationSummary(affiliationItemId, affiliations.columns.personLink);
+    // Same as registrations: the item must really be on the Affiliations board.
+    if (summary !== null && summary.boardId !== String(affiliations.boardId)) {
+      throw new NonRetryableError(`affiliation "${affiliationItemId}" is on board ${summary.boardId ?? 'unknown'}, not ${affiliations.boardId}`);
+    }
     const deleted = summary === null || summary.state === 'deleted';
     let person: { itemId: string; boardId: string } | null = null;
     if (summary?.personItemId && summary.personBoardId) {

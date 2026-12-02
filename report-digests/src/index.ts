@@ -81,6 +81,32 @@ export async function runScheduledDigests(scheduledTime: Date, depsOf: () => Run
   }
 }
 
+// POST /digests/run cooldown (2026-11-30 audit). The marker lives in the shared FLAGS namespace, the
+// only KV this Worker has, under `report-digests:cooldown:<key>`, and expires on its own. KV is
+// eventually consistent across locations, so two requests in the same second from different places
+// could both pass; the bound is "about one send per digest per window", which is the point.
+export const RUN_COOLDOWN_SECONDS = 600;
+const cooldownKey = (digest: string) => `report-digests:cooldown:${digest}`;
+
+async function claimRunCooldown(env: Env, digest: string): Promise<Response | null> {
+  if (!env.FLAGS) return Response.json({ error: 'cooldown store unavailable; nothing sent' }, { status: 503 });
+  try {
+    const last = await env.FLAGS.get(cooldownKey(digest));
+    if (last !== null) {
+      const retryAfter = Math.max(1, RUN_COOLDOWN_SECONDS - Math.floor((Date.now() - Date.parse(last)) / 1000));
+      return Response.json(
+        { error: `digest ${digest} was sent at ${last}; try again in ${retryAfter} s` },
+        { status: 429, headers: { 'Retry-After': String(retryAfter) } },
+      );
+    }
+    await env.FLAGS.put(cooldownKey(digest), new Date().toISOString(), { expirationTtl: RUN_COOLDOWN_SECONDS });
+    return null;
+  } catch (err) {
+    console.error(`digest ${digest} (http): cooldown store failed: ${errorText(err)}`);
+    return Response.json({ error: 'cooldown store unavailable; nothing sent' }, { status: 503 });
+  }
+}
+
 export default {
   // POST /digests/run?key=<digest>[&date=YYYY-MM-DD] with `Authorization: Bearer <DIGESTS_SECRET>`
   // sends one digest now, even an empty one — to resend a missed Monday, or to check a digest by
@@ -107,6 +133,12 @@ export default {
     const disposition = runDisposition(gate.mode);
     if (disposition === 'skip') {
       return Response.json({ error: `write switch is "${gate.mode}"; nothing sent` }, { status: 503 });
+    }
+    // A send (not an `off` dry run) claims the digest's cooldown first, so a leaked secret can't
+    // flood staff inboxes: one manual send per digest per RUN_COOLDOWN_SECONDS.
+    if (disposition === 'run') {
+      const refused = await claimRunCooldown(env, key);
+      if (refused) return refused;
     }
     const d = deps(env);
     // 20:00 UTC is midday the same calendar day in Pacific.

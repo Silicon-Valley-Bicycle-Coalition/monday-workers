@@ -49,9 +49,7 @@ beforeEach(async () => {
   const cache = caches.default;
   const version = env.CACHE_VERSION || "0";
   for (const key of [
-    `http://worker.test/events?page_size=1&organizer=all&v=${version}`,
-    `http://worker.test/events?page_size=20&organizer=all&v=${version}`,
-    `http://worker.test/events?page_size=50&organizer=all&v=${version}`,
+    `http://worker.test/events?organizer=all&v=${version}`,
   ]) {
     await cache.delete(new Request(key));
   }
@@ -186,14 +184,29 @@ describe("routing (existing events-widgets behavior, preserved)", () => {
     expect(res.status).toBe(200);
   });
 
-  it.each(["abc", "", "NaN"])("falls back to the default page size for a non-numeric page_size=%s, sharing the default's cache entry", async (value) => {
+  it.each(["abc", "", "NaN"])("falls back to the default page size for a non-numeric page_size=%s", async (value) => {
     mockEventbrite();
     const res = await call(req(`/events?page_size=${value}`));
     expect(res.status).toBe(200);
     const data = await res.json<{ events: unknown[] }>();
     expect(data.events).toHaveLength(2);
+  });
+
+  // 2026-11-30 audit: page_size is not part of the cache key, so different sizes share one
+  // Eventbrite fetch and are each cut after the cache.
+  it("serves every page_size from one cached fetch", async () => {
+    mockEventbrite();
+    const first = await call(req("/events?page_size=1"));
+    expect((await first.json<{ events: unknown[]; total: number }>()).total).toBe(1);
+    const calls = fetchSpy.mock.calls.length;
+    const second = await call(req("/events?page_size=20"));
+    expect(second.headers.get("X-Cache")).toBe("HIT");
+    const data = await second.json<{ events: unknown[]; total: number }>();
+    expect(data.events).toHaveLength(2);
+    expect(data.total).toBe(2);
+    expect(fetchSpy.mock.calls.length).toBe(calls);
     const version = env.CACHE_VERSION || "0";
-    expect(await caches.default.match(new Request(`http://worker.test/events?page_size=NaN&organizer=all&v=${version}`))).toBeUndefined();
+    expect(await caches.default.match(new Request(`http://worker.test/events?page_size=1&organizer=all&v=${version}`))).toBeUndefined();
   });
 
   it.each(["0", "-5"])("clamps page_size=%s up to 1", async (value) => {
