@@ -37,8 +37,8 @@ a link that stops member emails without touching the newsletter.
 - [x] Sandbox run 2026-11-30, from main at PR 172: 15 sent to the sink, all `written`. Worker mail
       passes SPF (`bounces@cf-bounce.bikesiliconvalley.org`), DKIM (`d=bikesiliconvalley.org`,
       selector `cf-bounce`) and DMARC at Gmail.
-- [ ] Production `stewardship` block (step 10): set by the launch PR. The first sends go out at the
-      next 15:00 UTC run after it deploys.
+- [x] Production `stewardship` block (step 10): PR 174, merged 2026-11-30 23:22 UTC. The first sends
+      go out at the next 15:00 UTC run.
 - [x] Catch-up (migration `0012`, `catchUpFrom`, preview): PR 177, merged 2026-12-01; `0012` applied in
       production and deployed (version `ba09efd8`, 03:42 UTC). First catch-up run 15:00 UTC 2026-12-01
       (preview: 81 emails, one run).
@@ -48,7 +48,9 @@ a link that stops member emails without touching the newsletter.
       🔒 Stewardship Email column of People and People (Historical) at label id 11, in the sandbox and
       production (added 2026-12-01). Without the label the run sends no lapsed email
       (`stewardship-label-missing`). Re-run the preview before merging.
-- [ ] Retire the Sequences (step 12).
+- [x] Sequences retired (step 12): the five stewardship Sequences and `TEST: HTML renewal (do not
+      use)` deleted 2026-11-30, all already inactive with no one enrolled. The two Smart Cycling
+      Sequences on another board are unrelated and stay.
 - [ ] Staff audit and opt-out hardening (PR after 176): apply migration `0011`, then the steps in
       "After the audit changes" below.
 
