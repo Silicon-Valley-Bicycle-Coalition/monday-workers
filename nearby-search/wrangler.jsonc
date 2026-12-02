@@ -6,14 +6,14 @@
   "preview_urls": false,
   "upload_source_maps": true,
   "workers_dev": false, // served on a custom domain behind one Access application, never workers.dev
-  // Provision once, then paste the ids: `wrangler d1 create svbc-nearby-search`,
-  // `wrangler queues create nearby-search-writes` and `nearby-search-writes-dlq`, then
-  // `wrangler d1 migrations apply svbc-nearby-search --remote`. Until then database_id is a placeholder.
+  "routes": [{ "pattern": "nearby.bikesiliconvalley.org", "custom_domain": true }],
+  // Provisioned 2026-12-01: `wrangler d1 create svbc-nearby-search`, `wrangler queues create
+  // nearby-search-writes` and `nearby-search-writes-dlq`, `wrangler d1 migrations apply svbc-nearby-search --remote`.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "svbc-nearby-search",
-      "database_id": "REPLACE_AFTER_WRANGLER_D1_CREATE",
+      "database_id": "bddef184-3e3d-4e0d-a959-4fc9a3cd17e6",
       "migrations_dir": "migrations"
     }
   ],

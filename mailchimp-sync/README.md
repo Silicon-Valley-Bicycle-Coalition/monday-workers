@@ -930,8 +930,8 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
   and treats every one starting with the prefix as managed: a label removed on Monday is sent
   `inactive`, and the prefix is reserved for this Worker (a staff-made `Near: ...` tag would be
   cleared too). The read happens only when the column is configured, the Donor has an email and
-  the `PATCH` found the member ([GL#97](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/97)), so a Donor who isn't in the audience costs no extra call. `nearby` is `null` in both configs until the column exists (set its id in
-  `config/svbc.json` / `config/sandbox.json` to turn this on). Any People column change fires
+  the `PATCH` found the member ([GL#97](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/97)), so a Donor who isn't in the audience costs no extra call. `nearby` is set in `config/svbc.json` since 2026-12-01 (the
+  production Nearby columns); it stays `null` in `config/sandbox.json`, whose v3 boards have none. Any People column change fires
   the Donors webhook, so editing Nearby flows through the normal outbound path.
   Set `monday.historical.columns.nearby` at the same time (`config/split.test.ts` fails on one
   without the other), so a person's labels sync from whichever board they're on.

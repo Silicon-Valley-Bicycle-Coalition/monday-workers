@@ -16,7 +16,15 @@ that touches this directory since 2026-11-26. Its Access application, "SVBC Near
 (sandbox)", was created 2026-11-29 with the reusable "SVBC Staff" policy and Google Workspace
 login, and its AUD tag is `access.aud` in `config/sandbox.json`. Until that config was deployed,
 the placeholder made every route except `/health` error. **Sandbox verified 2026-11-30:** the write switch is `on` and every item under
-[Verify during sandbox rollout](#verify-during-sandbox-rollout) passed. Production is next.
+[Verify during sandbox rollout](#verify-during-sandbox-rollout) passed.
+
+**Production provisioned 2026-12-01:** D1 `svbc-nearby-search` (migration `0001` applied), both
+queues (14-day retention), a Nearby dropdown on People and People (Historical), "Item ID" and
+"Find nearby" columns on Events, and the Access application "SVBC Nearby Search" (SVBC Staff
+policy, Google Workspace login, SameSite Lax) at `nearby.bikesiliconvalley.org`. Results boards
+come from the Donors & Contacts workspace. Production People and Organizations have no State
+column, so their `address.state` is `null` and the geocoder sends street, city and zip only. CI
+deploys production from `main` (`production` in `.github/workers.json`).
 
 ## How a search works
 
@@ -93,7 +101,8 @@ already on the board are queued.
 * **Lat and Lng columns on Organizations** (as on People and People (Historical)). Until the
   geocode backfill fills them, an organization search returns nothing.
 * **An `address` block in config for each board the cron should geocode** (street, city, state
-  and zip column ids). A source with `address: null` is never geocoded.
+  and zip column ids; `state` may be `null` for a board with no State column). A source with
+  `address: null` is never geocoded.
 * A results workspace (`monday.resultsWorkspaceIds`) holding the boards organizers pick from.
 * The Events board id and its address column, for the `?event=` link below.
 

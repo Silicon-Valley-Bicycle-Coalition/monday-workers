@@ -15,7 +15,9 @@ export interface SourceBoard {
   lngColumn: string;
   nameColumn: string | null; // null = the item's own name
   nearbyColumn: string | null; // null only for organizations
-  address: { street: string; city: string; state: string; zip: string } | null; // null = the geocode cron skips this board
+  // null = the geocode cron skips this board. state null = the board has no State column; Census
+  // matches street, city and zip without it (SVBC's production People board).
+  address: { street: string; city: string; state: string | null; zip: string } | null;
 }
 
 export interface Config {
@@ -74,7 +76,7 @@ function source(raw: unknown, index: number): SourceBoard {
     address = {
       street: str(a.street, `${path}.address.street`),
       city: str(a.city, `${path}.address.city`),
-      state: str(a.state, `${path}.address.state`),
+      state: a.state === null || a.state === undefined ? null : str(a.state, `${path}.address.state`),
       zip: str(a.zip, `${path}.address.zip`),
     };
   }

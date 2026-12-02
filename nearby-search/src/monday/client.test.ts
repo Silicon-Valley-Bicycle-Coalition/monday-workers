@@ -258,6 +258,12 @@ describe('geocode backfill methods', () => {
     });
     expect(bodies[0]!.variables.columnIds).toEqual(['st', 'ct', 'se', 'zp']);
   });
+  it('leaves State out of the address when the board has no State column', async () => {
+    const bodies = stub([['items_page', () => ({ boards: [{ items_page: { cursor: null, items: [item('1', { st: '1 Main St', ct: 'San Jose', zp: '95113' })] } }] })]]);
+    const out = await client().listMissingCoordinates({ ...SRC_ADDR, address: { street: 'st', city: 'ct', state: null, zip: 'zp' } }, 10);
+    expect(out).toEqual([{ id: '1', address: '1 Main St, San Jose, 95113' }]);
+    expect(bodies[0]!.variables.columnIds).toEqual(['st', 'ct', 'zp']);
+  });
   it('follows the cursor up to the limit and no further', async () => {
     const bodies = stub([
       ['next_items_page', () => ({ next_items_page: { cursor: 'c2', items: [item('3', { st: 'c' }), item('4', { st: 'd' })] } })],
