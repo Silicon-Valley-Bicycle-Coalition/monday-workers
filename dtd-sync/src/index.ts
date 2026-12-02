@@ -8,7 +8,7 @@
 //               then prompt (the post-gift email). DTD records arrive as an uploaded export file,
 //               applied by applyRecords (jobs/applyRecords.ts); no cron calls the DTD API.
 //   0 10 * * *  summary (Matching Gift Program board)
-//   0 15 * * 1  weekly (Mondays: the "DTD sync <date>" item with the import CSV; jobs/weekly.ts)
+//   0 15 * * 1  weekly (Mondays: the "DTD sync <date>" item staff drop the DTD export on; jobs/weekly.ts)
 //
 // Write mode `on` runs live, `off` is a dry run (reads everything, logs each write it would make),
 // `hold`/unknown skips the run. Each job has its own try/catch: one failing job is logged by name
@@ -105,9 +105,9 @@ export async function runCron(
   const db = dry ? dryRunDb(clients.db, skip) : clients.db;
 
   if (cron === WEEKLY_CRON) {
-    // Dry run: the item and file are still made, for staff to use; the dry-run db records no exports.
+    // Dry run: the item is still made, for staff to use; only the old-file cleanup is skipped.
     try {
-      await jobs.weekly({ board: clients.board, monday, db, config, dryRun: dry }, now);
+      await jobs.weekly({ board: clients.board, config, dryRun: dry }, now);
     } catch (err) {
       logFailure('weekly', err);
     }

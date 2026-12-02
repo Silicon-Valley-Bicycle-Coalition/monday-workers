@@ -48,16 +48,16 @@ test('program summary specs always include DTD data from, even when the config p
 
 test('the DTD Sync board specs match config.dtdSyncBoard and the labels the Worker writes', () => {
   assert.deepEqual(SYNC_BOARD_COLUMN_SPECS.map((s) => [s.key, s.title, s.type]), [
-    ['owner', 'Owner', 'people'], ['toDtd', 'To DTD', 'file'], ['fromDtd', 'From DTD', 'file'], ['status', 'Status', 'status'],
+    ['owner', 'Owner', 'people'], ['fromDtd', 'From DTD', 'file'], ['status', 'Status', 'status'],
   ]);
-  assert.deepEqual(SYNC_STATUS_LABELS, ['Ready to upload', 'Nothing to send', 'Done', 'Needs review']);
+  assert.deepEqual(SYNC_STATUS_LABELS, ['Waiting for export', 'Done', 'Needs review']);
   const status = SYNC_BOARD_COLUMN_SPECS.find((s) => s.key === 'status');
   assert.deepEqual(Object.values(JSON.parse(createColumnDefaults(status, '1')).labels), SYNC_STATUS_LABELS);
 });
 
 test('missingStatusLabels names the labels a board default Status column lacks', () => {
   const monday = JSON.stringify({ labels: { 0: 'Working on it', 1: 'Done', 2: 'Stuck' } });
-  assert.deepEqual(missingStatusLabels(monday, SYNC_STATUS_LABELS), ['Ready to upload', 'Nothing to send', 'Needs review']);
+  assert.deepEqual(missingStatusLabels(monday, SYNC_STATUS_LABELS), ['Waiting for export', 'Needs review']);
   const ours = JSON.stringify({ labels: Object.fromEntries(SYNC_STATUS_LABELS.map((l, i) => [i, l])) });
   assert.deepEqual(missingStatusLabels(ours, SYNC_STATUS_LABELS), []);
 });

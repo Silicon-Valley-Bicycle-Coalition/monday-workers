@@ -123,14 +123,13 @@ describe('runCron', () => {
     expect(order).toEqual(['summary']);
   });
 
-  it('weekly cron runs weekly only, and dry-run still passes the real board and a dry-run db', async () => {
+  it('weekly cron runs weekly only, and dry-run still passes the real board', async () => {
     const board = {} as never;
     let seen: Parameters<Jobs['weekly']>[0] | undefined;
     const j = jobs({ weekly: async (deps) => { seen = deps; order.push('weekly'); } });
     await runCron(WEEKLY_CRON, { ...clients([]), board }, config, 'dry-run', ctx('off'), NOW, j);
     expect(order).toEqual(['weekly']);
     expect(seen?.board).toBe(board);
-    expect(seen?.db).not.toBe(env.DB);
   });
 
   it('a weekly failure is logged by name', async () => {

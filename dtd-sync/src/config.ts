@@ -49,7 +49,7 @@ export interface DtdSyncConfig {
     dtdDataFrom: string | null;
   };
   push: {
-    giftTypes: string[]; excludeGiftTypes: string[]; receivedStatus: string; windowDays: number; keepUnconfirmedDays: number;
+    giftTypes: string[]; excludeGiftTypes: string[]; receivedStatus: string; windowDays: number;
     backfillFromISO: string | null; allowEmails: string[] | '*' | null;
   };
   pairing: { windowMonths: number; amountTolerance: number };
@@ -65,7 +65,7 @@ export interface DtdSyncConfig {
    * weekly cron logs and skips, and the column ids may still be placeholders.
    */
   dtdSyncBoard: {
-    boardId: number; toDtd: string; fromDtd: string; status: string; owner: string;
+    boardId: number; fromDtd: string; status: string; owner: string;
     /** Monday user id the weekly item is assigned to; 0 assigns nobody. */
     ownerUserId: number;
   };
@@ -230,7 +230,7 @@ function dtdSyncBoard(raw: unknown): DtdSyncConfig['dtdSyncBoard'] {
   const o = object(raw, path);
   const boardId = nonNegativeInteger(o, 'boardId', path);
   const ownerUserId = nonNegativeInteger(o, 'ownerUserId', path);
-  const keys = ['toDtd', 'fromDtd', 'status', 'owner'] as const;
+  const keys = ['fromDtd', 'status', 'owner'] as const;
   // A board that isn't set up (boardId 0) may keep the placeholders; a live one may not.
   if (boardId === 0) {
     return { boardId, ownerUserId, ...Object.fromEntries(keys.map((k) => [k, string(o, k, path)])) } as DtdSyncConfig['dtdSyncBoard'];
@@ -292,7 +292,6 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
       excludeGiftTypes: stringArray(push, 'excludeGiftTypes', 'push'),
       receivedStatus: string(push, 'receivedStatus', 'push'),
       windowDays: positiveNumber(push, 'windowDays', 'push'),
-      keepUnconfirmedDays: positiveNumber(push, 'keepUnconfirmedDays', 'push'),
       backfillFromISO: backfill,
       allowEmails: allowEmails(push),
     },

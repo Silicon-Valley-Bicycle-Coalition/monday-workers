@@ -21,7 +21,7 @@ function validRaw(): Record<string, any> {
     },
     push: {
       giftTypes: ['Donation', 'Event Ticket'], excludeGiftTypes: ['Matching Donation'], receivedStatus: 'Received',
-      windowDays: 45, keepUnconfirmedDays: 90, backfillFromISO: null, allowEmails: '*',
+      windowDays: 45, backfillFromISO: null, allowEmails: '*',
     },
     pairing: { windowMonths: 18, amountTolerance: 0.01 },
     exportColumns: {
@@ -29,7 +29,7 @@ function validRaw(): Record<string, any> {
       stage: 'Matching Gift Stage', employerIdentification: 'Employer Identification', matchedAmount: 'Matched Amount',
     },
     statusLabels: { 'Waiting for Donor': 'Waiting for donor' },
-    dtdSyncBoard: { boardId: 5, toDtd: 'to', fromDtd: 'from', status: 'st', owner: 'ow', ownerUserId: 7 },
+    dtdSyncBoard: { boardId: 5, fromDtd: 'from', status: 'st', owner: 'ow', ownerUserId: 7 },
   };
 }
 
@@ -65,10 +65,10 @@ describe('validateConfig', () => {
 
   it('dtdSyncBoard: a board not set up (0) may keep placeholders, a live one may not', () => {
     const raw = validRaw();
-    raw.dtdSyncBoard = { boardId: 0, toDtd: PLACEHOLDER, fromDtd: PLACEHOLDER, status: PLACEHOLDER, owner: PLACEHOLDER, ownerUserId: 0 };
+    raw.dtdSyncBoard = { boardId: 0, fromDtd: PLACEHOLDER, status: PLACEHOLDER, owner: PLACEHOLDER, ownerUserId: 0 };
     expect(validateConfig(raw).dtdSyncBoard.boardId).toBe(0);
     raw.dtdSyncBoard.boardId = 5;
-    expect(() => validateConfig(raw)).toThrow(/dtdSyncBoard\.toDtd/);
+    expect(() => validateConfig(raw)).toThrow(/dtdSyncBoard\.fromDtd/);
     raw.dtdSyncBoard = { ...validRaw().dtdSyncBoard, ownerUserId: -1 };
     expect(() => validateConfig(raw)).toThrow(/ownerUserId/);
   });

@@ -9,7 +9,7 @@ import { DEFAULT_PII_KEYS, type SkipContext, type WriteMode } from '../flags';
 import { validateConfig } from '../config';
 import sandbox from '../../config/sandbox.json';
 
-const config = validateConfig({ ...sandbox, dtdSyncBoard: { ...sandbox.dtdSyncBoard, boardId: 777, toDtd: 'files_to', fromDtd: 'files_from', status: 'st', owner: 'ow' } });
+const config = validateConfig({ ...sandbox, dtdSyncBoard: { ...sandbox.dtdSyncBoard, boardId: 777, fromDtd: 'files_from', status: 'st', owner: 'ow' } });
 const NOW = new Date('2026-12-08T18:00:00Z');
 const HEADER = 'Timestamp,Donation Amount,Email,Company,Matching Gift Stage,Identifier,Source,Employer Identification,Matched Amount';
 const GOOD = `${HEADER}\n2026-11-28,25,pat@example.org,Acme,Waiting for Donor,fr-1,,Complete,\n2026-11-29,50,sam@example.org,Acme,Waiting for Donor,fr-2,,Complete,\n`;

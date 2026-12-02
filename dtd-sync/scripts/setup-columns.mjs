@@ -8,7 +8,7 @@
 //     the printed block omits its id; people-reclassification moves nobody while a value-bearing
 //     column is on only one of the two boards.
 //   Board "Matching Gift Program" (program summary) in the given workspace, with DTD data from
-//   Board "DTD Sync" (the weekly file routine) in the given workspace: Owner, To DTD, From DTD, Status
+//   Board "DTD Sync" (the weekly export routine) in the given workspace: Owner, From DTD, Status
 //   Donations table view "Matching gifts to follow up" (Match Status = Waiting for donor, newest first)
 // Run once per environment, then paste the output into config/sandbox.json or config/svbc.json.
 //
@@ -29,7 +29,7 @@ export const WAITING_LABEL = 'Waiting for donor';
 export const PAIRING_LABELS = ['Auto', 'Needs review', 'Staff'];
 export const SYNC_BOARD_NAME = 'DTD Sync';
 // The Status labels the Worker writes by name (src/jobs/weekly.ts STATUS); a write with another label fails.
-export const SYNC_STATUS_LABELS = ['Ready to upload', 'Nothing to send', 'Done', 'Needs review'];
+export const SYNC_STATUS_LABELS = ['Waiting for export', 'Done', 'Needs review'];
 // Monday reads an empty status cell as label id 5, so a real label must never sit on it.
 export const RESERVED_LABEL_ID = 5;
 
@@ -77,7 +77,6 @@ export const PEOPLE_COLUMN_SPECS = [
 // column the weekly item is assigned through.
 export const SYNC_BOARD_COLUMN_SPECS = [
   { key: 'owner', title: 'Owner', type: 'people', description: WRITTEN_BY },
-  { key: 'toDtd', title: 'To DTD', type: 'file', description: 'Download this and import it in DTD' },
   { key: 'fromDtd', title: 'From DTD', type: 'file', description: 'Drop DTD\'s Donations CSV here' },
   { key: 'status', title: 'Status', type: 'status', description: WRITTEN_BY, labels: SYNC_STATUS_LABELS },
 ];
@@ -291,7 +290,7 @@ async function main() {
   }
   const syncBoardRead = await readBoard(syncBoard.id);
   // A new board comes with its own Status column and Monday's default labels; the Worker writes
-  // four named labels, and a write with any other fails, so stop rather than call it done.
+  // three named labels, and a write with any other fails, so stop rather than call it done.
   const syncStatus = syncBoardRead.columns.find((c) => c.type === 'status' && bareTitle(c.title) === 'Status');
   const absent = syncStatus ? missingStatusLabels(syncStatus.settings_str, SYNC_STATUS_LABELS) : [];
   if (absent.length > 0) {

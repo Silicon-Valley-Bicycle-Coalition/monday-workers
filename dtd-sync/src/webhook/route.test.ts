@@ -6,7 +6,7 @@ import { DEFAULT_PII_KEYS, type SkipContext, type WriteMode } from '../flags';
 import { validateConfig } from '../config';
 import sandbox from '../../config/sandbox.json';
 
-const config = validateConfig({ ...sandbox, dtdSyncBoard: { ...sandbox.dtdSyncBoard, boardId: 777, toDtd: 'files_to', fromDtd: 'files_from', status: 'st', owner: 'ow' } });
+const config = validateConfig({ ...sandbox, dtdSyncBoard: { ...sandbox.dtdSyncBoard, boardId: 777, fromDtd: 'files_from', status: 'st', owner: 'ow' } });
 const URL_ = 'https://dtd.example/webhooks/monday/dtd-export';
 const SIGNING_SECRET = 'app-signing-secret';
 

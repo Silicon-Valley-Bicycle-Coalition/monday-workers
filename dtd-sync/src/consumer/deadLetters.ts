@@ -2,8 +2,8 @@ import type { ExportMessage, QueueMessageLike } from './ingestExport';
 
 /**
  * The dead-letter queue's consumer: a no-op that logs. An export that failed every retry (about
- * four days of backoff) needs a person: its item on the DTD Sync board still reads Ready to upload,
- * and the fix is to upload the file again once the cause is gone, which is a new asset. Nothing is
+ * four days of backoff) needs a person: its item on the DTD Sync board still reads Waiting for export,
+ * and the fix is to drop the file again once the cause is gone, which is a new asset. Nothing is
  * written here, in any write mode, so the queue drains and the line below is the record.
  */
 export function logDeadLetters(messages: readonly QueueMessageLike<ExportMessage>[]): void {

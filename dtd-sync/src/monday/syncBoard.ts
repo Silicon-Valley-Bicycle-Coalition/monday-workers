@@ -1,8 +1,7 @@
-// The DTD Sync board: one item per week, the import file attached to it for staff to upload to DTD.
-// Built on the shared Monday transport for GraphQL; the file upload is multipart to Monday's
-// separate /v2/file endpoint, so it carries its own fetch with the same token provider and API-Version.
+// The DTD Sync board: one item per week, where staff drop DTD's Donations export in From DTD.
+// Built on the shared Monday transport for GraphQL.
 import type { DtdSyncConfig } from '../config';
-import { MONDAY_API_VERSION, MondayApiError, MondayGraphQL, type MondayGraphQLOptions, type TokenProvider } from './graphql';
+import { MondayGraphQL, type MondayGraphQLOptions, type TokenProvider } from './graphql';
 
 export interface SyncBoardAsset { id: string; name: string; publicUrl: string }
 
@@ -11,18 +10,15 @@ export interface SyncBoardClient {
   findItemByName(name: string): Promise<string | null>;
   /** Creates the item (not idempotent) and assigns it to the Monday user; 0 assigns nobody. */
   createWeeklyItem(name: string, ownerUserId: number): Promise<string>;
-  /** True when the item's To DTD column holds a file. */
-  hasToDtdFile(itemId: string): Promise<boolean>;
-  uploadFile(itemId: string, columnId: string, fileName: string, csv: string): Promise<void>;
   /** A file on the board by asset id, or null when it is gone. */
   getAsset(assetId: string): Promise<SyncBoardAsset | null>;
   /** What the consumer checks before trusting a webhook's asset id: the item's name, its board and the assets in its From DTD column. Null when the item is gone. */
   getUploadContext(itemId: string, fromDtdColumnId: string): Promise<{ name: string; boardId: string; assetIds: string[] } | null>;
   setStatus(itemId: string, label: string): Promise<void>;
   postUpdate(itemId: string, body: string): Promise<void>;
-  /** Items created before `dateISO` (YYYY-MM-DD), each with whether either file column holds a file. */
+  /** Items created before `dateISO` (YYYY-MM-DD), each with whether its From DTD column holds a file. */
   itemsOlderThan(dateISO: string): Promise<{ id: string; hasFiles: boolean }[]>;
-  /** Empties both file columns. */
+  /** Empties the From DTD column. */
   clearFiles(itemId: string): Promise<void>;
 }
 
@@ -44,18 +40,10 @@ function holdsFiles(cv: RawCol | undefined): boolean {
 
 export class HttpSyncBoardClient implements SyncBoardClient {
   private readonly transport: MondayGraphQL;
-  private readonly fileUrl: string;
-  private readonly tokenFor: TokenProvider;
-  private readonly apiVersion: string;
-  private readonly fetchFn: typeof fetch;
   private readonly board: DtdSyncConfig['dtdSyncBoard'];
 
   constructor(apiUrl: string, apiToken: TokenProvider, board: DtdSyncConfig['dtdSyncBoard'], options: MondayGraphQLOptions = {}) {
     this.transport = new MondayGraphQL(apiUrl, apiToken, { ...DEFAULT_OPTIONS, ...options });
-    this.fileUrl = `${apiUrl.replace(/\/$/, '')}/file`;
-    this.tokenFor = apiToken;
-    this.apiVersion = options.apiVersion ?? MONDAY_API_VERSION;
-    this.fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
     this.board = board;
   }
 
@@ -82,51 +70,6 @@ export class HttpSyncBoardClient implements SyncBoardClient {
       { idempotent: false },
     );
     return data.create_item.id;
-  }
-
-  async hasToDtdFile(itemId: string): Promise<boolean> {
-    const data = await this.transport.request<{ items: { column_values: RawCol[] }[] }>(
-      `query ($ids: [ID!], $columnIds: [String!]) { items(ids: $ids) { column_values(ids: $columnIds) { id value } } }`,
-      { ids: [itemId], columnIds: [this.board.toDtd] },
-    );
-    return holdsFiles(data.items[0]?.column_values.find((c) => c.id === this.board.toDtd));
-  }
-
-  async uploadFile(itemId: string, columnId: string, fileName: string, csv: string): Promise<void> {
-    if (!/^\d+$/.test(itemId)) throw new Error('monday file upload: item id must be numeric');
-    // Item and column are inlined (the multipart request carries only the file as a variable);
-    // the item id is checked above and the column id is JSON-quoted.
-    const query = `mutation ($file: File!) { add_file_to_column(item_id: ${itemId}, column_id: ${JSON.stringify(columnId)}, file: $file) { id } }`;
-    const send = async (rejected?: string): Promise<{ response: Response; token: string }> => {
-      const token = rejected === undefined ? await this.tokenFor() : await this.tokenFor(rejected);
-      const form = new FormData();
-      form.set('query', query);
-      form.set('map', JSON.stringify({ file: 'variables.file' }));
-      form.set('file', new Blob([csv], { type: 'text/csv' }), fileName);
-      // No Content-Type: fetch sets the multipart boundary itself.
-      const response = await this.fetchFn(this.fileUrl, {
-        method: 'POST',
-        headers: { Authorization: token, 'API-Version': this.apiVersion },
-        body: form,
-        signal: AbortSignal.timeout(60_000),
-      });
-      return { response, token };
-    };
-    // A 401 means the broker's token expired: ask for a fresh one once. Nothing else is retried;
-    // an upload that may have committed would attach the file twice.
-    let { response, token } = await send();
-    if (response.status === 401) ({ response, token } = await send(token));
-    const text = await response.text();
-    if (!response.ok) throw new MondayApiError(`monday file upload: HTTP ${response.status}`, { httpStatus: response.status });
-    type Body = { errors?: { message: string }[]; error_message?: string } | null;
-    let json: Body;
-    try {
-      json = JSON.parse(text) as Body;
-    } catch {
-      throw new MondayApiError('monday file upload: response was not JSON', { httpStatus: response.status });
-    }
-    const failure = json?.errors?.map((e) => e.message).join('; ') || json?.error_message;
-    if (failure) throw new MondayApiError(`monday file upload: ${failure}`, { httpStatus: response.status });
   }
 
   async getAsset(assetId: string): Promise<SyncBoardAsset | null> {
@@ -174,7 +117,7 @@ export class HttpSyncBoardClient implements SyncBoardClient {
 
   async itemsOlderThan(dateISO: string): Promise<{ id: string; hasFiles: boolean }[]> {
     type Page = { cursor: string | null; items: { id: string; created_at: string; column_values: RawCol[] }[] };
-    const columnIds = [this.board.toDtd, this.board.fromDtd];
+    const columnIds = [this.board.fromDtd];
     const out: { id: string; hasFiles: boolean }[] = [];
     let page = (await this.transport.request<{ boards: { items_page: Page }[] }>(
       `query ($boardId: [ID!], $columnIds: [String!]) {
@@ -204,7 +147,7 @@ export class HttpSyncBoardClient implements SyncBoardClient {
       }`,
       {
         boardId: this.board.boardId, itemId,
-        columnValues: JSON.stringify({ [this.board.toDtd]: { clear_all: true }, [this.board.fromDtd]: { clear_all: true } }),
+        columnValues: JSON.stringify({ [this.board.fromDtd]: { clear_all: true } }),
       },
     );
   }

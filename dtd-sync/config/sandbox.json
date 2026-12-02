@@ -63,7 +63,6 @@
     ],
     "receivedStatus": "Received",
     "windowDays": 45,
-    "keepUnconfirmedDays": 90,
     "backfillFromISO": null,
     "allowEmails": null
   },
@@ -73,7 +72,6 @@
   },
   "dtdSyncBoard": {
     "boardId": 0,
-    "toDtd": "REPLACE_WITH_COLUMN_ID",
     "fromDtd": "REPLACE_WITH_COLUMN_ID",
     "status": "REPLACE_WITH_COLUMN_ID",
     "owner": "REPLACE_WITH_COLUMN_ID",
