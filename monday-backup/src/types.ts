@@ -49,7 +49,8 @@ export interface ColumnValue {
   // Connect-boards and dependency columns: `text`/`value` are null on current API versions, so
   // the linked item ids come from the typed fragment (issue GL#30).
   linkedItemIds?: string[];
-  // Connect-boards, dependency and mirror columns' human-readable value.
+  // Connect-boards and dependency columns' human-readable value. Snapshots before 2026-12 also
+  // carry it for mirror columns; later ones don't ask for it (src/monday/client.ts).
   displayValue?: string;
 }
 

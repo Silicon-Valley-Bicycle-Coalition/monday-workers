@@ -65,8 +65,9 @@ Cloudflare Workflow (src/workflow.ts), one retried step per board or doc, about 
   │  1. Enumerate every board across every workspace (Monday GraphQL API), active and archived,
   │     with its metadata (kind, description, folder, permissions, state, type)
   │  2. Per board: its schema (columns with settings, groups), then every item, paginated —
-  │     column values (connect-boards/dependency linked item ids and mirror display values via
-  │     their typed fragments, since `text` is null for those), state, created/updated time,
+  │     column values (connect-boards/dependency linked item ids and display values via their
+  │     typed fragments, since `text` is null for those; not mirror values, which are derived
+  │     and too slow to read on Organizations), state, created/updated time,
   │     creator, parent item (subitems), file metadata — then every update with its replies.
   │     Subitems boards are backed up like any other board.
   │  3. Pull every monday Doc's blocks, paginated, with nesting and position — the one thing the
