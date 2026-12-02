@@ -6,6 +6,7 @@ const PLACEHOLDER = 'REPLACE_WITH_COLUMN_ID';
 
 function validRaw(): Record<string, any> {
   return {
+    monday: { accountId: 26331880 },
     dtd: { apiBase: 'https://doublethedonation.com/api/360matchpro/v1/', campaign: 'Test', publicKey: 'test-public-key', pullOverlapMinutes: 120 },
     boards: { donations: 1, people: 2, organizations: 3, programSummary: 4 },
     donations: {
@@ -33,6 +34,15 @@ function validRaw(): Record<string, any> {
 }
 
 describe('validateConfig', () => {
+  it('monday.accountId must be a positive integer, the account a webhook JWT names', () => {
+    expect(validateConfig(validRaw()).monday.accountId).toBe(26331880);
+    for (const bad of [undefined, 0, 1.5, '26331880']) {
+      const raw = validRaw() as Record<string, unknown>;
+      raw.monday = { accountId: bad };
+      expect(() => validateConfig(raw), String(bad)).toThrow(/monday.accountId/);
+    }
+  });
+
   it('accepts a complete config', () => {
     expect(validateConfig(validRaw()).dtd.campaign).toBe('Test');
   });

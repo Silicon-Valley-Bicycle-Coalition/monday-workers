@@ -78,7 +78,7 @@ describe('parseDtdExport', () => {
   });
 
   it('an empty file reports every required header missing', () => {
-    expect(parseDtdExport('', columns)).toEqual({ records: [], malformedRows: 0, missingHeaders: ['Identifier', 'Source', 'Email', 'Matching Gift Stage'] });
+    expect(parseDtdExport('', columns)).toEqual({ records: [], malformedRows: 0, unterminatedQuote: false, missingHeaders: ['Identifier', 'Source', 'Email', 'Matching Gift Stage'] });
   });
 
   it('a quoted Insights cell with a newline parses as one row with the right Source and Stage', () => {
@@ -102,5 +102,11 @@ describe('parseDtdExport', () => {
 
   it('never reads the Status column', () => {
     expect(parseDtdExport(`${HEADER}\n${row({ Status: 'Ineligible' })}\n`, columns).records[0]!.matching_gift_status).toBeNull();
+  });
+
+  it('flags an unterminated quote, which can swallow the rows after it', () => {
+    const out = parseDtdExport(`${HEADER}\n${row()}\n${row({ Identifier: '78' }).replace('78', '"78')}\n`, columns);
+    expect(out.unterminatedQuote).toBe(true);
+    expect(parseDtdExport(`${HEADER}\n${row()}\n`, columns).unterminatedQuote).toBe(false);
   });
 });

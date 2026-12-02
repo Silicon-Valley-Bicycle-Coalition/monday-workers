@@ -1,8 +1,9 @@
 // dtd-sync's own CSV reader (it began as a copy of benevity-import/src/parse/csv.ts and has diverged:
 // DTD's export carries free-text cells such as Insights and Custom Fields, so a quoted field here may
 // contain CR or LF). RFC 4180: `""` inside quotes is a quote; rows end at CRLF, LF or CR outside
-// quotes; wholly blank lines are dropped.
-export function parseCsvRows(text: string): string[][] {
+// quotes; wholly blank lines are dropped. `unterminatedQuote` is true when a quote is still open at
+// the end of the text: everything after it was read as one field, so rows may be missing.
+export function parseCsvRows(text: string): { rows: string[][]; unterminatedQuote: boolean } {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
@@ -28,5 +29,5 @@ export function parseCsvRows(text: string): string[][] {
     } else field += char;
   }
   if (field !== '' || row.length > 0) endRow();
-  return rows;
+  return { rows, unterminatedQuote: inQuotes };
 }

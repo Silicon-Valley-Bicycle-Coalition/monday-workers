@@ -11,6 +11,7 @@
 import { logSkip, recordingProxy, type SkipContext } from './flags';
 import type { DtdClient } from './dtd/client';
 import type { DtdMondayClient } from './monday/client';
+import type { SyncBoardClient } from './monday/syncBoard';
 
 export type DryRunnableDtd = Pick<DtdClient, 'getUpdatedDonations' | 'registerDonation'>;
 
@@ -18,6 +19,11 @@ const noop = async (): Promise<void> => undefined;
 
 export function dryRunMonday(monday: DtdMondayClient, ctx: SkipContext): DtdMondayClient {
   return recordingProxy(monday, 'Monday', { updateDonation: noop, updatePerson: noop, upsertProgramSummary: noop }, ctx);
+}
+
+/** The DTD Sync board with its status and note writes logged instead of made (the export consumer). */
+export function dryRunBoard(board: SyncBoardClient, ctx: SkipContext): SyncBoardClient {
+  return recordingProxy(board, 'Monday', { setStatus: noop, postUpdate: noop }, ctx);
 }
 
 export function dryRunDtd(dtd: DryRunnableDtd, ctx: SkipContext): DryRunnableDtd {

@@ -110,4 +110,9 @@ describe('HttpSyncBoardClient reads and writes', () => {
     const gone = client(() => ({ data: { assets: [] } }));
     expect(await gone.getAsset('5')).toBeNull();
   });
+
+  it('getItemName returns the item’s name, or null when it is gone', async () => {
+    expect(await client(() => ({ data: { items: [{ name: 'DTD sync 2026-12-07' }] } })).getItemName('5')).toBe('DTD sync 2026-12-07');
+    expect(await client(() => ({ data: { items: [] } })).getItemName('5')).toBeNull();
+  });
 });

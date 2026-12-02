@@ -11,15 +11,18 @@ const REQUIRED = ['identifier', 'source', 'email', 'stage'] as const;
  * Reads DTD's Donations CSV export into the `DtdDonation` shape the pull logic applies. Columns are
  * found by header name, so reordered or extra columns do not matter. A missing required header
  * returns its name in `missingHeaders` and no records. A row with fewer cells than the header is
- * skipped and counted in `malformedRows`. Never logs a row or its content.
+ * skipped and counted in `malformedRows`. `unterminatedQuote` means a quote was left open and the
+ * rows after it may have been swallowed, so the file cannot be trusted. Never logs a row or its content.
  */
-export function parseDtdExport(text: string, columns: ExportColumns): { records: DtdDonation[]; missingHeaders: string[]; malformedRows: number } {
-  const [header = [], ...rows] = parseCsvRows(text.replace(/^﻿/, ''));
+export function parseDtdExport(text: string, columns: ExportColumns): { records: DtdDonation[]; missingHeaders: string[]; malformedRows: number; unterminatedQuote: boolean } {
+  const parsed = parseCsvRows(text.replace(/^﻿/, ''));
+  const { unterminatedQuote } = parsed;
+  const [header = [], ...rows] = parsed.rows;
   const index = new Map<string, number>();
   header.forEach((name, i) => { if (!index.has(name.trim())) index.set(name.trim(), i); });
 
   const missingHeaders = REQUIRED.map((k) => columns[k]).filter((name) => !index.has(name));
-  if (missingHeaders.length > 0) return { records: [], missingHeaders, malformedRows: 0 };
+  if (missingHeaders.length > 0) return { records: [], missingHeaders, malformedRows: 0, unterminatedQuote };
 
   const records: DtdDonation[] = [];
   let malformedRows = 0;
@@ -49,7 +52,7 @@ export function parseDtdExport(text: string, columns: ExportColumns): { records:
       plugin_link: null,
     });
   }
-  return { records, missingHeaders, malformedRows };
+  return { records, missingHeaders, malformedRows, unterminatedQuote };
 }
 
 // "$1,250.00" → 1250; blank or unreadable → null.

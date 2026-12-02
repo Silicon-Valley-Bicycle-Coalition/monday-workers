@@ -46,7 +46,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           status=0
-          roster="benevity-import/src/monday/outage.ts donation-rollups/src/monday/outage.ts eventbrite-sync/src/monday/outage.ts mailchimp-sync/src/monday/outage.ts nearby-search/src/monday/outage.ts quickbooks-sync/src/monday/outage.ts zoom-phone-sync/src/monday/outage.ts"
+          roster="benevity-import/src/monday/outage.ts donation-rollups/src/monday/outage.ts dtd-sync/src/monday/outage.ts eventbrite-sync/src/monday/outage.ts mailchimp-sync/src/monday/outage.ts nearby-search/src/monday/outage.ts quickbooks-sync/src/monday/outage.ts zoom-phone-sync/src/monday/outage.ts"
           for copy in $roster; do
             cmp funraise-sync/src/monday/outage.ts "$copy" || { echo "$copy differs from funraise-sync/src/monday/outage.ts"; status=1; }
           done
@@ -66,7 +66,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           status=0
-          roster="benevity-import/src/mondayJwt.ts mailchimp-sync/src/mondayJwt.ts people-reclassification/src/mondayJwt.ts quickbooks-sync/src/mondayJwt.ts"
+          roster="benevity-import/src/mondayJwt.ts dtd-sync/src/mondayJwt.ts mailchimp-sync/src/mondayJwt.ts people-reclassification/src/mondayJwt.ts quickbooks-sync/src/mondayJwt.ts"
           for copy in $roster; do
             cmp donation-rollups/src/mondayJwt.ts "$copy" || { echo "$copy differs from donation-rollups/src/mondayJwt.ts"; status=1; }
           done

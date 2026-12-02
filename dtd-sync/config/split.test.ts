@@ -89,9 +89,22 @@ describe('config split', () => {
 });
 
 describe('wrangler.jsonc env.sandbox', () => {
-  it('sets only ENVIRONMENT and the email sink, and neither at the top level', () => {
-    expect(sandboxEnv.vars).toEqual({ ENVIRONMENT: 'sandbox', SANDBOX_EMAIL_SINK: SINK });
-    expect(wrangler.vars).toBeUndefined();
+  it('sets ENVIRONMENT, the email sink and the JWT switch, and only the JWT switch at the top level', () => {
+    expect(sandboxEnv.vars).toEqual({ ENVIRONMENT: 'sandbox', SANDBOX_EMAIL_SINK: SINK, MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+    expect(wrangler.vars).toEqual({ MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+  });
+
+  it('shares no queue, dead-letter queue or rate-limit namespace between the environments, and takes no route', () => {
+    const queues = (scope: Json) => {
+      const q = scope.queues as { producers: { queue: string }[]; consumers: { queue: string; dead_letter_queue?: string }[] };
+      return [...q.producers.map((p) => p.queue), ...q.consumers.flatMap((c) => [c.queue, c.dead_letter_queue ?? ''])].filter(Boolean);
+    };
+    const shared = queues(wrangler).filter((name) => queues(sandboxEnv).includes(name));
+    expect(shared).toEqual([]);
+    const ns = (scope: Json) => (scope.ratelimits as { namespace_id: string }[]).map((r) => r.namespace_id);
+    expect(ns(wrangler)).not.toEqual(ns(sandboxEnv));
+    expect(sandboxEnv.routes).toEqual([]);
+    expect(wrangler.routes).toBeUndefined();
   });
 
   it('locks the sandbox EMAIL binding to exactly the sink', () => {

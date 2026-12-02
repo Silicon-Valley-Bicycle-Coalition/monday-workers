@@ -1,4 +1,8 @@
-// dtd-sync entrypoint: a cron-only Worker, gated by the fleet write switch (src/flags.ts).
+// dtd-sync entrypoint: cron jobs, one webhook and one queue, gated by the fleet write switch (src/flags.ts).
+//
+//   POST /webhooks/monday/dtd-export  a file dropped in a DTD Sync item's From DTD column is
+//               recorded and enqueued (webhook/route.ts); the queue consumer reads and applies it
+//               (consumer/ingestExport.ts) and sets the item's status.
 //
 //   15 * * * *  pairing (Matching Donation <-> gift). With config.outreach in email mode: pairing,
 //               then prompt (the post-gift email). DTD records arrive as an uploaded export file,
@@ -21,6 +25,12 @@ import { runSummary, type SummaryDeps } from './jobs/summary';
 import { runWeekly, type WeeklyDeps } from './jobs/weekly';
 import { HttpSyncBoardClient, type SyncBoardClient } from './monday/syncBoard';
 import { sandboxEmailBinding } from './email/sandboxBinding';
+import { applyRecords } from './jobs/applyRecords';
+import { consumeExportBatch, fetchExportCsv, type ExportMessage } from './consumer/ingestExport';
+import { logDeadLetters } from './consumer/deadLetters';
+import { createApp } from './webhook/route';
+import { checkRequestRateLimit } from './rateLimit';
+import { jwtRequired } from './mondayJwt';
 import { dryRunDb, dryRunEmail, dryRunMonday } from './writeSwitch';
 
 const WORKER = 'dtd-sync';
@@ -30,9 +40,17 @@ export const HOURLY_CRON = '15 * * * *';
 export const NIGHTLY_CRON = '0 10 * * *';
 export const WEEKLY_CRON = '0 15 * * 1';
 
+// The export queue and its dead-letter queue, per environment (wrangler.jsonc). Anything else is
+// refused rather than guessed at.
+const EXPORT_QUEUES: readonly string[] = ['svbc-dtd-sync-exports', 'svbc-dtd-sync-exports-sandbox'];
+const DEAD_LETTER_QUEUES: readonly string[] = ['svbc-dtd-sync-exports-dlq', 'svbc-dtd-sync-exports-dlq-sandbox'];
+
 // The generated Env types MONDAY_AUTH as a bare Service; at runtime it is the broker's SyncToken
 // entrypoint.
 type DtdEnv = Omit<Env, 'MONDAY_AUTH'> & { MONDAY_AUTH?: MondayTokenSource; MONDAY_API_TOKEN?: string };
+
+// The app's Signing Secret (wrangler secret put MONDAY_SIGNING_SECRET); a secret, so not in the generated Env.
+type WebhookEnv = Env & { MONDAY_SIGNING_SECRET?: string };
 
 export interface Clients {
   monday: DtdMondayClient;
@@ -150,6 +168,44 @@ async function skipContext(env: Env, mode: SkipContext['mode']): Promise<SkipCon
 }
 
 export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const config = configFor(env);
+    // Before any routing, D1 or Monday work: a flood costs the configured rate, not a request each.
+    const limited = await checkRequestRateLimit(request, { limit: (key) => env.REQUEST_RATE_LIMITER.limit({ key }) });
+    if (limited) return limited;
+    const app = createApp({
+      db: env.DB,
+      config,
+      queue: env.EXPORT_QUEUE as Queue<ExportMessage>,
+      gate: async () => skipContext(env, await readWriteMode(env, WORKER)),
+      jwtPolicy: { signingSecret: (env as WebhookEnv).MONDAY_SIGNING_SECRET, required: jwtRequired(env.MONDAY_WEBHOOK_JWT_REQUIRED), accountId: String(config.monday.accountId) },
+      now: () => new Date().toISOString(),
+    });
+    return app.fetch(request, env, ctx);
+  },
+
+  async queue(batch: MessageBatch<ExportMessage>, env: Env): Promise<void> {
+    if (DEAD_LETTER_QUEUES.includes(batch.queue)) {
+      logDeadLetters(batch.messages);
+      return;
+    }
+    if (!EXPORT_QUEUES.includes(batch.queue)) throw new Error(`dtd-sync: no consumer for queue "${batch.queue}"`);
+
+    const config = configFor(env);
+    const tokenFor = tokenProviderFor(env as unknown as DtdEnv);
+    const gate = await skipContext(env, await readWriteMode(env, WORKER));
+    await consumeExportBatch([...batch.messages], {
+      board: new HttpSyncBoardClient(MONDAY_API_URL, tokenFor, config.dtdSyncBoard),
+      monday: new HttpDtdMondayClient(MONDAY_API_URL, tokenFor, config),
+      db: env.DB,
+      config,
+      flags: env.FLAGS,
+      fetchCsv: (url) => fetchExportCsv(url),
+      apply: applyRecords,
+      now: () => new Date(),
+    }, gate);
+  },
+
   async scheduled(controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
     const mode = await readWriteMode(env, WORKER);
     const disposition = runDisposition(mode);
@@ -166,4 +222,4 @@ export default {
     };
     await runCron(controller.cron, clients, config, disposition, await skipContext(env, mode), new Date(controller.scheduledTime));
   },
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<Env, ExportMessage>;

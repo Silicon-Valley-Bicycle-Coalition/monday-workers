@@ -30,6 +30,8 @@ export interface OutreachConfig {
 }
 
 export interface DtdSyncConfig {
+  /** The Monday account a webhook's JWT must name (src/mondayJwt.ts). */
+  monday: { accountId: number };
   dtd: { apiBase: string; campaign: string; publicKey: string; pullOverlapMinutes: number };
   boards: { donations: number; people: number; organizations: number; programSummary: number };
   donations: {
@@ -230,6 +232,7 @@ function dtdSyncBoard(raw: unknown): DtdSyncConfig['dtdSyncBoard'] {
 export function validateConfig(raw: unknown): DtdSyncConfig {
   const root = object(raw, 'root');
 
+  const monday = object(root.monday, 'monday');
   const dtd = object(root.dtd, 'dtd');
   const boards = object(root.boards, 'boards');
   const push = object(root.push, 'push');
@@ -246,7 +249,13 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
     throw new Error('config: push.backfillFromISO must be an ISO date string or null');
   }
 
+  const accountId = monday.accountId;
+  if (typeof accountId !== 'number' || !Number.isInteger(accountId) || accountId < 1) {
+    throw new Error('config: monday.accountId must be a positive integer (the account webhook JWTs must name)');
+  }
+
   return {
+    monday: { accountId },
     dtd: {
       apiBase: string(dtd, 'apiBase', 'dtd'),
       campaign: string(dtd, 'campaign', 'dtd'),

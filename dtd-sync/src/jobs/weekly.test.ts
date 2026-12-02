@@ -50,6 +50,7 @@ function fakeBoard(opts: { existing?: { id: string; hasFile: boolean }; failUplo
       f.uploads.push({ itemId, columnId, fileName, csv });
     },
     getAsset: async () => null,
+    getItemName: async () => null,
     setStatus: async (_id, label) => { f.calls.push(`status:${label}`); f.statuses.push(label); },
     postUpdate: async (_id, body) => { f.calls.push('update'); f.updates.push(body); },
     itemsOlderThan: async (date) => { f.calls.push(`older:${date}`); return opts.old ?? []; },

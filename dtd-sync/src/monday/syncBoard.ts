@@ -16,6 +16,8 @@ export interface SyncBoardClient {
   uploadFile(itemId: string, columnId: string, fileName: string, csv: string): Promise<void>;
   /** A file on the board by asset id, or null when it is gone. */
   getAsset(assetId: string): Promise<SyncBoardAsset | null>;
+  /** An item's name, or null when it is gone. */
+  getItemName(itemId: string): Promise<string | null>;
   setStatus(itemId: string, label: string): Promise<void>;
   postUpdate(itemId: string, body: string): Promise<void>;
   /** Items created before `dateISO` (YYYY-MM-DD), each with whether either file column holds a file. */
@@ -134,6 +136,11 @@ export class HttpSyncBoardClient implements SyncBoardClient {
     );
     const a = data.assets[0];
     return a ? { id: String(a.id), name: a.name, publicUrl: a.public_url } : null;
+  }
+
+  async getItemName(itemId: string): Promise<string | null> {
+    const data = await this.transport.request<{ items: { name: string }[] }>(`query ($ids: [ID!]) { items(ids: $ids) { name } }`, { ids: [itemId] });
+    return data.items[0]?.name ?? null;
   }
 
   async setStatus(itemId: string, label: string): Promise<void> {
