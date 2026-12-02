@@ -28,7 +28,8 @@ export interface Config {
     eventsBoardId: number;
     eventsAddressColumn: string;
   };
-  osm: { nominatimUrl: string; overpassUrl: string; userAgent: string };
+  // overpassUrls: tried in order; a later one is used only when the one before it fails or times out.
+  osm: { nominatimUrl: string; overpassUrls: string[]; userAgent: string };
   // [south, west, north, east] — Overpass bbox order.
   serviceArea: [number, number, number, number];
   // teamDomain is the bare host (no scheme); allowedEmailDomain is lowercase, without the @.
@@ -108,6 +109,10 @@ export function validateConfig(raw: unknown): Config {
   const resultsWorkspaceIds = m.resultsWorkspaceIds.map((w, i) => id(w, `monday.resultsWorkspaceIds[${i}]`));
 
   const osm = obj(root.osm, 'osm');
+  if (!Array.isArray(osm.overpassUrls) || osm.overpassUrls.length === 0) {
+    throw new Error('config osm.overpassUrls must be a non-empty array');
+  }
+  const overpassUrls = osm.overpassUrls.map((u, i) => str(u, `osm.overpassUrls[${i}]`));
   const area = root.serviceArea;
   if (!Array.isArray(area) || area.length !== 4 || area.some((n) => typeof n !== 'number' || !Number.isFinite(n))) {
     throw new Error('config serviceArea must be [south, west, north, east]');
@@ -136,7 +141,7 @@ export function validateConfig(raw: unknown): Config {
     },
     osm: {
       nominatimUrl: str(osm.nominatimUrl, 'osm.nominatimUrl'),
-      overpassUrl: str(osm.overpassUrl, 'osm.overpassUrl'),
+      overpassUrls,
       userAgent: str(osm.userAgent, 'osm.userAgent'),
     },
     serviceArea: [south, west, north, east],

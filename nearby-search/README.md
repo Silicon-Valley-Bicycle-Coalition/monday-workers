@@ -33,7 +33,8 @@ deploys production from `main` (`production` in `.github/workers.json`).
    between Saratoga Ave and Winchester Blvd, San Jose") and a distance in miles. The text resolves
    through OpenStreetMap (Nominatim for addresses and places, Overpass for streets), limited to
    `serviceArea` and sent with an identifying `osm.userAgent`; every OSM answer is cached for 24
-   hours. The page shows what it matched, labelled with OSM's own street names ("South Bascom
+   hours. The public Overpass servers are often overloaded, so `osm.overpassUrls` lists several:
+   each is tried in turn (30 s apiece) on no answer, a 429 or 5xx, or an Overpass runtime error. The page shows what it matched, labelled with OSM's own street names ("South Bascom
    Avenue & East Hamilton Avenue"), on a map with every contact within the distance. Preview never
    writes anything.
    * A trailing place on any part of the text ("…, San Jose", "… in Campbell") is taken as the
