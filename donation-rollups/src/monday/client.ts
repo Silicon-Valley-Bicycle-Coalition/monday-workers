@@ -47,6 +47,9 @@ export interface AffiliationSummary {
   name: string;
   personItemId: string | null;
   personBoardId: string | null;
+  // The board the affiliation is really on (items(ids:) reads any board); the consumer refuses one
+  // that isn't config.affiliations.boardId. Optional so fakes can omit it.
+  boardId?: string;
   // 'deleted' while the item is in Monday's trash, where its Person link reads back empty (seen
   // 2026-11-20), so the consumer has to find the person from D1. Optional so fakes can omit it.
   state?: ItemState;
@@ -80,6 +83,9 @@ export interface RegistrationRecord {
   attendanceLabel: string | null;
   roleLabel: string | null;
   hours: number | null;
+  // The board the item is really on, from getRegistration (items(ids:) reads any board); the
+  // consumer refuses one that isn't the board the webhook named. Paged reads leave it unset.
+  boardId?: string;
 }
 
 export interface RecurringGiftRecord {
@@ -537,14 +543,16 @@ export class HttpMondayClient implements DonationRollupsMondayClient {
   }
 
   async getRegistration(itemId: string, board: VolunteerBoardConfig): Promise<RegistrationRecord | null> {
-    const data = await this.graphql<{ items: { id: string; state: string | null; column_values: ColumnValue[] }[] }>(
+    const data = await this.graphql<{ items: { id: string; state: string | null; board: { id: string } | null; column_values: ColumnValue[] }[] }>(
       `query ($ids: [ID!], $columnIds: [String!]) {
-        items(ids: $ids) { id state column_values(ids: $columnIds) { id text value ... on BoardRelationValue { linked_item_ids } } }
+        items(ids: $ids) { id state board { id } column_values(ids: $columnIds) { id text value ... on BoardRelationValue { linked_item_ids } } }
       }`,
       { ids: [itemId], columnIds: this.registrationColumnIds(board) },
     );
     const item = data.items[0];
-    return item === undefined ? null : this.registrationFrom(item, board);
+    if (item === undefined) return null;
+    const record = this.registrationFrom(item, board);
+    return item.board ? { ...record, boardId: item.board.id } : record;
   }
 
   async getEventStart(eventItemId: string, startColumnId: string): Promise<string | null> {
@@ -648,9 +656,9 @@ export class HttpMondayClient implements DonationRollupsMondayClient {
   }
 
   async getAffiliationSummary(affiliationItemId: string, personLinkColumnId: string): Promise<AffiliationSummary | null> {
-    const data = await this.graphql<{ items: { id: string; name: string; state: ItemState; column_values: { id: string; linked_item_ids?: string[] }[] }[] }>(
+    const data = await this.graphql<{ items: { id: string; name: string; state: ItemState; board: { id: string } | null; column_values: { id: string; linked_item_ids?: string[] }[] }[] }>(
       `query ($itemId: ID!, $columnId: [String!]) {
-        items(ids: [$itemId]) { id name state column_values(ids: $columnId) { id ... on BoardRelationValue { linked_item_ids } } }
+        items(ids: [$itemId]) { id name state board { id } column_values(ids: $columnId) { id ... on BoardRelationValue { linked_item_ids } } }
       }`,
       { itemId: affiliationItemId, columnId: [personLinkColumnId] },
     );
@@ -658,7 +666,7 @@ export class HttpMondayClient implements DonationRollupsMondayClient {
     if (item === undefined) return null;
     const personItemId = item.column_values[0]?.linked_item_ids?.[0] ?? null;
     const personBoardId = personItemId === null ? null : await this.getItemBoardId(personItemId);
-    return { name: item.name, personItemId, personBoardId, state: item.state };
+    return { name: item.name, personItemId, personBoardId, state: item.state, ...(item.board ? { boardId: item.board.id } : {}) };
   }
 
   async getPersonEmployerState(

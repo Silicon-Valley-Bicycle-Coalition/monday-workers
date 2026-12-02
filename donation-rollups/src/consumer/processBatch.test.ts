@@ -1535,6 +1535,25 @@ describe('registration messages (kind: registration)', () => {
         recomputesStore: fakeRecomputesStore(), volunteerStore, mondayClient, config: cfg, queue, now: NOW }) };
   }
 
+  // items(ids:) reads any board: an item that is really elsewhere is refused, never read with
+  // this board's columns.
+  it('refuses a registration that is really on another board, and changes nothing', async () => {
+    const d = deps({ registration: reg({ boardId: '999' }) });
+    const m = regMessage();
+    await d.run(m);
+    expect(m.ack).toHaveBeenCalled();
+    expect(m.retry).not.toHaveBeenCalled();
+    expect(d.volunteerStore.upsert).not.toHaveBeenCalled();
+    expect(d.changeColumnValues).not.toHaveBeenCalled();
+    expect(d.pendingStore.updateStatus).toHaveBeenCalledWith('r1', 'failed', expect.objectContaining({ error: expect.stringContaining('board 999') }));
+  });
+
+  it('accepts a registration whose board matches', async () => {
+    const d = deps({ registration: reg({ boardId: '7' }) });
+    await d.run();
+    expect(d.volunteerStore.upsert).toHaveBeenCalled();
+  });
+
   it('a qualifying check-in is stored and recomputes the attendee', async () => {
     const d = deps();
     await d.run();
@@ -1791,6 +1810,16 @@ describe('affiliation messages (kind: affiliation)', () => {
       queue: { send: vi.fn().mockResolvedValue(undefined) }, now: NOW };
     return { changeColumnValues, pendingStore, affiliationsStore, mondayClient, allDeps, run: (m = message()) => processRecomputeBatch([m], allDeps) };
   }
+
+  it('refuses an affiliation that is really on another board, and writes nothing', async () => {
+    const d = deps({ monday: { getAffiliationSummary: vi.fn().mockResolvedValue({ name: 'X', personItemId: 'p-1', personBoardId: '2', boardId: '999' }) } });
+    const m = message();
+    await d.run(m);
+    expect(m.ack).toHaveBeenCalled();
+    expect(d.changeColumnValues).not.toHaveBeenCalled();
+    expect(d.affiliationsStore.upsert).not.toHaveBeenCalled();
+    expect(d.pendingStore.updateStatus).toHaveBeenCalledWith('af-1', 'failed', expect.objectContaining({ error: expect.stringContaining('board 999') }));
+  });
 
   it('writes the organization name to the person\'s Employer Name and marks the pending row written', async () => {
     const d = deps();

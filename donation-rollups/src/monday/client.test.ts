@@ -242,6 +242,11 @@ describe('registrations and events', () => {
     const client = clientReturning(regResponse({ att: 'Ada', ev: 'Bike Party', atd: 'Attended', role: 'Volunteer', hrs: '' }, { att: ['p1'], ev: ['e1'] }));
     expect(await client.getRegistration('r1', VOL_BOARD)).toEqual({ id: 'r1', state: 'active', attendeeItemId: 'p1', eventItemId: 'e1', attendanceLabel: 'Attended', roleLabel: 'Volunteer', hours: null });
   });
+  it('getRegistration reports the board the item is really on', async () => {
+    const body = regResponse({ att: '' }, {});
+    (body.data.items[0] as Record<string, unknown>).board = { id: '7' };
+    expect((await clientReturning(body).getRegistration('r1', VOL_BOARD))?.boardId).toBe('7');
+  });
   it('getRegistration parses the item state: archived and deleted are returned as such', async () => {
     expect((await clientReturning(regResponse({ att: '' }, {}, 'archived')).getRegistration('r1', VOL_BOARD))?.state).toBe('archived');
     expect((await clientReturning(regResponse({ att: '' }, {}, 'deleted')).getRegistration('r1', VOL_BOARD))?.state).toBe('deleted');
@@ -311,6 +316,13 @@ describe('HttpMondayClient — affiliation model reads', () => {
   });
   // Seen live 2026-11-20: a deleted affiliation's Person link reads back empty, so the summary has
   // to say the item is in the trash for the consumer to look the person up elsewhere.
+  it('getAffiliationSummary reports the board the item is really on', async () => {
+    const calls = [
+      { items: [{ id: 'af-1', name: 'A', state: 'active', board: { id: '555' }, column_values: [{ id: 'br_p', linked_item_ids: [] }] }] },
+    ];
+    const client = clientReturningSequence(calls.map((c) => ({ data: c })));
+    expect((await client.getAffiliationSummary('af-1', 'br_p'))?.boardId).toBe('555');
+  });
   it('getAffiliationSummary reports an item in the trash as deleted', async () => {
     const client = clientReturning({ data: { items: [{ id: 'af-1', name: 'Ada @ Acme', state: 'deleted', column_values: [{ id: 'br_p', linked_item_ids: [] }] }] } });
     expect(await client.getAffiliationSummary('af-1', 'br_p')).toEqual({ name: 'Ada @ Acme', personItemId: null, personBoardId: null, state: 'deleted' });
