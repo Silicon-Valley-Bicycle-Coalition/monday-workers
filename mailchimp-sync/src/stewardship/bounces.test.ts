@@ -286,6 +286,16 @@ describe('consumeEmailEvents', () => {
     expect((await bounceRows())[0]!.reason).toBe('550 5.1.1 [address]: user unknown; [address] rejected');
   });
 
+  it('scrubs a very long, hostile reason quickly and keeps it capped', async () => {
+    await sent(key, 'msg-1', 'gone@example.com');
+    const started = Date.now();
+    await run([message(bounced({}, { type: 'hard', reason: `${'!'.repeat(200_000)}${'!@['.repeat(50_000)} jdoe@[192.0.2.1]` }))], deps());
+    expect(Date.now() - started).toBeLessThan(2000);
+    const reason = String((await bounceRows())[0]!.reason);
+    expect(reason.length).toBeLessThanOrEqual(400);
+    expect(reason).not.toContain('jdoe');
+  });
+
   it('does nothing when stewardship is not configured', async () => {
     const m = message(bounced());
     await run([m], deps(fakeMonday(), { settings: null }));

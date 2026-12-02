@@ -38,6 +38,8 @@ const RECENT_DAYS = 7;
 const UNMATCHED_ATTEMPTS = 3;
 const UNMATCHED_RETRY_SECONDS = 60;
 const MAX_REASON = 400;
+// How much of the receiving server's answer is read at all.
+const MAX_REASON_INPUT = 2000;
 // create_timeline_item's limit on title and summary.
 const MAX_TIMELINE_TEXT = 255;
 
@@ -71,8 +73,10 @@ function scrubReason(...candidates: unknown[]): string | null {
   for (const candidate of candidates) {
     const raw = text(candidate);
     if (raw === null) continue;
-    return redactEmails(raw.replace(/\S+@\[[^\]\s]*\]/g, '[address]'))
-      .replace(/<[^<>\s][^<>]*>/g, '[address]')
+    // The text is the receiving server's, so it is capped first and every quantifier is bounded:
+    // no pattern here can take more than linear time on it.
+    return redactEmails(raw.slice(0, MAX_REASON_INPUT).replace(/[^\s@]{1,64}@\[[^\]\s]{0,64}\]/g, '[address]'))
+      .replace(/<[^<>\s][^<>]{0,255}>/g, '[address]')
       .slice(0, MAX_REASON);
   }
   return null;
