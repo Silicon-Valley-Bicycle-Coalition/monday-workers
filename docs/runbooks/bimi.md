@@ -38,7 +38,7 @@ resellers list it from about $650 a year. Not bought as of 2026-11-30.
 2. Upload (needs `wrangler login` on the SVBC account):
 
    ```sh
-   npx wrangler r2 object put svbc-email-images/bimi/svbc-logo.svg --remote \
+   pnpm exec wrangler r2 object put svbc-email-images/bimi/svbc-logo.svg --remote \
      --file docs/design-system/assets/Logos/svbc-bimi.svg \
      --content-type image/svg+xml --cache-control "public, max-age=86400"
    ```
@@ -69,7 +69,7 @@ An empty `a=` says there is no certificate. Check it with `dig +short TXT defaul
 3. **Host the certificate** (the PEM chain they send) beside the logo:
 
    ```sh
-   npx wrangler r2 object put svbc-email-images/bimi/svbc-cmc.pem --remote \
+   pnpm exec wrangler r2 object put svbc-email-images/bimi/svbc-cmc.pem --remote \
      --file <the .pem> --content-type application/x-pem-file --cache-control "public, max-age=86400"
    ```
 

@@ -68,7 +68,7 @@ No write switch. The Worker never writes to Monday. Its only writes are to its o
 
 | Script | When | Command |
 |---|---|---|
-| `build-reference.mjs` (with `acs.mjs`, `bike-classes.mjs`) | When the Census (ACS, TIGER) or MTC publish a new release. Downloads to `.cache/reference/` and rewrites `public/data/`; commit the result. Settings are in `config/reference.json`. | `cd member-map && npm run build:reference` |
+| `build-reference.mjs` (with `acs.mjs`, `bike-classes.mjs`) | When the Census (ACS, TIGER) or MTC publish a new release. Downloads to `.cache/reference/` and rewrites `public/data/`; commit the result. Settings are in `config/reference.json`. | `cd member-map && pnpm run build:reference` |
 | First snapshot in a new environment | After provisioning, signed in through Access | Click **Refresh now**, or run `fetch('/api/refresh', { method: 'POST' })` in the browser console |
 
 ## Changing it
@@ -77,13 +77,13 @@ No write switch. The Worker never writes to Monday. Its only writes are to its o
 - `src/monday/graphql.ts` is a byte-identical copy of the canonical transport. See [Development](../05-development.md).
 - Local development needs `.dev.vars` with `ACCESS_DEV_BYPASS=1` and a local fixture snapshot:
   ```sh
-  npx wrangler r2 object put svbc-member-map/snapshot.json --file test/fixtures/snapshot.json --local
-  npm run dev
+  pnpm exec wrangler r2 object put svbc-member-map/snapshot.json --file test/fixtures/snapshot.json --local
+  pnpm run dev
   ```
-  `npm run dev` passes `--infer-origin-from-routes=false` so the URL host stays `localhost` and the bypass applies.
-- Tests: `npm test` (Vitest plus the reference-build script tests), `npm run typecheck`.
-- Deploy: CI deploys the sandbox, then production, on merges to `main` that touch `member-map/` ([chapter 6](../06-ci-and-deploy.md#what-deploys-when)). By hand: `npm run deploy:sandbox`, `npm run deploy`.
-- D1 migrations: `npx wrangler d1 migrations apply svbc-member-map --remote` (sandbox: `svbc-member-map-sandbox --remote --env sandbox`).
+  `pnpm run dev` passes `--infer-origin-from-routes=false` so the URL host stays `localhost` and the bypass applies.
+- Tests: `pnpm test` (Vitest plus the reference-build script tests), `pnpm run typecheck`.
+- Deploy: CI deploys the sandbox, then production, on merges to `main` that touch `member-map/` ([chapter 6](../06-ci-and-deploy.md#what-deploys-when)). By hand: `pnpm run deploy:sandbox`, `pnpm run deploy`.
+- D1 migrations: `pnpm exec wrangler d1 migrations apply svbc-member-map --remote` (sandbox: `svbc-member-map-sandbox --remote --env sandbox`).
 - Privacy: the map shows exact home addresses on purpose. The protections are Access, no `workers.dev` route, the Worker-side JWT check, and `no-store` on the snapshot. Keep all four. Logs must carry counts and error names only.
 
 ## Further reading

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { checkEmailView, errorView, loginFormView, page } from './views';
 import { t } from './i18n/t';
+import { PAGE_JS_ASSET } from './assets/static';
 
 describe('page', () => {
   it('loads nothing from another origin: fonts come from the portal stylesheet (#123)', () => {
@@ -82,10 +83,11 @@ describe('page', () => {
     expect(html).toContain('<option value="es">');
     expect(html).toContain('<option value="vi">');
     expect(html).toContain('<option value="en" selected>');
-    // Auto-submits on select, filling `to` with the browser's actual current path and query so
-    // switching language returns the visitor to wherever they were, without page() needing to
-    // know it. The query matters: the sign-in page's ?next= (return-to after sign-in) lives there.
-    expect(html).toContain(`onchange="this.form.to.value = location.pathname + location.search; this.form.submit()"`);
+    // Auto-submit on select lives in page.js (assets/pageScript.ts), not an inline handler, so the
+    // baseline CSP can carry script-src 'self'.
+    expect(html).toContain('<select name="code">');
+    expect(html).toContain(`<script src="${PAGE_JS_ASSET.path}" defer></script>`);
+    expect(html).not.toMatch(/\son[a-z]+=/);
   });
 
   // Distinct from LOCALE_LABELS (the English names round-tripped through Monday's Preferred

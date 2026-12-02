@@ -136,7 +136,7 @@ See [Operations](../07-operations.md) for the switch itself.
 To list dead-lettered rows:
 
 ```sh
-npx wrangler d1 execute svbc-benevity-import --remote --command \
+pnpm exec wrangler d1 execute svbc-benevity-import --remote --command \
   "SELECT transaction_id, worklist_item_id, error FROM rows WHERE error LIKE 'dead-lettered after retries: %'"
 ```
 
@@ -150,8 +150,8 @@ The Worker has no `scripts/` directory. Operator actions are Wrangler and the re
   first). Export first to a directory outside the repo, since raw rows hold donor PII:
 
   ```sh
-  npx wrangler d1 export svbc-benevity-import --remote --output <dir>/svbc-benevity-import.sql
-  npx wrangler d1 execute svbc-benevity-import --remote -y --command \
+  pnpm exec wrangler d1 export svbc-benevity-import --remote --output <dir>/svbc-benevity-import.sql
+  pnpm exec wrangler d1 execute svbc-benevity-import --remote -y --command \
     "DELETE FROM rows; DELETE FROM disbursements; DELETE FROM uploads; DELETE FROM aliases;"
   ```
 
@@ -186,15 +186,15 @@ Gotchas:
 Test and deploy from `benevity-import/`:
 
 ```sh
-npm test
-npm run typecheck
-npm run deploy             # production
-npm run deploy:sandbox     # sandbox
-npx wrangler d1 migrations apply svbc-benevity-import --remote
-npx wrangler d1 migrations apply svbc-benevity-import-sandbox --remote --env sandbox
+pnpm test
+pnpm run typecheck
+pnpm run deploy             # production
+pnpm run deploy:sandbox     # sandbox
+pnpm exec wrangler d1 migrations apply svbc-benevity-import --remote
+pnpm exec wrangler d1 migrations apply svbc-benevity-import-sandbox --remote --env sandbox
 ```
 
-Local development against the sandbox config is `npm run dev:sandbox`; plain `npm run dev` uses
+Local development against the sandbox config is `pnpm run dev:sandbox`; plain `pnpm run dev` uses
 production config. Local dev has no broker, so put a `MONDAY_API_TOKEN` in `.dev.vars`. See
 [CI and deploy](../06-ci-and-deploy.md).
 

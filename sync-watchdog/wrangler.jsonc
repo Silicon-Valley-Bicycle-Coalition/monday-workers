@@ -15,9 +15,18 @@
     // Per-subject alert state (src/state.ts): the sync-watchdog-state namespace.
     { "binding": "STATE", "id": "fd4cd11d203d4b7fbdf2dd1bbc0bce4a" }
   ],
+  // Mailchimp usage (src/mailchimp.ts): mailchimp-sync's read-only UsageReport entrypoint, so the
+  // Mailchimp key stays in that Worker. mailchimp-sync deploys first (.github/workers.json order).
+  // The "Enter a gift" form check (src/forms.ts): monday-auth's read-only app.
+  "services": [
+    { "binding": "MAILCHIMP_USAGE", "service": "svbc-mailchimp-sync", "entrypoint": "UsageReport" },
+    { "binding": "MONDAY_AUTH", "service": "svbc-monday-auth", "entrypoint": "ReadOnlyToken" }
+  ],
   // Secrets: CLOUDFLARE_API_TOKEN (Account Analytics Read + Queues Read + Workers Scripts Read,
   // and Workers Routes Read on the zone), SLACK_WEBHOOK_URL
-  // (the private staff channel).
+  // (the private staff channel), DONATION_FORM_TOKEN (the "Enter a gift" form's token, from its
+  // share link; kept out of this public repo), SLACK_BILLING_WEBHOOK_URL (optional:
+  // #staff-tech-help, for the mailchimp: billing alerts).
   "limits": { "cpu_ms": 1000 },
   "triggers": {
     "crons": ["40 * * * *"]
@@ -36,6 +45,11 @@
       "kv_namespaces": [
         { "binding": "FLAGS", "id": "a80c21a348064e07bb9c1bff16bee1a4" },
         { "binding": "STATE", "id": "e82a6053131d4fd6a90d7cf7e8c852d6" }
+      ],
+      // Bound but unused: config/sandbox.json has no `mailchimp` block.
+      "services": [
+        { "binding": "MAILCHIMP_USAGE", "service": "svbc-mailchimp-sync-sandbox", "entrypoint": "UsageReport" },
+        { "binding": "MONDAY_AUTH", "service": "svbc-monday-auth-sandbox", "entrypoint": "ReadOnlyToken" }
       ],
       "limits": { "cpu_ms": 1000 },
       "triggers": {

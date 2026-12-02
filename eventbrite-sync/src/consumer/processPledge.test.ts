@@ -34,6 +34,7 @@ function row(overrides: Partial<AttendeeRow> = {}): AttendeeRow {
 function setup(opts: { att?: EventbriteAttendee | null; row?: AttendeeRow; order?: unknown; monday?: Partial<MondayClient>; cfg?: typeof config } = {}) {
   const mondayClient: MondayClient = {
     findItemByColumnValue: vi.fn().mockResolvedValue(null),
+    findItemsByColumnValues: vi.fn().mockResolvedValue([]),
     createItem: vi.fn().mockResolvedValue({ id: 'p-1' }),
     changeColumnValues: vi.fn().mockResolvedValue(undefined),
     getItems: vi.fn().mockResolvedValue([]),
@@ -306,5 +307,67 @@ describe('pledge employer answers', () => {
     } finally {
       log.mockRestore();
     }
+  });
+});
+
+describe('pledge newsletter opt-in', () => {
+  const QUESTION = 'Send me SVBC news by email';
+  const OPT_IN_ANSWER = { question_id: '40', question: QUESTION, type: 'checkbox', answer: 'Yes' };
+  const fakeSink = () => ({ setEmailPreference: vi.fn().mockResolvedValue('pending') });
+  const withNewsletter = (deps: ProcessBatchDeps, sink: { setEmailPreference: Mock }): ProcessBatchDeps => ({
+    ...deps, newsletter: sink, config: { ...deps.config, newsletterOptIn: { enabled: true, questions: [QUESTION], yesAnswers: ['Yes'] } },
+  });
+  const askedBetween = (write: Mock, sink: { setEmailPreference: Mock }, attendeeStore: { updateStatus: unknown }) => {
+    const updateStatus = attendeeStore.updateStatus as Mock;
+    const written = updateStatus.mock.invocationCallOrder[updateStatus.mock.calls.findIndex((c) => c[1] === 'written')]!;
+    const asked = sink.setEmailPreference.mock.invocationCallOrder.at(-1)!;
+    expect(write.mock.invocationCallOrder.at(-1)!).toBeLessThan(asked);
+    expect(asked).toBeLessThan(written);
+  };
+  const optedIn = () => attendee({ answers: [{ question_id: '11', question: 'Zip', type: 'text', answer: '95014' }, OPT_IN_ANSWER] });
+
+  it('on create, asks for the opt-in after the board write and before the ledger says written', async () => {
+    const sink = fakeSink();
+    const s = setup({ att: optedIn() });
+    await processAttendee(message, withNewsletter(s.deps, sink));
+    expect(sink.setEmailPreference).toHaveBeenCalledExactlyOnceWith('pat@example.com', false, 'eventbrite:a1');
+    askedBetween(s.mondayClient.createItem as Mock, sink, s.attendeeStore);
+  });
+
+  it('a failed opt-in leaves the pledge unwritten, and the retry adopts the item and asks again', async () => {
+    const sink = fakeSink();
+    sink.setEmailPreference.mockRejectedValueOnce(new Error('mailchimp-sync writes are hold; retry later'));
+    let created: string | null = null;
+    const s = setup({
+      att: optedIn(),
+      monday: {
+        findItemByColumnValue: vi.fn().mockImplementation(async () => (created === null ? null : { id: created })),
+        createItem: vi.fn().mockImplementation(async () => { created = 'p-1'; return { id: 'p-1' }; }),
+        getItems: vi.fn().mockResolvedValue([mondayItem('p-1', 'Pat', {})]),
+      },
+    });
+    const deps = withNewsletter(s.deps, sink);
+    await expect(processAttendee(message, deps)).rejects.toThrow('writes are hold');
+    expectNotWritten(s.attendeeStore);
+    await processAttendee(message, deps);
+    expect(s.mondayClient.createItem).toHaveBeenCalledTimes(1);
+    expect(sink.setEmailPreference).toHaveBeenCalledTimes(2);
+    askedBetween(s.mondayClient.changeColumnValues as Mock, sink, s.attendeeStore);
+  });
+
+  it('does not ask again when an already written pledge is updated', async () => {
+    const sink = fakeSink();
+    const s = setup({ att: optedIn(), row: row({ mondayItemId: 'p-7', writtenAt: '2026-05-01T20:00:05.000Z' }), monday: { getItems: vi.fn().mockResolvedValue([mondayItem('p-7', 'Pat', {})]) } });
+    await processAttendee(message, withNewsletter(s.deps, sink));
+    expect(s.mondayClient.changeColumnValues).toHaveBeenCalled();
+    expect(sink.setEmailPreference).not.toHaveBeenCalled();
+  });
+
+  it('never asks for a placeholder pledge, which has only its buyer\'s address', async () => {
+    const sink = fakeSink();
+    const s = setup({ att: attendee({ profile: placeholder, answers: [OPT_IN_ANSWER] }) });
+    await processAttendee(message, withNewsletter(s.deps, sink));
+    expect(s.mondayClient.createItem).toHaveBeenCalled();
+    expect(sink.setEmailPreference).not.toHaveBeenCalled();
   });
 });

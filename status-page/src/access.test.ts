@@ -22,6 +22,15 @@ describe('verifyAccess', () => {
     expect(await verifyAccess(req(await tok({ email: 'pat@bikesiliconvalley.org' })), access, keys)).toEqual({ email: 'pat@bikesiliconvalley.org' }));
   it('accepts uppercase domain', async () =>
     expect(await verifyAccess(req(await tok({ email: 'Pat@BikeSiliconValley.org' })), access, keys)).not.toBeNull());
+  it('rejects a token with no expiry, even when everything else is right', async () => {
+    const noExp = await new SignJWT({ email: 'pat@bikesiliconvalley.org' })
+      .setProtectedHeader({ alg: 'RS256' })
+      .setIssuer('https://svbc.cloudflareaccess.com')
+      .setAudience('aud123')
+      .setIssuedAt()
+      .sign(privateKey);
+    expect(await verifyAccess(req(noExp), access, keys)).toBeNull();
+  });
   it('rejects another domain', async () =>
     expect(await verifyAccess(req(await tok({ email: 'pat@gmail.com' })), access, keys)).toBeNull());
   it('rejects a look-alike domain', async () =>

@@ -98,7 +98,7 @@ Employer, and DTD's company names wouldn't match Benevity's.
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
-| `DTD_PRIVATE_KEY` | DTD API private key, sent as the `key` query parameter. Unset: pull and push are skipped and logged; pairing still runs | Double the Donation (360MatchPro) account admin | Issue a new key in DTD, `npx wrangler secret put DTD_PRIVATE_KEY` (`--env sandbox`), revoke the old one |
+| `DTD_PRIVATE_KEY` | DTD API private key, sent as the `key` query parameter. Unset: pull and push are skipped and logged; pairing still runs | Double the Donation (360MatchPro) account admin | Issue a new key in DTD, `pnpm exec wrangler secret put DTD_PRIVATE_KEY` (`--env sandbox`), revoke the old one |
 
 `dtd.publicKey` in config is not a secret; browsers receive it, and `member-portal`'s employer-search
 widget uses the same one. No Monday secret: access comes from the broker.
@@ -157,8 +157,10 @@ DTD's custom API has no endpoint to update a match stage, so "match paid" is not
 
   ```sh
   MONDAY_API_TOKEN=... node dtd-sync/scripts/setup-columns.mjs --donations <id> --people <id> \
-    --people-historical <id> --workspace <id> --config dtd-sync/config/svbc.json
+    --people-historical <id> --workspace <id> --config dtd-sync/config/svbc.json [--apply]
   ```
+
+  Without `--apply` it prints what it would create and writes nothing.
 
   The People (Historical) id is `boards.historical.boardId` in
   `people-reclassification/config/svbc.json`. It stops without creating anything if a board already
@@ -193,12 +195,12 @@ Gotchas:
 Test and deploy from `dtd-sync/`:
 
 ```sh
-npm test
-npm run typecheck
-npx wrangler d1 migrations apply svbc-dtd-sync-sandbox --remote --env sandbox
-npx wrangler d1 migrations apply svbc-dtd-sync --remote
-npm run deploy:sandbox
-npm run deploy
+pnpm test
+pnpm run typecheck
+pnpm exec wrangler d1 migrations apply svbc-dtd-sync-sandbox --remote --env sandbox
+pnpm exec wrangler d1 migrations apply svbc-dtd-sync --remote
+pnpm run deploy:sandbox
+pnpm run deploy
 ```
 
 First deploy order, per environment: rotate and set `DTD_PRIVATE_KEY`, apply migrations, deploy,

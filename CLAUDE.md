@@ -30,13 +30,25 @@ when a Worker directory isn't listed). `ci-ok` and `checks` are the required che
 
 - CI checks: `check-log-safety.mjs` fails on `console.*()` calls that could log an email address
   (the pre-commit hook also runs it with `--staged`; by hand, `node scripts/check-log-safety.mjs`),
-  `check-worker-flags.mjs`, `check-monday-auth-bindings.mjs` and `check-rate-limit-namespaces.mjs`
-  (every `ratelimits[].namespace_id` unique across `wrangler*.jsonc`; GL#113).
-- Operator tools, not CI checks: `flags.mjs`, `mark-read-only-columns.mjs`,
+  `check-worker-flags.mjs`, `check-monday-auth-bindings.mjs`, `check-rate-limit-namespaces.mjs`
+  (every `ratelimits[].namespace_id` unique across `wrangler*.jsonc`; GL#113) and
+  `check-wrangler-configs.mjs` (a Worker's config is `<worker>/wrangler*.jsonc` only, never
+  `wrangler.json` or `wrangler.toml`, which Wrangler would read first or instead; every workflow
+  `wrangler deploy` passes `-c`; a workflow job that reads `CLOUDFLARE_API_TOKEN` restores no
+  dependency cache, so its `setup-node` step sets `package-manager-cache: false`).
+- `.github/CODEOWNERS` gives `davidwkeith` the review on what decides a deploy: `.github/`,
+  `scripts/`, `.githooks/`, every Wrangler config, and every `package.json`, `pnpm-lock.yaml`,
+  `pnpm-workspace.yaml` and `.npmrc`. A dependency change, Dependabot's included, waits for it.
+  Since 2026-12-02 there is one maintainer account (the second, `dwk-svbc`, was folded in), so
+  the maintainer's own PRs on those paths merge through the `main` ruleset's pull-request bypass
+  for org admins; never use it on someone else's PR without reviewing it.
+- Operator tools, not CI checks: `keychain-env.mjs` (operator secrets in a locked macOS keychain
+  of their own instead of plaintext `.env.*` files; `run --env <name> -- <cmd>` asks for its
+  password each time; never try to unlock it or read the user's `.env.*` files for them), `flags.mjs`, `mark-read-only-columns.mjs`,
   `check-donation-form.mjs`, `check-monday-token-scope.mjs` (which workspaces a Monday token can
   really reach, GL#18), `make-boards-private.mjs`, `windfall-board.mjs` (runbook:
   `docs/runbooks/windfall-private-board.md`), `funding-leads-board.mjs` (sandbox-only Funding
-  Leads board build, Pledged→Deal conversion and seed; runbook: `docs/runbooks/funding-leads-board.md`), `funder-report.mjs` (writes the VTA and SMCTA quarterly numbers to Monday docs on the private Funder Reports board; ids in `funder-report.config.json`), `propose-partner-types.mjs`, `build-stewardship-emails.mjs` (writes previews of the stewardship emails to `docs/email-branding/stewardship/`; the Worker's copy is `mailchimp-sync/src/stewardship/emails.ts`), `mailchimp-sync/scripts/seed-member-emails-off.mjs` (one-time: ticks Member Emails Off on People for `renewal-opt-out` and Renewal Reminders opt-outs; dry run by default, `--apply` writes; runbook: `docs/runbooks/stewardship-emails.md`) and `check-bimi-svg.mjs` (the BIMI inbox logo, repo copy or hosted URL; runbook: `docs/runbooks/bimi.md`), `build-font-modules.mjs` (regenerates the self-hosted Nunito Sans `fontData.ts` in `member-portal` and `svbc-calendars` from pinned Fontsource packages, GL#123).
+  Leads board build, Pledged→Deal conversion and seed; runbook: `docs/runbooks/funding-leads-board.md`), `funder-report.mjs` (writes the VTA and SMCTA quarterly numbers to Monday docs on the private Funder Reports board; ids in `funder-report.config.json`), `propose-partner-types.mjs`, `build-stewardship-emails.mjs` (writes previews of the stewardship emails to `docs/email-branding/stewardship/`; the copy is Markdown in `mailchimp-sync/src/stewardship/copy/`, the layout `mailchimp-sync/src/stewardship/emails.ts`; staff page at `email.bikesiliconvalley.org/stewardship/emails`), `mailchimp-sync/scripts/seed-member-emails-off.mjs` (one-time: ticks Member Emails Off on People for `renewal-opt-out` and Renewal Reminders opt-outs; dry run by default, `--apply` writes; runbook: `docs/runbooks/stewardship-emails.md`) and `check-bimi-svg.mjs` (the BIMI inbox logo, repo copy or hosted URL; runbook: `docs/runbooks/bimi.md`), `build-font-modules.mjs` (regenerates the self-hosted Nunito Sans `fontData.ts` in `member-portal` and `svbc-calendars` from pinned Fontsource packages, GL#123).
 
 `svbc-calendars` (Eventbrite widget + committee/event ICS calendar feeds) is outside the migration
 scope: it predates this repo and serves the public bikesiliconvalley.org website directly. It has
@@ -94,20 +106,26 @@ substitute for reaching for `EnterWorktree` first.
 There's no root `package.json` — every command runs from inside a Worker's own subdirectory
 (`cd funraise-sync`, etc.), each with its own `package.json`, `wrangler.jsonc`, and lockfile.
 
+The package manager is **pnpm** (since 2026-12), pinned per Worker in `package.json`
+`packageManager`; each Worker has its own `pnpm-lock.yaml` and a `pnpm-workspace.yaml` whose
+`allowBuilds` lists the only dependencies allowed to run install scripts. Install with
+`pnpm install --frozen-lockfile`, never `npm install`: `ci-changed-workers.mjs` fails CI on a
+`package-lock.json`. pnpm holds back versions published in the last day (`minimumReleaseAge`).
+
 For a Worker built on the standard Hono + D1 stack (e.g. `funraise-sync`, `mailchimp-sync`):
 
 ```sh
-npm test                    # vitest run
-npm test -- path/to/file.test.ts   # single test file
-npm test -- -t "test name"         # single test by name
-npm run typecheck           # wrangler types --include-runtime=false && tsc --noEmit
-npm run dev                 # wrangler dev — local Worker + D1 + queue simulation
-npm run deploy               # wrangler deploy
-npm run deploy:sandbox       # wrangler deploy --env sandbox — every migration Worker has an env.sandbox block
-npm run dev:sandbox          # wrangler dev --env sandbox — local dev against the sandbox config; plain `npm run dev` is production and writes to production sinks once .dev.vars holds real secrets
+pnpm test                    # vitest run
+pnpm test -- path/to/file.test.ts   # single test file
+pnpm test -- -t "test name"         # single test by name
+pnpm run typecheck           # wrangler types --include-runtime=false && tsc --noEmit
+pnpm run dev                 # wrangler dev — local Worker + D1 + queue simulation
+pnpm run deploy               # wrangler deploy
+pnpm run deploy:sandbox       # wrangler deploy --env sandbox — every migration Worker has an env.sandbox block
+pnpm run dev:sandbox          # wrangler dev --env sandbox — local dev against the sandbox config; plain `pnpm run dev` is production and writes to production sinks once .dev.vars holds real secrets
 ```
 
-Always type-check a Worker with `npm run typecheck`, never a bare `tsc --noEmit`: binding types
+Always type-check a Worker with `pnpm run typecheck`, never a bare `tsc --noEmit`: binding types
 (`DB`, queues, `REQUEST_RATE_LIMITER`, …) live in `worker-configuration.d.ts`, which `wrangler
 types` regenerates from `wrangler.jsonc` and which is gitignored (it can absorb local `.dev.vars`
 names). A bare `tsc` reads whatever copy is on disk — missing on a fresh clone, stale after a
@@ -119,13 +137,13 @@ and `geo-filter`, have no Wrangler config, so theirs is a plain `tsc --noEmit`.
 scripts — instead:
 
 ```sh
-npm run cli -- extract      # each pipeline stage is its own subcommand
-npm run cli -- geocode
-npm run cli -- transform
-npm run cli -- load
-npm run cli -- validate
-npm test
-npm run typecheck
+pnpm run cli -- extract      # each pipeline stage is its own subcommand
+pnpm run cli -- geocode
+pnpm run cli -- transform
+pnpm run cli -- load
+pnpm run cli -- validate
+pnpm test
+pnpm run typecheck
 ```
 
 ## Architecture
@@ -182,8 +200,9 @@ lists all of its board's columns, visible by default, so a column a Worker adds 
 rollup, an integration id, `contact-roles`' `Contacts`) appears on the form and staff can overwrite it. A new form view also
 defaults to public, with "Require login" off. When you add a column to the Donations board, or
 create a form view, hide the new question in the form editor and run
-`node scripts/check-donation-form.mjs --form <token>` (token from the share link; production
-`567223ac739c23567e56e9057d81dbf5`, sandbox v4 `2325fd7745d3a2d425086d38358e4bd5`). The visible
+`node scripts/check-donation-form.mjs --form <token>` (token from the form's share link; never
+commit it, as this repo is public and the token is the whole link). `sync-watchdog` runs the same
+check hourly as its `form:enter-a-gift` subject, from its `DONATION_FORM_TOKEN` secret. The visible
 set is `EXPECTED_QUESTIONS` in `scripts/lib/donation-form.mjs`, and `SHOWN_FOR` there names the questions
 that depend on Status: a **Pledged** gift has a Pledge Date and a blank Date until it is paid, which
 keeps it out of every rollup (design: `docs/superpowers/specs/2026-11-24-pledges-and-invoices-design.md`).
@@ -210,7 +229,7 @@ them. Design: `docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
 missing key or any other value = `off`, KV read error = `unknown`, which acts like `hold`). The
 Workers that carry it are `IN_SCOPE` in `scripts/check-worker-flags.mjs`; `svbc-calendars`,
 `monday-auth`, `member-map` (which only reads Monday) and `sync-watchdog` (which only reads
-`FLAGS` and posts to Slack) don't. `member-portal/src/flags.ts` is
+`FLAGS` and the "Enter a gift" form, and posts to Slack) don't. `member-portal/src/flags.ts` is
 canonical; every other in-scope Worker holds a byte-identical `src/flags.ts`, enforced by the
 `worker-flags-copies` step of `checks.yml` (`node scripts/check-worker-flags.mjs --strict`, which also checks the
 FLAGS KV ids match across `wrangler.jsonc` files). Same rule as `graphql.ts`: edit the canonical

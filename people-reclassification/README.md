@@ -364,7 +364,7 @@ Deleting a pinned group aborts the run instead of moving people somewhere else.
 
 ## Sandbox environment — inbound only, no outbound data
 
-`wrangler.jsonc` `env.sandbox`: `npm run deploy:sandbox` deploys `svbc-people-reclassification-sandbox`
+`wrangler.jsonc` `env.sandbox`: `pnpm run deploy:sandbox` deploys `svbc-people-reclassification-sandbox`
 against the CRM Sandbox boards in `config/sandbox.json`, chosen at request time by the
 `ENVIRONMENT` var (`src/environment.ts`), with its own D1, FLAGS KV namespace and secrets; its write switch is independent of production's.
 This Worker writes only to Monday, so the split exists so the two deployments can coexist after
@@ -375,9 +375,10 @@ with the top level. Design: `../docs/superpowers/specs/2026-09-18-sandbox-enviro
 ## Deploy
 
 Steps 1–6 are done in sandbox (2026-11-02/03). The sandbox write switch is `on`. The sandbox
-operator secret was never saved: `monday-migration/.env` has no `RECLASSIFY_SECRET_SANDBOX`
-(checked 2026-11-12). Set a new one before the next operator call, as
-`../docs/runbooks/windfall-private-board.md` step 5 shows.
+operator secret was never saved: no env file held `RECLASSIFY_SECRET_SANDBOX` (checked 2026-11-12
+and again at the keychain import on 2026-12-01). Set a new one before the next operator call and
+save it in the keychain's `sandbox` environment, as `../docs/runbooks/windfall-private-board.md`
+step 5 shows.
 
 **Production: live, writes on** (2026-11-03). The first live pass is the quarterly one on
 **2027-01-01 at 10:00 UTC**. Until then no trigger is due: operator dry runs don't count, People
@@ -387,10 +388,11 @@ Starting one by hand (`POST /reclassify/run`) would move people now. Done so far
 * `config/svbc.json` has the board ids, and the two People boards' columns match.
 * The Worker is deployed. Its write switch was turned `on` on 2026-11-03, after the dry run below.
 * `RECLASSIFY_SECRET` was replaced on 2026-11-03, because the 10-31 value wasn't recoverable.
-  It was to be kept as `RECLASSIFY_SECRET_PRODUCTION` in `monday-migration/.env` and in the
-  secure note, but `.env` has no such variable (checked 2026-11-12). If the secure note doesn't
-  have it either, replace it again the same way (`wrangler secret put RECLASSIFY_SECRET`) and
-  save it in both places; only operator calls use it.
+  It is kept as `RECLASSIFY_SECRET_PRODUCTION` in the keychain's `production` environment
+  (`scripts/keychain-env.mjs`; it was in `.env.production` when that file was imported on
+  2026-12-01, not in `monday-migration/.env` as first planned). If it ever stops working, replace
+  it the same way (`wrangler secret put RECLASSIFY_SECRET`) and save the new value there with
+  `keychain-env.mjs edit --env production`; only operator calls use it.
 
 The first production dry run (cutoff 2019-11-02) scanned 8,361 People and 8,037 Historical
 items. It decided 543 to-historical and 131 to-live, and planned 400 to-historical, all
@@ -421,7 +423,7 @@ checks it (see "Move mechanics").
    svbc-people-reclassification-sandbox --env sandbox --remote`.
 2. `wrangler secret put RECLASSIFY_SECRET --env sandbox` (Monday access is the `MONDAY_AUTH`
    binding to the sandbox broker, consented as Sandbox Integration — no token secret).
-3. `npm run deploy:sandbox`. With the switch unset (`off`) the daily cron and
+3. `pnpm run deploy:sandbox`. With the switch unset (`off`) the daily cron and
    `POST /reclassify/run` only plan. Every operator call carries the secret as a header:
    `curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET" https://<worker>/reclassify/run`.
 4. Read the plan: `GET /reclassify/status` (the last ten runs with their reports) and
@@ -467,8 +469,8 @@ checks it (see "Move mechanics").
 ## Development
 
 ```sh
-npm test            # vitest, Workers runtime, D1 migrations applied per run
-npm run typecheck   # wrangler types --include-runtime=false && tsc --noEmit
+pnpm test            # vitest, Workers runtime, D1 migrations applied per run
+pnpm run typecheck   # wrangler types --include-runtime=false && tsc --noEmit
 node ../scripts/check-log-safety.mjs   # from the repo root; no names or emails are ever logged
 ```
 

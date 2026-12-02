@@ -8,7 +8,7 @@ and forbids force-pushes.
 | Check | Workflow | What it runs |
 |---|---|---|
 | `checks` | `.github/workflows/checks.yml` | Repo-wide consistency checks, listed below. They run on every pull request in a few seconds. |
-| `ci-ok` | `.github/workflows/workers.yml` | Passes when every affected Worker's `npm ci`, `npm test` and `npm run typecheck` pass |
+| `ci-ok` | `.github/workflows/workers.yml` | Passes when every affected Worker's `pnpm install --frozen-lockfile`, `pnpm test` and `pnpm run typecheck` pass |
 
 ### `checks.yml` steps
 
@@ -31,8 +31,8 @@ and forbids force-pushes.
    change touches a Worker if it modifies a file under the Worker's directory or matches one of
    its `extraPaths` in `.github/workers.json`. It **fails if a top-level directory with a
    `package.json` isn't in the roster**, so a new Worker can't skip CI.
-2. **test:** for each affected Worker, `npm ci`, `npm test`, any `extraTest`, then
-   `npm run typecheck`.
+2. **test:** for each affected Worker, `pnpm install --frozen-lockfile`, `pnpm test`, any `extraTest`, then
+   `pnpm run typecheck`.
 3. **deploy-sandbox:** only on pushes to `main`, for each changed Worker that has a sandbox
    environment. It uses the `CLOUDFLARE_API_TOKEN` secret of the `sandbox` GitHub environment
    ([below](#the-sandbox-deploy-token)). If that secret is missing the job **fails**, with a job
@@ -65,10 +65,10 @@ and forbids force-pushes.
 | `svbc-calendars` | **Automatically**, by Cloudflare Workers Builds on every merge to `main` | n/a |
 | `monday-backup` | **Automatically**, by Workers Builds on merges that touch `monday-backup/` | **Automatically**, by `deploy-sandbox` |
 | `svbc-bike-lanes` | **Automatically**, by its own workflow (`svbc-bike-lanes.yml`) | n/a |
-| `monday-auth`, `sync-watchdog` | **Automatically**, by `deploy-production` | **By hand**: `npm run deploy:sandbox` |
+| `monday-auth`, `sync-watchdog` | **Automatically**, by `deploy-production` | **By hand**: `pnpm run deploy:sandbox` |
 | Every Worker with a `production` entry in `.github/workers.json` (`benevity-import`, `bp-feedback-notify`, `contact-roles`, `donation-rollups`, `eventbrite-sync`, `funraise-sync`, `impact-attribution`, `mailchimp-sync`, `member-map`, `member-portal` and its writer, `people-reclassification`, `report-digests`, `status-page`) | **Automatically**, by `deploy-production` on merges that touch it | **Automatically**, by `deploy-sandbox` |
-| `nearby-search` | **By hand**: `npm run deploy` (not deployed yet) | **Automatically**, by `deploy-sandbox` |
-| Not live yet (`dtd-sync`, `quickbooks-sync`, `zoom-phone-sync`) | **By hand**: `npm run deploy` | **By hand**: `npm run deploy:sandbox` |
+| `nearby-search` | **By hand**: `pnpm run deploy` (not deployed yet) | **Automatically**, by `deploy-sandbox` |
+| Not live yet (`dtd-sync`, `quickbooks-sync`, `zoom-phone-sync`) | **By hand**: `pnpm run deploy` | **By hand**: `pnpm run deploy:sandbox` |
 
 So merging a pull request deploys what it touched, sandbox first, then production. Before
 merging a change that needs a new secret, queue, D1 migration, custom domain or write-switch
@@ -112,6 +112,34 @@ every merge would hold every sandbox deploy for the one maintainer. Revisit if m
 merge, or if "require a review before merging to main" is declined. `sandbox-pr` is different:
 it runs a pull request's own code, so it gets a reviewer (step 3 of
 [Deploying a pull request to the sandbox](#deploying-a-pull-request-to-the-sandbox)).
+
+**No required reviewer on `production` either (decided 2026-12-01).** The same reasoning holds:
+it runs only on `main`, and an approval on every merge would be the one maintainer approving
+their own change. Revisit on the same conditions.
+
+**One maintainer account (decided 2026-12-02).** The second account, `dwk-svbc`, which approved
+the maintainer's code-owned PRs, was folded into `davidwkeith`. GitHub never counts an author's
+own review, so the `main` ruleset lets org admins bypass its pull-request rules (bypass mode
+"pull request" only: a change still needs a pull request and green `ci-ok` and `checks`, and
+nobody can push to `main` directly). The maintainer's own changes to code-owned paths merge with
+that bypass; a pull request from anyone else still needs the owner's review. Revisit when a
+second person can review.
+
+**Repository settings these jobs rely on (as set 2026-12-01).** A change to any of them is a
+change to who can deploy, so record it here.
+
+- Every environment (`production`, `sandbox`, `sandbox-pr`, `svbc-bike-lanes`) has "Allow
+  administrators to bypass configured protection rules" off. A repository admin can't skip the
+  `sandbox-pr` approval or deploy from a branch the environment doesn't allow. `sandbox-pr`'s
+  required reviewer is `davidwkeith`, who may approve their own runs.
+- The `main` ruleset requires `ci-ok`, `checks` and a code-owner review, with org admins as a
+  pull-request-only bypass (see "One maintainer account" above).
+- Actions policy (Settings → Actions → General): only actions GitHub owns, plus
+  `pnpm/action-setup`, `anthropics/claude-code-action` and `oven-sh/setup-bun` (which the review
+  action calls), each pinned to a full commit SHA. A workflow that names any other action, or a
+  tag instead of a SHA, doesn't start; add the action to the list first.
+- Code scanning is CodeQL's default setup, and private vulnerability reporting is on
+  ([SECURITY.md](../../SECURITY.md)).
 
 - **Possibly narrower:** Cloudflare says a deploy needs Workers Routes Write only when it adds,
   changes or removes a route or Custom Domain ([Cloudflare docs](https://developers.cloudflare.com/workers/authorization/workers/#routes-and-custom-domains)). The sandbox domains
@@ -165,6 +193,12 @@ A Worker missing from the policy fails its `deploy-production` job at `wrangler 
 *"A request to the Cloudflare API (/accounts/…/workers/services/svbc-<worker>) failed. No access
 to the specified service."* Add it to the token, then re-run that run's failed jobs.
 
+**Verified:** `funraise-sync` deployed to production from `main` on 2026-11-27, migration check
+included. `sync-watchdog` and `status-page` failed that day with the error above, because the
+token's policy didn't list them yet. After they were added, a re-run of the same run deployed both
+on 2026-11-30. A job reads the environment's secret when it starts, so a re-run picks up a
+changed token. You don't need a new commit.
+
 ## Deploying a pull request to the sandbox
 
 Add the **`deploy-sandbox`** label to a pull request from a branch in this repo. From then on,
@@ -181,6 +215,12 @@ Workers. A merged PR needs no restore: its push to `main` deploys it in the usua
   doesn't give secrets to runs triggered from forks.
 - **Code only**, like `deploy-sandbox`: apply a PR's new sandbox D1 migrations, secrets or flags
   by hand first.
+- **The config checks run in the job.** A PR deploy doesn't wait for the `checks` workflow, so
+  the job runs `check-monday-auth-bindings.mjs` and `check-preview-urls.mjs` itself before
+  `wrangler deploy`. A sandbox Worker bound to the production broker, or to the wrong entrypoint,
+  fails there. The broker gives a token to any Worker that binds it, so when approving a deploy,
+  read the PR's changes to `services` in any Wrangler config, and to this workflow and those two
+  scripts, which the PR itself supplies.
 
 **Setup.** The token lives in a separate GitHub environment, **`sandbox-pr`**, so `sandbox` stays
 restricted to `main`:
@@ -202,6 +242,37 @@ restricted to `main`:
 
 Until step 4 is done, a labelled PR's deploy job fails red. Nothing happens without the label.
 
+**Approving a deploy.** A labelled PR's deploy job shows **Waiting**, with a banner
+"sandbox-pr require an approval to start deploying changes". On the run page, click **View** in
+that banner (or **Review deployments**), tick `sandbox-pr`, then **Approve and deploy**.
+Approving the pull request as a code review does *not* release the job. That approval and this
+one are separate. `restore-sandbox-pr` waits for approval too. The sandbox keeps running the PR's
+code until someone approves the restore. The gate is still worth having on the restore: on a
+`closed` event GitHub runs the PR's own copy of `workers.yml`, so the restore job is PR code
+too.
+
+- **If the job doesn't wait, the reviewers are missing.** Without required reviewers on
+  `sandbox-pr`, the job deploys as soon as `test` passes. That happened on the first test run.
+  After changing the environment, label a PR and check that the run shows **Waiting**.
+- **A red "There was a problem approving one of the gates" banner** appeared once on approval,
+  while the deploy went ahead and succeeded. Trust the job's own status, not the banner.
+- **"No access to the specified service"** at `wrangler deploy` means the `sandbox-pr` token's
+  Workers policy is missing that `svbc-<worker>-sandbox` Worker. Its list must match
+  [the sandbox deploy token](#the-sandbox-deploy-token)'s. `svbc-status-page-sandbox` was missing
+  at first. Fix the token, then re-run the failed job.
+- **Skipped matrix jobs show their raw name**, such as `deploy-sandbox-pr (${{ matrix.worker.dir }}…)`.
+  GitHub doesn't expand the name of a job that never ran. This is cosmetic.
+
+**Verified 2026-12-01** with a throwaway PR (#165) that only added a comment to `status-page`:
+
+1. The label started `deploy-sandbox-pr (status-page)`. It waited for approval, then deployed
+   `svbc-status-page-sandbox` (version `3ad7b439`).
+2. Closing the PR unmerged started `restore-sandbox-pr` for `status-page` only. After approval,
+   it deployed `main` back (version `34c7fc44`).
+
+To repeat the test, do the same with any one-line change to a sandbox Worker. Close the PR
+unmerged and delete its branch afterwards.
+
 ## Deploying a Worker by hand
 
 From an up-to-date `main`:
@@ -209,19 +280,28 @@ From an up-to-date `main`:
 ```sh
 git switch main && git pull
 cd <worker>
-npm ci
-npm test && npm run typecheck
-npx wrangler d1 migrations list svbc-<worker> --remote        # any pending migrations?
-npx wrangler d1 migrations apply svbc-<worker> --remote       # apply them first
+pnpm install --frozen-lockfile
+pnpm test && pnpm run typecheck
+pnpm exec wrangler d1 migrations list svbc-<worker> --remote        # any pending migrations?
+pnpm exec wrangler d1 migrations apply svbc-<worker> --remote       # apply them first
 node ../scripts/flags.mjs status --env production             # is its write switch what you expect?
-npm run deploy                                                # or: npm run deploy:sandbox
-npx wrangler tail svbc-<worker>                               # watch the first requests
+pnpm run deploy                                                # or: pnpm run deploy:sandbox
+pnpm exec wrangler tail svbc-<worker>                               # watch the first requests
 ```
 
 Sandbox first, then production, is the habit. For a Worker in `deploy-production`, a hand
 deploy is for first deploys and emergencies; the next merge that touches it deploys `main` over
 it. Each Worker's README has a "Deploy" section with
 its specific steps (secrets, webhooks, one-time setup). Its chapter here summarizes them.
+
+**From a cloud session whose proxy injects the Cloudflare token** (a Claude Code cloud
+environment with a network secret for `api.cloudflare.com`, and `CLOUDFLARE_API_TOKEN` set to a
+placeholder), Workers without static assets deploy normally. A Worker with an `assets` block
+(`member-map`, `svbc-bike-lanes`) fails with `POST …/workers/assets/upload -> 401 Unauthorized`:
+wrangler sends that upload a short-lived upload token in the `Authorization` header, and the proxy
+replaces it with the API token. Deploy those from a machine where wrangler holds the token itself
+(seen 2026-11-30). The token is account-owned, so check it with
+`/accounts/<account id>/tokens/verify`; `/user/tokens/verify` reports it invalid.
 
 ### Order matters for a few Workers
 
@@ -242,8 +322,8 @@ its specific steps (secrets, webhooks, one-time setup). Its chapter here summari
 Cloudflare keeps previous versions of every Worker:
 
 ```sh
-npx wrangler deployments list --name svbc-<worker>
-npx wrangler rollback --name svbc-<worker>     # back to the previous version; prompts for a message
+pnpm exec wrangler deployments list --name svbc-<worker>
+pnpm exec wrangler rollback --name svbc-<worker>     # back to the previous version; prompts for a message
 ```
 
 A rollback restores the code and config bindings of that version. It doesn't undo D1

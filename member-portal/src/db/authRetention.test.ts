@@ -75,4 +75,20 @@ describe('D1AuthRetentionStore', () => {
     expect(deleted).toBe(2);
     expect(await count("SELECT COUNT(*) AS n FROM code_failures WHERE email_hash = 'purge-cf'")).toBe(1);
   });
+
+  it('deletes verified_emails not re-verified since the cutoff and keeps newer ones', async () => {
+    const store = new D1AuthRetentionStore(env.DB);
+    const insert = env.DB.prepare(
+      'INSERT INTO verified_emails (email_hash, person_item_id, first_verified_at, last_verified_at) VALUES (?1, ?2, ?3, ?4)'
+    );
+    // First verified long ago but re-verified recently: kept.
+    await insert.bind('purge-v-a', '1', '2023-01-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z').run();
+    await insert.bind('purge-v-b', '2', '2023-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z').run();
+
+    const deleted = await store.purgeVerifiedEmailsBefore('2024-08-24T00:00:00.000Z');
+
+    expect(deleted).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM verified_emails WHERE email_hash LIKE 'purge-v-%'")).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM verified_emails WHERE email_hash = 'purge-v-a'")).toBe(1);
+  });
 });

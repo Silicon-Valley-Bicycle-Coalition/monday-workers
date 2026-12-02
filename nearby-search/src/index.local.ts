@@ -3,7 +3,7 @@ import { buildApp } from './routes';
 import type { OsmClient } from './locate/osm';
 import type { Env } from './types';
 
-// LOCAL PREVIEW ONLY: `npx wrangler dev src/index.local.ts`. Every external dependency is an
+// LOCAL PREVIEW ONLY: `pnpm exec wrangler dev src/index.local.ts`. Every external dependency is an
 // in-memory fake (OSM, Monday, D1, the queue) and Cloudflare Access is bypassed, so this entry makes
 // no network call and accepts any request as staff. NEVER import it from src/index.ts and never
 // deploy it: wrangler.jsonc `main` stays src/index.ts.

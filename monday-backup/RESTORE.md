@@ -1,7 +1,7 @@
 # Restoring from a monday-backup snapshot
 
 How to rebuild Monday boards and Docs from a nightly snapshot. The tool is
-`npm run restore` (`scripts/restore.ts`, logic in `src/restore/`); it runs on an operator's
+`pnpm run restore` (`scripts/restore.ts`, logic in `src/restore/`); it runs on an operator's
 machine, never in the Worker.
 
 > **Status: not yet rehearsed.** The procedure and tool are unit-tested against mocked APIs only.
@@ -27,7 +27,7 @@ machine, never in the Worker.
 
 ## Before you start
 
-* **Node 20+**, and `npm ci` inside `monday-backup/`.
+* **Node 20+**, and `pnpm install --frozen-lockfile` inside `monday-backup/`.
 * **A Monday token that can write to the target workspace.** Not the backup's own token — that
   integration user is read-only by design. Pass it only as an environment variable for the one
   command; never put it in a file in the repo.
@@ -99,14 +99,14 @@ Keep the folder name Drive gives the download, or rename it to something that is
 A `monday-backup/2` snapshot is restored **without** a key and only with
 `--allow-plaintext-snapshot`. The tool warns that nothing in it is authenticated, so check in Drive
 that its files each have one revision first. To look inside one file without restoring,
-`npm run decrypt -- <file>.jsonl.enc --key-file <path>` prints it (plaintext CRM data: delete what
+`pnpm run decrypt -- <file>.jsonl.enc --key-file <path>` prints it (plaintext CRM data: delete what
 you save).
 
 ## 3. Dry run
 
 ```sh
 cd monday-backup
-npm run restore -- "$HOME/restore/2026-09-24 run-7" --workspace <target-workspace-id> \
+pnpm run restore -- "$HOME/restore/2026-09-24 run-7" --workspace <target-workspace-id> \
   --key-file "$HOME/restore/backup.key"
 ```
 
@@ -127,7 +127,7 @@ Narrow the restore if you only need part of the account:
 ## 4. Restore
 
 ```sh
-MONDAY_API_TOKEN='<write token>' npm run restore -- "$HOME/restore/2026-09-24 run-7" \
+MONDAY_API_TOKEN='<write token>' pnpm run restore -- "$HOME/restore/2026-09-24 run-7" \
   --workspace <target-workspace-id> --key-file "$HOME/restore/backup.key" --execute
 ```
 
@@ -197,8 +197,8 @@ Do this once end to end in the sandbox, then record the result below and close i
 
    v4 also has real-shaped subitems by now (Sponsorships (sandbox v4), about 3,000), and other
    rehearsals add boards to it; leave those alone and restore the drill boards plus Campaigns.
-3. Take a snapshot: deploy (`npm run deploy:sandbox`) and wait for the 09:00 UTC run, or trigger one
-   with `npx wrangler workflows trigger svbc-monday-backup-snapshot-sandbox`. Done 2026-11-16,
+3. Take a snapshot: deploy (`pnpm run deploy:sandbox`) and wait for the 09:00 UTC run, or trigger one
+   with `pnpm exec wrangler workflows trigger svbc-monday-backup-snapshot-sandbox`. Done 2026-11-16,
    run 55 (`monday-backup/3`, 42 boards, 1 doc, 64 minutes).
 4. Confirm the run folder and a `manifest.json` with `errors: []`. Done: run 55 has every seed
    object (`18440274843` 12 items and 4 updates, `18440274955` 6 and 1, `18440274846` 3 and 1,

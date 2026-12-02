@@ -128,6 +128,7 @@ export default {
       mondayClient: new HttpMondayClient(config.monday.apiUrl, tokenProviderFor(env)),
       config,
       employerAnswers: env.EMPLOYER_ANSWERS ?? null,
+      newsletter: env.NEWSLETTER ?? null,
     }, gate);
   },
 

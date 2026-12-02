@@ -24,6 +24,24 @@ describe('validateConfig', () => {
     expect(() => validateConfig(cfg)).not.toThrow();
   });
 
+  it('requires newsletterOptIn, and a question and a yes answer before it can be enabled', () => {
+    const cfg = valid();
+    delete cfg.newsletterOptIn;
+    expect(() => validateConfig(cfg)).toThrow('newsletterOptIn.enabled');
+    cfg.newsletterOptIn = { enabled: false, questions: 'Send me news', yesAnswers: [] };
+    expect(() => validateConfig(cfg)).toThrow('newsletterOptIn.questions');
+    cfg.newsletterOptIn = { enabled: false, questions: [], yesAnswers: [1] };
+    expect(() => validateConfig(cfg)).toThrow('newsletterOptIn.yesAnswers');
+    cfg.newsletterOptIn = { enabled: true, questions: [], yesAnswers: ['Yes'] };
+    expect(() => validateConfig(cfg)).toThrow('newsletterOptIn.questions');
+    cfg.newsletterOptIn = { enabled: true, questions: ['Send me news'], yesAnswers: [' '] };
+    expect(() => validateConfig(cfg)).toThrow('newsletterOptIn.yesAnswers');
+    cfg.newsletterOptIn = { enabled: true, questions: ['Send me news'], yesAnswers: ['Yes'] };
+    expect(validateConfig(cfg).newsletterOptIn.enabled).toBe(true);
+    cfg.newsletterOptIn = { enabled: false, questions: [], yesAnswers: [] };
+    expect(validateConfig(cfg).newsletterOptIn.enabled).toBe(false);
+  });
+
   it('requires employerAnswers.enabled to be a boolean', () => {
     const cfg = valid();
     delete cfg.employerAnswers;
@@ -172,6 +190,20 @@ describe('validateConfig', () => {
       expect(() => validateConfig(cfg)).toThrow('config: "attendeeSync.volunteers.shiftTimeColumn" must be a Monday column id string');
       cfg.attendeeSync.volunteers.shiftTimeColumn = PLACEHOLDER_COLUMN_ID;
       expect(() => validateConfig(cfg)).not.toThrow();
+    });
+
+    it('requires attendeeSync.volunteers.hoursColumn (the placeholder opts out)', () => {
+      const cfg = valid();
+      delete cfg.attendeeSync.volunteers.hoursColumn;
+      expect(() => validateConfig(cfg)).toThrow('config: "attendeeSync.volunteers.hoursColumn" must be a Monday column id string');
+      cfg.attendeeSync.volunteers.hoursColumn = PLACEHOLDER_COLUMN_ID;
+      expect(() => validateConfig(cfg)).not.toThrow();
+    });
+
+    it.each([undefined, 0, -8, '8', Number.NaN])('refuses attendeeSync.volunteerHoursCapPerDay %j', (cap) => {
+      const cfg = valid();
+      (cfg.attendeeSync as Record<string, unknown>).volunteerHoursCapPerDay = cap;
+      expect(() => validateConfig(cfg)).toThrow('config: "attendeeSync.volunteerHoursCapPerDay" must be a positive number of hours');
     });
 
     it('accepts the placeholder in all five new columns (the pre-cutover production config)', () => {

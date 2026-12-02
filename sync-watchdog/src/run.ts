@@ -2,6 +2,8 @@ import { postToSlack } from './alert';
 import { cronSubjects, domainSubjects, queueSubjects, writeSwitchSubjects, type SubjectResult } from './checks';
 import type { CloudflareApi } from './cloudflare';
 import type { WatchdogConfig } from './config';
+import { donationFormSubjects, type FormReader } from './forms';
+import { mailchimpSubjects, type UsageSource } from './mailchimp';
 import { decide, markSent, type SubjectState } from './state';
 
 export interface RunDeps {
@@ -10,8 +12,13 @@ export interface RunDeps {
   flags: KVNamespace;
   state: KVNamespace;
   slackWebhookUrl: string;
+  // Where billing alerts (mailchimp:*) go, e.g. a channel the person paying the bill is in. Empty:
+  // they go to slackWebhookUrl like everything else.
+  billingWebhookUrl?: string;
   now: Date;
   environment: 'production' | 'sandbox';
+  mailchimpUsage?: UsageSource;
+  donationForm?: { token: string | undefined; read: FormReader | null };
 }
 
 const key = (subject: string) => `subject:${subject}`;
@@ -28,6 +35,12 @@ async function loadState(kv: KVNamespace, subject: string): Promise<SubjectState
   return raw === null ? null : (JSON.parse(raw) as SubjectState);
 }
 
+// Billing alerts (mailchimp:*) @-mention the people in mailchimp.notify; a recovery doesn't.
+function withMentions(cfg: WatchdogConfig, subject: string, kind: 'bad' | 'reminder' | 'recovered', text: string): string {
+  const ids = subject.startsWith('mailchimp:') && kind !== 'recovered' ? (cfg.mailchimp?.notify ?? []) : [];
+  return ids.length === 0 ? text : `${ids.map((id) => `<@${id}>`).join(' ')} ${text}`;
+}
+
 // The heartbeat goes out on the 16:xx UTC run every Monday: if it stops arriving, the watchdog is down.
 const isHeartbeatRun = (now: Date) => now.getUTCDay() === 1 && now.getUTCHours() === 16;
 
@@ -36,7 +49,8 @@ export async function runWatchdog(deps: RunDeps): Promise<void> {
   // Sandbox never posts to the staff channel; it logs what it would have said.
   const send =
     deps.environment === 'production'
-      ? (text: string) => postToSlack(deps.slackWebhookUrl, text)
+      ? (text: string, subject?: string) =>
+          postToSlack(subject?.startsWith('mailchimp:') && deps.billingWebhookUrl ? deps.billingWebhookUrl : deps.slackWebhookUrl, text)
       : async (text: string) => {
           console.log(`sync-watchdog (sandbox, not sent): ${text}`);
           return false;
@@ -56,6 +70,8 @@ export async function runWatchdog(deps: RunDeps): Promise<void> {
     ...(await writeSwitchSubjects(cfg, flags)),
     ...(await queueSubjects(cfg, api)),
     ...(await domainSubjects(cfg, api)),
+    ...(await mailchimpSubjects(cfg.mailchimp, deps.mailchimpUsage, state, now)),
+    ...(await donationFormSubjects(cfg.donationForm, deps.donationForm?.token, deps.donationForm?.read ?? null)),
   ];
 
   const failed = results.filter((r) => r.health === 'check-failed');
@@ -66,8 +82,8 @@ export async function runWatchdog(deps: RunDeps): Promise<void> {
   for (const r of results) {
     if (r.health === 'check-failed') continue; // state left as it was
     const prev = r.subject.startsWith('cron:') ? (cronStates.get(r.subject) ?? null) : await loadState(state, r.subject);
-    let { post, next } = decide(r.subject, r.health, prev, now, { repostOnNewDetail: r.subject.startsWith('domains:') });
-    if (post && (await send(post.text)) && post.kind !== 'recovered') next = markSent(next, now);
+    let { post, next } = decide(r.subject, r.health, prev, now, { repostOnNewDetail: r.subject.startsWith('domains:') || r.subject.startsWith('form:') });
+    if (post && (await send(withMentions(cfg, r.subject, post.kind, post.text), r.subject)) && post.kind !== 'recovered') next = markSent(next, now);
     await state.put(key(r.subject), JSON.stringify(next));
   }
 

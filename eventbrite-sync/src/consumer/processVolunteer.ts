@@ -12,6 +12,8 @@ import type { AttendeeRow, EventRow } from '../types';
 import { linkedItemId } from '../util/itemId';
 import type { AttendeeQueueMessage, ProcessBatchDeps } from './processBatch';
 import { recordEmployerAnswer } from './employerAnswer';
+import { recordNewsletterOptIn } from './newsletterOptIn';
+import { eventHours } from './eventHours';
 
 export interface VolunteerContext {
   row: AttendeeRow;
@@ -24,7 +26,8 @@ export interface VolunteerContext {
 // Same shape as processAttendee: adopt before create, only an active item is written, and the status
 // is merged with what staff set. On create the item's Event and Eventbrite Listing both point at the
 // listing's Events item; later updates leave Event alone (staff re-point it by hand) and never rewrite
-// Historical (staff and the 📜 load own it).
+// Historical (staff and the 📜 load own it). Hours is written once, when a Completed sign-up's Hours is
+// blank, and never overwritten (#182).
 export async function processVolunteer(message: AttendeeQueueMessage, ctx: VolunteerContext, deps: ProcessBatchDeps): Promise<void> {
   const { attendeeStore, mondayClient, config } = deps;
   const { attendeeId, eventId } = message;
@@ -59,11 +62,14 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
     await attendeeStore.updateStatus(attendeeId, 'failed', { error: reason });
   };
 
+  const writesHours = cols.hoursColumn !== PLACEHOLDER_COLUMN_ID;
   let currentAttendance: string | null = null;
   let staffOwnedStatus = false;
   let linkAlreadySet = false;
+  let hoursAlreadySet = false;
   if (mondayItemId !== null) {
-    const [current] = await mondayClient.getItems(boardId, [mondayItemId], [cols.statusColumn, cols.volunteerLinkColumn]);
+    const readColumns = [cols.statusColumn, cols.volunteerLinkColumn, ...(writesHours ? [cols.hoursColumn] : [])];
+    const [current] = await mondayClient.getItems(boardId, [mondayItemId], readColumns);
     if (!isActive(current)) {
       await markGone(mondayItemId);
       return;
@@ -75,6 +81,8 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
     staffOwnedStatus = currentStatus !== '' && currentAttendance === null;
     // A link already on the item may be a staff relink: never match over it or overwrite it.
     linkAlreadySet = (current.columns[cols.volunteerLinkColumn] ?? '').trim() !== '';
+    // Monday is the record: any Hours already there, a staff correction or a 0 included, stays.
+    hoursAlreadySet = writesHours && (current.columns[cols.hoursColumn] ?? '').trim() !== '';
   }
 
   const attendance = mergeAttendance(currentAttendance, incoming);
@@ -104,6 +112,12 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
     columnValues[cols.volunteerLinkColumn] = { item_ids: [linkedItemId(personItemId)] };
   }
 
+  // Hours (#182): the whole event's scheduled length, once, on a Completed sign-up whose Hours is blank.
+  if (writesHours && attendance === 'Attended' && !hoursAlreadySet) {
+    const hours = await eventHours(event, deps);
+    if (hours !== null) columnValues[cols.hoursColumn] = String(hours);
+  }
+
   const writtenAt = new Date().toISOString();
   const person = personItemId === null ? {} : { matchedPersonItemId: personItemId };
   if (mondayItemId !== null) {
@@ -119,11 +133,13 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
       return;
     }
     await recordEmployerAnswer(attendee, null, event.name?.text ?? '', deps);
+    await recordNewsletterOptIn(attendee, row, deps);
     await attendeeStore.updateStatus(attendeeId, 'written', { ...person, mondayItemId, writtenAt });
     return;
   }
 
   const item = await mondayClient.createItem(boardId, mapping.itemName, { ...columnValues, [cols.eventColumn]: listing, [cols.listingColumn]: listing });
   await recordEmployerAnswer(attendee, null, event.name?.text ?? '', deps);
+  await recordNewsletterOptIn(attendee, row, deps);
   await attendeeStore.updateStatus(attendeeId, 'written', { ...person, mondayItemId: item.id, writtenAt });
 }

@@ -18,6 +18,7 @@ import { DEFAULT_WRITES_PER_RUN, WriteBudget } from './writeBudget';
 import { formatCents, parseAmountCents } from '../money';
 import { runDisposition } from '../flags';
 import { custodianDepsFor, type BatchSkipContext } from '../writeSwitch';
+import { errorText } from '../logSafe';
 
 // The custodian (docs/20 §5.3 in the private planning repo): the four recurring duties that
 // keep the archive-in-place Donations board and its projections healthy. Each duty is pure
@@ -162,7 +163,7 @@ export async function runDuty(duty: Duty, deps: CustodianDeps, opts: DutyOptions
           ((await deps.gifts.lastRuns()).find((r) => r.duty === 'membership')?.report as { detail?: MembershipDetail } | undefined)?.detail ?? null)
       : await runReconcile(deps);
   } catch (err) {
-    report = { ok: false, summary: `${duty} crashed: ${err instanceof Error ? err.message : String(err)}` };
+    report = { ok: false, summary: `${duty} crashed: ${errorText(err)}` };
   }
   await deps.gifts.recordRun({ duty, ranAt: now.toISOString(), ok: report.ok, report });
   if (!report.ok) await alert(deps, `custodian ${duty}: ${report.summary}`);
@@ -193,7 +194,7 @@ async function runArchive(deps: CustodianDeps, now: Date): Promise<DutyReport> {
       await deps.mondayClient.archiveItem(g.mondayItemId);
       archived.push(g.mondayItemId);
     } catch (err) {
-      failures.push({ mondayItemId: g.mondayItemId, error: err instanceof Error ? err.message : String(err) });
+      failures.push({ mondayItemId: g.mondayItemId, error: errorText(err) });
     }
   }
   if (archived.length > 0) await deps.gifts.markArchived(archived, now.toISOString());
@@ -682,6 +683,6 @@ async function alert(deps: CustodianDeps, message: string): Promise<void> {
   try {
     await deps.mondayClient.createUpdate(alertItemId, message);
   } catch (err) {
-    console.error(`custodian alert: posting to Monday item ${alertItemId} failed: ${String(err)}`);
+    console.error(`custodian alert: posting to Monday item ${alertItemId} failed: ${errorText(err)}`);
   }
 }

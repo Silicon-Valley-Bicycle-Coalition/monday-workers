@@ -21,9 +21,12 @@ describe('matchingGiftsView', () => {
     expect(html).not.toContain('dtd-abc123');
   });
 
-  it('only accepts height reports from its own frame', () => {
+  // The height listener (which accepts reports only from this frame) is in assets/pageScript.ts,
+  // so the portal page carries no inline script under the baseline script-src 'self'.
+  it('frames the search with no inline script of its own', () => {
     const html = matchingGiftsView({ publicApiKey: 'dtd-abc123', ein: null }, 'en');
-    expect(html).toContain('event.source !== frame.contentWindow');
+    expect(html).toContain('id="dd-search-frame"');
+    expect(html).not.toContain('<script');
   });
 });
 

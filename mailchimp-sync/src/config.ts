@@ -220,8 +220,8 @@ function employerAnswersConfig(value: unknown): EmployerAnswersConfig | null {
   return { mergeField: obj.mergeField, boardId: obj.boardId, emailColumns: obj.emailColumns as string[], maxAnswersPerRun: obj.maxAnswersPerRun };
 }
 
-const STEWARDSHIP_COLUMNS = ['email', 'label', 'membershipStatus', 'membershipTier', 'memberType', 'memberSince', 'memberUntil', 'hasActiveRecurringGift', 'doNotSolicit', 'lastGiftAmount', 'firstName', 'memberEmailsOff'] as const;
-const STEWARDSHIP_LABELS = ['welcomeDayAfter', 'welcome3Weeks', 'renewal3Weeks', 'renewal1Week', 'renewalDayOf'] as const;
+const STEWARDSHIP_COLUMNS = ['email', 'label', 'membershipStatus', 'membershipTier', 'memberType', 'memberSince', 'memberUntil', 'hasActiveRecurringGift', 'doNotSolicit', 'lastGiftAmount', 'firstName', 'memberEmailsOff', 'emailConsent'] as const;
+const STEWARDSHIP_LABELS = ['welcomeDayAfter', 'welcome3Weeks', 'renewal3Weeks', 'renewal1Week', 'renewalDayOf', 'lapsed'] as const;
 
 // About 6 subrequests a send (see StewardshipConfig.maxSendsPerRun), within Cloudflare's 1,000 an invocation.
 const MAX_STEWARDSHIP_SENDS_PER_RUN = 100;
@@ -242,15 +242,37 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
   if (new Set(STEWARDSHIP_LABELS.map((k) => labels[k])).size !== STEWARDSHIP_LABELS.length) {
     throw new Error('config: "stewardship.plan.labels" must all differ');
   }
-  requireStringKeys(plan, ['activeStatusValue', 'lifetimeTierValue', 'newMemberTypeValue'], 'stewardship.plan');
+  requireStringKeys(plan, ['activeStatusValue', 'lifetimeTierValue', 'newMemberTypeValue', 'lapsedStatusValue', 'undeliverableConsentValue'], 'stewardship.plan');
   const catchUp = plan.catchUpDays;
-  // Past 6 the 1-week window would reach the day-of one.
+  // Latest-wins (src/stewardship/plan.ts) keeps any width from sending two stages at once; the bound
+  // keeps a normal day's lookback, and welcome 2's lateness, under a week.
   if (typeof catchUp !== 'number' || !Number.isInteger(catchUp) || catchUp < 0 || catchUp > 6) {
     throw new Error('config: "stewardship.plan.catchUpDays" must be an integer from 0 to 6');
   }
   const early = plan.renewalMonthsEarly;
   if (typeof early !== 'number' || !Number.isInteger(early) || early < 0 || early > 11) {
     throw new Error('config: "stewardship.plan.renewalMonthsEarly" must be an integer from 0 to 11');
+  }
+  // On-time reminders are 7 days apart, so a gap under a week only ever holds a late one.
+  const gap = plan.renewalMinGapDays;
+  if (typeof gap !== 'number' || !Number.isInteger(gap) || gap < 0 || gap > 6) {
+    throw new Error('config: "stewardship.plan.renewalMinGapDays" must be an integer from 0 to 6');
+  }
+  const maxLate = plan.welcomeMaxDaysLate;
+  if (typeof maxLate !== 'number' || !Number.isInteger(maxLate) || maxLate < 1 || maxLate > 365) {
+    throw new Error('config: "stewardship.plan.welcomeMaxDaysLate" must be an integer from 1 to 365');
+  }
+  const lapsedAfter = plan.lapsedDaysAfter;
+  if (typeof lapsedAfter !== 'number' || !Number.isInteger(lapsedAfter) || lapsedAfter < 1 || lapsedAfter > 30) {
+    throw new Error('config: "stewardship.plan.lapsedDaysAfter" must be an integer from 1 to 30');
+  }
+  const lapsedMax = plan.lapsedMaxDaysAfter;
+  if (typeof lapsedMax !== 'number' || !Number.isInteger(lapsedMax) || lapsedMax <= lapsedAfter || lapsedMax > 365) {
+    throw new Error('config: "stewardship.plan.lapsedMaxDaysAfter" must be an integer after lapsedDaysAfter, up to 365');
+  }
+  const from = plan.catchUpFrom;
+  if (typeof from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || new Date(`${from}T00:00:00Z`).toISOString().slice(0, 10) !== from) {
+    throw new Error('config: "stewardship.plan.catchUpFrom" must be a date, YYYY-MM-DD');
   }
   // Keys of the Mailchimp opt-out check, now gone: a stale config must not look valid.
   for (const key of ['renewalOptOutTag', 'renewalInterest', 'welcomeInterest', 'maxWritesPerRun']) {
@@ -262,13 +284,18 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
     if (!(email[key] as string).includes('@')) throw new Error(`config: "stewardship.email.${key}" must be an email address`);
   }
   if (!(email.unsubscribeBaseUrl as string).startsWith('https://')) throw new Error('config: "stewardship.email.unsubscribeBaseUrl" must start with https://');
+  const preferencesBaseUrl = email.preferencesBaseUrl;
+  if (preferencesBaseUrl !== undefined && preferencesBaseUrl !== null && !(typeof preferencesBaseUrl === 'string' && preferencesBaseUrl.startsWith('https://'))) {
+    throw new Error('config: "stewardship.email.preferencesBaseUrl" must start with https://');
+  }
   if (email.sandboxSink !== null && !(nonEmptyString(email.sandboxSink) && email.sandboxSink.includes('@'))) {
     throw new Error('config: "stewardship.email.sandboxSink" must be an email address or null');
   }
   if (!positiveInt(obj.maxSendsPerRun) || obj.maxSendsPerRun > MAX_STEWARDSHIP_SENDS_PER_RUN) {
     throw new Error(`config: "stewardship.maxSendsPerRun" must be an integer from 1 to ${MAX_STEWARDSHIP_SENDS_PER_RUN}`);
   }
-  requireStringKeys(obj, ['timelineActivityId'], 'stewardship');
+  requireStringKeys(obj, ['timelineActivityId', 'copySourceUrl'], 'stewardship');
+  if (!(obj.copySourceUrl as string).startsWith('https://')) throw new Error('config: "stewardship.copySourceUrl" must start with https://');
   return {
     send: obj.send,
     boardId: obj.boardId,
@@ -277,6 +304,7 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
     email: email as unknown as StewardshipConfig['email'],
     maxSendsPerRun: obj.maxSendsPerRun,
     timelineActivityId: obj.timelineActivityId as string,
+    copySourceUrl: obj.copySourceUrl as string,
   };
 }
 
@@ -316,6 +344,10 @@ export function validateConfig(raw: unknown): Config {
   const lastGiftTag = mergeFields.lastGiftAmount;
   if (lastGiftTag !== undefined && lastGiftTag !== null && (typeof lastGiftTag !== 'string' || lastGiftTag === '')) {
     throw new Error('config: "mailchimp.mergeFields.lastGiftAmount" must be a merge tag or null');
+  }
+  const cityTag = mergeFields.city;
+  if (cityTag !== undefined && cityTag !== null && (typeof cityTag !== 'string' || cityTag === '')) {
+    throw new Error('config: "mailchimp.mergeFields.city" must be a merge tag or null');
   }
   const tags = requireObject(mailchimp.tags, 'mailchimp.tags');
   requireStringKeys(tags, REQUIRED_TAGS, 'mailchimp.tags');

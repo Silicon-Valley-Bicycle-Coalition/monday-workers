@@ -10,6 +10,7 @@ import { localeFromMondayLabel, DEFAULT_LOCALE, type Locale } from '../i18n/loca
 import { generateToken } from '../crypto/token';
 import { sha256Hex } from '../crypto/hash';
 import { magicLinkUrl } from '../auth/magicLinkUrl';
+import { isPlausibleEmail } from '../email/plausibleEmail';
 import { errorText } from '../logSafe';
 
 export interface ProcessOrgStatementSendDeps {
@@ -59,8 +60,10 @@ export async function processOrgStatementSend(sendId: number, deps: ProcessOrgSt
   const workEmail = aff.workEmail.trim();
   const via: OrgGrant['via'] = workEmail !== '' ? 'workEmail' : 'person';
   const recipient = via === 'workEmail' ? workEmail : (contact?.email.trim() ?? '');
-  if (recipient === '') {
-    console.error(`member-portal consumer: no email on file for affiliation ${aff.id} — skipping org statement send ${row.id}`);
+  // Blank, or something that isn't an address: the link must not go out. The value isn't logged.
+  if (!isPlausibleEmail(recipient)) {
+    const why = recipient === '' ? 'no email' : 'no usable email address';
+    console.error(`member-portal consumer: ${why} on file for affiliation ${aff.id} — skipping org statement send ${row.id}`);
     return skip();
   }
 

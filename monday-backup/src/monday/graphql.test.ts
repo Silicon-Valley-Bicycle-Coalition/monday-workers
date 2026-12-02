@@ -149,6 +149,26 @@ describe('MondayGraphQL typed errors', () => {
   });
 });
 
+describe('MondayGraphQL error message length', () => {
+  it('cuts a long error message and says how much was left out, keeping the status and code', async () => {
+    const long = 'x'.repeat(10_000);
+    const fetchFn = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ errors: [{ message: long, extensions: { code: 'ColumnValueException' } }] }), { status: 400 }));
+    const gql = new MondayGraphQL('https://api.monday.com/v2', 't', { fetchFn, maxAttempts: 1 });
+    const err = await gql.request('query { me { id } }', {}).catch((e: unknown) => e) as MondayApiError;
+    expect(err).toBeInstanceOf(MondayApiError);
+    expect(err.message.length).toBeLessThan(2100);
+    expect(err.message).toMatch(/^monday API: HTTP 400: x+… \(\d+ more characters\)$/);
+    expect(err.httpStatus).toBe(400);
+    expect(err.code).toBe('ColumnValueException');
+  });
+
+  it('leaves an ordinary message as it is', () => {
+    expect(new MondayApiError('monday API: HTTP 500').message).toBe('monday API: HTTP 500');
+    expect(new AmbiguousWriteError('y'.repeat(5000)).message).toContain('more characters');
+  });
+});
+
 describe('MondayGraphQL with a single attempt', () => {
   it('reports the failure itself, with its details, rather than an "exhausted" wrapper', async () => {
     const fetchFn = vi.fn(async () =>

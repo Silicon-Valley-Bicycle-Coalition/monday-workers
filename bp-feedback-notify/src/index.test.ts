@@ -108,8 +108,15 @@ describe('POST /webhook/bp-feedback', () => {
 
   it('rejects an invalid payload with 400 and does not send', async () => {
     const env = fakeEnv();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const res = await app.request(post({ ...VALID_BODY, itemId: 'not-a-number' }), undefined, env, fakeCtx());
     expect(res.status).toBe(400);
+    // The log names the body's keys, so a recipe that sends another shape can be diagnosed.
+    const logged = JSON.parse(warn.mock.calls[0]![0] as string);
+    expect(logged).toMatchObject({ event: 'bp-feedback-bad-payload', eventKeys: [] });
+    expect(logged.keys).toContain('itemId');
+    expect(JSON.stringify(logged)).not.toContain('not-a-number');
+    warn.mockRestore();
     expect(env.EMAIL.send).not.toHaveBeenCalled();
     expect(readFeedbackItem).not.toHaveBeenCalled();
   });
@@ -131,14 +138,26 @@ describe('POST /webhook/bp-feedback', () => {
   });
 
   it('keeps a CR/LF in the board\'s event name out of the Subject', async () => {
-    readFeedbackItem.mockResolvedValue({ ...BOARD_ITEM, eventName: 'Fall Festival\r\nBcc: everyone@example.com' });
+    readFeedbackItem.mockResolvedValue({ ...BOARD_ITEM, eventName: 'Fall Festival\r\nSecond line' });
     const env = fakeEnv();
     const res = await app.request(post(VALID_BODY), undefined, env, fakeCtx());
 
     expect(res.status).toBe(200);
     const sent = (env.EMAIL.send as ReturnType<typeof vi.fn>).mock.calls[0]![0];
     expect(sent.subject).not.toMatch(/[\r\n]/);
-    expect(sent.subject).toContain('Fall Festival Bcc: everyone@example.com');
+    expect(sent.subject).toContain('Fall Festival Second line');
+  });
+
+  it('sends with a generic phrase, not the board\'s text, when the event name carries an address or link', async () => {
+    readFeedbackItem.mockResolvedValue({ ...BOARD_ITEM, eventName: 'Fall Festival\r\nBcc: everyone@example.com' });
+    const env = fakeEnv();
+    const res = await app.request(post(VALID_BODY), undefined, env, fakeCtx());
+
+    expect(res.status).toBe(200);
+    const sent = (env.EMAIL.send as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(sent.subject).toBe("How did SVBC's Bike Valet do at your event?");
+    expect(sent.text).not.toContain('everyone@example.com');
+    expect(sent.html).not.toContain('everyone@example.com');
   });
 
   it.each(['not-found', 'wrong-board'] as const)('%s: 404, no send, no status write-back', async (kind) => {
@@ -304,6 +323,16 @@ describe('POST /webhook/bp-feedback', () => {
     expect(await token()).toBe('brokered');
     expect(auth.token).toHaveBeenCalled();
     expect((writeSendStatus.mock.calls.at(-1) as unknown[])[1]).toBe(token);
+  });
+
+  it("sends when the id arrives in monday's event envelope, as its webhook recipe posts it", async () => {
+    const env = fakeEnv();
+    const body = { event: { app: 'monday', type: 'update_column_value', pulseId: VALID_BODY.itemId, columnId: 'color_mm8rtt99' } };
+    const res = await app.request(post(body), undefined, env, fakeCtx());
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sent: true, itemId: VALID_BODY.itemId });
+    expect(env.EMAIL.send).toHaveBeenCalledTimes(1);
   });
 
   it('sends the feedback email straight to the organizer in production', async () => {

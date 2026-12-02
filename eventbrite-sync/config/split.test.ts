@@ -273,6 +273,21 @@ describe('wrangler.jsonc env.sandbox', () => {
     expect(binding(wrangler)).toEqual({ binding: 'EMPLOYER_ANSWERS', service: 'svbc-impact-attribution', entrypoint: 'EmployerAnswers' });
   });
 
+  it('turns newsletterOptIn on in production only, with the wording added to the live order forms on 2026-11-30', () => {
+    expect(production.newsletterOptIn).toEqual({
+      enabled: true,
+      questions: ['SVBC email newsletter'],
+      yesAnswers: ["Yes, send me SVBC's monthly newsletter and occasional action alerts"],
+    });
+  });
+
+  // The sandbox's attendee webhook is organization-wide (no event filter), so it sees every real
+  // registrant. Enabled here, a real person who ticked the box would get a second confirm email,
+  // from the "SVBC Sandbox" audience: outbound data from the sandbox, which the split forbids.
+  it('keeps newsletterOptIn off in the sandbox, which receives real registrants', () => {
+    expect(sandbox.newsletterOptIn).toEqual({ enabled: false, questions: [], yesAnswers: [] });
+  });
+
   it('turns employerAnswers on in both configs (#127, after the pre-enable checklist passed in each)', () => {
     expect(production.employerAnswers).toEqual({ enabled: true });
     expect(sandbox.employerAnswers).toEqual({ enabled: true });

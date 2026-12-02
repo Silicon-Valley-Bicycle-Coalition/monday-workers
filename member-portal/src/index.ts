@@ -147,6 +147,7 @@ export default {
           config.email.replyTo
         ),
         ipLimiter: { limit: (key: string) => env.LOGIN_RATE_LIMITER.limit({ key }) },
+        memberEmails: env.MEMBER_EMAILS,
         config,
         now,
         changeStore: new D1ChangeRequestStore(env.DB),
@@ -238,9 +239,10 @@ export default {
       now: () => new Date(),
     });
     if (Object.values(purgedAuth).some((n) => n !== null && n > 0)) {
+      // log-safety: allow — every value is a row count; verifiedEmails names the table, not an address
       console.log(
         `member-portal scheduled: purged ${purgedAuth.loginAttempts ?? 'n/a'} login_attempts, ` +
-          `${purgedAuth.sessions ?? 'n/a'} expired sessions, ${purgedAuth.magicLinkTokens ?? 'n/a'} expired magic_link_tokens rows, ${purgedAuth.codeFailures ?? 'n/a'} code_failures`
+          `${purgedAuth.sessions ?? 'n/a'} expired sessions, ${purgedAuth.magicLinkTokens ?? 'n/a'} expired magic_link_tokens rows, ${purgedAuth.codeFailures ?? 'n/a'} code_failures, ${purgedAuth.verifiedEmails ?? 'n/a'} verified_emails`
       );
     }
 

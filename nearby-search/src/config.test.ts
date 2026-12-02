@@ -30,6 +30,12 @@ describe('validateConfig', () => {
     expect(config.serviceArea).toEqual([36.89, -122.53, 37.71, -121.2]);
   });
 
+  it('accepts an address with no State column', () => {
+    const raw = fixture() as any;
+    raw.monday.sources[0].address = { ...address, state: null };
+    expect(validateConfig(raw).monday.sources[0]!.address?.state).toBeNull();
+  });
+
   it('rejects a REPLACE_WITH_COLUMN_ID column', () => {
     const raw = fixture();
     raw.monday.sources[0]!.latColumn = 'REPLACE_WITH_COLUMN_ID';

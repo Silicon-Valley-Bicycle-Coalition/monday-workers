@@ -556,23 +556,23 @@ items into the emptied ledger; once they're gone its Monday calls fail and it wr
 # 1. Export, to somewhere outside the repo (it holds donor payloads). Besides being the backup,
 #    it is the record of the gifts received against the old boards. The database is unavailable
 #    while the export runs (seconds). `wrangler d1 time-travel info` gives a restore point too.
-npx wrangler d1 export svbc-funraise-sync --remote --output <dir>/svbc-funraise-sync.sql
+pnpm exec wrangler d1 export svbc-funraise-sync --remote --output <dir>/svbc-funraise-sync.sql
 
 # 2. The subscriptions ledger, always. -y answers any wrangler confirmation prompt; unanswered
 #    without a TTY, one cancels silently with exit 0.
-npx wrangler d1 execute svbc-funraise-sync --remote -y --command \
+pnpm exec wrangler d1 execute svbc-funraise-sync --remote -y --command \
   "DELETE FROM subscriptions; DELETE FROM subscription_claims; DELETE FROM poll_cursors;"
 
 # 3. events: pick 3a or 3b (see the table).
 # 3a. Keep the gifts and hand them to the redrive.
-npx wrangler d1 execute svbc-funraise-sync --remote -y --command \
+pnpm exec wrangler d1 execute svbc-funraise-sync --remote -y --command \
   "DELETE FROM events WHERE entity_id = '-1'; UPDATE events SET matched_donor_item_id = NULL WHERE status = 'failed'; UPDATE events SET status = 'failed', monday_item_id = NULL, matched_donor_item_id = NULL, written_at = NULL, error = 'boards rebuilt: was written to the old Donations board; re-drive' WHERE status = 'written';"
 # 3b. Or forget them.
-npx wrangler d1 execute svbc-funraise-sync --remote -y --command "DELETE FROM events;"
+pnpm exec wrangler d1 execute svbc-funraise-sync --remote -y --command "DELETE FROM events;"
 
 # 4. Check: the ledger tables are 0, and no events row still names an item. Run it again just
 #    before deploying the new config, and repeat step 2 if the poll has written anything back.
-npx wrangler d1 execute svbc-funraise-sync --remote --command \
+pnpm exec wrangler d1 execute svbc-funraise-sync --remote --command \
   "SELECT 'subscriptions' AS t, COUNT(*) AS n FROM subscriptions UNION ALL SELECT 'subscription_claims', COUNT(*) FROM subscription_claims UNION ALL SELECT 'poll_cursors', COUNT(*) FROM poll_cursors UNION ALL SELECT 'events with an item id', COUNT(*) FROM events WHERE monday_item_id IS NOT NULL OR matched_donor_item_id IS NOT NULL"
 ```
 
@@ -601,7 +601,7 @@ ran on local D1 copies only.
 
 ## Deployed and verified (CRM Sandbox, 2026-09-18)
 
-**The running deployment is `svbc-funraise-sync-sandbox`** (`npm run deploy:sandbox`; D1
+**The running deployment is `svbc-funraise-sync-sandbox`** (`pnpm run deploy:sandbox`; D1
 `svbc-funraise-sync-sandbox`, queues `funraise-sync-writes-sandbox` and `-sandbox-dlq`, secrets
 `FUNRAISE_WEBHOOK_SECRET`, `MONDAY_API_TOKEN`, `FUNRAISE_API_KEY` under `--env sandbox`). It was
 moved there on 2026-09-19 per the sandbox design's §9: D1 created and migrations 0001–0004
@@ -669,8 +669,8 @@ have to move:
 
 **What was run, in this order** (each step is safe to repeat):
 
-1. Config remapped, tests and typecheck green, `npm run deploy:sandbox`.
-2. Restore point noted: `npx wrangler d1 time-travel info svbc-funraise-sync-sandbox --env
+1. Config remapped, tests and typecheck green, `pnpm run deploy:sandbox`.
+2. Restore point noted: `pnpm exec wrangler d1 time-travel info svbc-funraise-sync-sandbox --env
    sandbox` (bookmark `0000012e-00000000-000050f7-ade33e83d0c27e31bab45393296a5cff`, good for
    30 days).
 3. Stale pointers cleared with `wrangler d1 execute … --remote`:
@@ -781,22 +781,22 @@ there.
 ## Sandbox environment — inbound only, no outbound data
 
 This Worker has a permanent `sandbox` Wrangler environment (`wrangler.jsonc` `env.sandbox`):
-`npm run deploy:sandbox` deploys `svbc-funraise-sync-sandbox` against the CRM Sandbox boards in
+`pnpm run deploy:sandbox` deploys `svbc-funraise-sync-sandbox` against the CRM Sandbox boards in
 `config/sandbox.json`, chosen at request time by the `ENVIRONMENT` var (`src/environment.ts`).
 It has its own D1 (`svbc-funraise-sync-sandbox`), queues (`funraise-sync-writes-sandbox` and
 `-sandbox-dlq`), and secrets (`wrangler secret put … --env sandbox`); it shares nothing with
-the production-named Worker. Local development against the sandbox uses `npm run dev:sandbox`; `npm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. This Worker writes only to Monday, so there is no outbound sink to
+the production-named Worker. Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. This Worker writes only to Monday, so there is no outbound sink to
 lock — the split exists so the sandbox and production deployments can coexist after cutover.
 `config/split.test.ts` fails if the two configs ever share an id or if `env.sandbox` shares a
 resource with the top level. Design:
 `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`; the move of the existing
 deployment onto this environment is its §9, run once from the runbook in the step 2 plan.
-`npm run deploy:sandbox` fails until `env.sandbox.d1_databases[0].database_id` in
+`pnpm run deploy:sandbox` fails until `env.sandbox.d1_databases[0].database_id` in
 `wrangler.jsonc` is replaced with the id `wrangler d1 create` prints — see the step 2 plan's
 Task 9.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`npx wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
@@ -886,7 +886,7 @@ migration `0004`, `src/scheduled.ts`). How it runs:
 * **Bootstrap walk, run locally.** Wrangler's limits are not enforced in local development, so
   the one-time reconciliation of the importer's items runs from a laptop against the *remote*
   D1 and the real APIs: put `MONDAY_API_TOKEN` and `FUNRAISE_API_KEY` in `funraise-sync/.dev.vars`
-  (gitignored; delete it afterwards), start `npx wrangler dev --remote --test-scheduled
+  (gitignored; delete it afterwards), start `pnpm exec wrangler dev --remote --test-scheduled
   --env sandbox` (since the 2026-09-19 move: the sandbox D1, queues and `ENVIRONMENT` var come
   from `env.sandbox`; before it, `--var ENVIRONMENT:sandbox` against the top-level binding), and hit
   `http://localhost:8788/__scheduled?cron=0+*+*+*+*` once per page — each invocation is one
@@ -953,19 +953,19 @@ migration `0004`, `src/scheduled.ts`). How it runs:
 ## Development
 
 ```sh
-npm install
-npm test            # vitest
-npm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
+pnpm install
+pnpm test            # vitest
+pnpm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
 ```
 
-Type-check with `npm run typecheck`, never a bare `tsc --noEmit`. Binding types (`DB`,
+Type-check with `pnpm run typecheck`, never a bare `tsc --noEmit`. Binding types (`DB`,
 `WRITE_QUEUE`, `REQUEST_RATE_LIMITER`, …) come from `worker-configuration.d.ts`, which
 `wrangler types` generates from `wrangler.jsonc` and which is deliberately not committed (root
 `.gitignore`: it can absorb local `.dev.vars` names, and every Worker here regenerates it). A bare
 `tsc` reads whatever copy is on disk — missing on a fresh clone, stale after a binding is added —
 and fails with errors like `Property 'REQUEST_RATE_LIMITER' does not exist on type 'Env'` that
-say nothing about the code. CI (`.github/workflows/workers.yml`) already runs `npm test` and
-`npm run typecheck`.
+say nothing about the code. CI (`.github/workflows/workers.yml`) already runs `pnpm test` and
+`pnpm run typecheck`.
 
 ## Sources
 

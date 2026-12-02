@@ -41,12 +41,16 @@ const SYNC: Record<SyncState, { icon: string; word: string; tone: Tone }> = {
 const badge = (s: { icon: string; word: string; tone: Tone }) =>
   `<span class="state state-${s.tone}"><span class="icon" aria-hidden="true">${s.icon}</span> ${esc(s.word)}</span>`;
 
+// An incident's URL comes from a vendor's status feed: only an https link becomes an href, so a
+// feed can't hand the page a javascript: or data: URL. Anything else shows as plain text.
+const isHttpsUrl = (url: string) => /^https:\/\/[^\s]+$/i.test(url);
+
 const link = (url: string, label: string) => `<a href="${esc(url)}" rel="noopener noreferrer">${esc(label)}</a>`;
 
 const incidentList = (incidents: Incident[]) =>
   incidents.length === 0
     ? ''
-    : `<ul class="incidents">${incidents.map((i) => `<li>${i.url ? link(i.url, i.name) : esc(i.name)}</li>`).join('')}</ul>`;
+    : `<ul class="incidents">${incidents.map((i) => `<li>${isHttpsUrl(i.url) ? link(i.url, i.name) : esc(i.name)}</li>`).join('')}</ul>`;
 
 function syncRow(r: SyncRow, now: Date): string {
   const note = r.lastRunAt ? ` <span class="muted">· last ran ${esc(relativeTime(r.lastRunAt, now))}</span>` : '';

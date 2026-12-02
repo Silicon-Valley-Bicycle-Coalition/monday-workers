@@ -37,11 +37,11 @@ CI deploys the sandbox Workers from `main`, and a missing key reads as `off`, so
    2026-10-27 (`FLAGS`, `sandbox-FLAGS`); a fork runs:
 
 ```sh
-npx wrangler kv namespace create FLAGS
+pnpm exec wrangler kv namespace create FLAGS
 ```
 
 ```sh
-npx wrangler kv namespace create sandbox-FLAGS
+pnpm exec wrangler kv namespace create sandbox-FLAGS
 ```
 
 2. Fill the two ids into every in-scope `wrangler.jsonc` in your working copy, uncommitted

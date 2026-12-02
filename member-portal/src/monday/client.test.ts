@@ -1130,6 +1130,31 @@ describe('HttpMondayClient.getDonorContactInfo', () => {
     await expect(client.getDonorContactInfo('missing')).rejects.toThrow('not found');
   });
 
+  // The letter and statement emails go to this address, so it must be the one sign-in matches,
+  // not the email column's display label.
+  it("reads the email column's address, not its display text", async () => {
+    const client = makeClient({
+      data: {
+        items: [
+          {
+            id: 'donor-1',
+            name: 'Jane Example',
+            column_values: [
+              { id: 'email_col', text: 'old@example.org', value: JSON.stringify({ email: 'jane@example.org', text: 'old@example.org' }) },
+              { id: 'addr_col', text: '1 Old St', value: null },
+              { id: 'phone_col', text: '555-0100', value: null },
+            ],
+          },
+        ],
+      },
+    });
+
+    const info = await client.getDonorContactInfo('donor-1');
+
+    expect(info.email).toBe('jane@example.org');
+    expect(info.address).toBe('1 Old St');
+  });
+
   it('includes preferredLanguage alongside address/email/phone', async () => {
     const client = makeClient({
       data: {
@@ -1324,6 +1349,26 @@ describe('HttpMondayClient.createChangeRequestItem', () => {
     expect(columnValues.text_2).toBe('1 Old St');
     expect(columnValues.text_3).toBe('2 New "Ave"');
     expect(columnValues.date_1).toEqual({ date: '2026-08-24', time: '10:15:30' });
+  });
+
+  it('marks formula-like old and new values as text', async () => {
+    let captured: { query: string; variables: Record<string, unknown> } | null = null;
+    const client = makeCapturingClient((body) => {
+      captured = body;
+    });
+    await client.createChangeRequestItem({
+      boardId: 123,
+      columns: { donorLink: 'connect_1', field: 'text_1', oldValue: 'text_2', newValue: 'text_3', submittedAt: 'date_1' },
+      itemName: 'Phone change — Jane Example (#7)',
+      donorItemId: '4567',
+      fieldLabel: 'Phone',
+      oldValue: '+1 408 555 0100',
+      newValue: '=HYPERLINK("https://x.test")',
+      submittedAtISO: '2026-08-24T10:15:30.000Z',
+    });
+    const columnValues = JSON.parse(captured!.variables.columnValues as string) as Record<string, unknown>;
+    expect(columnValues.text_2).toBe("'+1 408 555 0100");
+    expect(columnValues.text_3).toBe(`'=HYPERLINK("https://x.test")`);
   });
 });
 

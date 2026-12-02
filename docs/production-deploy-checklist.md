@@ -116,10 +116,10 @@ For each row:
 
 - [ ] D1 created and its id committed to `wrangler.jsonc` (split tests compare `database_id`s,
       so a production id equal to the sandbox one fails CI — good).
-- [ ] `npx wrangler d1 migrations apply <db> --remote` — **before** the build that needs them
+- [ ] `pnpm exec wrangler d1 migrations apply <db> --remote` — **before** the build that needs them
       goes live (`donation-rollups/README.md`).
 - [ ] Queues and DLQs created.
-- [ ] Secrets set with `npx wrangler secret put` (top-level env, not `--env sandbox`):
+- [ ] Secrets set with `pnpm exec wrangler secret put` (top-level env, not `--env sandbox`):
 
 | Worker | Secrets |
 |---|---|
@@ -137,11 +137,12 @@ Monday access comes from the `MONDAY_AUTH` binding, not a secret: a `MONDAY_API_
 cutover-era fallback where a Worker still declares one, and is not set for production.
 
 Webhook secrets must be **fresh production values**, never the sandbox ones. Save each in
-Secret Manager before `wrangler secret put` — the same value goes into the registration URL
+the IT keychain before `wrangler secret put` — the same value goes into the registration URL
 below, and a lost copy means re-setting the secret and re-registering the webhook.
 
-**The store is Google Cloud Secret Manager** (chosen 2026-11-20, not set up yet as of 2026-11-24; naming and
-commands in [IT manual chapter 3](manual/03-accounts-and-access.md#where-secret-values-live-secret-manager)).
+**The store is the IT keychain** (`scripts/keychain-env.mjs`, environment `it-production`; chosen
+2026-12-02; naming, commands and the backup holder's copy in
+[IT manual chapter 3](manual/03-accounts-and-access.md#where-secret-values-live-the-it-keychain)).
 Google Passwords stays for staff's own logins only: it can't share an item, so a secret kept there
 is lost with its operator. Worker secrets, webhook secrets (and the registration URLs that contain
 them) and Monday integration-user credentials **never** go in Google Passwords, the shared Box
@@ -172,7 +173,7 @@ Checked against the route definitions on `main` (2026-10-08). Not verified: the 
 `benevity-retry` subscriptions — take those from each Worker's README.
 
 - [ ] **Workers Builds:** each Worker has a production connection (root directory =
-      its subdirectory, deploy command `npx wrangler deploy`, branch `main`) alongside its
+      its subdirectory, deploy command `pnpm exec wrangler deploy`, branch `main`) alongside its
       sandbox connection (root README, "Deploys"). Until a Worker's production config is real,
       keep its production connection off — otherwise the next merge to `main` deploys it with
       null board ids.
@@ -222,12 +223,12 @@ has run, and both `configure`'s dashboards and the go/no-go sample review look a
         writes do not pass `createLabelsIfMissing`.
   - [ ] Bootstrap D1 from the load's artifacts: `bootstrap-links-from-artifacts.mjs` and
         `bootstrap-gifts-from-artifacts.mjs`, then apply each SQL file with
-        `npx wrangler d1 execute svbc-donation-rollups --remote --file <file> -y`. Keep the
+        `pnpm exec wrangler d1 execute svbc-donation-rollups --remote --file <file> -y`. Keep the
         `-y`: without a TTY, wrangler's prompt cancels silently with exit 0.
   - [ ] If the D1 carries Annual Giving Summary rows from an earlier board set (it was kept
         through the sandbox move; also true on any cutover retry), clear the stale pointers
         right after the bootstrap, or `archive` fails with "Item not found in board":
-        `npx wrangler d1 execute svbc-donation-rollups --remote -y --command "UPDATE annual_summaries SET monday_item_id = NULL"`
+        `pnpm exec wrangler d1 execute svbc-donation-rollups --remote -y --command "UPDATE annual_summaries SET monday_item_id = NULL"`
   - [ ] Monday webhooks via `scripts/setup-webhooks.mjs` →
         `/webhooks/monday/donations?secret=`. Subscribed **before** the first sweep.
   - [ ] Custodian passes, in this order: **`classify`**
@@ -260,8 +261,8 @@ For each Worker:
 
 1. Fill `config/svbc.json` (or `production.json`/`backup.json`) with the Phase 3 ids — no
    `REPLACE_WITH_*`, no null board ids left for features you mean to enable.
-2. `npm test && npm run typecheck` (split test proves no sandbox id leaked in).
-3. Merge, then deploy: `npm run deploy` from `main` for the first deploy. (Merging alone deploys
+2. `pnpm test && pnpm run typecheck` (split test proves no sandbox id leaked in).
+3. Merge, then deploy: `pnpm run deploy` from `main` for the first deploy. (Merging alone deploys
    nothing but `svbc-calendars` and `monday-backup` until the Workers Builds item above is done — root README, "Deploys".)
 4. Turn its write switch on, `node scripts/flags.mjs <worker> writes on --env production` (a
    missing key reads as `off`, and work ingested under `off` is never written). `funraise-sync`:
@@ -427,7 +428,7 @@ Decide these before deploying, not during.
 
 **How:**
 
-- **Code regression:** `npx wrangler versions list` then `npx wrangler rollback <version-id>`
+- **Code regression:** `pnpm exec wrangler versions list` then `pnpm exec wrangler rollback <version-id>`
   — for a D1 schema change, only if the old code tolerates the new schema.
 - **Stop inbound without redeploying:** disable the Monday webhook/automation, repoint or
   disable the Funraise/Mailchimp/Eventbrite webhook, or remove `member-portal`'s custom domain.

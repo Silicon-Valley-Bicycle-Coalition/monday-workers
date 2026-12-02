@@ -43,6 +43,7 @@ function attendeeRow(overrides: Partial<AttendeeRow> = {}): AttendeeRow {
 function fakeMonday(overrides: Partial<MondayClient> = {}): MondayClient {
   return {
     findItemByColumnValue: vi.fn().mockResolvedValue(null),
+    findItemsByColumnValues: vi.fn().mockResolvedValue([]),
     createItem: vi.fn().mockResolvedValue({ id: 'vol-1' }),
     changeColumnValues: vi.fn().mockResolvedValue(undefined),
     getItems: vi.fn().mockResolvedValue([]),
@@ -325,5 +326,110 @@ describe('volunteer employer answers', () => {
     const s = setup({ att: { ...answered(), cancelled: true }, monday: { findItemByColumnValue: peopleLookup() } });
     await processAttendee(message, withSink(s.deps, sink));
     expect(sink.recordEmployerAnswer).not.toHaveBeenCalled();
+  });
+});
+
+describe('volunteer hours (#182)', () => {
+  const checkedIn = { ...existing, att: attendee({ checked_in: true }) };
+  const valuesWritten = (mondayClient: MondayClient) => (mondayClient.changeColumnValues as Mock).mock.calls[0]![2];
+
+  it('writes the event length to a blank Hours when the sign-up is Completed', async () => {
+    const { deps, mondayClient } = setup({ ...checkedIn, monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: 'Someone', vol_hours_col: '' })]) } });
+    await processAttendee(message, deps);
+    expect(mondayClient.getItems).toHaveBeenCalledWith(666, ['vol-9'], expect.arrayContaining(['vol_hours_col']));
+    expect(mondayClient.findItemsByColumnValues).toHaveBeenCalledWith(222, [{ columnId: 'name', value: 'Summit Volunteer Shift' }, { columnId: 'ev_date_col', value: '2026-10-31' }], ['ev_id_col']);
+    expect(valuesWritten(mondayClient)).toMatchObject({ vol_status_col: 'Completed', vol_hours_col: '2' });
+  });
+
+  it('writes Hours on a sign-up created already Completed', async () => {
+    const { deps, mondayClient } = setup({ att: attendee({ checked_in: true }) });
+    await processAttendee(message, deps);
+    expect((mondayClient.createItem as Mock).mock.calls.at(-1)![2]).toMatchObject({ vol_status_col: 'Completed', vol_hours_col: '2' });
+  });
+
+  it.each(['3', '0', '2.5'])('never overwrites Hours already on the item (%s), staff edits included', async (hours) => {
+    const { deps, mondayClient } = setup({ ...checkedIn, monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'Completed', vol_person_col: 'Someone', vol_hours_col: hours })]) } });
+    await processAttendee(message, deps);
+    expect(valuesWritten(mondayClient)).not.toHaveProperty('vol_hours_col');
+    expect(mondayClient.findItemsByColumnValues).not.toHaveBeenCalled();
+  });
+
+  it('writes no Hours before the sign-up is Completed', async () => {
+    const { deps, mondayClient } = setup({ ...existing, monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: '', vol_hours_col: '' })]) } });
+    await processAttendee(message, deps);
+    expect(valuesWritten(mondayClient)).not.toHaveProperty('vol_hours_col');
+    expect(mondayClient.findItemsByColumnValues).not.toHaveBeenCalled();
+  });
+
+  it('writes no Hours when the listing has no end', async () => {
+    const { deps, mondayClient } = setup({ ...checkedIn, monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: 'Someone', vol_hours_col: '' })]) } });
+    (deps.eventbriteClient.getEvent as Mock).mockResolvedValue({ ...event(), end: undefined });
+    await processAttendee(message, deps);
+    expect(valuesWritten(mondayClient)).not.toHaveProperty('vol_hours_col');
+  });
+
+  it('writes no Hours, and looks nothing up, with the Hours placeholder', async () => {
+    const cfg = testConfig();
+    cfg.attendeeSync.volunteers.hoursColumn = PLACEHOLDER_COLUMN_ID;
+    const { deps, mondayClient } = setup({ ...checkedIn, config: cfg, monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: 'Someone' })]) } });
+    await processAttendee(message, deps);
+    expect(valuesWritten(mondayClient)).not.toHaveProperty(PLACEHOLDER_COLUMN_ID);
+    expect(mondayClient.getItems).toHaveBeenCalledWith(666, ['vol-9'], expect.not.arrayContaining([PLACEHOLDER_COLUMN_ID]));
+    expect(mondayClient.findItemsByColumnValues).not.toHaveBeenCalled();
+  });
+});
+
+describe('volunteer newsletter opt-in', () => {
+  const QUESTION = 'Send me SVBC news by email';
+  const OPT_IN_ANSWER = { question_id: '40', question: QUESTION, type: 'checkbox', answer: 'Yes' };
+  const fakeSink = () => ({ setEmailPreference: vi.fn().mockResolvedValue('pending') });
+  const withNewsletter = (deps: ProcessBatchDeps, sink: { setEmailPreference: Mock }): ProcessBatchDeps => ({
+    ...deps, newsletter: sink, config: { ...deps.config, newsletterOptIn: { enabled: true, questions: [QUESTION], yesAnswers: ['Yes'] } },
+  });
+  const askedBetween = (write: Mock, sink: { setEmailPreference: Mock }, attendeeStore: { updateStatus: unknown }) => {
+    const updateStatus = attendeeStore.updateStatus as Mock;
+    const written = updateStatus.mock.invocationCallOrder[updateStatus.mock.calls.findIndex((c) => c[1] === 'written')]!;
+    const asked = sink.setEmailPreference.mock.invocationCallOrder.at(-1)!;
+    expect(write.mock.invocationCallOrder.at(-1)!).toBeLessThan(asked);
+    expect(asked).toBeLessThan(written);
+  };
+  const optedIn = () => attendee({ answers: [OPT_IN_ANSWER] });
+  const PEOPLE_BOARD = 42;
+
+  it('on create, asks for the opt-in after the board write and before the ledger says written', async () => {
+    const sink = fakeSink();
+    const s = setup({ att: optedIn() });
+    await processAttendee(message, withNewsletter(s.deps, sink));
+    expect(sink.setEmailPreference).toHaveBeenCalledExactlyOnceWith('pat@example.com', false, 'eventbrite:a1');
+    askedBetween(s.mondayClient.createItem as Mock, sink, s.attendeeStore);
+  });
+
+  it('a failed opt-in leaves the sign-up unwritten, and the retry adopts the item and asks again', async () => {
+    const sink = fakeSink();
+    sink.setEmailPreference.mockRejectedValueOnce(new Error('mailchimp-sync writes are hold; retry later'));
+    let created: string | null = null;
+    const s = setup({
+      att: optedIn(),
+      monday: {
+        findItemByColumnValue: vi.fn().mockImplementation(async (boardId: number) => (boardId === PEOPLE_BOARD || created === null ? null : { id: created })),
+        createItem: vi.fn().mockImplementation(async () => { created = 'vol-9'; return { id: 'vol-9' }; }),
+        getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP' })]),
+      },
+    });
+    const deps = withNewsletter(s.deps, sink);
+    await expect(processAttendee(message, deps)).rejects.toThrow('writes are hold');
+    expectNotWritten(s.attendeeStore);
+    await processAttendee(message, deps);
+    expect(s.mondayClient.createItem).toHaveBeenCalledTimes(1);
+    expect(sink.setEmailPreference).toHaveBeenCalledTimes(2);
+    askedBetween(s.mondayClient.changeColumnValues as Mock, sink, s.attendeeStore);
+  });
+
+  it('does not ask again when an already written sign-up is updated', async () => {
+    const sink = fakeSink();
+    const s = setup({ row: attendeeRow({ mondayItemId: 'vol-9', writtenAt: '2026-10-21T00:00:00.000Z' }), att: optedIn(), monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP' })]) } });
+    await processAttendee(message, withNewsletter(s.deps, sink));
+    expect(s.mondayClient.changeColumnValues).toHaveBeenCalled();
+    expect(sink.setEmailPreference).not.toHaveBeenCalled();
   });
 });

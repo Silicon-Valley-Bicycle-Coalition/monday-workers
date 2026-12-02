@@ -21,8 +21,8 @@ const gate = (mode: WriteMode): BatchSkipContext => ({ worker: 'member-portal', 
 const config: Config = {
   monday: { apiUrl: 'x', donorsBoardId: 1, donationsBoardId: 2, organizationsBoardId: 3, volunteersBoardId: null, columns: {} as never },
   email: { fromAddress: 'a@example.org', fromName: 'Test', logoUrl: 'https://example.org/email/logo.png' },
-  auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, portalBaseUrl: 'https://portal.example.org' },
-  rateLimit: { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, codeFailuresPerAddressDaily: 10, attemptRetentionHours: 24 },
+  auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, emailSessionTtlHours: 1, portalBaseUrl: 'https://portal.example.org' },
+  rateLimit: { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, emailDailyMaxPerAddress: 25, codeFailuresPerClientDaily: 10, codeFailuresPerAddressDaily: 50, codeFailuresGlobalHourlyAlert: 50, attemptRetentionHours: 24 },
   taxLetter: {
     orgLegalName: 'SVBC',
     ein: '00-0000000',
@@ -291,8 +291,11 @@ describe('the portal never calls a Monday mutation', () => {
   });
 
   it('binds the broker read-only (PortalToken) in both environments', () => {
-    expect(wrangler.services).toEqual([expect.objectContaining({ binding: 'MONDAY_AUTH', entrypoint: 'PortalToken' })]);
-    expect(wrangler.env.sandbox.services).toEqual([expect.objectContaining({ binding: 'MONDAY_AUTH', entrypoint: 'PortalToken' })]);
+    // Its only other binding is mailchimp-sync's MemberEmails (src/emailSettings/), which holds its
+    // own Monday access and changes one checkbox: the portal itself still has no write token.
+    const memberEmails = expect.objectContaining({ binding: 'MEMBER_EMAILS', entrypoint: 'MemberEmails' });
+    expect(wrangler.services).toEqual([expect.objectContaining({ binding: 'MONDAY_AUTH', entrypoint: 'PortalToken' }), memberEmails]);
+    expect(wrangler.env.sandbox.services).toEqual([expect.objectContaining({ binding: 'MONDAY_AUTH', entrypoint: 'PortalToken' }), memberEmails]);
   });
 
   it('builds its Monday client from the MONDAY_AUTH binding when bound', async () => {

@@ -12,7 +12,7 @@
 // The old column stays, renamed "Partner Type (old text)", until someone deletes it by hand.
 //
 // Afterwards, views and the Overview still point at the old column's id, so re-resolve them:
-//   npm run cli -- configure --rebuild-overviews organizations
+//   pnpm run cli -- configure --rebuild-overviews organizations
 import { MondayClient } from '../src/load/monday.js';
 import { dropdownLabelDefaults } from '../src/configure/labels.js';
 import { BUILDING_TITLE, LIVE_TITLE, RETIRED_TITLE, findPartnerTypeColumns, planRelabel, type RelabelRow } from '../src/repair/partnerTypeDropdown.js';
@@ -96,5 +96,5 @@ if (!apply) {
   await rename(source.id, RETIRED_TITLE);
   await rename(targetId, LIVE_TITLE);
   console.log(`Swapped: "${LIVE_TITLE}" is now the dropdown (${targetId}); the old text column is "${RETIRED_TITLE}" (${source.id}).`);
-  console.log('Next: npm run cli -- configure --rebuild-overviews organizations');
+  console.log('Next: pnpm run cli -- configure --rebuild-overviews organizations');
 }

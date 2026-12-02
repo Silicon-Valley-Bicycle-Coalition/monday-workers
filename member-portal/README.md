@@ -218,12 +218,16 @@ as gating the sandbox hostnames; that doesn't change the donor-auth decision.)
 
 **Rate-limit login requests** (per email and per IP) to blunt abuse of the email-sending step —
 this is the one place this Worker can be used to spam an inbox if left unguarded. Per IP: the
-`LOGIN_RATE_LIMITER` binding. Per address (`rateLimit` in config, issue [GL#62](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/62)): at most one login
-email per `emailCooldownSeconds` (60), `emailMaxAttempts` (5) per `emailWindowSeconds` (900), and
-`emailDailyMax` (10) per rolling 24 hours. One atomic D1 statement checks and records
-(`src/db/loginAttempts.ts`), and only a request it lets through is recorded — so someone rotating
-IPs can send an address at most `emailDailyMax` emails a day, each with a working link, and can't
-stretch a lockout by retrying.
+`LOGIN_RATE_LIMITER` binding. Per address and client (`rateLimit` in config, issue [GL#62](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/62);
+the client is the IPv4 address or IPv6 /64, hashed): at most one login email per
+`emailCooldownSeconds` (60), `emailMaxAttempts` (5) per `emailWindowSeconds` (900), and
+`emailDailyMax` (10) per rolling 24 hours. Per address across all clients: `emailDailyMaxPerAddress`
+(25) per rolling 24 hours. One atomic D1 statement checks and records (`src/db/loginAttempts.ts`),
+and only a request it lets through is recorded. Someone who keeps asking for a donor's address
+uses up only their own client's share, so the donor, asking from anywhere else, still gets a
+sign-in email (2026-11-30 audit); someone rotating many IPs can send the address at most
+`emailDailyMaxPerAddress` emails a day, each with a working link, and can't stretch a lockout by
+retrying.
 
 **Sign-in code.** The same email carries an 8-digit code beside the link, for a donor who reads
 mail on one device and signs in on another (or whose mail app opens links in a browser without
@@ -236,10 +240,12 @@ requires eight digits and signs the donor in exactly as the link does (same sess
 `magic_link_tokens` and share `used_at`: whichever is used first spends both. The cookie is set
 whether or not the address matched, or was even well-formed, so the response reveals nothing; it
 is withheld only when a rate limit (per IP or per address) denied the request, since no code was
-sent. Two caps guard guessing: each request's code gets `MAX_CODE_ATTEMPTS` (5) tries, right or
-wrong, and each address gets `rateLimit.codeFailuresPerAddressDaily` (10) wrong guesses per
-rolling 24 hours across all its requests (`code_failures`). One D1 batch counts the try and
-reserves the failure slot before the comparison, and a request that matched no donor runs the
+sent. Three caps guard guessing: each request's code gets `MAX_CODE_ATTEMPTS` (5) tries, right or
+wrong; each address gets `rateLimit.codeFailuresPerClientDaily` (10) wrong guesses per rolling 24
+hours from one client; and `rateLimit.codeFailuresPerAddressDaily` (50) from all clients together
+(`code_failures`). The per-client cap is new after the 2026-11-30 audit: with only a per-address
+cap, anyone who asked for a donor's code from their own browser could use up the donor's tries
+for the day. One D1 batch counts the try and reserves the failure slot before the comparison, and a request that matched no donor runs the
 same batch and hashes the code too, so response time doesn't tell whether an address is on file.
 The IP limiter also covers `POST /auth/code` (`code:<ip>` keys); every per-IP key counts an IPv6
 client by its /64 (`src/clientIp.ts`), so one subscriber's prefix is one key. The code is eight
@@ -268,7 +274,7 @@ address against each person the session covers. Hashes only; no raw address is s
 
 ## Sandbox test accounts
 
-In the sandbox (and `npm run dev:local`), a fixed set of `test-*@example.org` addresses signs in
+In the sandbox (and `pnpm run dev:local`), a fixed set of `test-*@example.org` addresses signs in
 at once on `POST /`, with no magic link, rate limit or write-switch check, and reads dummy
 personas instead of Monday: one per membership state (Active Member, Active Lifetime, Lapsed,
 never joined), plus a renewal-window member, a shared household inbox and a Spanish speaker who
@@ -321,20 +327,20 @@ consume that queue. **`svbc-member-portal-writer`** (`wrangler.writer.jsonc`, en
 **`SyncToken`**, shares the portal's D1 database and `FLAGS` namespace (so the same write switch
 governs it), serves no traffic, and throws on any other queue. The portal keeps the letter-emails
 consumer, which only reads Monday. Deploy the portal first, then the writer
-(`npm run deploy:writer` / `deploy:writer:sandbox`): Cloudflare Queues allows one consumer
+(`pnpm run deploy:writer` / `deploy:writer:sandbox`): Cloudflare Queues allows one consumer
 Worker per queue, so the writer can't attach while the sandbox portal still consumes the queue.
 Change requests wait in the queue between the two deploys (see `DEPLOY.md` for the one-time
 sandbox detach);
 `config/split.test.ts` and `src/index.test.ts` pin the split.
 
-**Sandbox environment — inbound only, no outbound data.** `npm run deploy:sandbox` deploys
+**Sandbox environment — inbound only, no outbound data.** `pnpm run deploy:sandbox` deploys
 `svbc-member-portal-sandbox` (`wrangler.jsonc` `env.sandbox`) against the CRM Sandbox boards
 (`config/sandbox.json`, chosen at request time by the `ENVIRONMENT` var — see
 `src/environment.ts`). In the sandbox every email goes to `sandbox@bikesiliconvalley.org`, and
 nowhere else, two ways at once: the `EMAIL` binding is declared with
 `allowed_destination_addresses` of that one address, so Cloudflare rejects any other recipient
 with `E_RECIPIENT_NOT_ALLOWED`; and `src/email/sandboxBinding.ts` rewrites every recipient to
-it, prefixing the subject with `[sandbox → <original recipient>]` and prepending a notice. Local development against the sandbox uses `npm run dev:sandbox`; `npm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. Staff
+it, prefixing the subject with `[sandbox → <original recipient>]` and prepending a notice. Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. Staff
 can therefore request a login link as any real donor to test the portal end to end. The
 production and sandbox configs are kept apart by `config/split.test.ts`, which fails if they ever
 share a sink, a board id, or a column id (the id checks are latent until production boards exist
@@ -368,6 +374,41 @@ Routing destination). A live login-link request for a real sandbox People record
   see only countable gifts. Both keys are deploy-blocking config, not gated: a portal that
   can't tell a Failed gift from a received one would overstate donors' deductible totals.
 
+## Email settings link (2026-11-30)
+
+The "Unsubscribe from member emails" link in SVBC's stewardship emails (sent by `mailchimp-sync`)
+can open the portal instead of a one-purpose page. Design:
+`docs/superpowers/specs/2026-11-30-unsubscribe-link-portal-session-design.md`.
+
+* **`GET /email-settings?t=<token>&e=<email>&lang=<locale>`** shows a form holding the token and
+  submits it. It checks nothing and opens no session: mail scanners fetch links.
+* **`POST /email-settings`** asks `mailchimp-sync` whose token it is (the `MEMBER_EMAILS` service
+  binding, entrypoint `MemberEmails`; the signing secret never leaves that Worker) and opens an
+  **email-scope session** for that one person, for `auth.emailSessionTtlHours` (1 hour).
+* **An email-scope session reaches `/:locale/portal/email-settings` and `POST /logout`, nothing
+  else.** `sessions.scope` (migration `0010`) is `full` or `email`; `getSessionInfo` in
+  `src/routes.ts` answers null for an `email` one, so every other route, including one added
+  later, treats it as signed out. Only the email-settings routes call `getEmailSession`. The link's
+  token never expires and travels with a forwarded email, so the session is no wider than what
+  the old unsubscribe page allowed.
+* **It can only opt out.** The page has two switches, Member emails and Newsletter, and shows
+  nothing personal (no name, no address). From an email session a switch that is off has On
+  disabled ("To turn emails back on, sign in."); a signed-in member can turn either back on.
+* A browser already signed in to a full session covering the person keeps it and lands on
+  `/:locale/portal/info#email-settings`, where the Profile tab has the same Member emails switch
+  per person. Any other session in the browser is replaced, never merged.
+* **Member emails** is `mailchimp-sync`'s Member Emails Off: an opt-out is saved there first and
+  always succeeds, even with Monday down or its writes held; turning back on can answer "try again
+  later". `mailchimp-sync`'s write switch governs it, not the portal's. **Newsletter** is the
+  Profile tab's Email preference (the change-request queue, then Mailchimp), and needs the
+  portal's writes `on`.
+* Without the binding (`deps.memberEmails` undefined) the routes are 404 and the Profile tab
+  shows no Member emails switch. `pnpm run dev:local` uses an in-memory stand-in: open
+  `/email-settings?t=1001.` followed by 43 letters.
+* Code: `src/emailSettings/`. Deploy `mailchimp-sync` before this Worker, and apply migration
+  `0010` to both D1 databases before the build that reads it
+  (`docs/runbooks/stewardship-emails.md`, "Turning on the portal link").
+
 ## Security notes
 
 * Session and magic-link tokens: 256 random bits from `crypto.getRandomValues` (not signed — there
@@ -382,16 +423,31 @@ Routing destination). A live login-link request for a real sandbox People record
   `GET /auth/callback` stays inert — an inline script copies the token into the confirm form and
   strips it from the address bar, without submitting, under a CSP that allows only that script by
   hash; the `POST` consumes it. Without JavaScript the form posts no token and the donor sees the
-  invalid-link page. Links sent before [GL#61](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/61) (`?token=…`) still work until they expire; drop that
-  branch in `routes.ts` once `auth.letterLinkTtlHours` has passed since the [GL#61](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/61) deploy. Workers
+  invalid-link page. Links sent before [GL#61](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/61) (`?token=…`) have all expired, and that branch was
+  removed (monday-workers#180): a `?token=` link shows the invalid-link page. Workers
   Logs still hold other URL secrets (`/webhooks/monday/letters?secret=`, `/verify/<card token>`),
   so keep log access (Workers observability, Logpush destinations) to the people who need it.
 * Session cookies get an explicit server-side TTL too (hours to low days, not indefinite) —
   sessions live in D1, so expiry and logout are server-enforced, not cookie-only.
+* Ending a person's sessions: a session keeps the person ids it opened with until it expires,
+  even after staff correct or remove an email in Monday or merge the contact. To end it sooner,
+  run `node scripts/end-sessions.mjs --env production --email <address>` (sessions opened with
+  that address) or `--person <People item id>` (every session and unused letter or sign-in link
+  that lists the item, an organization rep's work-email sign-in included). It counts first and deletes only with `--apply`; it uses wrangler's login.
+  The member can sign in again with any address still on their People item.
+* Sign-in alert: wrong codes are capped per code, per address and client, and per address; a
+  guess spread across many addresses is caught by a global count instead. When wrong codes
+  across all addresses in the last hour reach `rateLimit.codeFailuresGlobalHourlyAlert` (50),
+  each refusal logs `member-portal sign-in alert: …` with `console.error` (at most once per 10
+  minutes per isolate), which Workers Observability raises as an issue. Nothing changes for
+  donors. If it fires, look at Workers Logs for the source IPs and add a WAF rule or rate limit
+  for them; a sign-in code is only sent to the address it is for, so a spike without matching
+  emails sent is guessing, not typos.
 * Retention: the daily cron deletes expired `sessions` and `magic_link_tokens` rows, and
   `login_attempts` rows (one per login email allowed, donor or not, keyed by a SHA-256 of the
   lowercased address since migration `0006`) older than `rateLimit.attemptRetentionHours` (24;
-  validated to cover the 24-hour daily cap). Deletes are batched and capped per run
+  validated to cover the 24-hour daily cap), and `verified_emails` rows (the "verified" mark beside
+  an address) not re-verified in two years. Deletes are batched and capped per run
   (`src/db/authRetention.ts`); indexes in migrations `0005`/`0006`. The hash is unkeyed: it keeps
   addresses out of D1 dumps, not out of reach of someone testing a known address.
 * The Worker's Monday token comes from the `monday-auth` broker's Portal app (`PortalToken`,
@@ -412,13 +468,18 @@ Routing destination). A live login-link request for a real sandbox People record
   webhook is exempt (server-to-server, no `Origin`; it authenticates with its shared secret).
 * Response headers on every route (`src/securityHeaders.ts`, Hono `secureHeaders()`): no framing
   (`X-Frame-Options: DENY` + CSP `frame-ancestors 'none'` — nothing embeds the portal), a
-  baseline CSP of `frame-ancestors`/`base-uri`/`object-src`/`form-action` only (the pages use
-  an inline `<style>` and inline event handlers, so a `script-src`/`style-src` policy needs a
-  nonce refactor first), `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and
+  baseline CSP of `script-src 'self'` plus `frame-ancestors`/`base-uri`/`object-src`/
+  `form-action`/`font-src` (no `style-src`: the pages use an inline `<style>`). Only the
+  portal's own hashed script files run: no page has an inline event handler (the language
+  picker, Print buttons and matching-gifts frame are in `src/assets/pageScript.ts`), and the
+  two pages with one inline script add its hash with `scriptHashCsp()`. `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and
   `Strict-Transport-Security: max-age=31536000` **without** `includeSubDomains` or `preload` —
   this is one host under a domain whose apex and siblings are run elsewhere, and preload is
   only possible for the apex. `/email/logo.png` alone is `Cross-Origin-Resource-Policy:
   cross-origin`, since webmail clients load it from their own origins.
+  Every HTML response also carries `Cache-Control: no-transform`, which keeps the zone's
+  automatic Cloudflare Web Analytics injection (an inline loader `script-src 'self'` would block)
+  off the portal, so a donor's visits aren't reported to a third party.
 * Third-party JavaScript never runs on the portal's origin (issue [GL#102](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/102)). The one third-party
   script, Double the Donation's `ddplugin.js`, is served only in
   `GET /:locale/portal/matching-gifts/search`. That document's CSP starts with
@@ -518,6 +579,8 @@ Operator setup, in addition to v1/v2 steps:
    **Verify the exact automation payload shape against a real delivery before relying on it in
    production** — this could not be confirmed from a development session without live Monday
    access.
+   The route refuses a delivery whose `boardId` is not `monday.donorsBoardId`; one with no
+   `boardId` is accepted and logged (`carries no boardId`), since the payload shape is unconfirmed.
 3. Set the `LETTER_WEBHOOK_SECRET` Worker secret (`wrangler secret put LETTER_WEBHOOK_SECRET`) —
    must match the `secret` query param used in the webhook URL above.
 
@@ -1111,8 +1174,8 @@ and creates `org_statement_sends`. Apply it to the sandbox and production D1 dat
 deploying code that reads it (`getSession` selects the new column), as for 0007/0008:
 
 ```sh
-npx wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
-npx wrangler d1 migrations apply svbc-member-portal --remote
+pnpm exec wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
+pnpm exec wrangler d1 migrations apply svbc-member-portal --remote
 ```
 
 **Acknowledgment switch.** The organization acknowledgment section (the only part that counts
@@ -1138,10 +1201,10 @@ fresh one (or, for a row stuck in `sending` where the rep got no email, the same
 that the rep's email did not go out.
 
 ```sh
-npx wrangler d1 execute svbc-member-portal --remote --command \
+pnpm exec wrangler d1 execute svbc-member-portal --remote --command \
   "SELECT id, org_item_id, affiliation_item_id, year, status, sent_at FROM org_statement_sends WHERE status IN ('skipped','sending')"
 # e.g. staff added a Work Email after a "no email on file" skip. Delete by id; add --env sandbox / the sandbox database name for the sandbox.
-npx wrangler d1 execute svbc-member-portal --remote --command "DELETE FROM org_statement_sends WHERE id = <id>"
+pnpm exec wrangler d1 execute svbc-member-portal --remote --command "DELETE FROM org_statement_sends WHERE id = <id>"
 ```
 
 **Translations.** The nine non-English locales' organization strings are drafts and need a native
@@ -1199,22 +1262,22 @@ boards are staff-created and may survive; D1 holds no ids for either.
 ```sh
 # 1. Export, to somewhere outside the repo — change requests hold donors' contact details. The
 #    database is unavailable while the export runs (seconds).
-npx wrangler d1 export svbc-member-portal --remote --output <dir>/svbc-member-portal.sql
+pnpm exec wrangler d1 export svbc-member-portal --remote --output <dir>/svbc-member-portal.sql
 
 # 2. Change requests donors submitted that never reached the board. Hand any real ones to staff
 #    (keep the output out of tickets and chat); they can't be replayed after the reset.
-npx wrangler d1 execute svbc-member-portal --remote --command \
+pnpm exec wrangler d1 execute svbc-member-portal --remote --command \
   "SELECT id, donor_name, field, old_value, new_value, created_at FROM change_requests WHERE status = 'queued' ORDER BY created_at"
 
 # 3. Reset. -y answers any wrangler confirmation prompt; unanswered without a TTY, one cancels
 #    silently with exit 0.
-npx wrangler d1 execute svbc-member-portal --remote -y --command \
+pnpm exec wrangler d1 execute svbc-member-portal --remote -y --command \
   "DELETE FROM sessions; DELETE FROM magic_link_tokens; DELETE FROM card_tokens; DELETE FROM change_requests;"
 
 # 4. Check: 0 for each cleared table, and what letter_sends still holds.
-npx wrangler d1 execute svbc-member-portal --remote --command \
+pnpm exec wrangler d1 execute svbc-member-portal --remote --command \
   "SELECT 'sessions' AS t, COUNT(*) AS n FROM sessions UNION ALL SELECT 'magic_link_tokens', COUNT(*) FROM magic_link_tokens UNION ALL SELECT 'card_tokens', COUNT(*) FROM card_tokens UNION ALL SELECT 'change_requests', COUNT(*) FROM change_requests"
-npx wrangler d1 execute svbc-member-portal --remote --command \
+pnpm exec wrangler d1 execute svbc-member-portal --remote --command \
   "SELECT year, status, COUNT(*) AS n FROM letter_sends GROUP BY year, status"
 ```
 
@@ -1244,27 +1307,27 @@ without 0007 every sign-in fails, existing emailed links and letter-ready links 
 `consumeToken` selects `email_hash`. From `member-portal/`:
 
 ```sh
-npx wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
-npx wrangler d1 migrations apply svbc-member-portal --remote
+pnpm exec wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
+pnpm exec wrangler d1 migrations apply svbc-member-portal --remote
 ```
 
 The same holds for any later migration: apply it to both databases before merging the code that
 reads it (DEPLOY.md, "Schema migrations").
 
 ```sh
-npm install
-npm test            # vitest in workerd (@cloudflare/vitest-plugin), D1 migrations applied per run
-npm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
+pnpm install
+pnpm test            # vitest in workerd (@cloudflare/vitest-plugin), D1 migrations applied per run
+pnpm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
 ```
 
-Type-check with `npm run typecheck`, never a bare `tsc --noEmit`. Binding types (`DB`, the queues,
+Type-check with `pnpm run typecheck`, never a bare `tsc --noEmit`. Binding types (`DB`, the queues,
 `LOGIN_RATE_LIMITER`, `REQUEST_RATE_LIMITER`, …) come from `worker-configuration.d.ts`, which
 `wrangler types` generates from `wrangler.jsonc` and which is deliberately not committed (root
 `.gitignore`: it can absorb local `.dev.vars` names, and every Worker here regenerates it). A bare
 `tsc` reads whatever copy is on disk — missing on a fresh clone, stale after a binding is added —
 and fails with errors like `Property 'REQUEST_RATE_LIMITER' does not exist on type 'Env'` that
-say nothing about the code. CI (`.github/workflows/workers.yml`) already runs `npm test` and
-`npm run typecheck`. The local preview's driver is `.claude/skills/run-member-portal/`.
+say nothing about the code. CI (`.github/workflows/workers.yml`) already runs `pnpm test` and
+`pnpm run typecheck`. The local preview's driver is `.claude/skills/run-member-portal/`.
 
 ## Future candidates
 

@@ -66,8 +66,8 @@ const validConfig = {
     },
   },
   email: { fromAddress: 'login@example.org', fromName: 'Test Portal', logoUrl: 'https://example.org/email/logo.png' },
-  auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, portalBaseUrl: 'https://example.org' },
-  rateLimit: { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, codeFailuresPerAddressDaily: 10, attemptRetentionHours: 24 },
+  auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, emailSessionTtlHours: 1, portalBaseUrl: 'https://example.org' },
+  rateLimit: { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, emailDailyMaxPerAddress: 25, codeFailuresPerClientDaily: 10, codeFailuresPerAddressDaily: 50, codeFailuresGlobalHourlyAlert: 50, attemptRetentionHours: 24 },
   taxLetter: {
     orgLegalName: 'Silicon Valley Bicycle Coalition',
     ein: '00-0000000',
@@ -238,6 +238,15 @@ describe('validateConfig', () => {
     expect(() => validateConfig(broken)).toThrow(/portalBaseUrl/);
   });
 
+  it.each([undefined, 0, -1, '1', Number.NaN])('rejects auth.emailSessionTtlHours = %s', (value) => {
+    const cfg = { ...validConfig, auth: { ...validConfig.auth, emailSessionTtlHours: value } };
+    expect(() => validateConfig(cfg)).toThrow('auth.emailSessionTtlHours');
+  });
+
+  it('accepts auth.emailSessionTtlHours = 1', () => {
+    expect(validateConfig({ ...validConfig, auth: { ...validConfig.auth, emailSessionTtlHours: 1 } }).auth.emailSessionTtlHours).toBe(1);
+  });
+
   it('throws when auth.letterLinkTtlHours is missing', () => {
     const { letterLinkTtlHours, ...rest } = validConfig.auth;
     const broken = { ...validConfig, auth: rest };
@@ -278,7 +287,11 @@ describe('validateConfig', () => {
     expect(() => validateConfig(validConfig)).not.toThrow();
   });
 
-  it.each(['emailCooldownSeconds', 'emailWindowSeconds', 'emailMaxAttempts', 'emailDailyMax', 'codeFailuresPerAddressDaily'] as const)(
+  it('rejects an address ceiling below the per-client daily cap', () => {
+    expect(() => validateConfig({ ...validConfig, rateLimit: { ...validConfig.rateLimit, emailDailyMaxPerAddress: 5 } })).toThrow(/emailDailyMaxPerAddress/);
+  });
+
+  it.each(['emailCooldownSeconds', 'emailWindowSeconds', 'emailMaxAttempts', 'emailDailyMax', 'emailDailyMaxPerAddress', 'codeFailuresPerClientDaily', 'codeFailuresPerAddressDaily', 'codeFailuresGlobalHourlyAlert'] as const)(
     'rejects a non-positive or non-integer rateLimit.%s',
     (key) => {
       for (const value of [0, -1, 1.5, '5']) {

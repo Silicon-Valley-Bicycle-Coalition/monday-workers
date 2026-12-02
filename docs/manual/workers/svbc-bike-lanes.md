@@ -53,13 +53,13 @@ None. The site writes nothing outside its own history branch.
 
 ## Operator scripts
 
-None. Build and deploy by hand from `svbc-bike-lanes/` with `npm run build` and
-`npm run deploy`. A local build doesn't append to the history unless `CI=true` is set.
+None. Build and deploy by hand from `svbc-bike-lanes/` with `pnpm run build` and
+`pnpm run deploy`. A local build doesn't append to the history unless `CI=true` is set.
 
 ## Changing it
 
 Edit the Eleventy source in `svbc-bike-lanes/` (data loaders in `_data/`, template in `src/` and
-`_includes/`), run `npm test`, and open a PR. Merging redeploys. To add a county or Class IV
+`_includes/`), run `pnpm test`, and open a PR. Merging redeploys. To add a county or Class IV
 source, see [`svbc-bike-lanes/README.md`](../../../svbc-bike-lanes/README.md), "Maintenance".
 
 ## Further reading

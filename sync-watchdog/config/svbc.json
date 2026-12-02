@@ -32,7 +32,7 @@
   },
   "notLive": {
     "dtd-sync": "not deployed to production",
-    "nearby-search": "not deployed to production (sandbox rollout pending)",
+    "nearby-search": "not deployed to production (sandbox only so far)",
     "quickbooks-sync": "sandbox only, postponed indefinitely",
     "zoom-phone-sync": "not deployed (D1, queues and consumer pending, #54/#55)"
   },
@@ -47,6 +47,16 @@
     { "name": "member-portal-change-requests", "maxBacklogAgeHours": 6 },
     { "name": "member-portal-letter-emails", "maxBacklogAgeHours": 6 }
   ],
+  "mailchimp": {
+    "plan": "Legacy Monthly 29,501–31,000",
+    "basis": "subscribed",
+    "limit": 31000,
+    "warnPercent": 90,
+    "jumpPerRun": 1000,
+    "monthlySendLimit": null,
+    "sendWarnPercent": 80,
+    "notify": ["U067Q6LT8AW"]
+  },
   "domains": {
     "zone": "bikesiliconvalley.org",
     "customDomains": {
@@ -58,15 +68,17 @@
       "map.sandbox.bikesiliconvalley.org": "svbc-member-map-sandbox",
       "member.bikesiliconvalley.org": "svbc-member-portal",
       "member.sandbox.bikesiliconvalley.org": "svbc-member-portal-sandbox",
+      "nearby.sandbox.bikesiliconvalley.org": "svbc-nearby-search-sandbox",
       "status.bikesiliconvalley.org": "svbc-status-page",
       "status.sandbox.bikesiliconvalley.org": "svbc-status-page-sandbox"
     },
     "routes": {},
     "pending": {
-      "nearby.sandbox.bikesiliconvalley.org": {
-        "script": "svbc-nearby-search-sandbox",
-        "reason": "first deploy waits on its Access application"
+      "nearby.bikesiliconvalley.org": {
+        "script": "svbc-nearby-search",
+        "reason": "first production deploy (PR 277); move to customDomains once it is live"
       }
     }
-  }
+  },
+  "donationForm": { "name": "enter-a-gift" }
 }

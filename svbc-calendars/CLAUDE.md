@@ -24,17 +24,17 @@ routes, 24h for the calendar routes — with a KV last-known-good fallback per s
 
 ## Development commands
 
-- `npm run dev` — Start local Worker at http://localhost:8787 (requires `.dev.vars` with `EVENTBRITE_TOKEN` and `SLACK_WEBHOOK_URL` — copy `.dev.vars.example`)
-- `npm run deploy` — Deploy Worker to Cloudflare
-- `npm run tail` — Stream live Worker logs
-- `npm run typecheck` — Regenerate Worker types and run `tsc --noEmit`
-- `npm test` — Run unit tests (Vitest + `@cloudflare/vitest-plugin`)
+- `pnpm run dev` — Start local Worker at http://localhost:8787 (requires `.dev.vars` with `EVENTBRITE_TOKEN` and `SLACK_WEBHOOK_URL` — copy `.dev.vars.example`)
+- `pnpm run deploy` — Deploy Worker to Cloudflare
+- `pnpm run tail` — Stream live Worker logs
+- `pnpm run typecheck` — Regenerate Worker types and run `tsc --noEmit`
+- `pnpm test` — Run unit tests (Vitest + `@cloudflare/vitest-plugin`)
 
 ## Key details
 
 - TypeScript with `@cloudflare/workers-types`. Wrangler handles transpilation — no separate build step.
 - Tests use `@cloudflare/vitest-plugin` with `fetchMock` to intercept outbound calls. Tests live alongside their source files (`*.test.ts`) and in `test/`.
-- `EVENTBRITE_TOKEN` and `SLACK_WEBHOOK_URL` are secrets, set via `npx wrangler secret put`, never stored in code.
+- `EVENTBRITE_TOKEN` and `SLACK_WEBHOOK_URL` are secrets, set via `pnpm exec wrangler secret put`, never stored in code.
 - CORS is `Access-Control-Allow-Origin: *` on every response — never reflect the request's `Origin`, since cached responses carry no `Vary: Origin` ([GL#72](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/72)).
 - Public error bodies stay generic (`/events` 502s, `/status.json` omits `lastError`); upstream detail goes to `console.error`, KV and the Slack alert only.
 - Full route list (from `src/index.ts`): `OPTIONS` → CORS preflight (204); any non-`GET` method → 405; `GET /widget` → embeddable HTML widget; `GET /` or `GET /events` → Eventbrite JSON API; `GET /calendars` → staff listing page; `GET /calendars/:id.ics` → one source's ICS feed; `GET /status.json` → live per-source health (never cached); `GET /fonts/:name.woff2` → the widget's self-hosted Nunito Sans (`src/fonts.ts`, served before the rate limiter, immutable); everything else → 404. A daily cron (`scheduled` handler) proactively warms every source into `CALENDAR_KV`.

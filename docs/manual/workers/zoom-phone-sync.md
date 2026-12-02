@@ -57,7 +57,7 @@ hide it from. It never creates a person.
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
-| `ZOOM_WEBHOOK_SECRET` | The Zoom app's webhook secret token: signature check and URL validation. Unset: every delivery gets 401 | Zoom App Marketplace → the S2S app → Feature → Event Subscriptions | Regenerate in Zoom, `npx wrangler secret put ZOOM_WEBHOOK_SECRET` (`--env sandbox`) at once; deliveries fail until both match |
+| `ZOOM_WEBHOOK_SECRET` | The Zoom app's webhook secret token: signature check and URL validation. Unset: every delivery gets 401 | Zoom App Marketplace → the S2S app → Feature → Event Subscriptions | Regenerate in Zoom, `pnpm exec wrangler secret put ZOOM_WEBHOOK_SECRET` (`--env sandbox`) at once; deliveries fail until both match |
 
 No Zoom client secret: v1 makes no Zoom REST calls. No Monday secret: access comes from the
 broker's `SyncToken`.
@@ -96,8 +96,8 @@ None yet. `scripts/flags.mjs` sets the write switch.
 
 ```sh
 cd zoom-phone-sync
-npm test
-npm run typecheck
+pnpm test
+pnpm run typecheck
 ```
 
 Test fixtures in `test/fixtures/` are synthetic until #50 captures real deliveries. Logs must stay

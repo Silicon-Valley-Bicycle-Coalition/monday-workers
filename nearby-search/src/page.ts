@@ -165,7 +165,10 @@ ${PREVIEW_STATE_SRC}
   function draw(preview) {
     if (!map) {
       map = L.map('map');
+      // OSM refuses tiles without a Referer, and every response here says no-referrer: send the
+      // origin only, never the path or ?event= id.
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        referrerPolicy: 'strict-origin-when-cross-origin',
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
       }).addTo(map);

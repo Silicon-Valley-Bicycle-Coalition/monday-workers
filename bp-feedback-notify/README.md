@@ -22,11 +22,21 @@ email with the feedback form link.
    `POST /webhook/bp-feedback?secret=<WEBHOOK_SECRET>` — monday's webhook action has no custom
    header field, only a URL, so the shared secret rides in the query string (the Worker also
    accepts `X-Webhook-Secret` as a header, for any future caller that can set one). The Worker
-   reads only `itemId` from the body:
+   reads only the item id from the body. monday's webhook recipe posts its standard event
+   envelope, and the id is `event.pulseId`:
    ```json
-   { "itemId": 13089808285 }
+   { "event": { "type": "update_column_value", "pulseId": 13089808285, "columnId": "color_mm8rtt99" } }
    ```
-   Whatever else the automation sends (`itemName`, `eventName`, `organizerEmail`) is ignored.
+   A flat `{ "itemId": 13089808285 }` is accepted too, for a hand-made request. Whatever else
+   the body carries is ignored. A body with neither is answered 400 and logged as
+   `bp-feedback-bad-payload` with its key names (never a value); monday shows the run as failed
+   with "bad request". Until 2026-12-01 the Worker read only the flat form, so every delivery
+   from the recipe was refused (found on the first real sandbox delivery; production had had none).
+
+   **The delivery is not signed.** Unlike a webhook an app registers through the API, this
+   recipe sends no `Authorization` header (checked on a sandbox delivery, 2026-12-01), so the
+   JWT check the other webhook Workers use can't apply here. The URL secret, the board check
+   in step 4 and the resend guard are what protect this route.
    Before [GL#66](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/66) the Worker trusted those fields, so anyone holding the URL secret could send
    SVBC-branded mail to any address with any subject.
 3. Before monday sends real traffic, it verifies the URL by POSTing `{"challenge": "<token>"}`
@@ -39,7 +49,9 @@ email with the feedback form link.
    configured board (404, nothing sent, nothing written back) and an item with no single valid
    address (422, `Send Failed` written back when `sendStatus` is set). A failed Monday read
    answers 502 so monday retries. Control characters in the event name are collapsed to a space
-   before it reaches the Subject.
+   before it reaches the Subject, a name over 120 characters is cut there, and a name carrying a
+   link or an address is replaced by "your event" (`src/email/eventName.ts`), so the only link
+   in the email is the feedback form's.
 5. It sends the organizer an email with the feedback form link via Cloudflare Email Sending.
 
 The sandbox board, `BP Request Form (sandbox)` (`18441421707`, CRM Sandbox v4 workspace, made
@@ -88,7 +100,7 @@ apply migrations; every send answers 503 until they're applied.
 
 On the target board (production: `BP Request Form`, id `18395469629`; prototyped and confirmed
 working end-to-end on an earlier sandbox mirror, since deleted. The current one, `18441421707`, has
-no automation yet). Per the project convention of never writing directly to
+had the same automation since 2026-12-01, pointed at the sandbox Worker). Per the project convention of never writing directly to
 live SVBC boards from an agent session, these steps are for a human with write access (Zachary
 Kearsley, the live board's owner, or an account admin) to apply manually — verified against the
 sandbox mirror's actual live config on 2026-09-21, not just described generically:
@@ -98,7 +110,7 @@ sandbox mirror's actual live config on 2026-09-21, not just described genericall
    ```sh
    cd bp-feedback-notify
    wrangler secret put WEBHOOK_SECRET   # generate with: openssl rand -hex 32
-   npm run deploy
+   pnpm run deploy
    ```
    This deploys to `https://svbc-bp-feedback-notify.svbc-account.workers.dev` (same `*.workers.dev`
    pattern as this repo's other webhook-only Workers — see Open questions below, no custom route
@@ -226,21 +238,21 @@ account-level prerequisite, not per-Worker config — it also unblocks `member-p
 email testing, which hadn't hit it yet.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`npx wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
 ## Commands
 
 ```sh
-npm install
-npm test
-npm run typecheck
-npm run dev           # wrangler dev — local Worker, no real email sends without a send_email
+pnpm install
+pnpm test
+pnpm run typecheck
+pnpm run dev           # wrangler dev — local Worker, no real email sends without a send_email
                        # domain configured locally; see wrangler docs for local email testing
-npm run dev:sandbox
-npm run deploy:sandbox
-npm run deploy         # production: live, and goes straight to real organizers
+pnpm run dev:sandbox
+pnpm run deploy:sandbox
+pnpm run deploy         # production: live, and goes straight to real organizers
 ```
 
 ## Open questions

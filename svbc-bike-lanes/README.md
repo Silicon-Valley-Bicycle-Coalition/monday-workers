@@ -46,19 +46,19 @@ San José's own bikeway inventory replaces the MTC data inside San José city li
 
 ```bash
 # Install dependencies
-npm install
+pnpm install
 
 # Run development server
-npm run dev
+pnpm run dev
 
 # Build for production
-npm run build
+pnpm run build
 
 # Unit tests (boundary clipping)
-npm test
+pnpm test
 
 # Serve the build as the Worker would
-npx wrangler dev
+pnpm exec wrangler dev
 ```
 
 ## Deployment
@@ -75,6 +75,8 @@ The site is a [static-assets-only Cloudflare Worker](https://developers.cloudfla
 | Push to `main` touching `svbc-bike-lanes/` | Yes | No |
 | Manual (Actions → svbc-bike-lanes → Run workflow) | Yes | Yes |
 
+The workflow keeps credentials away from the site's dependencies with three jobs. `build` installs, tests and builds with no secret. `deploy` takes the built `_site` as an artifact and runs only Wrangler (installed with `--ignore-scripts`) beside the Cloudflare token. `record-history` pushes the snapshot and runs no project code.
+
 The deploy uses `CLOUDFLARE_API_TOKEN`, a secret of the GitHub `svbc-bike-lanes` environment. Restrict that environment to the `main` branch, and mint it as an account API token with two policies: **Workers → Specified Workers → `svbc-bike-lanes`** with the **Editor** role (the dashboard lists it as "Individual Workers Editor"), and **Zone → `bikesiliconvalley.org` → Workers Routes: Write** (custom domains don't support per-Worker roles yet). Don't start from the dashboard's "Edit Cloudflare Workers" template, which adds account-wide grants including log access to every Worker. Creating the Worker needs Workers Admin, so the first deploy is by hand. Until the secret exists the workflow builds and records history but skips the deploy, with a notice in the run summary.
 
 Don't also connect the Worker to Workers Builds: that would be a second deploy path, and it has no weekly schedule.
@@ -86,7 +88,7 @@ The move ran in this order; a fork moving off Pages can follow it.
 1. Paused the GitLab "Weekly data update" schedule and archived the GitLab repository (now the read-only record).
 2. Disconnected the Pages project's Git repository.
 3. Removed `lanes.bikesiliconvalley.org` from the Pages project's custom domains. This also deletes the `lanes` CNAME, which has to go before a Worker Custom Domain can take the hostname. The site is down from here until step 4 (about a minute).
-4. First deploy by hand, signed in with `wrangler login` (creating the Worker needs Workers Admin): `npm ci && npm run build && npm run deploy`. It attached the custom domain and its DNS record.
+4. First deploy by hand, signed in with `wrangler login` (creating the Worker needs Workers Admin): `pnpm install --frozen-lockfile && pnpm run build && pnpm run deploy`. It attached the custom domain and its DNS record.
 5. Deleted the Pages project, which took the `pages.dev` URLs with it.
 6. Only then removed the `pages.dev` hostnames from the **SVBC Bike Lanes** Access application. Doing this before step 5 would leave `svbc-bike-lanes.pages.dev` public.
 7. Added the GitHub `svbc-bike-lanes` environment's `CLOUDFLARE_API_TOKEN` and ran the workflow by hand: it deployed and created the `svbc-bike-lanes-history` branch.
@@ -94,8 +96,8 @@ The move ran in this order; a fork moving off Pages can follow it.
 ### Manual Deployment
 
 ```bash
-npm run build
-npm run deploy
+pnpm run build
+pnpm run deploy
 ```
 
 ### Access (staff-only)
@@ -183,7 +185,7 @@ svbc-bike-lanes/
 │   │   └── style.css          # SVBC-branded styles
 │   └── assets/
 │       └── svbc-logo.webp     # Logo file
-├── test/                      # node:test unit tests (npm test)
+├── test/                      # node:test unit tests (pnpm test)
 ├── wrangler.jsonc             # Worker config: static assets, custom domain
 ├── .eleventy.js               # 11ty configuration
 ├── package.json

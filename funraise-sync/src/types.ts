@@ -127,7 +127,7 @@ export interface FunraiseSyncConfig {
 }
 
 // Bindings (DB, queues, rate limiters) come from the generated Cloudflare.Env
-// (`npm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
+// (`pnpm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
 // only secrets and narrowed queue message and binding types are declared here. MONDAY_AUTH is
 // generated as an untyped Service, so it is omitted and restated as the broker's RPC shape;
 // EMPLOYER_ANSWERS likewise, as impact-attribution's EmployerAnswers RPC.

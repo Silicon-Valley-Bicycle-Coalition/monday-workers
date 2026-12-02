@@ -7,7 +7,8 @@
 // mapping from the design spec's apps table
 // (docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md). It also scans every
 // `*/wrangler*.jsonc` for any service binding to either broker, so a Worker missing from EXPECTED,
-// or a second binding under another name, can't reach a token unchecked.
+// a second binding under another name, or one under an env other than sandbox, can't reach a token
+// unchecked. Runs in `checks` and again inside deploy-sandbox-pr, which doesn't wait for `checks`.
 //
 //   node scripts/check-monday-auth-bindings.mjs
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -37,6 +38,7 @@ export const EXPECTED = {
   'monday-backup': 'ReadOnlyToken',
   'report-digests': 'ReadOnlyToken',
   'member-map': 'ReadOnlyToken',
+  'sync-watchdog': 'ReadOnlyToken',
   'nearby-search': 'SyncToken',
   'zoom-phone-sync': 'SyncToken',
 };
@@ -91,12 +93,19 @@ export function checkUnlistedBrokerServices(files) {
   for (const [path, config] of Object.entries(files)) {
     const scopes = [['production', config], ...Object.entries(config.env ?? {})];
     for (const [label, scope] of scopes) {
+      let asMondayAuth = 0;
       for (const s of scope?.services ?? []) {
         if (!BROKERS.has(s.service)) continue;
         const what = `${path} (${label}): binds ${s.service} (entrypoint "${s.entrypoint ?? '(default)'}") as ${s.binding}`;
         if (!listedPaths.has(path)) problems.push(`${what} but is not in EXPECTED; add it with its entrypoint`);
         else if (s.binding !== 'MONDAY_AUTH') problems.push(`${what}; only MONDAY_AUTH may bind the broker`);
+        // checkBindings compares the top level and env.sandbox, so a binding under any other env
+        // name would be deployable with nothing having compared its service or entrypoint.
+        else if (label !== 'production' && label !== 'sandbox') problems.push(`${what}; only the top level and env.sandbox may bind the broker`);
+        else asMondayAuth++;
       }
+      // checkBindings reads the first MONDAY_AUTH in a scope.
+      if (asMondayAuth > 1) problems.push(`${path} (${label}): binds the broker as MONDAY_AUTH ${asMondayAuth} times; a scope may bind it once`);
     }
   }
   return problems;

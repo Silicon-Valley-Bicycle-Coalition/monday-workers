@@ -15,7 +15,7 @@ Production's user, **SVBC Integration** (user id `120827741`), already exists (c
 
 - [ ] Admin → Users → Invite: **SVBC Integration**, on an address you control
       (e.g. `integrations@bikesiliconvalley.org`).
-- [ ] Accept the invite and set its password (store it in Secret Manager, not here).
+- [ ] Accept the invite and set its password (store it in the IT keychain, not here).
 - [ ] Seats: **CRM member** and **Work Management member** (the backup reads every workspace).
 - [ ] Note its **user id** (open its profile; the number in the URL). It isn't secret — send it
       over so it can go in `wrangler.jsonc` as production `EXPECTED_USER_ID`.
@@ -74,15 +74,15 @@ from **that environment's** apps (step 2), never the other environment's. Each c
 for the value without echoing it.
 
 ```sh
-npx wrangler secret put PORTAL_CLIENT_ID --env sandbox
-npx wrangler secret put PORTAL_CLIENT_SECRET --env sandbox
-npx wrangler secret put SYNC_CLIENT_ID --env sandbox
-npx wrangler secret put SYNC_CLIENT_SECRET --env sandbox
-npx wrangler secret put READONLY_CLIENT_ID --env sandbox
-npx wrangler secret put READONLY_CLIENT_SECRET --env sandbox
-npx wrangler secret put START_KEY --env sandbox          # at least 32 chars, e.g. `openssl rand -hex 32`; keep it in Secret Manager
-openssl rand -base64 32 | npx wrangler secret put TOKEN_ENC_KEY --env sandbox   # encrypts the token columns in D1; set before the first deploy
-npx wrangler secret put SLACK_WEBHOOK_URL --env sandbox  # optional; see below
+pnpm exec wrangler secret put PORTAL_CLIENT_ID --env sandbox
+pnpm exec wrangler secret put PORTAL_CLIENT_SECRET --env sandbox
+pnpm exec wrangler secret put SYNC_CLIENT_ID --env sandbox
+pnpm exec wrangler secret put SYNC_CLIENT_SECRET --env sandbox
+pnpm exec wrangler secret put READONLY_CLIENT_ID --env sandbox
+pnpm exec wrangler secret put READONLY_CLIENT_SECRET --env sandbox
+pnpm exec wrangler secret put START_KEY --env sandbox          # at least 32 chars, e.g. `openssl rand -hex 32`; keep it in the IT keychain
+openssl rand -base64 32 | pnpm exec wrangler secret put TOKEN_ENC_KEY --env sandbox   # encrypts the token columns in D1; set before the first deploy
+pnpm exec wrangler secret put SLACK_WEBHOOK_URL --env sandbox  # optional; see below
 ```
 
 `SLACK_WEBHOOK_URL` is optional: without it, "needs consent" alerts only reach the Worker's logs.
@@ -101,7 +101,7 @@ Authorize (production: same paths on `svbc-monday-auth.svbc-account.workers.dev`
 - [ ] `…/oauth/start/sync`
 - [ ] `…/oauth/start/readonly`
 
-Each page asks for `START_KEY` (paste it from Secret Manager) and posts it; the key never
+Each page asks for `START_KEY` (paste it from the IT keychain) and posts it; the key never
 goes in the URL, where Workers Logs and browser history would keep it.
 
 Each should end on a page naming the app, the Monday user and the scopes. A "wrong user" page

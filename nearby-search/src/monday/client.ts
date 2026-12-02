@@ -63,6 +63,13 @@ export function clearContactCache(): void { contactCache.clear(); }
 
 // Never routed: the Cache API keys on a URL, and this one only names the snapshot. Bump `v1` if
 // SourcedContact's shape changes.
+//
+// What sits in the cache is the contact list with names and coordinates, unencrypted, for
+// CONTACT_CACHE_TTL_MS (accepted, 2026-11-30 audit). Nothing outside the account can ask for it:
+// `.invalid` is not a hostname the zone serves, so no request from the internet maps to this key,
+// and only code deployed to this Cloudflare account can call caches.default. That is the same
+// boundary as the member map's R2 objects and every Worker's D1. Encrypting the snapshot would
+// add a key to manage and protect against no one who lacks that access.
 const SNAPSHOT_URL = 'https://nearby-search.cache.invalid/contacts/v1';
 interface Snapshot { at: number; contacts: SourcedContact[] }
 
@@ -245,7 +252,7 @@ export class HttpNearbyMondayClient implements NearbyMondayClient {
   async listMissingCoordinates(src: SourceBoard, limit: number): Promise<{ id: string; address: string }[]> {
     if (src.address === null) return [];
     const a = src.address;
-    const columnIds = [a.street, a.city, a.state, a.zip];
+    const columnIds = [a.street, a.city, a.state, a.zip].filter((c): c is string => c !== null);
     const fields = 'id column_values(ids: $columnIds) { id text }';
     const queryParams = {
       operator: 'and',

@@ -1,4 +1,5 @@
 import type { EntityType, QuickbooksSyncConfig } from '../types';
+import { spreadsheetSafe } from '../util/spreadsheetSafe';
 
 export function getPath(obj: Record<string, unknown>, path: string): unknown {
   return path.split('.').reduce<unknown>((acc, key) => {
@@ -7,17 +8,43 @@ export function getPath(obj: Record<string, unknown>, path: string): unknown {
   }, obj);
 }
 
+// Path segments that would reach Object.prototype instead of a field of the record. Compared
+// inline, one segment at a time, so the check sits on the same value that indexes the object.
+function isUnsafeKey(key: string): boolean {
+  return key === '__proto__' || key === 'constructor' || key === 'prototype';
+}
+
 function setPath(obj: Record<string, unknown>, path: string, value: unknown): void {
   const parts = path.split('.');
   let cursor = obj;
-  for (let i = 0; i < parts.length - 1; i++) {
+  for (let i = 0; i < parts.length; i++) {
     const key = parts[i]!;
-    if (typeof cursor[key] !== 'object' || cursor[key] === null) {
-      cursor[key] = {};
+    if (isUnsafeKey(key)) throw new Error(`fieldMap: unsafe path "${path}"`);
+    if (i === parts.length - 1) {
+      cursor[key] = value;
+      return;
     }
-    cursor = cursor[key] as Record<string, unknown>;
+    // Only an object this function (or the caller) put there is walked into: an inherited
+    // property is replaced, never followed.
+    const next = Object.hasOwn(cursor, key) ? cursor[key] : undefined;
+    if (typeof next !== 'object' || next === null) {
+      const created: Record<string, unknown> = {};
+      cursor[key] = created;
+      cursor = created;
+    } else {
+      cursor = next as Record<string, unknown>;
+    }
   }
-  cursor[parts[parts.length - 1]!] = value;
+}
+
+// Monday column ids start with their type (`text_mm7nwjfb`, `long_text4`, `text`). QuickBooks
+// free text bound for a text column goes through spreadsheetSafe; email, phone, date and number
+// columns keep their own shapes (a phone number may rightly start with "+").
+const TEXT_COLUMN_ID = /^(long_)?text/;
+
+// The Monday item name for a QuickBooks record, made safe for a spreadsheet export.
+export function mondayItemName(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.length > 0 ? spreadsheetSafe(value) : fallback;
 }
 
 export function mapQbToMondayColumns(
@@ -30,7 +57,7 @@ export function mapQbToMondayColumns(
   for (const [qbField, mondayColumnId] of Object.entries(fields)) {
     const value = getPath(qbRecord, qbField);
     if (value === undefined) continue;
-    result[mondayColumnId] = value;
+    result[mondayColumnId] = typeof value === 'string' && TEXT_COLUMN_ID.test(mondayColumnId) ? spreadsheetSafe(value) : value;
   }
   return result;
 }

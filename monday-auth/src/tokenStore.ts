@@ -1,5 +1,5 @@
 import type { AppKey } from './apps';
-import { TokenCipher } from './tokenCipher';
+import { TokenCipher, type TokenBinding, type TokenColumn } from './tokenCipher';
 
 export interface StoredAppToken {
   app: AppKey;
@@ -50,13 +50,27 @@ const CLEAR_REFRESH_ERROR = 'refresh_failing_since = NULL, last_refresh_error_at
 export class D1AppTokenStore {
   private db: D1Database;
   private encryptionKey: string | undefined;
+  private environment: string;
+  private expectedUserId: string | undefined;
   private cipher: Promise<TokenCipher> | null = null;
 
   // `encryptionKey` is the TOKEN_ENC_KEY secret. Every read and write of a token column loads the
   // cipher, so a missing or malformed key fails closed instead of storing plaintext (GL#104).
-  constructor(db: D1Database, encryptionKey: string | undefined) {
+  //
+  // `environment` (ENVIRONMENT) is bound into every ciphertext with the app and the consenting
+  // user, so a pair only decrypts in the row and the environment it was saved for.
+  //
+  // `expectedUserId` (EXPECTED_USER_ID) makes get() refuse a row authorized by any other Monday
+  // user. The consent flow already refuses one; this catches a row written to D1 some other way.
+  constructor(db: D1Database, encryptionKey: string | undefined, environment: string, expectedUserId?: string) {
     this.db = db;
     this.encryptionKey = encryptionKey;
+    this.environment = environment;
+    this.expectedUserId = expectedUserId;
+  }
+
+  private binding(app: AppKey, authorizedUserId: string, column: TokenColumn): TokenBinding {
+    return { environment: this.environment, app, authorizedUserId, column };
   }
 
   private loadCipher(): Promise<TokenCipher> {
@@ -74,11 +88,18 @@ export class D1AppTokenStore {
       .bind(app)
       .first<TokenRow>();
     if (row === null) return null;
+    if (this.expectedUserId !== undefined && row.authorized_user_id !== this.expectedUserId) {
+      throw new Error(`monday-auth: the stored ${app} token was authorized by another Monday user — re-run the consent flow`);
+    }
     const cipher = await this.loadCipher();
+    const accessBinding = this.binding(app, row.authorized_user_id, 'access_token');
+    const refreshBinding = this.binding(app, row.authorized_user_id, 'refresh_token');
+    const accessToken = await cipher.decrypt(row.access_token, accessBinding);
+    const refreshToken = await cipher.decrypt(row.refresh_token, refreshBinding);
     return {
       app: row.app,
-      accessToken: await cipher.decrypt(row.access_token, 'access_token'),
-      refreshToken: await cipher.decrypt(row.refresh_token, 'refresh_token'),
+      accessToken,
+      refreshToken,
       accessTokenExpiresAt: row.access_token_expires_at,
       authorizedUserId: row.authorized_user_id,
       status: row.status,
@@ -87,6 +108,12 @@ export class D1AppTokenStore {
       refreshFailingSince: row.refresh_failing_since,
       refreshErrorAlertedAt: row.refresh_error_alerted_at,
     };
+  }
+
+  // Each app's status, for /health: one read of two plain columns, no token column and no key.
+  async statuses(): Promise<Map<string, 'ok' | 'needs_consent'>> {
+    const { results } = await this.db.prepare('SELECT app, status FROM oauth_tokens').all<{ app: string; status: 'ok' | 'needs_consent' }>();
+    return new Map(results.map((r) => [r.app, r.status]));
   }
 
   // Seeds or replaces the pair outright (consent flow, manual re-seed): bumps the version, sets
@@ -111,8 +138,8 @@ export class D1AppTokenStore {
       )
       .bind(
         token.app,
-        await cipher.encrypt(token.accessToken, 'access_token'),
-        await cipher.encrypt(token.refreshToken, 'refresh_token'),
+        await cipher.encrypt(token.accessToken, this.binding(token.app, token.authorizedUserId, 'access_token')),
+        await cipher.encrypt(token.refreshToken, this.binding(token.app, token.authorizedUserId, 'refresh_token')),
         token.accessTokenExpiresAt,
         token.authorizedUserId,
         new Date().toISOString()
@@ -135,7 +162,9 @@ export class D1AppTokenStore {
 
   // Compare-and-swap: writes only if the row is still at `expectedVersion` and `leaseToken`
   // still holds the lease; bumps the version and clears the lease and refresh-failure state.
-  async saveRefreshed(app: AppKey, tokens: RefreshedTokens, expectedVersion: number, leaseToken: string): Promise<boolean> {
+  // `authorizedUserId` is the user on the row the refresh started from: the new pair is bound to
+  // it, and the write is refused if the row's user changed.
+  async saveRefreshed(app: AppKey, tokens: RefreshedTokens, expectedVersion: number, leaseToken: string, authorizedUserId: string): Promise<boolean> {
     const cipher = await this.loadCipher();
     const result = await this.db
       .prepare(
@@ -148,16 +177,17 @@ export class D1AppTokenStore {
            refresh_lease_token = NULL,
            refresh_lease_until = NULL,
            ${CLEAR_REFRESH_ERROR}
-         WHERE app = ?5 AND version = ?6 AND refresh_lease_token = ?7`
+         WHERE app = ?5 AND version = ?6 AND refresh_lease_token = ?7 AND authorized_user_id = ?8`
       )
       .bind(
-        await cipher.encrypt(tokens.accessToken, 'access_token'),
-        await cipher.encrypt(tokens.refreshToken, 'refresh_token'),
+        await cipher.encrypt(tokens.accessToken, this.binding(app, authorizedUserId, 'access_token')),
+        await cipher.encrypt(tokens.refreshToken, this.binding(app, authorizedUserId, 'refresh_token')),
         tokens.accessTokenExpiresAt,
         new Date().toISOString(),
         app,
         expectedVersion,
-        leaseToken
+        leaseToken,
+        authorizedUserId
       )
       .run();
     return result.meta.changes === 1;

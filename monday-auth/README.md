@@ -28,7 +28,7 @@ Each consumer Worker binds to one entrypoint, so its binding decides which app i
 |---|---|---|
 | `PortalToken` | `portal` | `member-portal` |
 | `SyncToken` | `sync` | `funraise-sync`, `donation-rollups`, `dtd-sync`, `mailchimp-sync`, `benevity-import`, `eventbrite-sync`, `people-reclassification`, `bp-feedback-notify`, `quickbooks-sync`, `member-portal-writer`, `nearby-search`, `contact-roles`, `impact-attribution` |
-| `ReadOnlyToken` | `readonly` | `monday-backup`, `report-digests`, `member-map` |
+| `ReadOnlyToken` | `readonly` | `monday-backup`, `report-digests`, `member-map`, `sync-watchdog` |
 
 Each exposes `token(rejected?)`, which returns the app's current access token (pass the token that
 got a 401 as `rejected` to force a refresh).
@@ -94,15 +94,15 @@ the invocation, so it shows as an error in the Worker's cron events.
 
 ## Secrets and vars
 
-Set with `npx wrangler secret put NAME [--env sandbox]` (values come from that environment's apps):
+Set with `pnpm exec wrangler secret put NAME [--env sandbox]` (values come from that environment's apps):
 
 | Secret | Notes |
 |---|---|
 | `PORTAL_CLIENT_ID`, `PORTAL_CLIENT_SECRET` | Portal app |
 | `SYNC_CLIENT_ID`, `SYNC_CLIENT_SECRET` | Staff sync app |
 | `READONLY_CLIENT_ID`, `READONLY_CLIENT_SECRET` | Read-only app |
-| `START_KEY` | Operator key for `/oauth/start`, `/oauth/probe` and `/oauth/webhooks`. At least 32 characters (`openssl rand -hex 32`); a shorter key is refused outright. Keep it in Secret Manager ([IT manual, chapter 3](../docs/manual/03-accounts-and-access.md#where-secret-values-live-secret-manager)). |
-| `TOKEN_ENC_KEY` | AES-256-GCM key (`openssl rand -base64 32`) for the `access_token`/`refresh_token` columns in D1 (`enc:v1:` values, column name bound as associated data; `src/tokenCipher.ts`, from quickbooks-sync). **Set it before deploying** a build that reads it: without it every token read and write fails. Rows written earlier as plaintext still read, and the next refresh or consent encrypts them. Losing the key means re-running consent for each app. Use a different value per environment. |
+| `START_KEY` | Operator key for `/oauth/start`, `/oauth/probe` and `/oauth/webhooks`. At least 32 characters (`openssl rand -hex 32`); a shorter key is refused outright. Keep it in the IT keychain ([IT manual, chapter 3](../docs/manual/03-accounts-and-access.md#where-secret-values-live-the-it-keychain)). |
+| `TOKEN_ENC_KEY` | AES-256-GCM key (`openssl rand -base64 32`) for the `access_token`/`refresh_token` columns in D1 (`enc:v2:` values, with the environment, app, consenting user and column name bound as associated data, so a pair only decrypts in its own row; `src/tokenCipher.ts`). **Set it before deploying** a build that reads it: without it every token read and write fails. Any other value is refused: plaintext, and the older `enc:v1:` form (column name only), which no row has held since 2026-12-01. Losing the key means re-running consent for each app. Use a different value per environment. |
 | `SLACK_WEBHOOK_URL` | The alerts above. Optional in sandbox (alerts then only reach the logs); **required in production**: `/health` must show `"alerts": "configured"`. |
 
 | Var (`wrangler.jsonc`) | Meaning |
@@ -111,7 +111,7 @@ Set with `npx wrangler secret put NAME [--env sandbox]` (values come from that e
 | `MONDAY_SUBDOMAIN` | `bikesiliconvalley`; pins the account on the authorize URL. |
 | `PROBE_ENABLED` | `"true"` turns on `/oauth/probe`; anything else makes it 404. |
 | `WEBHOOKS_ENABLED` | `"true"` turns on `/oauth/webhooks`; anything else makes it 404. |
-| `WEBHOOK_URL_PREFIXES` | Comma-separated `https://host/path/` prefixes a webhook created through `/oauth/webhooks` may point at: `donation-rollups`' and `people-reclassification`'s `/webhooks/monday/` in that environment. Compared as parsed origin plus path, so the `?secret=` query is free and a lookalike host is not. Without it every create is refused: a leaked `START_KEY` must not be able to point a board's events at an outside URL. |
+| `WEBHOOK_URL_PREFIXES` | Comma-separated `https://host/path/` prefixes a webhook created through `/oauth/webhooks` may point at: `donation-rollups`', `people-reclassification`'s, `mailchimp-sync`'s and `benevity-import`'s `/webhooks/monday/` in that environment. Compared as parsed origin plus path, so the `?secret=` query is free and a lookalike host is not. Without it every create is refused: a leaked `START_KEY` must not be able to point a board's events at an outside URL. |
 | `ENVIRONMENT` | `production` or `sandbox`. |
 
 `POST /oauth/*` is limited to 10 attempts a minute per client IP (the `REQUEST_RATE_LIMITER` binding,
@@ -123,12 +123,12 @@ if it errors; the key check is the gate.
 Run from `monday-auth/`:
 
 ```sh
-npm test                                   # vitest; never touches Monday
-npm run typecheck                          # wrangler types, then tsc --noEmit
-npm run deploy:sandbox                     # wrangler deploy --env sandbox
-npm run deploy                             # production
-npx wrangler d1 migrations apply svbc-monday-auth-sandbox --env sandbox --remote
-npx wrangler d1 migrations apply svbc-monday-auth --remote
+pnpm test                                   # vitest; never touches Monday
+pnpm run typecheck                          # wrangler types, then tsc --noEmit
+pnpm run deploy:sandbox                     # wrangler deploy --env sandbox
+pnpm run deploy                             # production
+pnpm exec wrangler d1 migrations apply svbc-monday-auth-sandbox --env sandbox --remote
+pnpm exec wrangler d1 migrations apply svbc-monday-auth --remote
 ```
 
 ## Deploying
@@ -144,12 +144,12 @@ must be applied before deploying any version that has it.
 scope check there, turn it on for one deploy from the command line rather than editing the file,
 so the next ordinary deploy turns it off again:
 
-1. From `monday-auth/`: `npx wrangler deploy --var PROBE_ENABLED:true` (production; the
+1. From `monday-auth/`: `pnpm exec wrangler deploy --var PROBE_ENABLED:true` (production; the
    command-line `--var` overrides the file's value for this deploy only).
 2. Run the probe: open `https://svbc-monday-auth.svbc-account.workers.dev/oauth/probe/<app>` for
    `portal`, `sync` and `readonly`, enter `START_KEY` and workspace `18201685`, and paste each JSON
    report into the cutover log.
-3. `npm run deploy`, which restores `"false"`.
+3. `pnpm run deploy`, which restores `"false"`.
 4. Confirm it is off: `curl -s -o /dev/null -w '%{http_code}\n' https://svbc-monday-auth.svbc-account.workers.dev/oauth/probe/portal`
    prints `404`.
 
@@ -168,7 +168,7 @@ when `MONDAY_AUTH_URL` and `START_KEY` are set. Per environment, sandbox first:
 0. Once per environment: the Staff sync app needs `webhooks:read` and `webhooks:write` (without
    them every call fails with "missing required scopes" on `Query.webhooks`). Tick both in the
    Developer Center, deploy this Worker, then re-consent `sync` ("Consent and re-consent" above).
-1. From `monday-auth/`: `npx wrangler deploy --env sandbox --var WEBHOOKS_ENABLED:true` (drop
+1. From `monday-auth/`: `pnpm exec wrangler deploy --env sandbox --var WEBHOOKS_ENABLED:true` (drop
    `--env sandbox` for production). As with the probe, the command-line `--var` lasts one deploy.
 2. Run the scripts with `MONDAY_AUTH_URL=https://svbc-monday-auth-sandbox.svbc-account.workers.dev`
    (production: `svbc-monday-auth`) and `START_KEY`: `setup-webhooks.mjs` and
@@ -178,7 +178,7 @@ when `MONDAY_AUTH_URL` and `START_KEY` are set. Per environment, sandbox first:
    creator delete it, so through the broker `delete_webhook` returns `null` and leaves them, and
    `--prune` / `--replace-webhooks` do nothing. The scripts skip an event a board already has, so
    while the old ones remain nothing new is created. (Sandbox, 2026-11-16: [GL#110](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/110).)
-3. `npm run deploy:sandbox` (or `npm run deploy`), which restores `"false"`, and confirm
+3. `pnpm run deploy:sandbox` (or `pnpm run deploy`), which restores `"false"`, and confirm
    `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://svbc-monday-auth-sandbox.svbc-account.workers.dev/oauth/webhooks/sync`
    prints `404`.
 

@@ -9,11 +9,12 @@ is stored, is in the **private appendix** ([chapter 0](00-about.md#whats-public-
 - **Least privilege, by design.** Workers never use a person's credentials. Monday access goes
   through the broker's OAuth apps ([chapter 2](02-architecture.md#monday-access-the-token-broker)).
   Other vendors' keys are issued to SVBC's account and stored only as Cloudflare Worker secrets.
-- **Secrets belong in two places only:** as Cloudflare Worker secrets (`npx wrangler secret put`),
-  and in Google Cloud Secret Manager, which is not set up yet
-  ([below](#where-secret-values-live-secret-manager)). Operators also keep local `.env` files at the repo root,
-  which are gitignored: `.env` (dev), `.env.sandbox` and `.env.production`. These hold the
-  operator's own personal tokens for running scripts. Never commit a secret, paste one into an
+- **Secrets belong in two places only:** as Cloudflare Worker secrets (`pnpm exec wrangler secret put`),
+  and in the IT keychain, a locked macOS keychain held by the IT owner and copied to a backup
+  holder ([below](#where-secret-values-live-the-it-keychain)). Operators also keep their own personal
+  tokens for running scripts on their laptop: on a Mac in a locked keychain of their own
+  (`scripts/keychain-env.mjs`, [chapter 5](05-development.md#secrets-on-your-laptop)), elsewhere in
+  gitignored `.env` files at the repo root (`.env` for dev, `.env.sandbox`, `.env.production`). Never commit a secret, paste one into an
   issue or chat, or log one.
 - **Production and sandbox have separate credentials** for every service that has a sandbox. No
   secret is shared between environments.
@@ -40,8 +41,8 @@ Things to know:
   [chapter 2](02-architecture.md#webhook-secrets-in-the-url)). Don't add a member with Workers
   observability or Log Share access unless they could rotate secrets anyway. Never mint an API
   token with those permissions for a third party.
-- **Your own access from a terminal:** run `npx wrangler login`, which opens a browser to sign
-  in, then `npx wrangler whoami`. Wrangler stores an OAuth token in your user profile.
+- **Your own access from a terminal:** run `pnpm exec wrangler login`, which opens a browser to sign
+  in, then `pnpm exec wrangler whoami`. Wrangler stores an OAuth token in your user profile.
 - **API tokens in use:**
   - `sync-watchdog` holds a `CLOUDFLARE_API_TOKEN` to read queue backlogs, cron history and the
     zone's Custom Domains and routes. It is an account token with only Account Analytics Read,
@@ -95,11 +96,14 @@ Things to know:
 Rules:
 
 - **Never create or use a personal API token for an integration user.** It would be unscoped and
-  never expire. Operator scripts use the operator's own personal admin token, in
-  `MONDAY_API_TOKEN` in the shell or the `.env.*` files. As of 2026-11-19 the operator
-  `.env.production` file still held the **SVBC Integration** user's personal token (an account
-  admin). Regenerate that token as the integration user (which invalidates it) and switch the
-  file to your own.
+  never expire. Operator scripts use the operator's own personal admin token, as
+  `MONDAY_API_TOKEN` from the keychain (`scripts/keychain-env.mjs`; `.env` files are gone since
+  2026-12-01). Until 2026-12-01 the operator's `production` token was the **SVBC Integration**
+  user's personal token (an account admin), and `migration` and `sandbox` held the **Sandbox
+  Integration** user's. On 2026-12-01 the SVBC Integration token was regenerated (the old one now
+  gets "Not authenticated"), and all four keychain environments were switched to the operator's own
+  token. To check whose token an environment holds, run a `{ me { id name } }` query through
+  `node scripts/keychain-env.mjs run --env <name> -- …`; it prints the user, never the token.
 - **Integration users' email.** Monday emails a user each time they're subscribed to a board.
   Turn off email notifications in the integration user's profile, or filter that subject in its
   mailbox.
@@ -129,73 +133,76 @@ Each Worker chapter lists its own secrets, including internal ones such as `STAR
 `TOKEN_ENC_KEY`, `CUSTODIAN_SECRET`, `DIGESTS_SECRET` and `RECLASSIFY_SECRET`. Operators
 generate those (`openssl rand -hex 32`) and no vendor issues them.
 
-## Where secret values live: Secret Manager
+## Where secret values live: the IT keychain
 
-> **Not set up yet (checked 2026-11-24).** The Secret Manager API is not enabled in the project
-> described below, so the `gcloud secrets` commands fail. The rest of this section is the chosen
-> design. A Worker secret can't be read back from Cloudflare, so don't assume another copy exists:
-> confirm one before you rotate or delete anything, `BACKUP_ENCRYPTION_KEY` first. Setup is enabling
-> the API, granting the access below, loading the secrets, recording the project and its holders in
-> the private appendix, and then removing this note and the "not set up yet" notes that link here.
+Every shared IT secret has one home: the **IT keychain**, a locked macOS keychain managed with
+`scripts/keychain-env.mjs` ([chapter 5](05-development.md#secrets-on-your-laptop) explains the
+script and why the keychain stays locked). The IT owner holds it, and the backup holder keeps a
+copy, so no secret depends on one person's laptop. The private appendix names both people. Staff keep
+their own logins in Google Passwords, but Google Passwords can't share an item with anyone else,
+so it is not the place for anything here. The shared Box note, Box files, email and chat are never
+the place either. (Staff on Google Passwords: Tech Sync, 2026-11-20. The IT keychain for shared IT
+secrets: chosen 2026-12-02, replacing the Secret Manager plan, which was never set up.)
 
-Every shared IT secret will have one home: **Google Cloud Secret Manager**, in the Google Cloud
-project that owns `monday-backup`'s service account (the private appendix is to name the project
-and its owner and backup holder). Staff keep their own logins in Google Passwords, but Google Passwords
-can't share an item with anyone else, so it is not the place for anything here. The shared Box
-note, Box files, email and chat are never the place either. (Staff on Google Passwords: Tech
-Sync, 2026-11-20. Secret Manager for shared IT secrets: chosen the same day.)
+What goes in it, in the environments `it-production` and `it-sandbox` (one per Worker
+environment; account logins go in `it-production`):
 
-What will go in it:
-
-- every Worker secret, production and sandbox: webhook and operator secrets, vendor API keys,
-  Slack webhook URLs, `START_KEY`, `TOKEN_ENC_KEY`, `BACKUP_ENCRYPTION_KEY`;
+- every Worker secret: webhook and operator secrets, vendor API keys, Slack webhook URLs,
+  `START_KEY`, `TOKEN_ENC_KEY`, `BACKUP_ENCRYPTION_KEY`;
 - the Monday OAuth apps' client secrets and Signing Secrets;
 - the Google service account key and `sync-watchdog`'s Cloudflare token;
 - the logins that only one account can use: the SVBC Integration and Sandbox Integration Monday
   users, and the Zoom accounts. Store the password and the second factor's recovery codes.
+
+Keep these apart from your own tokens, which stay in `production`, `sandbox` and `dev`.
 
 Shared mailboxes (admin@, acctpay@, membership@) don't need a shared password at all: give
 people [delegated access](https://support.google.com/mail/answer/138350) or make the address a
 [Collaborative Inbox](https://support.google.com/a/answer/167430), so each person signs in as
 themselves.
 
-**Access** will be by Google Workspace group, not by person: the IT group gets
-`roles/secretmanager.secretAccessor` (read) and the owner and backup holder get
-`roles/secretmanager.admin`. Adding or removing someone is a group membership change. Every read
-will be in the project's [audit logs](https://cloud.google.com/secret-manager/docs/audit-logging).
-
-**Naming:** `<environment>-<worker>-<NAME>`, with the Worker's own secret name, e.g.
-`production-monday-auth-START_KEY` or `sandbox-funraise-sync-FUNRAISE_API_KEY`. Accounts that
-aren't a Worker's use `<environment>-<account>-<what>`, e.g.
-`production-monday-integration-password`.
+**Naming:** the Worker's directory in upper case with underscores, then its secret name, e.g.
+`MONDAY_AUTH_START_KEY` or `FUNRAISE_SYNC_FUNRAISE_API_KEY`. Account logins use the account,
+e.g. `MONDAY_INTEGRATION_PASSWORD`. Keep the old key id beside each retired
+`BACKUP_ENCRYPTION_KEY` as `MONDAY_BACKUP_BACKUP_ENCRYPTION_KEY_<key id>`.
 
 ```sh
-gcloud config set project <project-id>      # from the private appendix
+# Add or change a value (opens $EDITOR on a temporary copy; generate with openssl rand -hex 32)
+node scripts/keychain-env.mjs edit --env it-sandbox
 
-# Store a new secret without it touching your shell history or screen
-openssl rand -hex 32 | tr -d '\n' | \
-  gcloud secrets create sandbox-monday-auth-START_KEY --replication-policy=automatic --data-file=-
+# Copy a value into its Worker without it touching your screen or shell history
+cd monday-auth
+node ../scripts/keychain-env.mjs run --env it-sandbox -- \
+  sh -c 'printf %s "$MONDAY_AUTH_START_KEY" | pnpm exec wrangler secret put START_KEY --env sandbox'
 
-# Copy it into the Worker
-gcloud secrets versions access latest --secret=sandbox-monday-auth-START_KEY | \
-  (cd monday-auth && npx wrangler secret put START_KEY --env sandbox)
-
-# Rotate: add a new version (the old one stays until you disable or destroy it)
-openssl rand -hex 32 | tr -d '\n' | \
-  gcloud secrets versions add sandbox-monday-auth-START_KEY --data-file=-
-
-gcloud secrets list                          # names only
+node scripts/keychain-env.mjs names --env it-production   # names only, never values
 ```
 
-Old versions stay until destroyed (a disabled one can be re-enabled). Keep every old `BACKUP_ENCRYPTION_KEY` version as
-long as its snapshots are kept, and never destroy one that a kept snapshot needs.
+**The backup holder's copy.** The keychain is one file,
+`~/Library/Keychains/svbc-monday-workers.keychain-db`, encrypted with the keychain's password.
+After every change to an `it-*` environment, the owner copies that file to the same path on the
+backup holder's Mac (AirDrop or a USB drive, never email or a shared folder) and tells them the
+password in person the first time. The copy carries the owner's own environments too; the backup
+holder deletes those from it:
 
-**One exception, by design:** Secret Manager is Google, and so is the backup Shared Drive, so
-`BACKUP_ENCRYPTION_KEY` also needs a second copy outside Google and Cloudflare
-([monday-backup](workers/monday-backup.md)). The private appendix says where.
+```sh
+for env in production sandbox dev; do
+  security delete-generic-password -s svbc-monday-workers-env -a "$env" \
+    ~/Library/Keychains/svbc-monday-workers.keychain-db
+done
+```
 
-Forks: substitute your own secret store; what matters is one shared place, group-based access,
-and a second copy of the backup key outside the backup's own provider.
+That overwrites the backup holder's own keychain, so a backup holder with personal tokens of
+their own re-imports them afterwards (or keeps them in `.env` files). Record the date of the last
+copy in the private appendix.
+
+The IT keychain sits on Macs, outside Google and Cloudflare, so it is also the off-provider copy
+`BACKUP_ENCRYPTION_KEY` needs ([monday-backup](workers/monday-backup.md)): the backup Shared Drive
+is Google, and one account problem must not take the snapshots and their key together. Keep every
+old key as long as its snapshots are kept.
+
+Forks: substitute your own secret store; what matters is one shared place, a second holder, and
+the backup key kept away from the backup's own provider.
 
 ## Google Cloud: tools and AI agents
 
@@ -227,7 +234,7 @@ leaking it, or exposing credentials.
 
 1. Run `gcloud` yourself. Don't have an AI agent run it, or connect an agent to a Google Cloud MCP
    server, unless IT has agreed to it for a specific task.
-2. Never let an agent read, create or copy a Secret Manager value. Whatever it sees can stay in its
+2. Never let an agent read, create or copy a secret value. Whatever it sees can stay in its
    transcript.
 3. If an agent did query Google Cloud, delete its transcript, notes and memory of the results
    within 30 days, and at once when you disconnect it. Check that they are gone; don't assume the
@@ -244,33 +251,33 @@ data, and Drive and Maps appear to be covered by their own terms.
 
 ```sh
 cd funraise-sync
-npx wrangler secret list                  # production names (never values)
-npx wrangler secret list --env sandbox    # sandbox names
-npx wrangler secret put FUNRAISE_API_KEY  # prompts for the new value; takes effect on the next request
+pnpm exec wrangler secret list                  # production names (never values)
+pnpm exec wrangler secret list --env sandbox    # sandbox names
+pnpm exec wrangler secret put FUNRAISE_API_KEY  # prompts for the new value; takes effect on the next request
 ```
 
 **No `MONDAY_API_TOKEN` should be set on any Worker.** Several Workers' code still falls back to
 that secret when their `MONDAY_AUTH` binding is missing. The leftover copies from before the
 broker were deleted on 2026-11-19, along with an unused `FUNRAISE_WEBHOOK_SECRET` on production
-`report-digests`. If `npx wrangler secret list` ever shows `MONDAY_API_TOKEN` again:
+`report-digests`. If `pnpm exec wrangler secret list` ever shows `MONDAY_API_TOKEN` again:
 
-1. Confirm the deployed version has its `MONDAY_AUTH` binding (`npx wrangler deployments status`,
-   then `npx wrangler versions view <id>`).
-2. Delete the secret with `npx wrangler secret delete MONDAY_API_TOKEN [--env sandbox]`.
+1. Confirm the deployed version has its `MONDAY_AUTH` binding (`pnpm exec wrangler deployments status`,
+   then `pnpm exec wrangler versions view <id>`).
+2. Delete the secret with `pnpm exec wrangler secret delete MONDAY_API_TOKEN [--env sandbox]`.
 
 Secret listings can lag a minute or two after a change. Check the deployed version's bindings
 rather than trusting a single listing.
 
 To rotate a secret, change it at the issuer first if the issuer holds it. Then put the new value
-in Secret Manager as a new version (once it is [set up](#where-secret-values-live-secret-manager)), then copy it into the Worker. For URL secrets, also update the URL at the
+in the [IT keychain](#where-secret-values-live-the-it-keychain), then copy it into the Worker, then give the backup holder a fresh copy. For URL secrets, also update the URL at the
 sender. A secret change applies immediately and needs no deploy.
 
 ## Quick access checklist for a new IT person
 
-1. Secret Manager (once it is [set up](#where-secret-values-live-secret-manager)): added to the IT Google group, then `gcloud auth login` and
-   `gcloud secrets list` against the project named in the private appendix.
-2. Cloudflare: invited as a member of SVBC Account. Run `npx wrangler login`, then
-   `npx wrangler whoami`.
+1. IT keychain, if you are the owner or backup holder: a copy of it and its password from the
+   current owner ([above](#where-secret-values-live-the-it-keychain)), then `node scripts/keychain-env.mjs names --env it-production`.
+2. Cloudflare: invited as a member of SVBC Account. Run `pnpm exec wrangler login`, then
+   `pnpm exec wrangler whoami`.
 3. GitHub: a member of the `Silicon-Valley-Bicycle-Coalition` organization with write access to
    both repos.
 4. Monday: an admin seat for yourself and a personal API token in your `.env.production` and

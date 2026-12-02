@@ -11,6 +11,16 @@ describe('validateConfig', () => {
     expect(() => validateConfig(sandbox)).not.toThrow();
   });
 
+  it('accepts a donationForm with only a name, and rejects a token in config', () => {
+    const c = base();
+    c.donationForm = { name: 'enter-a-gift' };
+    expect(() => validateConfig(c)).not.toThrow();
+    c.donationForm = { name: 'enter-a-gift', token: 'f'.repeat(32) };
+    expect(() => validateConfig(c)).toThrow(/DONATION_FORM_TOKEN/);
+    c.donationForm = { name: 'Enter a gift' };
+    expect(() => validateConfig(c)).toThrow(/donationForm.name/);
+  });
+
   it('rejects a missing accountId', () => {
     const c = base();
     delete c.accountId;
@@ -55,11 +65,46 @@ describe('validateConfig', () => {
     noScript.domains.customDomains['member.bikesiliconvalley.org'] = '';
     expect(() => validateConfig(noScript)).toThrow(/member.bikesiliconvalley.org/);
     const noReason = base();
-    noReason.domains.pending['nearby.sandbox.bikesiliconvalley.org'].reason = '';
+    noReason.domains.pending['new.sandbox.bikesiliconvalley.org'] = { script: 'svbc-new-sandbox', reason: '' };
     expect(() => validateConfig(noReason)).toThrow(/reason/);
     const both = base();
     both.domains.pending['member.bikesiliconvalley.org'] = { script: 'svbc-member-portal', reason: 'x' };
     expect(() => validateConfig(both)).toThrow(/both customDomains and pending/);
+  });
+
+  it('rejects a mailchimp block with a bad basis, limit, percent or send limit', () => {
+    const basis = base();
+    basis.mailchimp.basis = 'cleaned';
+    expect(() => validateConfig(basis)).toThrow(/mailchimp.basis/);
+    const limit = base();
+    limit.mailchimp.limit = 0;
+    expect(() => validateConfig(limit)).toThrow(/mailchimp.limit/);
+    const percent = base();
+    percent.mailchimp.warnPercent = 120;
+    expect(() => validateConfig(percent)).toThrow(/mailchimp.warnPercent/);
+    const sends = base();
+    sends.mailchimp.monthlySendLimit = -1;
+    expect(() => validateConfig(sends)).toThrow(/monthlySendLimit/);
+    const plan = base();
+    plan.mailchimp.plan = '';
+    expect(() => validateConfig(plan)).toThrow(/mailchimp.plan/);
+  });
+
+  it('requires mailchimp.notify to hold Slack user ids, not names or emails', () => {
+    for (const notify of [undefined, 'U067Q6LT8AW', ['deanna'], ['@deanna'], ['a@b.org']]) {
+      const c = base();
+      c.mailchimp.notify = notify;
+      expect(() => validateConfig(c)).toThrow(/mailchimp.notify/);
+    }
+    const none = base();
+    none.mailchimp.notify = [];
+    expect(() => validateConfig(none)).not.toThrow();
+  });
+
+  it('accepts a send limit for the current plans', () => {
+    const c = base();
+    Object.assign(c.mailchimp, { basis: 'contacts', limit: 25000, monthlySendLimit: 300000 });
+    expect(() => validateConfig(c)).not.toThrow();
   });
 
   it('a config without domains is valid (the sandbox has none)', () => {

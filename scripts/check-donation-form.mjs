@@ -2,7 +2,7 @@
 // Checks that the staff "Enter a gift" form on the Donations board still shows only the questions
 // it should and still requires a monday login. Read-only: one `form` query per token.
 //
-//   MONDAY_API_TOKEN=... node scripts/check-donation-form.mjs --form 567223ac739c23567e56e9057d81dbf5
+//   MONDAY_API_TOKEN=... node scripts/check-donation-form.mjs --form <form token>
 //   MONDAY_API_TOKEN=... node scripts/check-donation-form.mjs --form <production> --form <sandbox>
 //
 // The form token is the string after /forms/ in the form's share link. Run it after adding or

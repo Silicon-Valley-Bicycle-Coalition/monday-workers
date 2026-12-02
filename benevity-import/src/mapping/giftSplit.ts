@@ -1,6 +1,7 @@
 import type { ParsedRow } from '../parse/report';
 import type { BenevityImportConfig } from '../types';
 import { fiscalYearEnding } from './fiscalYear';
+import { spreadsheetSafe } from '../util/spreadsheetSafe';
 
 export interface GiftContext {
   row: ParsedRow;
@@ -47,7 +48,7 @@ export function splitRowIntoGifts(ctx: GiftContext, config: BenevityImportConfig
   if (row.totalDonationToBeAcknowledged > 0) {
     gifts.push({
       transactionId: row.transactionId,
-      itemName: `${donorLabel} - Donation ${row.donationDate} (Benevity)`,
+      itemName: spreadsheetSafe(`${donorLabel} - Donation ${row.donationDate} (Benevity)`),
       columnValues: {
         ...baseColumns(row.totalDonationToBeAcknowledged, row.transactionId),
         [cols.giftType]: 'Donation',
@@ -58,7 +59,7 @@ export function splitRowIntoGifts(ctx: GiftContext, config: BenevityImportConfig
   if (row.matchAmount > 0) {
     gifts.push({
       transactionId: `${row.transactionId}-match`,
-      itemName: `${row.company} - Employer Matching ${donorLabel} ${row.donationDate}`,
+      itemName: spreadsheetSafe(`${row.company} - Employer Matching ${donorLabel} ${row.donationDate}`),
       columnValues: {
         ...baseColumns(row.matchAmount, `${row.transactionId}-match`),
         [cols.giftType]: 'Matching Donation',

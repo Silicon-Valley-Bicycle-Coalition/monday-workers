@@ -75,7 +75,9 @@ subscriptions are dropped, since nobody reads that mailbox.
   monitoring").
 * **Operator route**: `POST /digests/run?key=<key>[&date=YYYY-MM-DD]` with
   `Authorization: Bearer <DIGESTS_SECRET>` sends one digest now, even an empty one. `date` sets
-  the digest's date windows, not the data.
+  the digest's date windows, not the data. Each digest can be sent this way once per 10 minutes; a repeat gets a 429
+  with `Retry-After` (the marker is `report-digests:cooldown:<key>` in `FLAGS`, and expires on its
+  own). An `off` dry run doesn't count.
 
 ```sh
 curl -X POST -H "Authorization: Bearer $DIGESTS_SECRET" \
@@ -145,7 +147,7 @@ throws a config error naming both. Local `wrangler dev` has no broker to call, s
 
 ## Sandbox environment
 
-`npm run deploy:sandbox` deploys `svbc-report-digests-sandbox` against the `(sandbox v4)` boards.
+`pnpm run deploy:sandbox` deploys `svbc-report-digests-sandbox` against the `(sandbox v4)` boards.
 The `EMAIL` binding may only deliver to `sandbox@bikesiliconvalley.org` (Cloudflare enforces it),
 and `src/email/sandboxBinding.ts` rewrites every recipient to that address, noting the original.
 `config/split.test.ts` keeps the two environments apart.
@@ -164,7 +166,7 @@ so the mailbox accepts mail now. A digest from the deployed Worker hasn't been r
 3. Confirm the production broker's Read-only app is consented (`MONDAY_AUTH`), and
    `wrangler secret put DIGESTS_SECRET`, then
    `node scripts/flags.mjs report-digests writes on --env production` (repo root), then
-   `npm run deploy`.
+   `pnpm run deploy`.
 4. Check one digest with the operator route, e.g. `key=fiscal-year-by-size`.
 5. Delete the Salesforce report subscriptions (three owned by `SVBC Integration`, three by
    Clarrissa, one by Violeta Palatto). No user is frozen at cutover, so they keep mailing
@@ -173,7 +175,7 @@ so the mailbox accepts mail now. A digest from the deployed Worker hasn't been r
 ## Commands
 
 ```sh
-npm test            # vitest, no network
-npm run typecheck
-npm run dev:sandbox # local; --env-file with MONDAY_API_TOKEN and DIGESTS_SECRET, then POST /digests/run
+pnpm test            # vitest, no network
+pnpm run typecheck
+pnpm run dev:sandbox # local; --env-file with MONDAY_API_TOKEN and DIGESTS_SECRET, then POST /digests/run
 ```

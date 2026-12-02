@@ -1,7 +1,7 @@
 import { SUPPORTED_LOCALES, LOCALE_NATIVE_LABELS, type Locale } from './i18n/locales';
 import { t, type TranslationKey } from './i18n/t';
 import { CODE_LENGTH } from './crypto/code';
-import { LOGO_SVG_ASSET, PORTAL_CSS_ASSET } from './assets/static';
+import { LOGO_SVG_ASSET, PAGE_JS_ASSET, PORTAL_CSS_ASSET } from './assets/static';
 
 // Brand chrome constants — same values as config/svbc.json's taxLetter.orgLegalName /
 // officeAddress / mailingAddress / ein, duplicated here (rather than threaded through every
@@ -79,7 +79,7 @@ function siteFooter(locale: Locale, languagePicker: boolean): string {
           languagePicker
             ? `<form class="site-footer-lang" action="/lang" method="get" aria-label="${escapeHtml(t(locale, 'languagePicker.label'))}">
           <input type="hidden" name="to" value="" />
-          <select name="code" onchange="this.form.to.value = location.pathname + location.search; this.form.submit()">${options}</select>
+          <select name="code">${options}</select>
         </form>`
             : ''
         }
@@ -110,6 +110,7 @@ export function page(
     <link rel="icon" href="/favicon.png" type="image/png" />
     <title>${escapeHtml(title)}</title>
     <link rel="stylesheet" href="${PORTAL_CSS_ASSET.path}" />
+    <script src="${PAGE_JS_ASSET.path}" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">${escapeHtml(t(locale, 'a11y.skipToContent'))}</a>
@@ -199,23 +200,20 @@ export const CONFIRM_LOGIN_SCRIPT = `(function () {
   }
 })();`;
 
-// token is null for a fragment link (CONFIRM_LOGIN_SCRIPT fills it in), or the token from a
-// legacy ?token= link, sent before issue GL#61, which renders as before with no script.
-export function confirmLoginView(token: string | null, lang: Locale | null, locale: Locale, next: string | null = null): string {
+// CONFIRM_LOGIN_SCRIPT fills the token in from the URL fragment.
+export function confirmLoginView(lang: Locale | null, locale: Locale, next: string | null = null): string {
   const langField = lang === null ? '' : `\n      <input type="hidden" name="lang" value="${escapeHtml(lang)}" />`;
   const nextField = next === null ? '' : `\n      <input type="hidden" name="next" value="${escapeHtml(next)}" />`;
-  const form = `
+  // Without JS the form posts an empty token, which the POST answers with the invalid-link page.
+  return `
+    <div id="confirm-login">
     <h1>${escapeHtml(t(locale, 'confirmLogin.heading'))}</h1>
     <p>${escapeHtml(t(locale, 'confirmLogin.body'))}</p>
     <form action="/auth/callback" method="post">
-      <input type="hidden" name="token" value="${escapeHtml(token ?? '')}"${token === null ? ' id="confirm-token"' : ''} />${langField}${nextField}
+      <input type="hidden" name="token" value="" id="confirm-token" />${langField}${nextField}
       <button type="submit">${escapeHtml(t(locale, 'confirmLogin.submit'))}</button>
     </form>
-  `;
-  if (token !== null) return form;
-  // Without JS the form posts an empty token, which the POST answers with the invalid-link page.
-  return `
-    <div id="confirm-login">${form}</div>
+    </div>
     <div id="confirm-invalid" hidden>${errorView('error.invalidLink', locale)}</div>
     <script>${CONFIRM_LOGIN_SCRIPT}</script>
   `;

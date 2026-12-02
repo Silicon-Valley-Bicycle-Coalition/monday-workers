@@ -18,7 +18,7 @@
       "mailchimpCampaigns": "REPLACE_WITH_COLUMN_ID",
       "doNotSolicit": "boolean_mm8nf0wq",
       "dnsReasonStatus": "color_mm8qfbce",
-      "nearby": null,
+      "nearby": "dropdown_mm9nd3e3",
       "hasActiveRecurringGift": "boolean_mm8nmjs9",
       "lastGiftAmount": "numeric_mm8pd89h"
     },
@@ -37,7 +37,7 @@
         "totalGiven": "numeric_mm8nr5f7",
         "doNotSolicit": "boolean_mm8n4c91",
         "dnsReasonStatus": "color_mm8qpapt",
-        "nearby": null,
+        "nearby": "dropdown_mm9nvepw",
         "hasActiveRecurringGift": "boolean_mm8nmrf",
         "lastGiftAmount": "numeric_mm8phqpn"
       }
@@ -55,6 +55,7 @@
       "membershipTier": "MTIER",
       "membershipStatus": "MSTATUS",
       "address": "ADDRESS",
+      "city": "MMERGE25",
       "totalGiven": "TOTALGIVE",
       "lastGiftAmount": "LASTGIFT"
     },
@@ -150,7 +151,8 @@
       "doNotSolicit": "boolean_mm8nf0wq",
       "lastGiftAmount": "numeric_mm8pd89h",
       "firstName": "text_mm8scaqj",
-      "memberEmailsOff": "boolean_mm9ky1vc"
+      "memberEmailsOff": "boolean_mm9ky1vc",
+      "emailConsent": "color_mm8ntb35"
     },
     "plan": {
       "labels": {
@@ -158,13 +160,21 @@
         "welcome3Weeks": "Welcome: 3 weeks",
         "renewal3Weeks": "Renewal: 3 weeks before",
         "renewal1Week": "Renewal: 1 week before",
-        "renewalDayOf": "Renewal: day of"
+        "renewalDayOf": "Renewal: day of",
+        "lapsed": "Lapsed: 1 week after"
       },
       "activeStatusValue": "Active",
       "lifetimeTierValue": "Lifetime",
       "newMemberTypeValue": "New",
       "catchUpDays": 2,
-      "renewalMonthsEarly": 1
+      "renewalMonthsEarly": 1,
+      "renewalMinGapDays": 3,
+      "welcomeMaxDaysLate": 60,
+      "catchUpFrom": "2026-11-01",
+      "lapsedStatusValue": "Lapsed",
+      "lapsedDaysAfter": 7,
+      "lapsedMaxDaysAfter": 60,
+      "undeliverableConsentValue": "Cleaned"
     },
     "email": {
       "from": "membership@bikesiliconvalley.org",
@@ -173,7 +183,8 @@
       "unsubscribeBaseUrl": "https://email.bikesiliconvalley.org",
       "sandboxSink": null
     },
-    "timelineActivityId": "8a429b81-1416-4211-b8fc-d23e0ce87752",
+    "timelineActivityId": "daf5d009-326a-4abd-be29-eaeec741430c",
+    "copySourceUrl": "https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/blob/main/mailchimp-sync/src/stewardship/copy",
     "maxSendsPerRun": 100
   },
   "employerAnswers": {

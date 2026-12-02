@@ -23,12 +23,12 @@ See `monday-workers/README.md` for why this deliberately isn't a Cloudflare Work
 ## Usage
 
 ```sh
-MONDAY_API_TOKEN=... npm run cli -- --board <boardId> --mode zip --zips 95113,95110
+MONDAY_API_TOKEN=... pnpm run cli -- --board <boardId> --mode zip --zips 95113,95110
 
-MONDAY_API_TOKEN=... npm run cli -- --board <boardId> --mode radius \
+MONDAY_API_TOKEN=... pnpm run cli -- --board <boardId> --mode radius \
   --lat 37.3297 --lng -121.9027 --radius-miles 2
 
-MONDAY_API_TOKEN=... npm run cli -- --board <boardId> --mode corridor \
+MONDAY_API_TOKEN=... pnpm run cli -- --board <boardId> --mode corridor \
   --geojson route.geojson --buffer-miles 1
 ```
 
@@ -63,10 +63,10 @@ geometry is used) — whatever shape either source hands back.
 ## Development
 
 ```sh
-npm install
-npm test        # vitest — the geometry logic (src/geometry.ts) and flag parsing
+pnpm install
+pnpm test        # vitest — the geometry logic (src/geometry.ts) and flag parsing
                  # (src/args.ts) are unit-tested, no Monday API or network needed
-npm run typecheck
+pnpm run typecheck
 ```
 
 `src/monday.ts` (the Monday-fetching half) only has stubbed-`fetch` tests for its column

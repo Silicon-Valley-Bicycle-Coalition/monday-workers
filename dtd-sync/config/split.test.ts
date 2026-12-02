@@ -82,9 +82,14 @@ describe('wrangler.jsonc env.sandbox', () => {
     expect(wrangler.vars).toBeUndefined();
   });
 
-  it('locks the sandbox EMAIL binding to exactly the sink, and does not restrict production', () => {
+  it('locks the sandbox EMAIL binding to exactly the sink', () => {
     expect(sandboxEnv.send_email).toEqual([{ name: 'EMAIL', allowed_destination_addresses: [SINK] }]);
-    expect(wrangler.send_email).toEqual([{ name: 'EMAIL' }]);
+  });
+
+  // Production may send only while outreach is on: the binding can write to any address.
+  it('binds EMAIL in production only when outreach is on', () => {
+    if (production.outreach === null) expect(wrangler.send_email).toBeUndefined();
+    else expect(wrangler.send_email).toEqual([{ name: 'EMAIL' }]);
   });
 
   it('binds FLAGS to a different KV namespace than production', () => {

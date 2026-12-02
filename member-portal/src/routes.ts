@@ -23,6 +23,8 @@ import { verifyLogin } from './auth/verifyLogin';
 import { verifyCode } from './auth/verifyCode';
 import type { CodeFailureStore } from './db/codeFailures';
 import { clientIpKey } from './clientIp';
+import type { MemberEmailsBinding } from './emailSettings/memberEmails';
+import { mountEmailSettings } from './emailSettings/routes';
 import { CODE_LENGTH } from './crypto/code';
 import type { VerifiedEmailStore } from './db/verifiedEmails';
 import { CONFIRM_LOGIN_SCRIPT, ORG_DONATE_URL, checkEmailView, confirmLoginView, errorView, loginFormView, page, unavailableView } from './views';
@@ -38,6 +40,7 @@ import { isTestOrgWorkEmail } from './testAccounts/testOrgs';
 import { discardingChangeQueue, discardingChangeStore, isTestSession } from './testAccounts/testAccountClient';
 import { sha256Base64, sha256Hex } from './crypto/hash';
 import { secretsMatch } from './crypto/secretsMatch';
+import { isPlausibleEmail } from './email/plausibleEmail';
 import {
   changeRequestsEnabled,
   employerAnswerEnabled,
@@ -75,7 +78,7 @@ import { t } from './i18n/t';
 import { decodeFavicon } from './assets/favicon';
 import { IMMUTABLE_CACHE_CONTROL, staticAssetFor } from './assets/static';
 import { decodeEmailLogoPng } from './assets/emailLogo';
-import { DEFAULT_CSP, securityHeaders } from './securityHeaders';
+import { scriptHashCsp, securityHeaders } from './securityHeaders';
 import { errorText } from './logSafe';
 import { logSkip } from './flags';
 import { stampedQueue, type BatchSkipContext } from './writeSwitch';
@@ -104,6 +107,10 @@ export interface AppDeps {
   // Set only by the sandbox and local entrypoints, never production's; `monday` must then be
   // wrapped in withTestAccounts so the session's test ids resolve.
   testAccounts?: boolean;
+  // mailchimp-sync's MemberEmails entrypoint (Env.MEMBER_EMAILS): the Member Emails Off setting
+  // and the check of an email link's token (src/emailSettings/). Absent, /email-settings is a 404
+  // and the member-emails switch isn't shown.
+  memberEmails?: MemberEmailsBinding;
 }
 
 // __Host- makes the browser reject any copy that isn't Secure, Path=/ and Domain-less, so a sibling
@@ -114,28 +121,27 @@ const SESSION_COOKIE = '__Host-session';
 export const LOGIN_REQUEST_COOKIE = '__Host-login-request';
 export const WEBHOOK_SECRET_HEADER = 'X-Webhook-Secret';
 
-// Conservative email plausibility check: rejects whitespace, quotes, and backslashes (the
-// characters that would let a value break out of a GraphQL string literal), and requires an
-// "@" plus at least one "." in the domain part. This is intentionally not full RFC 5322
-// validation — it only needs to be strict enough to keep attacker input inert downstream.
-const EMAIL_PATTERN = /^[^\s@"'\\]+@[^\s@"'\\]+\.[^\s@"'\\]+$/;
-const MAX_EMAIL_LENGTH = 254; // RFC 5321 max mailbox length
-
-function isPlausibleEmail(email: string): boolean {
-  return email.length > 0 && email.length <= MAX_EMAIL_LENGTH && EMAIL_PATTERN.test(email);
-}
-
 // Donor PII must never be servable from browser cache/bfcache/history after logout on a
 // shared machine — the server-side session deletion in POST /logout doesn't evict a
 // previously cached rendering of a page. Every authenticated, PII-bearing route sets this.
 const NO_STORE = 'private, no-store, max-age=0';
 
-// Shared by every authenticated route: resolves the session cookie to the donor item ids it
-// grants access to (and the address it signed in with), or null if there is no valid session.
-async function getSessionInfo(c: Context, deps: AppDeps): Promise<SessionInfo | null> {
+// The session the cookie names, whatever its scope, or null. Only the email-settings routes
+// (src/emailSettings/routes.ts) and getSessionInfo below read it: an 'email' session, opened by an
+// email's unsubscribe link, is good for those routes alone.
+export async function getEmailSession(c: Context, deps: AppDeps): Promise<SessionInfo | null> {
   const sessionToken = getCookie(c, SESSION_COOKIE);
   if (!sessionToken) return null;
   return deps.sessionStore.getSession(await sha256Hex(sessionToken), deps.now().toISOString());
+}
+
+// Shared by every authenticated route: resolves the session cookie to the donor item ids it
+// grants access to (and the address it signed in with), or null if there is no valid session.
+// An 'email'-scope session counts as none, so every route built on this (or getSessionDonorIds)
+// treats it as signed out, including routes added later.
+async function getSessionInfo(c: Context, deps: AppDeps): Promise<SessionInfo | null> {
+  const session = await getEmailSession(c, deps);
+  return session === null || session.scope !== 'full' ? null : session;
 }
 
 // The donor ids alone, for routes that don't need the address. Callers redirect to / (login) on null.
@@ -150,13 +156,13 @@ const noPeople = (donorItemIds: string[]): boolean => donorItemIds.length === 0;
 
 // Signs the browser in (link or code alike) and drops the request cookie: once either half of a
 // sign-in request has been used, the row it pointed at is claimed and the cookie unlocks nothing.
-function setSessionCookie(c: Context, sessionToken: string, deps: AppDeps): void {
+export function setSessionCookie(c: Context, sessionToken: string, deps: AppDeps, ttlHours: number = deps.config.auth.sessionTtlHours): void {
   setCookie(c, SESSION_COOKIE, sessionToken, {
     httpOnly: true,
     secure: true,
     sameSite: 'Lax',
     path: '/',
-    maxAge: deps.config.auth.sessionTtlHours * 3600,
+    maxAge: ttlHours * 3600,
   });
   deleteCookie(c, LOGIN_REQUEST_COOKIE, { secure: true, path: '/' });
 }
@@ -523,12 +529,14 @@ export function createApp(deps: AppDeps) {
 
     let sessionToken: string | null;
     try {
-      sessionToken = await verifyCode(requestId, code, {
+      sessionToken = await verifyCode(requestId, code, ip, {
         tokenStore: deps.tokenStore,
         sessionStore: deps.sessionStore,
         verifiedEmailStore: deps.verifiedEmailStore,
         codeFailureStore: deps.codeFailureStore,
+        codeFailuresPerClientDaily: deps.config.rateLimit.codeFailuresPerClientDaily,
         codeFailuresPerAddressDaily: deps.config.rateLimit.codeFailuresPerAddressDaily,
+        codeFailuresGlobalHourlyAlert: deps.config.rateLimit.codeFailuresGlobalHourlyAlert,
         sessionTtlHours: deps.config.auth.sessionTtlHours,
         now: deps.now,
       });
@@ -550,17 +558,12 @@ export function createApp(deps: AppDeps) {
   //
   // The token arrives in the URL fragment (issue GL#61: in the query string it reached Workers
   // Logs, and a letter link lives up to 168 hours), so the server never sees it here; the page's
-  // script copies it into the form. A ?token= link is one sent before that change and still
-  // renders as before. Drop that branch once every such link has expired: letterLinkTtlHours
-  // after the GL#61 deploy.
+  // script copies it into the form. A ?token= in the query string is ignored: the last link sent
+  // that way expired around 2026-11-04.
   app.get('/auth/callback', async (c) => {
     const langParam = c.req.query('lang');
     const lang = langParam !== undefined && isLocale(langParam) ? langParam : null;
     const locale = lang ?? detectLocale(c);
-    const legacyToken = c.req.query('token');
-    if (legacyToken === '') {
-      return c.html(page(t(locale, 'title.error') + ' — ' + t(locale, 'site.title'), errorView('error.invalidLink', locale), locale));
-    }
 
     c.header('Cache-Control', NO_STORE);
     c.header('X-Robots-Tag', 'noindex');
@@ -570,12 +573,12 @@ export function createApp(deps: AppDeps) {
     // CSRF check requires (older Safari sends no Sec-Fetch-Site to fall back on).
     c.header('Referrer-Policy', 'same-origin');
     // The page holds a live token in its DOM, so the one script that may run on it is ours.
-    c.header('Content-Security-Policy', `${DEFAULT_CSP}; script-src '${await confirmLoginScriptHash()}'`);
-    // No footer language picker here: its `to` is pathname + search, which would copy a legacy
-    // link's ?token= into the /lang redirect URL (and this page's CSP blocks its inline handler
-    // anyway). The page already renders in the link's own `lang`.
+    c.header('Content-Security-Policy', scriptHashCsp(await confirmLoginScriptHash()));
+    // No footer language picker here: this page's CSP blocks its inline handler, and switching
+    // language would reload the page without the fragment's token. The page already renders in the
+    // link's own `lang`.
     return c.html(
-      page(t(locale, 'title.confirmLogin') + ' — ' + t(locale, 'site.title'), confirmLoginView(legacyToken ?? null, lang, locale, portalReturnPath(c.req.query('next'))), locale, {
+      page(t(locale, 'title.confirmLogin') + ' — ' + t(locale, 'site.title'), confirmLoginView(lang, locale, portalReturnPath(c.req.query('next'))), locale, {
         languagePicker: false,
       })
     );
@@ -645,7 +648,7 @@ export function createApp(deps: AppDeps) {
     // A work-only session has only the organizations, which Benefits shows.
     if (active !== 'benefits' && noPeople(session.donorItemIds)) return c.redirect(`/${locale}/portal`);
     const render = prepare(session, locale);
-    const home = await loadHomeData(session.donorItemIds, deps, locale, session.orgGrants);
+    const home = await loadHomeData(session.donorItemIds, deps, locale, session.orgGrants, session.emailHash);
     c.header('Cache-Control', NO_STORE);
     // A tab its feature config hides (Events, Volunteering) falls back to Benefits.
     if (active !== 'benefits' && !home.tabs.some((tab) => tab.key === active)) return c.redirect(`/${locale}/portal`);
@@ -1144,6 +1147,11 @@ export function createApp(deps: AppDeps) {
     return c.html(page(t(locale, 'title.verify') + ' — ' + t(locale, 'site.title'), verifyView(buildCardData(donor), locale), locale));
   });
 
+  mountEmailSettings(app, deps, {
+    getEmailSession, setSessionCookie, signInRedirect, resolvePathLocale, changeSinks,
+    sessionToken: (c) => getCookie(c, SESSION_COOKIE),
+  });
+
   app.post('/logout', async (c) => {
     const sessionToken = getCookie(c, SESSION_COOKIE);
     if (sessionToken) {
@@ -1183,7 +1191,7 @@ export function createApp(deps: AppDeps) {
 
     let event;
     try {
-      event = validateLetterWebhookBody(body);
+      event = validateLetterWebhookBody(body, deps.config.monday.donorsBoardId);
     } catch (err) {
       const errMsg = errorText(err);
       console.error(`member-portal webhook: rejected letter-send delivery: ${errMsg}`);

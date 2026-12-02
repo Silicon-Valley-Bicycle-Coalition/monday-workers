@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createUnsubscribeApp, unsubscribeToken, unsubscribeUrl, verifyUnsubscribeToken } from './unsubscribe';
+import { createUnsubscribeApp, emailSettingsUrl, unsubscribeToken, unsubscribeUrl, verifyUnsubscribeToken } from './unsubscribe';
 import type { WriteMode } from '../flags';
 
 const SECRET = 'test-secret';
@@ -47,18 +47,23 @@ describe('unsubscribe tokens', () => {
   it('builds the URL, with or without a trailing slash on the base', () => {
     expect(unsubscribeUrl('https://email.example.org', '1.abc')).toBe('https://email.example.org/stewardship/unsubscribe?t=1.abc');
     expect(unsubscribeUrl('https://email.example.org/', '1.abc')).toBe('https://email.example.org/stewardship/unsubscribe?t=1.abc');
+    expect(unsubscribeUrl('https://email.example.org', '1.abc', 'renewalDayOf')).toBe('https://email.example.org/stewardship/unsubscribe?t=1.abc&e=renewal-day-of');
   });
 });
 
-function app(overrides: { secret?: string | undefined; mode?: WriteMode; write?: () => Promise<void> } = {}) {
+function app(overrides: { secret?: string | undefined; mode?: WriteMode; write?: () => Promise<void>; record?: () => Promise<void> } = {}) {
   const setMemberEmailsOff = vi.fn(overrides.write ?? (async () => undefined));
+  const recordUnsubscribe = vi.fn(overrides.record ?? (async () => undefined));
+  const markApplied = vi.fn(async () => undefined);
   const deps = {
     secret: 'secret' in overrides ? overrides.secret : SECRET,
     setMemberEmailsOff,
+    recordUnsubscribe,
+    markApplied,
     writeMode: async () => overrides.mode ?? 'on',
     environment: 'sandbox',
   };
-  return { app: createUnsubscribeApp(deps), setMemberEmailsOff };
+  return { app: createUnsubscribeApp(deps), setMemberEmailsOff, recordUnsubscribe, markApplied };
 }
 
 const url = (token: string) => `https://email.example.org${PATH}?t=${encodeURIComponent(token)}`;
@@ -150,29 +155,55 @@ describe('POST /stewardship/unsubscribe', () => {
     expect(setMemberEmailsOff).not.toHaveBeenCalled();
   });
 
-  it('returns 503 and asks to try again when the Monday write fails', async () => {
+  it('saves the opt-out first and still answers unsubscribed when the Monday write fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { app: a, setMemberEmailsOff, recordUnsubscribe, markApplied } = app({ write: async () => { throw new Error('monday down'); } });
+    const res = await a.request(oneClick(await unsubscribeToken(SECRET, '42')));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain(SUCCESS);
+    expect(recordUnsubscribe).toHaveBeenCalledWith('42', null, 'link');
+    expect(setMemberEmailsOff).toHaveBeenCalledTimes(1);
+    // Left unapplied: the daily run ticks the box.
+    expect(markApplied).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('returns 503 and asks to try again only when nothing could be saved', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { app: a, setMemberEmailsOff } = app({ write: async () => { throw new Error('monday down'); } });
+    const { app: a, setMemberEmailsOff } = app({ record: async () => { throw new Error('d1 down'); } });
     const res = await a.request(oneClick(await unsubscribeToken(SECRET, '42')));
     expect(res.status).toBe(503);
     expect(await res.text()).toContain('Something went wrong. Please try again in a few minutes.');
-    expect(setMemberEmailsOff).toHaveBeenCalledTimes(1);
+    expect(setMemberEmailsOff).not.toHaveBeenCalled();
     expect(error).toHaveBeenCalled();
   });
 
-  it.each(['on', 'off'] as const)('writes under %s (an opt-out is never dropped)', async (mode) => {
-    const { app: a, setMemberEmailsOff } = app({ mode });
+  it.each(['on', 'off'] as const)('writes under %s (an opt-out is never dropped) and marks it applied', async (mode) => {
+    const { app: a, setMemberEmailsOff, markApplied } = app({ mode });
     const res = await a.request(oneClick(await unsubscribeToken(SECRET, '42')));
     expect(res.status).toBe(200);
     expect(setMemberEmailsOff).toHaveBeenCalledTimes(1);
+    expect(markApplied).toHaveBeenCalledWith('42');
   });
 
-  it.each(['hold', 'unknown'] as const)('returns 503 under %s without writing', async (mode) => {
-    const { app: a, setMemberEmailsOff } = app({ mode });
+  it.each(['hold', 'unknown'] as const)('saves the opt-out under %s and leaves Monday to the daily run', async (mode) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { app: a, setMemberEmailsOff, recordUnsubscribe } = app({ mode });
     const res = await a.request(oneClick(await unsubscribeToken(SECRET, '42')));
-    expect(res.status).toBe(503);
-    expect(await res.text()).toContain('Please try again in a few minutes.');
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain(SUCCESS);
+    expect(recordUnsubscribe).toHaveBeenCalledTimes(1);
     expect(setMemberEmailsOff).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('records which email the link came from, ignoring an unknown one', async () => {
+    const { app: a, recordUnsubscribe } = app();
+    const token = await unsubscribeToken(SECRET, '42');
+    await a.request(new Request(unsubscribeUrl('https://email.example.org', token, 'renewal1Week'), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' }));
+    expect(recordUnsubscribe).toHaveBeenLastCalledWith('42', 'renewal1Week', 'link');
+    await a.request(new Request(`${url(token)}&e=bogus`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' }));
+    expect(recordUnsubscribe).toHaveBeenLastCalledWith('42', null, 'link');
   });
 });
 
@@ -210,5 +241,12 @@ describe('logging', () => {
       expect(line).not.toContain('forged');
     }
     expect(lines.some((l) => l.includes('"itemId":"42"') && l.includes('"outcome":"unsubscribed"'))).toBe(true);
+  });
+});
+
+describe('emailSettingsUrl', () => {
+  it("is the portal's email-settings page with the token, and the email's slug when known", () => {
+    expect(emailSettingsUrl('https://member.bikesiliconvalley.org/', '5.abc', 'renewalDayOf')).toBe('https://member.bikesiliconvalley.org/email-settings?lang=en&t=5.abc&e=renewal-day-of');
+    expect(emailSettingsUrl('https://member.bikesiliconvalley.org', '5.abc')).toBe('https://member.bikesiliconvalley.org/email-settings?lang=en&t=5.abc');
   });
 });

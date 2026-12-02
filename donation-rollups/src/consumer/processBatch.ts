@@ -29,6 +29,7 @@ import { formatCents } from '../money';
 import { buildSponsorshipsMarkdown } from '../projections/sponsorships';
 import { registrationQualifies } from '../membership/volunteer';
 import { employerNameFor } from '../affiliations/employer';
+import { errorText } from '../logSafe';
 
 export interface QueueMessageLike<T> {
   body: T;
@@ -145,7 +146,7 @@ async function runBatch(
         message.retry({ delaySeconds: OWNER_BUSY_RETRY_SECONDS });
         continue;
       }
-      const errMsg = err instanceof Error ? err.message : String(err);
+      const errMsg = errorText(err);
       console.error(`donation-rollups consumer: failed to process donation "${donationItemId}": ${errMsg}`);
       // This write is itself a D1 query. During a D1 outage it throws too — and until fix 4 that
       // escaped the loop, retried the whole batch immediately, and three fast retries later
@@ -153,7 +154,7 @@ async function runBatch(
       try {
         await deps.pendingStore.updateStatus(donationItemId, 'failed', { error: errMsg });
       } catch (statusErr) {
-        console.error(`donation-rollups consumer: could not record failed status for donation "${donationItemId}": ${statusErr instanceof Error ? statusErr.message : String(statusErr)}`);
+        console.error(`donation-rollups consumer: could not record failed status for donation "${donationItemId}": ${errorText(statusErr)}`);
       }
       // The classification is unchanged; every delay is the shared retryDelaySeconds (1 minute
       // doubling to an hour, across wrangler.jsonc's max_retries of 100), raised to a hint.
@@ -361,6 +362,13 @@ async function processRegistration(message: RecomputeQueueMessage, deps: Process
   const owners: { ownerItemId: string; ownerBoardId: string }[] = [];
 
   const reg = await mondayClient.getRegistration(registrationItemId, board);
+  // items(ids:) reads an item on any board, so the webhook's boardId only chose the config. An item
+  // that is really elsewhere (a forged or misrouted event) must not be read with this board's
+  // columns or move anyone's counts.
+  // Fails closed: a record that doesn't say its board is refused too.
+  if (reg !== null && reg.boardId !== boardId) {
+    throw new NonRetryableError(`registration "${registrationItemId}" is on board ${reg.boardId ?? 'unknown'}, not ${boardId}`);
+  }
   if (reg !== null && reg.state === 'archived') {
     // An archived item reads its board relations back empty (the archived-gift trap, issue GL#26),
     // so a re-read would wrongly unlink the attendee: keep the stored row as it was, recompute nobody.
@@ -418,6 +426,10 @@ async function processAffiliation(message: RecomputeQueueMessage, deps: ProcessB
   let owner: { ownerItemId: string; ownerBoard: string } | undefined;
   if (affiliations && sync) {
     const summary = await mondayClient.getAffiliationSummary(affiliationItemId, affiliations.columns.personLink);
+    // Same as registrations: the item must really be on the Affiliations board.
+    if (summary !== null && summary.boardId !== String(affiliations.boardId)) {
+      throw new NonRetryableError(`affiliation "${affiliationItemId}" is on board ${summary.boardId ?? 'unknown'}, not ${affiliations.boardId}`);
+    }
     const deleted = summary === null || summary.state === 'deleted';
     let person: { itemId: string; boardId: string } | null = null;
     if (summary?.personItemId && summary.personBoardId) {
@@ -503,7 +515,7 @@ async function recomputeOwner(
     try {
       await deps.recomputesStore.releaseLease(ownerItemId, holder);
     } catch (err) {
-      console.warn(`donation-rollups consumer: could not release the lease on owner ${ownerItemId} (it expires on its own): ${err instanceof Error ? err.message : String(err)}`);
+      console.warn(`donation-rollups consumer: could not release the lease on owner ${ownerItemId} (it expires on its own): ${errorText(err)}`);
     }
   }
 }
@@ -672,7 +684,7 @@ async function recomputeOwnerLeased(
     try {
       driven = await drivenForOrganizations(deps, ownerItemId, receivedStatusLabel);
     } catch (err) {
-      console.warn(`donation-rollups consumer: driven-for-organizations skipped for owner "${ownerItemId}": ${err instanceof Error ? err.message : String(err)}`);
+      console.warn(`donation-rollups consumer: driven-for-organizations skipped for owner "${ownerItemId}": ${errorText(err)}`);
     }
   }
   let descriptionHash: string | null = null;
@@ -695,7 +707,7 @@ async function recomputeOwnerLeased(
     // whose item view lacks the Item description widget (UI-only setup) or on a description past
     // Monday's block limit (DESCRIPTION_TABLE_ROW_BUDGET). The rollups and JSON projection above already
     // landed; don't burn queue retries over the optional rendering.
-    console.warn(`donation-rollups consumer: gift-history description skipped for owner "${ownerItemId}": ${err instanceof Error ? err.message : String(err)}`);
+    console.warn(`donation-rollups consumer: gift-history description skipped for owner "${ownerItemId}": ${errorText(err)}`);
   }
 
   if (affiliationsCfg !== null) {
@@ -791,7 +803,7 @@ async function alertOversizedLedger(
   try {
     await deps.mondayClient.createUpdate(alertItemId, message);
   } catch (err) {
-    console.error(`donation-rollups: posting oversized-ledger alert to Monday item ${alertItemId} failed: ${String(err)}`);
+    console.error(`donation-rollups: posting oversized-ledger alert to Monday item ${alertItemId} failed: ${errorText(err)}`);
   }
 }
 

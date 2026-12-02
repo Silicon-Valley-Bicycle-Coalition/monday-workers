@@ -11,6 +11,17 @@ describe('validateConfig', () => {
     expect(() => validateConfig(sandbox)).not.toThrow();
   });
 
+  it('accepts only a cloudflareaccess.com team domain, or none', () => {
+    for (const teamDomain of ['https://evil.example', 'https://svbc.cloudflareaccess.com.evil.example', 'https://svbc.cloudflareaccess.com/x', 'http://svbc.cloudflareaccess.com']) {
+      const c = clone();
+      c.access.teamDomain = teamDomain;
+      expect(() => validateConfig(c)).toThrow(/teamDomain/);
+    }
+    const none = clone();
+    none.access.teamDomain = '';
+    expect(validateConfig(none).access.teamDomain).toBe('');
+  });
+
   it('rejects a statuspage feed with a non-https url', () => {
     const c = clone();
     c.vendors[0]!.feed = { kind: 'statuspage', url: 'http://status.monday.com' };

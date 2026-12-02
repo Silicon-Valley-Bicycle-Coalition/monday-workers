@@ -480,6 +480,10 @@ export const PORTAL_CSS = `
   @media (prefers-reduced-motion: reduce) { .pref-wheel { animation: none; } }
   .pref-saved { color: var(--text); }
   .prefs-table label { display: flex; gap: 6px; align-items: baseline; cursor: pointer; }
+  /* Email settings (src/emailSettings/views.ts): what each kind of email is, under its name. */
+  .setting-help { font-weight: 400; font-size: 14px; color: var(--text-muted); }
+  .email-settings-status { font-weight: 600; }
+  .prefs-table input:disabled + *, .prefs-table label:has(input:disabled) { color: var(--text-muted); cursor: default; }
   .info-emails { margin-top: 32px; }
   .email-list { list-style: none; padding: 0; margin: 0 0 16px; }
   .email-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid var(--table-border); }

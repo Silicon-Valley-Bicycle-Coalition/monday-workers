@@ -49,7 +49,8 @@ Four independent flows — see the design doc for full sequence diagrams:
    in the audience (they never opted in) is recorded as `skipped` and left out; the write is a
    `PATCH`, which 404s rather than creating, and never sends a `status`, so an unsubscribed or
    cleaned contact stays that way. People join the audience only through Mailchimp's own
-   signup forms, the cutover consent import, or a member's own opt-in on the member portal
+   signup forms, the cutover consent import, an Eventbrite registrant's opt-in (`eventbrite-sync`'s
+   "Newsletter opt-in", off until configured), or a member's own opt-in on the member portal
    (always pending, so Mailchimp's confirm email decides — see
    [Member portal preferences](#member-portal-preferences)). **Exceptions:** a reviewed Do Not
    Solicit unsubscribes the contact — see [Do Not Solicit](#do-not-solicit) below — and so does a
@@ -126,8 +127,8 @@ error is a rejected API key, the line leads with `MAILCHIMP CREDENTIALS REJECTED
 name and payload `monday-backup` uses) to also post that line to Slack, once per batch:
 
 ```sh
-npx wrangler secret put SLACK_WEBHOOK_URL                 # production channel
-npx wrangler secret put SLACK_WEBHOOK_URL --env sandbox   # a sandbox channel, e.g. #crm-sandbox
+pnpm exec wrangler secret put SLACK_WEBHOOK_URL                 # production channel
+pnpm exec wrangler secret put SLACK_WEBHOOK_URL --env sandbox   # a sandbox channel, e.g. #crm-sandbox
 ```
 
 Unset, the Worker logs only (Workers Logs). A failing Slack post is logged and never affects
@@ -166,21 +167,21 @@ output out of tickets and chat).
 setting; donation-rollups raised its DLQ to 14 days with `wrangler queues update` (its README,
 "Queue retention, corrected 2026-09-18"), and so does this Worker. **Timing matters at the deploy.**
 Merging deploys the sandbox Worker (CI's `deploy-sandbox` job, since 2026-11-24), so do these
-steps before merging, or before `npm run deploy:sandbox` if you deploy by hand. A deploy that declares a consumer for a missing queue fails, and the new
+steps before merging, or before `pnpm run deploy:sandbox` if you deploy by hand. A deploy that declares a consumer for a missing queue fails, and the new
 consumer drains whatever a DLQ already holds within a minute of attaching.
 
 *Before the sandbox deploy* — sandbox (`--env sandbox`, `-sandbox` / `-sandbox-dlq` queue names):
 
-1. Make sure both sandbox DLQs exist — `npx wrangler queues info mailchimp-sync-outbound-sandbox-dlq`
-   (and `-inbound-sandbox-dlq`); create a missing one with `npx wrangler queues create <dlq>`.
+1. Make sure both sandbox DLQs exist — `pnpm exec wrangler queues info mailchimp-sync-outbound-sandbox-dlq`
+   (and `-inbound-sandbox-dlq`); create a missing one with `pnpm exec wrangler queues create <dlq>`.
 2. Raise both to the 14-day maximum, so a paused or broken consumer never silently loses dead
    letters, and check the sandbox main queues are at least the 4-day default (donation-rollups'
    were created at 1 day):
 
    ```sh
-   npx wrangler queues update mailchimp-sync-outbound-sandbox-dlq --message-retention-period-secs 1209600
-   npx wrangler queues update mailchimp-sync-inbound-sandbox-dlq --message-retention-period-secs 1209600
-   npx wrangler queues info mailchimp-sync-outbound-sandbox   # and mailchimp-sync-inbound-sandbox
+   pnpm exec wrangler queues update mailchimp-sync-outbound-sandbox-dlq --message-retention-period-secs 1209600
+   pnpm exec wrangler queues update mailchimp-sync-inbound-sandbox-dlq --message-retention-period-secs 1209600
+   pnpm exec wrangler queues info mailchimp-sync-outbound-sandbox   # and mailchimp-sync-inbound-sandbox
    ```
 
 3. Check each sandbox DLQ for a backlog (`wrangler queues info`): it is delivered on deploy, and
@@ -189,14 +190,14 @@ consumer drains whatever a DLQ already holds within a minute of attaching.
    left alone.
 4. Optionally `wrangler secret put SLACK_WEBHOOK_URL --env sandbox`, so the first batch alerts.
 
-*Before the first production deploy* (`npm run deploy`): the same three checks for
+*Before the first production deploy* (`pnpm run deploy`): the same three checks for
 `mailchimp-sync-outbound-dlq` / `mailchimp-sync-inbound-dlq` and the production main queues,
 plus the optional production `SLACK_WEBHOOK_URL`:
 
 ```sh
-npx wrangler queues update mailchimp-sync-outbound-dlq --message-retention-period-secs 1209600
-npx wrangler queues update mailchimp-sync-inbound-dlq --message-retention-period-secs 1209600
-npx wrangler queues info mailchimp-sync-outbound   # and mailchimp-sync-inbound
+pnpm exec wrangler queues update mailchimp-sync-outbound-dlq --message-retention-period-secs 1209600
+pnpm exec wrangler queues update mailchimp-sync-inbound-dlq --message-retention-period-secs 1209600
+pnpm exec wrangler queues info mailchimp-sync-outbound   # and mailchimp-sync-inbound
 ```
 
 The DLQ consumer needs no D1 migration of its own.
@@ -266,6 +267,36 @@ here. The member portal README's "Communication preferences" has the whole flow.
 
 Deploy this Worker before member-portal-writer, which can't bind an entrypoint that isn't
 deployed yet. Code: `src/preferences/emailPreference.ts`, the class at the end of `src/index.ts`.
+
+## Member emails setting for the portal
+
+`member-portal` reads and changes one person's **Member Emails Off** setting through this
+Worker's **`MemberEmails`** entrypoint (service binding `MEMBER_EMAILS`), so the unsubscribe
+links' signing secret and the saved-first opt-out stay here.
+
+* `verify(token)` turns an email link's token into the person's item id, or null. The portal
+  then holds that id in a session that can change email settings only.
+* `state(itemId)` is `{ off }`: true while an opt-out is saved but not yet ticked, else the
+  People checkbox.
+* `turnOff(itemId, stageSlug, source)` is the unsubscribe page's own opt-out: saved in D1 first,
+  then Monday. `source` is `link` or `portal` and picks the timeline entry's wording.
+* `turnOn(itemId)` finishes the person's open opt-outs, unticks the box and adds a "Turned member
+  emails back on" timeline entry. Under anything but `on`, or if Monday fails, it changes
+  nothing more and answers `held`.
+
+This Worker's write switch governs these, as it does the unsubscribe page. Deploy this Worker
+before `member-portal`. Code: `src/stewardship/memberEmails.ts`, `memberEmailsDeps.ts`, the class
+in `src/index.ts`. Design: `docs/superpowers/specs/2026-11-30-unsubscribe-link-portal-session-design.md`.
+
+## Usage report
+
+`sync-watchdog` warns staff before the Mailchimp plan's limits (its README, "Mailchimp usage").
+It reads the numbers from this Worker's **`UsageReport`** entrypoint, `usage()`, over a service
+binding, so the Mailchimp key stays here. Read-only, so not gated by the write switch. Each call
+makes about 35 GETs: the audience list, then the subscribed, unsubscribed and non-subscribed
+counts of each audience (summed, since Mailchimp bills a person once per audience), then the
+campaign reports sent since the start of the UTC month. Automation and Customer Journey emails
+aren't in those reports, so `sendsThisMonth` runs a little low. Code: `src/usage/usage.ts`.
 
 ## People (Historical)
 
@@ -411,14 +442,14 @@ went back to 500 the same day.
 
 **Turning it on in production** (after David's go-ahead):
 1. `node scripts/consent-plan.mjs --env production` and check the transitions with David.
-2. Set `consent.enabled: true` in `config/svbc.json`, merge, `npm run deploy`.
+2. Set `consent.enabled: true` in `config/svbc.json`, merge, `pnpm run deploy`.
 3. Read the first `consent-run` line after the next :05 (`failed: 0`, nothing held); rerun the
    plan script — it should plan nothing.
 4. `node ../scripts/mark-read-only-columns.mjs` against production with `--apply`.
 
 ## Stewardship emails
 
-The two welcome emails and three renewal reminders are sent by this Worker through Cloudflare Email
+The two welcome emails, three renewal reminders and the lapsed email are sent by this Worker through Cloudflare Email
 Service, from `Silicon Valley Bicycle Coalition <membership@bikesiliconvalley.org>` with the same
 reply-to. They were built as monday CRM Sequences first; the Sequences are retired (design:
 [`docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md`](../docs/superpowers/specs/2026-11-29-stewardship-email-from-worker-design.md)).
@@ -434,11 +465,14 @@ People and plans one stage per person (`plan.ts` decides who and when; the label
 | `Renewal: 3 weeks before` | 21 days before the reminder date | Active, not Lifetime, no active recurring gift |
 | `Renewal: 1 week before` | 7 days before | same |
 | `Renewal: day of` | on the reminder date | same |
+| `Lapsed: 1 week after` | `plan.lapsedDaysAfter` (7) days after Member Until, up to `plan.lapsedMaxDaysAfter` (60), whatever the window, and only if Member Until is on or after `plan.catchUpFrom` | Membership Status `plan.lapsedStatusValue` (Lapsed), label not already `Lapsed: 1 week after` |
 
 The reminder date is Member Until less `plan.renewalMonthsEarly` months (1). Member Until is 13
 months after the last gift or volunteer shift, and Salesforce counted 12; Felicia asked on 2026-11-23
 to keep Salesforce's timing. Someone still carrying a migrated 12-month Member Until is reminded a
-month early. The emails themselves print Member Until.
+month early. The emails themselves print Member Until. A late 3-week or 1-week reminder is held when
+the next is due within `plan.renewalMinGapDays` (3) days, so nobody gets two a day or two apart; day-of
+is never held.
 
 Nobody without a gift: volunteering earns a membership too, and these emails thank the person for a
 gift or ask them to renew one, so a blank or zero **Last Gift Amount** (`columns.lastGiftAmount`,
@@ -447,51 +481,93 @@ required) gets no welcome or renewal email. The label is still cleared after a r
 and left out that way as `skippedNoGift`. Felicia may later want separate copy for them.
 
 Nobody with **Member Emails Off** or **Do Not Solicit** ticked, or without a Personal
-Email. Member Emails Off is the opt-out for these five emails and nothing else reads it: the member
+Email, or whose Personal Email bounces: its Mailchimp consent column (`columns.emailConsent`, kept by
+the consent sync) reads `plan.undeliverableConsentValue` (`Cleaned`); logged as `skippedUndeliverable`. These apply to the lapsed email too. Member Emails Off is the opt-out for these six emails and nothing else reads it: the member
 portal's membership-emails switch reads and writes the same column, so its name and meaning are a
-contract between the two Workers. Mailchimp is not checked: someone unsubscribed from the newsletter,
-or not in the audience, still gets member mail. Do Not Solicit stops them because the renewals ask
+contract between the two Workers. Mailchimp unsubscribes are deliberately not checked: someone
+unsubscribed from the newsletter, or not in the audience, still gets member mail. These emails are
+about the person's own membership and carry their own unsubscribe, and the unsubscribe page says the
+newsletter is separate; staff answering a complaint can point to that. Do Not Solicit stops them because the renewals ask
 for a gift. Member Emails Off is deliberately not in `MARKED_COLUMNS`, since staff and the portal set it.
 
 **Sending, never twice.** For each email due, in order: insert a `pending` row in D1
 `stewardship_sends` (migration `0010`, key `(item_id, stage, cycle_key)`; `cycle_key` is Member Since
 for welcomes and Member Until for renewals, so next year's renewal is a new row), render the email
-(`src/stewardship/emails.ts`, the only copy of the words), send it through the `EMAIL` binding, mark the
-row `sent`, set the 🔒 Stewardship Email label, add a timeline entry ("Mailchimp email" custom activity,
-`stewardship.timelineActivityId`; title the subject, no body, no address), and record it written. An
+(`src/stewardship/copy/*.md` for the words, `emails.ts` for the layout), send it through the `EMAIL`
+binding, mark the row `sent` with the copy's version (`copy_version`, migration `0011`), set the 🔒
+Stewardship Email label, add a timeline entry (custom activity "Member email", `stewardship.timelineActivityId`; title
+the subject; content the preview line, the gift amount or Member Until it was filled with, the copy
+version and a link to the staff page's preview; no address), and record it written. An
 existing row means skip. A send whose outcome is unknown (a timeout after the call) stays `pending`,
 is never retried and is logged every run as `stewardship-stuck`. A send that succeeded but whose label
 or timeline write failed is repaired at the start of the next run from the `sent` row. A `failed` row is
-retried only while the plan still picks that stage (inside `catchUpDays`). A sender, quota or account error
-stops the run without costing anyone an attempt. At most `stewardship.maxSendsPerRun` (100) per run,
-repairs included: they go first and take from the same budget, and the sends get what is left. Label
+retried on later runs while the plan still selects that person (within the catch-up window and the stage's lateness limit), up to `MAX_SEND_ATTEMPTS`. A sender, quota or account error
+stops the run without costing anyone an attempt. `E_RECIPIENT_SUPPRESSED` (the address is on
+Cloudflare's suppression list after a hard bounce or a spam complaint) is final: the row is failed with
+no attempts left, and the timeline gets "Not delivered: <subject>" so staff can check the address. At most `stewardship.maxSendsPerRun` (100) per run,
+repairs included: they go first and take from the same budget, and the sends get what is left, on-time
+sends before late ones (late by soonest limit). Label
 clears don't count against it.
-A missed day is caught up within `plan.catchUpDays` (2); day-of is never sent after the date. A
-renewal label is cleared once the person renews, so next year's reminders start fresh; this is a
-label change only. Someone who renews between reminders gets no further one: each email is decided
+**Catch-up.** A run's window starts the day after the last good run (D1 `stewardship_state.last_good_day`,
+migration `0012`; `plan.catchUpFrom` before the first) and each person gets only the latest email due in
+it, never one at or before their label. A normal day still looks back `plan.catchUpDays` (2). Limits: a
+renewal only while today is on or before Member Until; a late 3-week or 1-week reminder waits when the
+next is due within `plan.renewalMinGapDays` (3) days; welcome 1 up to `plan.welcomeMaxDaysLate` (60)
+days after Member Since; welcome 2 only on its normal window and never after a late welcome 1. The cursor
+advances only after a run with nothing deferred and no rejected or render-failed send; under `off` it
+always advances (missed emails are dropped), while `hold`/`unknown` and `send: false` leave it, so the
+next good run catches up. `node scripts/stewardship-preview.mjs --config config/<env>.json [--from
+YYYY-MM-DD]` (`--from` is the stored cursor plus one day) is a read-only preview of the first run (upper bound: it can't see the ledger); run it
+before the first production run with catch-up, and never preview by running with writes `off`. A
+renewal or lapsed label is cleared once the person renews, so next year's reminders start fresh. When it is
+cleared after at least one reminder (or the lapsed email) was sent, the run marks those ledger rows `renewed_at` and adds a
+"Renewed after a reminder" timeline entry naming the last one. Someone who renews between reminders gets no further one: each email is decided
 on its own day.
 
-**The emails.** Subject lines, HTML and plain text come from `emails.ts`, with First Name ("Dear Friend,"
-when blank), Last Gift Amount and Member Until merged in. Links carry `utm_source=membership`,
+**A missing label holds its stage back.** monday's `change_multiple_column_values` won't create a
+status label, so a send whose label isn't on the Stewardship Email column would go out and then fail
+its label write, and its repair would spend the budget every day after. Each run first reads the
+column's labels (`settings_str`) and, for every configured label missing, logs
+`stewardship-label-missing` with the stage key and holds that stage back: its repairs wait, a lapsed
+send is dropped for the day (it ignores the cursor, so it goes once the label exists), and any other
+stage's sends are deferred, holding the cursor until the label is added. Both are counted in
+`skippedLabelMissing`. A failed read (`stewardship-labels-read-failed`) runs as before.
+
+**The emails.** The words are Markdown, one file per email in `src/stewardship/copy/` plus
+`signature.md` (format: `copy/README.md`), imported as text (`rules` in `wrangler.jsonc`) and parsed
+when the Worker starts, so a malformed file fails the tests, never a send. `emails.ts` holds the
+layout and parser; First Name ("Dear Friend," when blank), Last Gift Amount and Member Until go in as
+`{{firstName}}`, `{{lastGiftAmount}}`, `{{memberUntil}}` (the preheader may name one too, as the
+lapsed email's names Member Until). Each email's version is a hash of its file and the signature.
+Links carry `utm_source=membership`,
 `utm_medium=email` and a per-email `utm_campaign`; there is no open or click tracking. Each has the
 footer link "Unsubscribe from member emails" and the headers `List-Unsubscribe: <https://...>` and
-`List-Unsubscribe-Post: List-Unsubscribe=One-Click`. `scripts/build-stewardship-emails.mjs` writes
+`List-Unsubscribe-Post: List-Unsubscribe=One-Click`. It sets no `Feedback-ID`: Cloudflare Email
+Service generates that header and rejects a send that sets one. `scripts/build-stewardship-emails.mjs` writes
 previews with sample values to `docs/email-branding/stewardship/`; a test fails when they drift.
 
-**Write switch.** `off` plans and logs `stewardship-would-send` (no D1 row, no send, no Monday
-write); `hold`/`unknown` skip the day; `on` sends. Separately, `stewardship.send: false` stops the
-run outright (it logs `stewardship-sending-off` and nothing else) while the unsubscribe page stays up.
+**Staff page** (`src/stewardship/staffPage.ts`, `/stewardship/emails` on the same host). Lists each
+email with when it goes and to whom (worded from `plan.ts` and the config, so it can't drift), the
+subject, preview line, campaign and copy version, and links to the preview
+(`/stewardship/emails/<slug>`, sample values) and to the Markdown file on GitHub
+(`stewardship.copySourceUrl`). No personal data; noindex.
+
+**Write switch.** `off` plans and logs `stewardship-would-send` (no send, no label, no ledger row;
+the cursor advances); `hold`/`unknown` skip the day; `on` sends. Under `on` and `off` the run first
+finishes open opt-outs (below): they only ever stop mail. Separately, `stewardship.send: false` stops
+the run after the opt-outs (it logs `stewardship-sending-off`) while the unsubscribe page stays up.
 
 **Unsubscribe route** (`src/stewardship/unsubscribe.ts`, `/stewardship/unsubscribe?t=<token>`). `GET`
 shows a one-button confirm page and never changes anything, since link scanners fetch links. `POST`
-(the page's form, or a mail app's one-click) ticks Member Emails Off on the item, and the newsletter
-is untouched. The token is `<item id>.<HMAC-SHA256>` signed with `STEWARDSHIP_UNSUBSCRIBE_SECRET`,
+(the page's form, or a mail app's one-click) first saves the opt-out in D1 `stewardship_unsubscribes`
+(migration `0011`), then ticks Member Emails Off on the item; the newsletter is untouched. The token is `<item id>.<HMAC-SHA256>` signed with `STEWARDSHIP_UNSUBSCRIBE_SECRET`,
 no expiry, no address in it. A forged token is a 400. It fails closed: with no secret every request
-is a 503. Only the `POST` reads the write switch; `GET` always shows the page. Under
-`hold`/`unknown` the `POST` answers 503 without writing, and so does a failed Monday write; `on` and
-`off` both write. A 503 loses the opt-out unless it is tried again: a person can click again, but a
-mail provider's one-click POST is not obliged to retry. After a hold, look for
-`stewardship-unsubscribe` lines with `outcome` `held` or `write-failed`. The route shares the request rate limit (60 a minute per IP) with the
+is a 503. Only the `POST` reads the write switch; `GET` always shows the page. Once the D1 row
+exists the answer is "unsubscribed": under `hold`/`unknown` Monday isn't called, and a failed Monday
+write is left for the daily run, which ticks the box, adds an "Unsubscribed from member emails"
+timeline entry naming the email the link came from (`e=<slug>` on the link, unsigned, for the record
+only), and treats the person as opted out until then. Only a failed D1 write answers 503, since then
+nothing was saved. The route shares the request rate limit (60 a minute per IP) with the
 webhooks, so one-click POSTs from a mail provider's shared address count against it. Workers Logs
 record request URLs, which include the `?t=` token. That is accepted: a token can only unsubscribe
 its own item.
@@ -508,11 +584,14 @@ so use it only before the first send; every key below is required except `sandbo
 
 - `send` (boolean: `false` stops the daily run and keeps the unsubscribe page), `boardId`, `columns` (`email`, `label`, `membershipStatus`, `membershipTier`, `memberType`,
   `memberSince`, `memberUntil`, `hasActiveRecurringGift`, `doNotSolicit`, `lastGiftAmount`,
-  `firstName`, `memberEmailsOff`), `plan` (`labels`, `activeStatusValue`, `lifetimeTierValue`,
-  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`).
+  `firstName`, `memberEmailsOff`, `emailConsent`), `plan` (`labels`, `activeStatusValue`, `lifetimeTierValue`,
+  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`, `renewalMinGapDays`, `welcomeMaxDaysLate`, `catchUpFrom`,
+  `undeliverableConsentValue`, `lapsedStatusValue`, `lapsedDaysAfter`, `lapsedMaxDaysAfter`; `labels` has one per
+  email, `lapsed` included).
 - `email.from`, `email.fromName`, `email.replyTo`, `email.unsubscribeBaseUrl`, and
   `email.sandboxSink` (the sandbox's one allowed address; `null` in production).
-- `timelineActivityId`, `maxSendsPerRun` (1 to 100; repairs and sends share it, clears don't).
+- `timelineActivityId`, `maxSendsPerRun` (1 to 100; opt-outs, repairs and sends share it, clears
+  don't), `copySourceUrl` (the copy folder on GitHub, for the staff page).
 - Removed: `renewalOptOutTag`, `renewalInterest`, `welcomeInterest`, `maxWritesPerRun`. A config that
   still holds them fails validation.
 
@@ -521,14 +600,18 @@ the `send_email` binding `EMAIL`. Production is unrestricted; the sandbox's `all
 is `["sandbox@bikesiliconvalley.org"]`, and the wrapper `sandboxEmailBinding` enforces the same.
 `config/split.test.ts` checks both.
 
-**Log lines** (JSON, item ids and stage names only, never an address): `stewardship-run` (counts,
-including `skippedNoGift`), `stewardship-sent`, `stewardship-would-send`, `stewardship-would-set`,
+**Log lines** (JSON, item ids and stage names only, never an address): `stewardship-run` (counts:
+`welcome`, `renewal` (the reminders only) and `lapsed` emails, `skippedNoGift`, `skippedLabelMissing`,
+`skippedOptOut`, `skippedUndeliverable`, `unsubscribesApplied`, `renewedAfterReminder`, `suppressed`, `windowFrom`, `late`, `cursorAdvanced`), `stewardship-label-missing` (a stage, held back),
+`stewardship-labels-read-failed`, `stewardship-sent`, `stewardship-would-send`, `stewardship-would-set`,
 `stewardship-set`, `stewardship-repaired`, `stewardship-repair-gone`, `stewardship-repair-failed`,
 `stewardship-already-claimed`, `stewardship-claim-failed`, `stewardship-missing-value`,
 `stewardship-render-failed`, `stewardship-send-rejected`, `stewardship-send-stopped`,
 `stewardship-send-unknown`, `stewardship-record-failed`, `stewardship-write-failed`,
-`stewardship-failed`, `stewardship-stuck`, `stewardship-stuck-read-failed`, `stewardship-no-secret`,
-`stewardship-sending-off`,
+`stewardship-failed`, `stewardship-stuck`, `stewardship-stuck-read-failed`, `stewardship-cursor-read-failed`,
+`stewardship-cursor-write-failed`, `stewardship-welcome-read-failed` (no welcome 2 that run), `stewardship-no-secret`,
+`stewardship-sending-off`, `stewardship-unsubscribe-applied`, `stewardship-unsubscribe-apply-failed`,
+`stewardship-unsubscribe-gone`, `stewardship-unsubscribe-read-failed`, `stewardship-renewal-credit-failed`,
 and `stewardship-unsubscribe` (an `outcome` field).
 
 **Seeding Member Emails Off.** `scripts/seed-member-emails-off.mjs` ticks the box for people who opted
@@ -539,6 +622,32 @@ active member. Run it once before the first send, against a scratch copy of the 
 repo that holds the launch `stewardship` block (runbook step 8):
 `MAILCHIMP_API_KEY=... MONDAY_API_TOKEN=... node scripts/seed-member-emails-off.mjs --config ~/stewardship-seed.json [--apply]`.
 Dry run by default; output is counts and item ids only; it never unticks a box or writes to Mailchimp.
+
+### Bounces and spam complaints
+
+Email Service accepts a message before the receiving server answers, so a bounce comes later, as an
+event. A Queues event subscription on the sending domain (production only, since the sandbox sends
+from the same address on the same domain) delivers `message.bounced` and `message.complained` to
+`mailchimp-sync-email-events`, which this Worker consumes (`src/stewardship/bounces.ts`; the `-dlq`
+consumer only logs).
+
+- **Matching.** Each send keeps the provider's message id and a keyed fingerprint of the address on
+  its `stewardship_sends` row (`message_id`, `address_hash`, migration `0014`;
+  `src/stewardship/addressHash.ts` is HMAC-SHA256 under `STEWARDSHIP_UNSUBSCRIBE_SECRET`). An event is
+  matched by message id, or failing that by the fingerprint of its recipient against sends of the
+  last 7 days. An event from another sender, or matching no send here, is dropped.
+- **Record.** One row per event in `stewardship_bounces` (key `event_id`, so a redelivery writes
+  nothing twice): item, stage, cycle, fingerprint, `kind` (`hard`, `soft`, `complaint`), the
+  receiving server's reason with addresses scrubbed, and `written_at` once the People timeline entry
+  ("Not delivered: <subject>" or "Reported as spam: <subject>") is confirmed. No address is stored.
+- **Pause.** The daily run drops a planned send when the person's address as it is now has a `hard`
+  or `complaint` row, or the person has a `complaint` row (`skippedBounced`). It claims nothing and
+  doesn't hold the cursor, and it ends by itself when Personal Email changes. If the pauses can't be
+  read, nothing is sent that run.
+- **Write switch.** The D1 row is written under `on` and `off` (it can only stop mail); the timeline
+  entry only under `on`; `hold`/`unknown` retry the message.
+
+Setup, checks and releasing a pause: `docs/runbooks/stewardship-emails.md` "Bounces".
 
 ## Journey send log
 
@@ -592,7 +701,7 @@ the link can change that person's Mailchimp profile, as with the one in every Ma
    `node scripts/mark-read-only-columns.mjs` (both are in `MARKED_COLUMNS`). The sandbox has both
    (`date_mm98v7ej`, `link_mm98rz6c`) and its config is filled. For the preferences link, also add
    **Email Preferences** (Link); the sandbox's is `link_mm99ntk0`.
-2. Apply migration `0007` (`npx wrangler d1 migrations apply <db> --remote [--env sandbox]`).
+2. Apply migration `0007` (`pnpm exec wrangler d1 migrations apply <db> --remote [--env sandbox]`).
 3. Fill the config, e.g. production:
    ```json
    "journeyLog": { "boardId": 18437909781, "emailColumns": ["email_mm8nx6qg", "email_mm8n2wzk"],
@@ -607,7 +716,7 @@ the link can change that person's Mailchimp profile, as with the one in every Ma
    that already sent would have its earlier sends logged with their real send times on the first run.
 5. Sandbox: Journey 112 "TEST journey send log (sandbox)" (paused) in the sandbox audience sends one
    email on **Tag added: journey-test** (a contact enters it once). Sandbox crons are off; run them
-   by hand with `npx wrangler dev --remote --env sandbox --test-scheduled`, then
+   by hand with `pnpm exec wrangler dev --remote --env sandbox --test-scheduled`, then
    `curl 'http://localhost:8787/__scheduled?cron=20+*+*+*+*'` (or `5+*+*+*+*`). Verified this way
    on 2026-11-19 — see the spec's Verification.
 
@@ -647,7 +756,7 @@ deliberately not read, since members didn't state it):
    add a line saying why SVBC asks (matching gifts).
 2. `impact-attribution` deployed with `source: 'mailchimp'` and its `employerAnswers` config set
    (see its README); otherwise every call returns `disabled` and nothing is recorded here.
-3. Apply migration `0008` (`npx wrangler d1 migrations apply <db> --remote [--env sandbox]`).
+3. Apply migration `0008` (`pnpm exec wrangler d1 migrations apply <db> --remote [--env sandbox]`).
 4. Fill the config, e.g. production:
    ```json
    "employerAnswers": { "mergeField": "EMPLOYER", "boardId": 18437909781,
@@ -669,18 +778,18 @@ the old config creates fresh items on it and records them in `campaign_items` ag
 ```sh
 # 1. Export, to somewhere outside the repo — it holds email addresses. The database is
 #    unavailable while the export runs (seconds).
-npx wrangler d1 export svbc-mailchimp-sync --remote --output <dir>/svbc-mailchimp-sync.sql
+pnpm exec wrangler d1 export svbc-mailchimp-sync --remote --output <dir>/svbc-mailchimp-sync.sql
 
 # 2. Reset. -y answers any wrangler confirmation prompt; unanswered without a TTY, one cancels
 #    silently with exit 0.
-npx wrangler d1 execute svbc-mailchimp-sync --remote -y --command \
+pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote -y --command \
   "DELETE FROM pending_outbound_syncs; DELETE FROM pending_inbound_syncs;"
 
 # 2b. Only if the Mailchimp Campaigns board was rebuilt too (config's campaignsBoardId changes):
-npx wrangler d1 execute svbc-mailchimp-sync --remote -y --command "DELETE FROM campaign_items;"
+pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote -y --command "DELETE FROM campaign_items;"
 
 # 3. Check: 0 for each cleared table; dns_unsubscribes unchanged.
-npx wrangler d1 execute svbc-mailchimp-sync --remote --command \
+pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command \
   "SELECT 'pending_outbound_syncs' AS t, COUNT(*) AS n FROM pending_outbound_syncs UNION ALL SELECT 'pending_inbound_syncs', COUNT(*) FROM pending_inbound_syncs UNION ALL SELECT 'campaign_items', COUNT(*) FROM campaign_items UNION ALL SELECT 'dns_unsubscribes', COUNT(*) FROM dns_unsubscribes"
 ```
 
@@ -711,6 +820,14 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
   from every sync. Discovered provisioning the sandbox audience 2026-09-22; use the 9-char
   tags above instead. **Production: created 2026-10-30** through the API, with the sandbox
   audience's types (dates `MM/DD/YYYY`, `TOTALGIVE` a number, all non-public).
+* **City** (type: Text, tag `MMERGE25` in both audiences) gets the People **City** column alone,
+  as `mailchimp.mergeFields.city` (null or absent = not sent). It is the field staff build city
+  segments on and the one the signup form fills. It needs no full address, so it reaches contacts
+  `ADDRESS` can't: counted 2026-12-01, 2,790 of 22,926 subscribed contacts had an `ADDRESS` and
+  16,949 a City. A blank Monday city is left out of the payload, so it never clears what someone
+  typed on the form. Like every other field, it is sent on the person's next synced change.
+  `scripts/backfill-city.mjs` sets it for everyone else (dry run by default; run on production
+  2026-12-01: 698 contacts written).
 * **`LASTGIFT`** (type: Text, non-public) holds the donor's most recent gift as email copy, e.g.
   `$1,250` (whole dollars drop the cents), for the welcome email's "Thank you for your generous
   gift of `*|LASTGIFT|*`". It comes from People's **Last Gift Amount** column
@@ -759,7 +876,9 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
 * **The `renewal-due` tag** (`mailchimp.renewalDue`, `src/renewalDue/`): the daily cron
   (`0 15 * * *`) tags every member tagged `active-member` whose Member Until is today or within
   `daysBefore` (28) days, in Pacific time, and untags everyone else who has it: renewed (the date
-  moved out), lapsed or past. Mailchimp's own date trigger can't do this: it repeats every year on
+  moved out), lapsed or past. It reads the whole audience a page at a time and tries a page up to
+  three times after a timeout, 429 or 5xx; a read that still fails writes nothing that day and the
+  next day's run catches up. Mailchimp's own date trigger can't do this: it repeats every year on
   the field's month and day, and segments can't test a future date, so a Recurring-date Journey
   would remind members whose term runs past a year (148 of 801 on 2026-11-17) a year early, and
   lapsed members on every old anniversary. Start the renewal Journey on **Tag added:
@@ -811,8 +930,8 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
   and treats every one starting with the prefix as managed: a label removed on Monday is sent
   `inactive`, and the prefix is reserved for this Worker (a staff-made `Near: ...` tag would be
   cleared too). The read happens only when the column is configured, the Donor has an email and
-  the `PATCH` found the member ([GL#97](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/97)), so a Donor who isn't in the audience costs no extra call. `nearby` is `null` in both configs until the column exists (set its id in
-  `config/svbc.json` / `config/sandbox.json` to turn this on). Any People column change fires
+  the `PATCH` found the member ([GL#97](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/97)), so a Donor who isn't in the audience costs no extra call. `nearby` is set in `config/svbc.json` since 2026-12-01 (the
+  production Nearby columns); it stays `null` in `config/sandbox.json`, whose v3 boards have none. Any People column change fires
   the Donors webhook, so editing Nearby flows through the normal outbound path.
   Set `monday.historical.columns.nearby` at the same time (`config/split.test.ts` fails on one
   without the other), so a person's labels sync from whichever board they're on.
@@ -869,11 +988,11 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
 
 ## Sandbox environment — inbound only, no outbound data
 
-`npm run deploy:sandbox` deploys `svbc-mailchimp-sync-sandbox` (`wrangler.jsonc` `env.sandbox`)
+`pnpm run deploy:sandbox` deploys `svbc-mailchimp-sync-sandbox` (`wrangler.jsonc` `env.sandbox`)
 against the CRM Sandbox People board and a **sandbox Mailchimp audience**, from
 `config/sandbox.json` (chosen at request time by the `ENVIRONMENT` var — `src/environment.ts`).
 Its own D1, queues (`mailchimp-sync-outbound-sandbox`, `mailchimp-sync-inbound-sandbox`, each
-with a `-dlq`), and secrets. Local development against the sandbox uses `npm run dev:sandbox`; `npm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. The rule for this Worker: the sandbox may update contacts and
+with a `-dlq`), and secrets. Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. The rule for this Worker: the sandbox may update contacts and
 reconcile interests only in the sandbox audience — `config/split.test.ts` fails if the two
 configs ever share `mailchimp.audienceId`, and the Mailchimp API key cannot enforce it (keys
 are account-scoped), so that test is the guard. Sandbox-specific facts: the sandbox People board gained a `State`
@@ -885,12 +1004,12 @@ board and the People board's "Mailchimp Campaigns" connect column were created 2
 step 3 plan's Task 2.
 Staff prerequisites before the first sandbox deploy (the step 3 plan's Task 15): the sandbox
 audience with the six merge fields and the Interest Category, and its webhook pointed at the
-sandbox Worker. `npm run deploy:sandbox` fails until `env.sandbox.d1_databases[0].database_id`
+sandbox Worker. `pnpm run deploy:sandbox` fails until `env.sandbox.d1_databases[0].database_id`
 is replaced with the id `wrangler d1 create` prints. Design:
 `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`npx wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
@@ -931,11 +1050,11 @@ dry-runs everything.
 
 ## Local development
 
-- `npm install` — install dependencies
-- `npm test` — run the Vitest suite (D1-backed via `@cloudflare/vitest-plugin`, no live API calls)
-- `npm run typecheck` — type-check with no emit
-- `npm run dev` — run the Worker locally with `wrangler dev`
-- `npm run deploy` — deploy with `wrangler deploy`
+- `pnpm install` — install dependencies
+- `pnpm test` — run the Vitest suite (D1-backed via `@cloudflare/vitest-plugin`, no live API calls)
+- `pnpm run typecheck` — type-check with no emit
+- `pnpm run dev` — run the Worker locally with `wrangler dev`
+- `pnpm run deploy` — deploy with `wrangler deploy`
 - `wrangler secret put MAILCHIMP_API_KEY` / `MONDAY_WEBHOOK_SECRET` /
   `MAILCHIMP_WEBHOOK_SECRET` — set secrets (never commit them). Neither webhook route works
   without its secret: both fail closed, 401ing every delivery (including the Monday challenge

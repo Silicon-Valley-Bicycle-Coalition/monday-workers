@@ -12,6 +12,9 @@ export interface MailchimpMergeFieldsConfig {
   // A text merge field holding the donor's most recent gift as "$1,250" (for "Thank you for your
   // gift of *|LASTGIFT|*"). null or absent = not synced. Create the field in the audience first.
   lastGiftAmount?: string | null;
+  // A text merge field holding the city alone, for city segments: the audience's own City field,
+  // which the signup form also fills. null or absent = not synced.
+  city?: string | null;
 }
 
 export interface MailchimpTagsConfig {
@@ -209,6 +212,8 @@ export interface StewardshipConfig {
     firstName: string;
     // The checkbox that stops every member email (welcome and renewal).
     memberEmailsOff: string;
+    // The Mailchimp consent column of the `email` column (consent sync, the `consent` block).
+    emailConsent: string;
   };
   plan: {
     labels: {
@@ -217,6 +222,7 @@ export interface StewardshipConfig {
       renewal3Weeks: string;
       renewal1Week: string;
       renewalDayOf: string;
+      lapsed: string;
     };
     activeStatusValue: string;
     lifetimeTierValue: string;
@@ -225,6 +231,22 @@ export interface StewardshipConfig {
     // Months to send the renewal reminders ahead of Member Until. Member Until is 13 months after
     // the last gift; 1 keeps Salesforce's 12-month timing.
     renewalMonthsEarly: number;
+    // A late 3-week or 1-week reminder waits when the next reminder is due within this many days
+    // (src/stewardship/plan.ts); 0 to 6, 0 holds nothing.
+    renewalMinGapDays: number;
+    // How many days after Member Since welcome 1 may still go, when a run catches up (1 to 365).
+    welcomeMaxDaysLate: number;
+    // YYYY-MM-DD: where the first run's window starts while there is no cursor yet (src/stewardship/
+    // plan.ts windowFrom).
+    catchUpFrom: string;
+    // Membership Status of someone whose membership ended: only they get the lapsed email.
+    lapsedStatusValue: string;
+    // The lapsed email goes this many days after Member Until (1 to 30), and no later than
+    // lapsedMaxDaysAfter (after lapsedDaysAfter, up to 365), whenever a run catches up.
+    lapsedDaysAfter: number;
+    lapsedMaxDaysAfter: number;
+    // The emailConsent label for an address that bounces (Mailchimp "cleaned"): never emailed.
+    undeliverableConsentValue: string;
   };
   // How the emails go out; all SVBC values, none in source.
   email: {
@@ -233,6 +255,11 @@ export interface StewardshipConfig {
     replyTo: string;
     // The one-click unsubscribe link is built on this origin.
     unsubscribeBaseUrl: string;
+    // The member portal's origin. When set, the footer's "Unsubscribe from member emails" link
+    // opens the portal's email settings (unsubscribe.ts emailSettingsUrl) instead of the
+    // unsubscribe page; the List-Unsubscribe header keeps unsubscribeBaseUrl either way. Absent or
+    // null until the portal's page is deployed.
+    preferencesBaseUrl?: string | null;
     // Sandbox only: the one address every send goes to. null in production.
     sandboxSink: string | null;
   };
@@ -242,8 +269,10 @@ export interface StewardshipConfig {
   // the daily cron shares its invocation, and Cloudflare's 1,000-subrequest limit, with
   // renewal-due and the campaign reconcile.
   maxSendsPerRun: number;
-  // The Monday custom activity ("Mailchimp email") each send's timeline entry is created as.
+  // The Monday custom activity each send's timeline entry is created as.
   timelineActivityId: string;
+  // Where the Markdown copy files are on GitHub (a folder URL), for the staff page's links.
+  copySourceUrl: string;
 }
 
 export interface Env {

@@ -227,7 +227,7 @@ answer-only pairs as well; `qualifying` counts match pairs only.
 3. ~~Production~~ done 2026-11-17: `0003` applied, `impact-attribution` `efb17a82` deployed (writes
    still `off`; the `excludedPayers` gate below governs Monday writes, not the hand-over), binding added and
    `enabled` true. No 2027 pledge attendees existed yet, so there was nothing to backfill. Original steps: apply `0003` to the production D1
-   (`npx wrangler d1 migrations apply svbc-impact-attribution --remote`), deploy `impact-attribution`
+   (`pnpm exec wrangler d1 migrations apply svbc-impact-attribution --remote`), deploy `impact-attribution`
    (its own gate: the `excludedPayers` review), then add the binding to `eventbrite-sync` production
    and, once the checklist below passes, enable it. Then backfill the 2027 pledges, so answers given
    before this step are recorded.
@@ -304,7 +304,7 @@ Run from this directory unless noted. Sandbox first, then production.
    (`1df5c5c8-8804-4b85-90dc-09360a5f2aa5`) and `svbc-impact-attribution-sandbox`
    (`75b7115a-abe0-4bd4-904e-7ca255694906`), ids in `wrangler.jsonc`.
 2. ~~Apply the D1 migrations~~ done 2026-11-16 on both (`0001_create_tables.sql`). For a later
-   migration: `npx wrangler d1 migrations apply svbc-impact-attribution-sandbox --remote --env
+   migration: `pnpm exec wrangler d1 migrations apply svbc-impact-attribution-sandbox --remote --env
    sandbox` (and `svbc-impact-attribution --remote`).
    `0002_email_domain_proposals.sql` ([GL#124](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/124): `proposals.evidence`/`domain`, `email_index`): applied
    to the sandbox and production 2026-11-17. CI deploys the sandbox on every merge to `main` without applying
@@ -324,7 +324,7 @@ Run from this directory unless noted. Sandbox first, then production.
    B=../../monday-migration/backup/salesforce-import-data-2026-10-31
    node scripts/bootstrap-matches.mjs --payloads $B/transform/payloads.ndjson \
      --ledger $B/load/ledger.ndjson --boards $B/load/boards.json --out /tmp/bootstrap.sql
-   npx wrangler d1 execute svbc-impact-attribution --remote --file=/tmp/bootstrap.sql
+   pnpm exec wrangler d1 execute svbc-impact-attribution --remote --file=/tmp/bootstrap.sql
    ```
    (831 matching gifts had an organization as Donor, 242 no migrated person, 30 no organization
    link.) The sandbox has no import artifacts of its own: its nightly read fills `matches`.
@@ -332,10 +332,10 @@ Run from this directory unless noted. Sandbox first, then production.
 6. ~~Sandbox `writes on`~~ done 2026-11-17 (version `979e0f75`): one run made 35 Drafts (20
    matching gifts, 15 email domains), all Proposed status Current with their comment. **Still to
    do:** check them in **Drafts to confirm** against a few known people. Sandbox crons are off
-   (`triggers.crons: []`), so a sandbox run is started by hand: `npx wrangler dev --env sandbox
+   (`triggers.crons: []`), so a sandbox run is started by hand: `pnpm exec wrangler dev --env sandbox
    --remote --test-scheduled`, then request `/__scheduled`. The run happens against the sandbox D1
    and boards even though the request may hang with no logs; confirm it from `proposals` in D1.
-7. ~~Production: `writes off`, `npm run deploy`~~ done 2026-11-17 (version `971344ab`, migration
+7. ~~Production: `writes off`, `pnpm run deploy`~~ done 2026-11-17 (version `971344ab`, migration
    `0002` applied first). The first dry run is 2026-11-18 at 11:00 UTC.
 8. ~~Gate: David reviews the dry run's `payers` summary~~ done 2026-11-18 from the first production
    dry run (25 matching-gift and 25 email-domain Drafts would have been made). `excludedPayers` now

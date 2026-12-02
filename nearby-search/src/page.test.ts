@@ -37,6 +37,13 @@ describe('GET /', () => {
     expect(html).toContain('OpenStreetMap contributors');
   });
 
+  // OSM's tile servers refuse requests without a Referer (tile usage policy), and the Worker sends
+  // Referrer-Policy: no-referrer on every response, so the tile layer has to ask for one itself.
+  it('sends OSM its origin as the tile Referer, and nothing more', async () => {
+    const html = await (await get('/')).text();
+    expect(html).toMatch(/L\.tileLayer\('https:\/\/tile\.openstreetmap\.org\/[^']*', \{[^}]*referrerPolicy: 'strict-origin-when-cross-origin'/);
+  });
+
   it('loads every third-party asset with SRI and crossorigin=anonymous', async () => {
     const html = await (await get('/')).text();
     const tags = html.match(/<(?:script|link)\b[^>]*(?:unpkg\.com|cdn\.jsdelivr\.net)[^>]*>/g) ?? [];

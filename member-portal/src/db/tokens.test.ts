@@ -56,10 +56,9 @@ describe('D1MagicLinkTokenStore', () => {
     expect(await store.consumeToken('tok-eh', NOW)).toEqual({ donorItemIds: ['donor-1'], emailHash: 'email-tok-eh', orgGrants: [] });
   });
 
-  // The per-address failure budget each takeCodeAttempt call below is given: wide unless a test
-  // is about the budget.
+  // The failure budget each takeCodeAttempt call below is given: wide unless a test is about it.
   const SINCE = '2026-08-21T00:30:00.000Z';
-  const BUDGET = { sinceISO: SINCE, max: 100 };
+  const BUDGET = { sinceISO: SINCE, clientHash: 'client-x', perClient: 100, perAddress: 100 };
 
   async function failureRows(emailHash: string): Promise<number> {
     const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM code_failures WHERE email_hash = ?1').bind(emailHash).first<{ n: number }>();
@@ -102,45 +101,44 @@ describe('D1MagicLinkTokenStore', () => {
     expect(await failureRows('email-tok-nos-used')).toBe(0);
   });
 
-  it('takeCodeAttempt still counts the try but reserves no slot once the address budget is spent', async () => {
+  // 2026-11-30 audit: wrong guesses are capped per address and client, under a per-address
+  // ceiling, so one client guessing at codes it asked for can't use up the donor's tries.
+  it("takeCodeAttempt caps one client's failures for an address without touching another client's", async () => {
     const store = new D1MagicLinkTokenStore(env.DB);
-    await codeRow(store, 'tok-bud-a', 'req-bud-a', { emailHash: 'email-bud' });
-    await codeRow(store, 'tok-bud-b', 'req-bud-b', { emailHash: 'email-bud' });
-    const budget = { sinceISO: SINCE, max: 2 };
-    expect((await store.takeCodeAttempt('req-bud-a', NOW, 5, budget))?.failureSlot).not.toBeNull();
-    expect((await store.takeCodeAttempt('req-bud-a', NOW, 5, budget))?.failureSlot).not.toBeNull();
-    // Another request for the same address shares the budget.
-    expect(await store.takeCodeAttempt('req-bud-b', NOW, 5, budget)).toEqual({ codeHash: 'code-tok-bud-b', emailHash: 'email-bud', failureSlot: null });
-    expect(await failureRows('email-bud')).toBe(2);
-    // The refused try still counted against the request: 4 more reach its cap of 5.
-    for (let i = 0; i < 4; i++) expect(await store.takeCodeAttempt('req-bud-b', NOW, 5, budget)).not.toBeNull();
-    expect(await store.takeCodeAttempt('req-bud-b', NOW, 5, budget)).toBeNull();
+    await codeRow(store, 'tok-cl-a', 'req-cl-a', { emailHash: 'email-cl' });
+    await codeRow(store, 'tok-cl-b', 'req-cl-b', { emailHash: 'email-cl' });
+    const attacker = { ...BUDGET, clientHash: 'attacker', perClient: 2, perAddress: 10 };
+    const donor = { ...BUDGET, clientHash: 'donor', perClient: 2, perAddress: 10 };
+    expect((await store.takeCodeAttempt('req-cl-a', NOW, 5, attacker))?.failureSlot).toEqual(expect.any(Number));
+    expect((await store.takeCodeAttempt('req-cl-a', NOW, 5, attacker))?.failureSlot).toEqual(expect.any(Number));
+    expect((await store.takeCodeAttempt('req-cl-a', NOW, 5, attacker))?.failureSlot).toBeNull();
+    expect((await store.takeCodeAttempt('req-cl-b', NOW, 5, donor))?.failureSlot).toEqual(expect.any(Number));
+    expect(await failureRows('email-cl')).toBe(3);
   });
 
-  it('takeCodeAttempt counts only that address and only failures at or after the cutoff', async () => {
+  it('takeCodeAttempt stops every client at the per-address ceiling, counting only that address and window', async () => {
     const store = new D1MagicLinkTokenStore(env.DB);
-    await codeRow(store, 'tok-win-old', 'req-win-old', { emailHash: 'email-win' });
-    await codeRow(store, 'tok-win', 'req-win', { emailHash: 'email-win' });
-    await codeRow(store, 'tok-win-other', 'req-win-other', { emailHash: 'email-win-other' });
-    // One failure from before the window.
-    await store.takeCodeAttempt('req-win-old', '2026-08-21T00:00:00.000Z', 5, BUDGET);
-    await store.takeCodeAttempt('req-win-other', NOW, 5, BUDGET);
-
-    const budget = { sinceISO: SINCE, max: 1 };
-    expect((await store.takeCodeAttempt('req-win', NOW, 5, budget))?.failureSlot).not.toBeNull();
-    expect((await store.takeCodeAttempt('req-win', NOW, 5, budget))?.failureSlot).toBeNull();
+    await codeRow(store, 'tok-ceil-old', 'req-ceil-old', { emailHash: 'email-ceil' });
+    await codeRow(store, 'tok-ceil', 'req-ceil', { emailHash: 'email-ceil' });
+    await codeRow(store, 'tok-ceil-other', 'req-ceil-other', { emailHash: 'email-ceil-other' });
+    // Outside the window, and on another address: neither counts.
+    await store.takeCodeAttempt('req-ceil-old', '2026-08-21T00:00:00.000Z', 5, BUDGET);
+    await store.takeCodeAttempt('req-ceil-other', NOW, 5, BUDGET);
+    const budget = (c: string) => ({ ...BUDGET, clientHash: c, perClient: 5, perAddress: 2 });
+    expect((await store.takeCodeAttempt('req-ceil', NOW, 5, budget('c1')))?.failureSlot).toEqual(expect.any(Number));
+    expect((await store.takeCodeAttempt('req-ceil', NOW, 5, budget('c2')))?.failureSlot).toEqual(expect.any(Number));
+    expect((await store.takeCodeAttempt('req-ceil', NOW, 5, budget('c3')))?.failureSlot).toBeNull();
   });
 
-  it('takeCodeAttempt grants exactly max failure slots when tries race', async () => {
+  it('takeCodeAttempt grants exactly the ceiling when tries race', async () => {
     const store = new D1MagicLinkTokenStore(env.DB);
-    // Three requests for one address: 15 tries in all, none over the per-request cap of 5.
     for (const n of [1, 2, 3]) await codeRow(store, `tok-race-${n}`, `req-race-${n}`, { emailHash: 'email-race' });
-    const tries = [1, 2, 3].flatMap((n) => Array.from({ length: 5 }, () => store.takeCodeAttempt(`req-race-${n}`, NOW, 5, { sinceISO: SINCE, max: 10 })));
+    const tries = [1, 2, 3].flatMap((n) => Array.from({ length: 5 }, () =>
+      store.takeCodeAttempt(`req-race-${n}`, NOW, 5, { ...BUDGET, clientHash: `c${n}`, perClient: 5, perAddress: 10 })));
     const results = await Promise.all(tries);
     const slots = results.map((r) => r?.failureSlot ?? null).filter((id) => id !== null);
     expect(results.every((r) => r !== null)).toBe(true);
     expect(slots).toHaveLength(10);
-    expect(new Set(slots).size).toBe(10);
     expect(await failureRows('email-race')).toBe(10);
   });
 

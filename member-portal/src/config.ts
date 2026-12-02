@@ -109,7 +109,7 @@ const PLACEHOLDER_COLUMN_VALUE = 'REPLACE_WITH_COLUMN_ID';
 const SIGNOFF_PLACEHOLDER = 'REPLACE_AFTER_SIGNOFF';
 
 const REQUIRED_EMAIL_KEYS = ['fromAddress', 'fromName', 'logoUrl'] as const;
-const REQUIRED_AUTH_KEYS = ['magicLinkTtlMinutes', 'letterLinkTtlHours', 'sessionTtlHours', 'portalBaseUrl'] as const;
+const REQUIRED_AUTH_KEYS = ['magicLinkTtlMinutes', 'letterLinkTtlHours', 'sessionTtlHours', 'emailSessionTtlHours', 'portalBaseUrl'] as const;
 // Upper bound on the letter email's login-link lifetime: long enough that a donor who opens the
 // January email days later still gets in (issue GL#31), short enough that a typo can't mint
 // month-long bearer credentials sitting in inboxes.
@@ -119,7 +119,10 @@ const REQUIRED_RATE_LIMIT_KEYS = [
   'emailWindowSeconds',
   'emailMaxAttempts',
   'emailDailyMax',
+  'emailDailyMaxPerAddress',
+  'codeFailuresPerClientDaily',
   'codeFailuresPerAddressDaily',
+  'codeFailuresGlobalHourlyAlert',
   'attemptRetentionHours',
 ] as const;
 const REQUIRED_TAX_LETTER_KEYS = [
@@ -226,6 +229,10 @@ export function validateConfig(raw: unknown): Config {
 
   const auth = requireObject(cfg, 'auth');
   requireKeys(auth, 'auth', REQUIRED_AUTH_KEYS);
+  const emailSessionTtlHours = auth.emailSessionTtlHours;
+  if (typeof emailSessionTtlHours !== 'number' || !Number.isFinite(emailSessionTtlHours) || emailSessionTtlHours <= 0) {
+    throw new Error('config: "auth.emailSessionTtlHours" must be a number of hours above 0');
+  }
   const letterLinkTtlHours = auth.letterLinkTtlHours;
   if (
     typeof letterLinkTtlHours !== 'number' ||
@@ -238,11 +245,17 @@ export function validateConfig(raw: unknown): Config {
 
   const rateLimit = requireObject(cfg, 'rateLimit');
   requireKeys(rateLimit, 'rateLimit', REQUIRED_RATE_LIMIT_KEYS);
-  for (const key of ['emailCooldownSeconds', 'emailWindowSeconds', 'emailMaxAttempts', 'emailDailyMax', 'codeFailuresPerAddressDaily'] as const) {
+  for (const key of ['emailCooldownSeconds', 'emailWindowSeconds', 'emailMaxAttempts', 'emailDailyMax', 'emailDailyMaxPerAddress', 'codeFailuresPerClientDaily', 'codeFailuresPerAddressDaily', 'codeFailuresGlobalHourlyAlert'] as const) {
     const value = rateLimit[key];
     if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
       throw new Error(`config: "rateLimit.${key}" must be a positive integer`);
     }
+  }
+  if ((rateLimit.emailDailyMaxPerAddress as number) < (rateLimit.emailDailyMax as number)) {
+    throw new Error('config: "rateLimit.emailDailyMaxPerAddress" must be at least rateLimit.emailDailyMax');
+  }
+  if ((rateLimit.codeFailuresPerAddressDaily as number) < (rateLimit.codeFailuresPerClientDaily as number)) {
+    throw new Error('config: "rateLimit.codeFailuresPerAddressDaily" must be at least rateLimit.codeFailuresPerClientDaily');
   }
   // The daily purge deletes login_attempts older than this; anything shorter than the longest
   // look-back (the 24-hour daily cap, or the window if longer) would silently loosen the limit

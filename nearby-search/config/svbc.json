@@ -4,42 +4,42 @@
     "sources": [
       {
         "kind": "person",
-        "boardId": null,
-        "latColumn": "REPLACE_WITH_COLUMN_ID",
-        "lngColumn": "REPLACE_WITH_COLUMN_ID",
+        "boardId": 18437909781,
+        "latColumn": "text_mm8nv3z6",
+        "lngColumn": "text_mm8neg8a",
         "nameColumn": null,
-        "nearbyColumn": "REPLACE_WITH_COLUMN_ID",
-        "address": { "street": "REPLACE_WITH_COLUMN_ID", "city": "REPLACE_WITH_COLUMN_ID", "state": "REPLACE_WITH_COLUMN_ID", "zip": "REPLACE_WITH_COLUMN_ID" }
+        "nearbyColumn": "dropdown_mm9nd3e3",
+        "address": { "street": "text_mm8n6sap", "city": "text_mm8nzf3n", "state": null, "zip": "text_mm8nxcm4" }
       },
       {
         "kind": "historical",
-        "boardId": null,
-        "latColumn": "REPLACE_WITH_COLUMN_ID",
-        "lngColumn": "REPLACE_WITH_COLUMN_ID",
+        "boardId": 18437909784,
+        "latColumn": "text_mm8nh2vv",
+        "lngColumn": "text_mm8nwejr",
         "nameColumn": null,
-        "nearbyColumn": "REPLACE_WITH_COLUMN_ID",
+        "nearbyColumn": "dropdown_mm9nvepw",
         "address": null
       },
       {
         "kind": "organization",
-        "boardId": null,
-        "latColumn": "REPLACE_WITH_COLUMN_ID",
-        "lngColumn": "REPLACE_WITH_COLUMN_ID",
+        "boardId": 18437909779,
+        "latColumn": "text_mm8n1mre",
+        "lngColumn": "text_mm8n3ybb",
         "nameColumn": null,
         "nearbyColumn": null,
-        "address": { "street": "REPLACE_WITH_COLUMN_ID", "city": "REPLACE_WITH_COLUMN_ID", "state": "REPLACE_WITH_COLUMN_ID", "zip": "REPLACE_WITH_COLUMN_ID" }
+        "address": { "street": "text_mm8nhnjq", "city": "text_mm8nsrw9", "state": null, "zip": "text_mm8nwg34" }
       }
     ],
-    "resultsWorkspaceIds": [],
-    "eventsBoardId": null,
-    "eventsAddressColumn": "REPLACE_WITH_COLUMN_ID"
+    "resultsWorkspaceIds": [18201685],
+    "eventsBoardId": 18437909790,
+    "eventsAddressColumn": "text_mm8nkrmw"
   },
   "osm": {
     "nominatimUrl": "https://nominatim.openstreetmap.org",
     "overpassUrl": "https://overpass-api.de/api/interpreter",
-    "userAgent": "REPLACE_WITH_USER_AGENT (svbc-nearby-search; contact address)"
+    "userAgent": "svbc-nearby-search (https://bikesiliconvalley.org)"
   },
   "serviceArea": [36.89, -122.53, 37.71, -121.20],
-  "access": { "teamDomain": "REPLACE_WITH_ACCESS_TEAM_DOMAIN", "aud": "REPLACE_WITH_PRODUCTION_ACCESS_AUD", "allowedEmailDomain": "bikesiliconvalley.org" },
+  "access": { "teamDomain": "bikesiliconvalley.cloudflareaccess.com", "aud": "de763b746912d6952e67cf3aea2f72c858eeb6d208d5e4e426e2bd132c4c6627", "allowedEmailDomain": "bikesiliconvalley.org" },
   "geocode": { "censusUrl": "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress", "perRun": 200 }
 }

@@ -44,7 +44,7 @@
   // over a MONDAY_API_TOKEN secret. Design: docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md.
   "services": [{ "binding": "MONDAY_AUTH", "service": "svbc-monday-auth", "entrypoint": "SyncToken" }],
   // ── Sandbox environment ───────────────────────────────────────────────────────────────────
-  // `wrangler deploy --env sandbox` (npm run deploy:sandbox) deploys svbc-people-reclassification-
+  // `wrangler deploy --env sandbox` (pnpm run deploy:sandbox) deploys svbc-people-reclassification-
   // sandbox against the CRM Sandbox boards (config/sandbox.json, selected by the ENVIRONMENT var).
   // Everything here is non-inheritable in Wrangler and deliberately restated: the sandbox shares
   // nothing with production. Design: docs/superpowers/specs/2026-09-18-sandbox-environment-design.md.

@@ -6,7 +6,7 @@ scripts, and the chores that keep the system healthy.
 ## The write switch
 
 [Chapter 2](02-architecture.md#the-write-switch) explains what `on`, `hold` and `off` mean. This
-section covers using them. The CLI is `scripts/flags.mjs`. It calls `npx wrangler` under the
+section covers using them. The CLI is `scripts/flags.mjs`. It calls `pnpm exec wrangler` under the
 hood, so you must be logged in. Run it from the repo root.
 
 ```sh
@@ -56,10 +56,10 @@ how that Worker behaves under each mode.
 ## Queues and dead letters
 
 ```sh
-npx wrangler queues list                                  # every queue with backlog
-npx wrangler queues info funraise-sync-writes             # one queue: consumers, backlog
-npx wrangler queues pause-delivery funraise-sync-writes   # flags.mjs does this for you
-npx wrangler queues resume-delivery funraise-sync-writes
+pnpm exec wrangler queues list                                  # every queue with backlog
+pnpm exec wrangler queues info funraise-sync-writes             # one queue: consumers, backlog
+pnpm exec wrangler queues pause-delivery funraise-sync-writes   # flags.mjs does this for you
+pnpm exec wrangler queues resume-delivery funraise-sync-writes
 ```
 
 A growing **main queue** backlog has one of three causes: the consumer is failing and retrying
@@ -73,7 +73,7 @@ A message in a **dead-letter queue** has used all its retries. Every DLQ except
 - logs one error per batch, which raises a Workers Issues alert in Slack.
 
 `member-portal`'s DLQs (`member-portal-change-requests-dlq`, `member-portal-letter-emails-dlq`)
-raise no alert, so check them by hand: `npx wrangler queues info <name>` shows the backlog. See
+raise no alert, so check them by hand: `pnpm exec wrangler queues info <name>` shows the backlog. See
 its chapter.
 
 To recover:
@@ -98,12 +98,12 @@ To recover:
 live:
 
 ```sh
-npx wrangler deployments list --name svbc-<worker>     # recent deploys: time, version id, author, message
-npx wrangler versions view <version-id> --name svbc-<worker>
+pnpm exec wrangler deployments list --name svbc-<worker>     # recent deploys: time, version id, author, message
+pnpm exec wrangler versions view <version-id> --name svbc-<worker>
 ```
 
 Wrangler records no Git commit, so pass one when you deploy:
-`npx wrangler deploy --message "$(git rev-parse --short HEAD)"`. If the latest deployment has no
+`pnpm exec wrangler deploy --message "$(git rev-parse --short HEAD)"`. If the latest deployment has no
 commit in its message, compare its time with `git log --merges main` and the Worker's README
 status. If in doubt, redeploy from a known commit.
 
@@ -114,21 +114,21 @@ schema is in `<worker>/migrations/`. Query it read-only from your laptop:
 
 ```sh
 cd <worker>
-npx wrangler d1 execute svbc-<worker> --remote --command "select name from sqlite_master where type='table'"
-npx wrangler d1 execute svbc-<worker> --remote --command "select * from events order by received_at desc limit 20"
-npx wrangler d1 execute svbc-<worker>-sandbox --env sandbox --remote --command "…"
+pnpm exec wrangler d1 execute svbc-<worker> --remote --command "select name from sqlite_master where type='table'"
+pnpm exec wrangler d1 execute svbc-<worker> --remote --command "select * from events order by received_at desc limit 20"
+pnpm exec wrangler d1 execute svbc-<worker>-sandbox --env sandbox --remote --command "…"
 ```
 
 Rows can hold donor names and emails, so don't paste results into issues or chat. Only write to
 D1 by hand if a runbook says to. D1 Time Travel can undo a mistake within 30 days:
-`npx wrangler d1 time-travel restore svbc-<worker> --timestamp <ISO time>`.
+`pnpm exec wrangler d1 time-travel restore svbc-<worker> --timestamp <ISO time>`.
 
 ## Logs
 
 ```sh
-npx wrangler tail svbc-<worker>                     # live logs, production
-npx wrangler tail svbc-<worker>-sandbox             # sandbox
-npx wrangler tail svbc-<worker> --format json --status error
+pnpm exec wrangler tail svbc-<worker>                     # live logs, production
+pnpm exec wrangler tail svbc-<worker>-sandbox             # sandbox
+pnpm exec wrangler tail svbc-<worker> --format json --status error
 ```
 
 Use the dashboard for history. **Workers & Pages → the Worker → Observability** has Workers Logs
@@ -177,7 +177,7 @@ Read-only app can see. It writes the snapshot, encrypted with
 `BACKUP_ENCRYPTION_KEY`, to a folder per run on the backup **Google Shared Drive**. It alerts
 Slack if a run is partial.
 
-Restoring is an operator task done from a laptop: `cd monday-backup && npm run restore`. Follow
+Restoring is an operator task done from a laptop: `cd monday-backup && pnpm run restore`. Follow
 [`monday-backup/RESTORE.md`](../../monday-backup/RESTORE.md): pick a snapshot, decrypt, dry run,
 restore into an **empty** workspace, then verify. A restore creates new boards with new ids. It
 doesn't overwrite the live ones. **The full restore hasn't been rehearsed end to end yet**
@@ -191,10 +191,9 @@ Also keep in mind:
   before reaching for a snapshot.
 - **What's not backed up:** file contents attached to items (metadata only), deleted boards still
   in Monday's 30-day trash, Worker D1 databases, and Cloudflare configuration (which is in Git).
-  D1 has its own point-in-time recovery: `npx wrangler d1 time-travel restore <db> --timestamp …`
+  D1 has its own point-in-time recovery: `pnpm exec wrangler d1 time-travel restore <db> --timestamp …`
   covers the last 30 days. Secrets
-  are meant to be in Secret Manager, which is not set up yet
-  ([chapter 3](03-accounts-and-access.md#where-secret-values-live-secret-manager)).
+  are in the IT keychain ([chapter 3](03-accounts-and-access.md#where-secret-values-live-the-it-keychain)).
 
 ## Operator scripts at the repo root
 

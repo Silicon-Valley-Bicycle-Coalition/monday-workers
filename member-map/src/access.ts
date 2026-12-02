@@ -14,7 +14,8 @@ export async function verifyAccess(
   const teamDomain = access.teamDomain.replace(/\/+$/, '');
   if (!token || !teamDomain || !access.aud) return null;
   try {
-    const { payload } = await jwtVerify(token, keys, { issuer: teamDomain, audience: access.aud, algorithms: ['RS256'] });
+    // exp is required, not just checked when present: a token without one would never expire.
+    const { payload } = await jwtVerify(token, keys, { issuer: teamDomain, audience: access.aud, algorithms: ['RS256'], requiredClaims: ['exp'] });
     const email = typeof payload.email === 'string' ? payload.email : '';
     if (!email.toLowerCase().endsWith('@' + access.allowedEmailDomain.toLowerCase())) return null;
     return { email };

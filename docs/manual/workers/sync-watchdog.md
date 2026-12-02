@@ -118,7 +118,7 @@ hours for hourly, 30 for daily, 192 for weekly), then redeploy.
 To see what it would say without posting, run the sandbox by hand:
 
 ```sh
-npx wrangler dev --env sandbox --test-scheduled
+pnpm exec wrangler dev --env sandbox --test-scheduled
 curl 'http://localhost:8787/__scheduled?cron=40+*+*+*+*'
 ```
 
@@ -136,7 +136,7 @@ Gotchas:
 - It reads the production `FLAGS` namespace by id; if that namespace changes, update
   `wrangler.jsonc`.
 
-Tests: `npm test`, `npm run typecheck`. Deploy: `npm run deploy` (sandbox: `npm run deploy:sandbox`).
+Tests: `pnpm test`, `pnpm run typecheck`. Deploy: `pnpm run deploy` (sandbox: `pnpm run deploy:sandbox`).
 No D1 migrations.
 
 ## Further reading

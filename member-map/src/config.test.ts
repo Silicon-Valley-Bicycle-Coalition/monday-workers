@@ -17,6 +17,14 @@ describe('validateConfig', () => {
     expect(() => validateConfig(bad)).toThrow(/teamDomain/);
   });
 
+  it('rejects a teamDomain that is not on cloudflareaccess.com', () => {
+    for (const teamDomain of ['https://evil.example', 'https://svbc.cloudflareaccess.com.evil.example', 'https://svbc.cloudflareaccess.com/x']) {
+      const bad = JSON.parse(JSON.stringify(sandbox));
+      bad.access.teamDomain = teamDomain;
+      expect(() => validateConfig(bad)).toThrow(/teamDomain/);
+    }
+  });
+
   it('allows an empty teamDomain (Access not set up yet)', () => {
     const ok = structuredClone(sandbox);
     ok.access.teamDomain = '';
