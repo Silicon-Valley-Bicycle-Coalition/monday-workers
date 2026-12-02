@@ -9,6 +9,7 @@ export interface RateLimitConfig {
   emailWindowSeconds: number;
   emailMaxAttempts: number;
   emailDailyMax: number;
+  emailDailyMaxPerAddress: number;
 }
 
 export interface RateLimitDeps {
@@ -31,14 +32,18 @@ export async function checkLoginRateLimit(
     return false;
   }
 
-  // Only a request every per-address limit lets through is recorded (issue GL#62). Recording denied
+  // Only a request every per-address limit lets through is recorded (issue GL#62). The limits
+  // count per address and client, under an overall per-address ceiling (db/loginAttempts.ts). Recording denied
   // ones too let anyone rotating IPs keep a donor locked out indefinitely while still sending them
   // a login email every few minutes; now the address gets at most emailDailyMax a day, and each
   // of those carries a working link.
-  return deps.attemptStore.tryReserve(email, now, {
+  // `ip` is already the rate-limit key (clientIpKey: an IPv4 address, or an IPv6 /64), so the
+  // per-address limits below also count per client.
+  return deps.attemptStore.tryReserve(email, ip, now, {
     cooldownSeconds: deps.config.emailCooldownSeconds,
     windowSeconds: deps.config.emailWindowSeconds,
     maxInWindow: deps.config.emailMaxAttempts,
     maxPerDay: deps.config.emailDailyMax,
+    maxPerDayPerAddress: deps.config.emailDailyMaxPerAddress,
   });
 }

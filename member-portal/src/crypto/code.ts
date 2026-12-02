@@ -1,7 +1,8 @@
-// Eight digits, not six: a guesser gets `codeFailuresPerAddressDaily` wrong tries per address per
-// day, and nothing caps tries across addresses but the per-IP limiter. With six digits a list of
-// a few thousand donor addresses and a pool of IPs was a few percent a day of opening someone's
-// portal; eight makes that a hundred times less likely.
+// Eight digits, not six: a guesser gets 5 tries per code and rateLimit.emailDailyMaxPerAddress
+// codes per address per day (125 guesses at the shipped 25), and nothing caps tries across
+// addresses but the per-IP limiter (the global wrong-code alert watches for that). With six digits
+// a list of a few thousand donor addresses and a pool of IPs was a few percent a day of opening
+// someone's portal; eight makes that a hundred times less likely.
 export const CODE_LENGTH = 8;
 const RANGE = 10 ** CODE_LENGTH;
 

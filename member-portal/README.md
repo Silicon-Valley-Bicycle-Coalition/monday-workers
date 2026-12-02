@@ -218,12 +218,16 @@ as gating the sandbox hostnames; that doesn't change the donor-auth decision.)
 
 **Rate-limit login requests** (per email and per IP) to blunt abuse of the email-sending step —
 this is the one place this Worker can be used to spam an inbox if left unguarded. Per IP: the
-`LOGIN_RATE_LIMITER` binding. Per address (`rateLimit` in config, issue [GL#62](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/62)): at most one login
-email per `emailCooldownSeconds` (60), `emailMaxAttempts` (5) per `emailWindowSeconds` (900), and
-`emailDailyMax` (10) per rolling 24 hours. One atomic D1 statement checks and records
-(`src/db/loginAttempts.ts`), and only a request it lets through is recorded — so someone rotating
-IPs can send an address at most `emailDailyMax` emails a day, each with a working link, and can't
-stretch a lockout by retrying.
+`LOGIN_RATE_LIMITER` binding. Per address and client (`rateLimit` in config, issue [GL#62](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/62);
+the client is the IPv4 address or IPv6 /64, hashed): at most one login email per
+`emailCooldownSeconds` (60), `emailMaxAttempts` (5) per `emailWindowSeconds` (900), and
+`emailDailyMax` (10) per rolling 24 hours. Per address across all clients: `emailDailyMaxPerAddress`
+(25) per rolling 24 hours. One atomic D1 statement checks and records (`src/db/loginAttempts.ts`),
+and only a request it lets through is recorded. Someone who keeps asking for a donor's address
+uses up only their own client's share, so the donor, asking from anywhere else, still gets a
+sign-in email (2026-11-30 audit); someone rotating many IPs can send the address at most
+`emailDailyMaxPerAddress` emails a day, each with a working link, and can't stretch a lockout by
+retrying.
 
 **Sign-in code.** The same email carries an 8-digit code beside the link, for a donor who reads
 mail on one device and signs in on another (or whose mail app opens links in a browser without
@@ -236,10 +240,12 @@ requires eight digits and signs the donor in exactly as the link does (same sess
 `magic_link_tokens` and share `used_at`: whichever is used first spends both. The cookie is set
 whether or not the address matched, or was even well-formed, so the response reveals nothing; it
 is withheld only when a rate limit (per IP or per address) denied the request, since no code was
-sent. Two caps guard guessing: each request's code gets `MAX_CODE_ATTEMPTS` (5) tries, right or
-wrong, and each address gets `rateLimit.codeFailuresPerAddressDaily` (10) wrong guesses per
-rolling 24 hours across all its requests (`code_failures`). One D1 batch counts the try and
-reserves the failure slot before the comparison, and a request that matched no donor runs the
+sent. Each request's code gets `MAX_CODE_ATTEMPTS` (5) tries, right or wrong; with the
+`emailDailyMaxPerAddress` cap on codes sent, that bounds guesses against one address at 125 a day
+against 100,000,000 codes. There is no per-address cap on wrong guesses (removed after the
+2026-11-30 audit): it let anyone who asked for a donor's code from their own browser use up the
+donor's tries for the day. Every try is still recorded in `code_failures` for the global sign-in
+alert below. One D1 batch counts the try and records it before the comparison, and a request that matched no donor runs the
 same batch and hashes the code too, so response time doesn't tell whether an address is on file.
 The IP limiter also covers `POST /auth/code` (`code:<ip>` keys); every per-IP key counts an IPv6
 client by its /64 (`src/clientIp.ts`), so one subscriber's prefix is one key. The code is eight
@@ -429,8 +435,8 @@ can open the portal instead of a one-purpose page. Design:
   that address) or `--person <People item id>` (every session and unused letter or sign-in link
   that lists the item, an organization rep's work-email sign-in included). It counts first and deletes only with `--apply`; it uses wrangler's login.
   The member can sign in again with any address still on their People item.
-* Sign-in alert: wrong codes are capped per address (`rateLimit.codeFailuresPerAddressDaily`);
-  a guess spread across many addresses is caught by a global count instead. When wrong codes
+* Sign-in alert: wrong codes are capped per code (5 tries) and by how many codes an address can
+  be sent; a guess spread across many addresses is caught by a global count instead. When wrong codes
   across all addresses in the last hour reach `rateLimit.codeFailuresGlobalHourlyAlert` (50),
   each refusal logs `member-portal sign-in alert: …` with `console.error` (at most once per 10
   minutes per isolate), which Workers Observability raises as an issue. Nothing changes for

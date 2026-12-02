@@ -11,7 +11,7 @@ function fakeIpLimiter(success: boolean): IpRateLimiter {
   return { limit: vi.fn().mockResolvedValue({ success }) };
 }
 
-const config = { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10 };
+const config = { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, emailDailyMaxPerAddress: 25 };
 const now = new Date('2026-08-22T00:30:00.000Z');
 
 describe('checkLoginRateLimit', () => {
@@ -21,11 +21,13 @@ describe('checkLoginRateLimit', () => {
     const allowed = await checkLoginRateLimit('1.2.3.4', 'donor@example.org', { ipLimiter: fakeIpLimiter(true), attemptStore, config }, now);
 
     expect(allowed).toBe(true);
-    expect(attemptStore.tryReserve).toHaveBeenCalledWith('donor@example.org', now, {
+    // The IP key is the client: the per-address limits also count per client.
+    expect(attemptStore.tryReserve).toHaveBeenCalledWith('donor@example.org', '1.2.3.4', now, {
       cooldownSeconds: 60,
       windowSeconds: 900,
       maxInWindow: 5,
       maxPerDay: 10,
+      maxPerDayPerAddress: 25,
     });
   });
 

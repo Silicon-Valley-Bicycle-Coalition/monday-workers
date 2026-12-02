@@ -534,7 +534,6 @@ export function createApp(deps: AppDeps) {
         sessionStore: deps.sessionStore,
         verifiedEmailStore: deps.verifiedEmailStore,
         codeFailureStore: deps.codeFailureStore,
-        codeFailuresPerAddressDaily: deps.config.rateLimit.codeFailuresPerAddressDaily,
         codeFailuresGlobalHourlyAlert: deps.config.rateLimit.codeFailuresGlobalHourlyAlert,
         sessionTtlHours: deps.config.auth.sessionTtlHours,
         now: deps.now,

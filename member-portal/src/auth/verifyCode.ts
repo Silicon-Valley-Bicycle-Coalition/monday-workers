@@ -14,7 +14,6 @@ const NO_CODE = 'no-code';
 export interface VerifyCodeDeps extends StartSessionDeps {
   tokenStore: MagicLinkTokenStore;
   codeFailureStore: CodeFailureStore;
-  codeFailuresPerAddressDaily: number;
   // Wrong codes across all addresses in an hour that log an alert (rateLimit.codeFailuresGlobalHourlyAlert).
   codeFailuresGlobalHourlyAlert: number;
 }
@@ -30,14 +29,10 @@ export async function verifyCode(requestId: string, code: string, deps: VerifyCo
   // D1 round trip and the presented code is hashed and compared. A request that matched no donor
   // has no row, so without this its refusal would come back measurably faster, telling anyone who
   // requested a code for an address from their own browser whether that address is on file.
-  const since = new Date(now.getTime() - 24 * 3_600_000).toISOString();
-  const attempt = await deps.tokenStore.takeCodeAttempt(requestHash, nowISO, MAX_CODE_ATTEMPTS, {
-    sinceISO: since,
-    max: deps.codeFailuresPerAddressDaily,
-  });
+  const attempt = await deps.tokenStore.takeCodeAttempt(requestHash, nowISO, MAX_CODE_ATTEMPTS);
   const presented = await sha256Hex(`${requestId}:${code}`);
-  // With no row, or the address's failure budget spent, compare against a value no hash can equal:
-  // the real code is never checked, but the work matches a checked one.
+  // With no row (or no recorded try), compare against a value no hash can equal: the real code is
+  // never checked, but the work matches a checked one.
   const usable = attempt !== null && attempt.failureSlot !== null;
   const matched = await secretsMatch(presented, usable ? attempt.codeHash : NO_CODE);
   if (!usable || !matched) {

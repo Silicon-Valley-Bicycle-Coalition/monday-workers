@@ -11,10 +11,10 @@ const REQUEST_ID = 'req-1';
 const CODE = '12345678';
 const EMAIL_HASH = 'e'.repeat(64);
 
-// attempt: false = no usable row; failures >= 10 = the address's budget is spent (no slot).
-async function setup(opts: { attempt?: boolean; failures?: number; claim?: boolean; globalFailures?: number } = {}) {
+// attempt: false = no usable row; noSlot = the try wasn't recorded (the caller refuses).
+async function setup(opts: { attempt?: boolean; noSlot?: boolean; claim?: boolean; globalFailures?: number } = {}) {
   const codeHash = await sha256Hex(`${REQUEST_ID}:${CODE}`);
-  const failureSlot = (opts.failures ?? 0) >= 10 ? null : 77;
+  const failureSlot = opts.noSlot ? null : 77;
   const tokenStore: MagicLinkTokenStore = {
     createToken: vi.fn(),
     consumeToken: vi.fn(),
@@ -27,7 +27,7 @@ async function setup(opts: { attempt?: boolean; failures?: number; claim?: boole
   };
   const sessionStore: SessionStore = { createSession: vi.fn().mockResolvedValue(undefined), getSession: vi.fn(), deleteSession: vi.fn() };
   const verifiedEmailStore = { recordVerified: vi.fn().mockResolvedValue(undefined) };
-  const deps = { tokenStore, codeFailureStore, sessionStore, verifiedEmailStore, sessionTtlHours: 24, codeFailuresPerAddressDaily: 10, codeFailuresGlobalHourlyAlert: 50, now };
+  const deps = { tokenStore, codeFailureStore, sessionStore, verifiedEmailStore, sessionTtlHours: 24, emailDailyMaxPerAddress: 25, codeFailuresGlobalHourlyAlert: 50, now };
   return { deps, tokenStore, codeFailureStore, sessionStore };
 }
 
@@ -48,10 +48,7 @@ describe('verifyCode', () => {
     const s = await setup();
     await verifyCode(REQUEST_ID, CODE, s.deps);
     expect(s.tokenStore.takeCodeAttempt).toHaveBeenCalledTimes(1);
-    expect(s.tokenStore.takeCodeAttempt).toHaveBeenCalledWith(await sha256Hex(REQUEST_ID), '2026-08-22T12:00:00.000Z', MAX_CODE_ATTEMPTS, {
-      sinceISO: '2026-08-21T12:00:00.000Z',
-      max: 10,
-    });
+    expect(s.tokenStore.takeCodeAttempt).toHaveBeenCalledWith(await sha256Hex(REQUEST_ID), '2026-08-22T12:00:00.000Z', MAX_CODE_ATTEMPTS);
     expect(MAX_CODE_ATTEMPTS).toBe(5);
   });
 
@@ -68,8 +65,8 @@ describe('verifyCode', () => {
     }
   });
 
-  it('refuses when the address has 10 failures in the last 24 hours, even with the right code', async () => {
-    const s = await setup({ failures: 10 });
+  it('refuses, even with the right code, when the try was not recorded', async () => {
+    const s = await setup({ noSlot: true });
     expect(await verifyCode(REQUEST_ID, CODE, s.deps)).toBeNull();
     expect(s.codeFailureStore.releaseFailure).not.toHaveBeenCalled();
     expect(s.tokenStore.claimByRequest).not.toHaveBeenCalled();

@@ -20,25 +20,22 @@ export interface ConsumedToken {
 export interface CodeAttempt {
   codeHash: string;
   emailHash: string;
-  // The code_failures row this try reserved in the address's daily budget, or null when the
-  // budget is spent (the caller then refuses without comparing). A wrong guess keeps the slot; a
-  // right one gives it back through CodeFailureStore.releaseFailure.
+  // The code_failures row this try recorded (the global wrong-code alert counts them). A wrong
+  // guess keeps it; a right one gives it back through CodeFailureStore.releaseFailure. null only if
+  // the record didn't land, and the caller then refuses without comparing.
   failureSlot: number | null;
-}
-
-// The per-address window wrong guesses are counted over: failures at or after sinceISO, at most max.
-export interface FailureBudget {
-  sinceISO: string;
-  max: number;
 }
 
 export interface MagicLinkTokenStore {
   createToken(params: NewMagicLinkToken): Promise<void>;
   consumeToken(tokenHash: string, nowISO: string): Promise<ConsumedToken | null>;
-  // Counts one try against the row and, in the same transaction, reserves a slot in the address's
-  // failure budget. null = nothing usable (expired, used, no code or address, unknown, or already
-  // at maxAttempts), and then no slot is reserved either.
-  takeCodeAttempt(requestHash: string, nowISO: string, maxAttempts: number, budget: FailureBudget): Promise<CodeAttempt | null>;
+  // Counts one try against the row and, in the same transaction, records it in code_failures.
+  // null = nothing usable (expired, used, no code or address, unknown, or already at maxAttempts),
+  // and then nothing is recorded either. There is no per-address cap on wrong guesses any more
+  // (2026-11-30 audit): it let anyone who requested a code for a donor's address, from their own
+  // browser, use up that donor's tries for the day. Guessing stays bounded by maxAttempts per code
+  // and the per-address cap on sign-in emails (rateLimit.emailDailyMaxPerAddress).
+  takeCodeAttempt(requestHash: string, nowISO: string, maxAttempts: number): Promise<CodeAttempt | null>;
   // Single-use claim of the row by request hash, for a correct code. null = nothing to claim.
   claimByRequest(requestHash: string, nowISO: string): Promise<ConsumedToken | null>;
 }
@@ -104,7 +101,7 @@ export class D1MagicLinkTokenStore implements MagicLinkTokenStore {
   // when the UPDATE just counted a live try: changes() is the UPDATE's row count, so a row the
   // UPDATE skipped (already at the cap, expired, used) never takes a slot. Its count subquery and
   // insert run as one statement, so parallel tries can't all pass the count first.
-  async takeCodeAttempt(requestHash: string, nowISO: string, maxAttempts: number, budget: FailureBudget): Promise<CodeAttempt | null> {
+  async takeCodeAttempt(requestHash: string, nowISO: string, maxAttempts: number): Promise<CodeAttempt | null> {
     const [attempt, slot] = await this.db.batch([
       this.db
         .prepare(
@@ -121,10 +118,9 @@ export class D1MagicLinkTokenStore implements MagicLinkTokenStore {
            WHERE changes() > 0
              AND t.request_hash = ?1 AND t.used_at IS NULL AND t.expires_at > ?2
              AND t.code_hash IS NOT NULL AND t.email_hash IS NOT NULL
-             AND (SELECT COUNT(*) FROM code_failures f WHERE f.email_hash = t.email_hash AND f.failed_at >= ?3) < ?4
            RETURNING id`
         )
-        .bind(requestHash, nowISO, budget.sinceISO, budget.max),
+        .bind(requestHash, nowISO),
     ]);
 
     const row = (attempt!.results as { code_hash: string; email_hash: string }[])[0];

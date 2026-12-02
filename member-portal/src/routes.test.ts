@@ -88,18 +88,15 @@ function inMemoryTokenStore(failures: FailureLedger = []): MagicLinkTokenStore {
       row.usedAt = nowISO;
       return { donorItemIds: row.donorItemIds, emailHash: row.emailHash, orgGrants: [] };
     },
-    async takeCodeAttempt(requestHash, nowISO, maxAttempts, budget) {
+    async takeCodeAttempt(requestHash, nowISO, maxAttempts) {
       const row = byRequest(requestHash);
       if (!row || row.usedAt !== null || row.expiresAt <= nowISO || row.attempts >= maxAttempts || row.codeHash === null || row.emailHash === null) {
         return null;
       }
       row.attempts += 1;
       const emailHash = row.emailHash;
-      let failureSlot: number | null = null;
-      if (failures.filter((f) => f.emailHash === emailHash && f.at >= budget.sinceISO).length < budget.max) {
-        failureSlot = nextFailureId++;
-        failures.push({ id: failureSlot, emailHash, at: nowISO });
-      }
+      const failureSlot = nextFailureId++;
+      failures.push({ id: failureSlot, emailHash, at: nowISO });
       return { codeHash: row.codeHash, emailHash, failureSlot };
     },
     async claimByRequest(requestHash, nowISO) {
@@ -291,7 +288,7 @@ const config: Config = {
   monday: { apiUrl: 'x', donorsBoardId: 1, donationsBoardId: 2, organizationsBoardId: 3, volunteersBoardId: null, columns: {} as never },
   email: { fromAddress: 'a@example.org', fromName: 'Test', logoUrl: 'https://example.org/email/logo.png' },
   auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, emailSessionTtlHours: 1, portalBaseUrl: 'https://portal.example.org' },
-  rateLimit: { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, codeFailuresPerAddressDaily: 10, codeFailuresGlobalHourlyAlert: 50, attemptRetentionHours: 24 },
+  rateLimit: { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, emailDailyMaxPerAddress: 25, codeFailuresGlobalHourlyAlert: 50, attemptRetentionHours: 24 },
   taxLetter: {
     orgLegalName: 'SVBC',
     ein: '00-0000000',
@@ -1244,21 +1241,19 @@ describe('sign in with the emailed code', () => {
     expect(html).toContain('Donor donor-2');
   });
 
-  it('refuses the code after the per-address failure budget is spent', async () => {
-    const { deps, emailSender } = (() => {
-      const s = setup();
-      return { deps: s.deps, emailSender: s.emailSender };
-    })();
-    const app = createApp({ ...deps, config: { ...config, rateLimit: { ...config.rateLimit, codeFailuresPerAddressDaily: 1 } } });
-    const cookie = requestCookieOf(await requestSignIn(app, 'donor@example.org'));
-    const { code } = lastEmail(emailSender);
-    const wrong = code === '00000000' ? '11111111' : '00000000';
+  // 2026-11-30 audit: wrong guesses on a code someone else asked for (from their own browser) no
+  // longer use up the donor's tries; each code has its own 5.
+  it("accepts the donor's code after someone else spent their own code's tries on the same address", async () => {
+    const { app, emailSender } = setup();
+    const attacker = requestCookieOf(await requestSignIn(app, 'donor@example.org'));
+    const attackerCode = lastEmail(emailSender).code;
+    const wrong = attackerCode === '00000000' ? '11111111' : '00000000';
+    for (let i = 0; i < 5; i++) await submitCode(app, wrong, attacker);
 
-    await submitCode(app, wrong, cookie);
-    const res = await submitCode(app, code, cookie);
+    const donor = requestCookieOf(await requestSignIn(app, 'donor@example.org'));
+    const res = await submitCode(app, lastEmail(emailSender).code, donor);
 
-    expect(res.status).toBe(200);
-    expect(await res.text()).toContain(escapeHtml(t('en', 'checkEmail.codeError')));
+    expect(res.status).toBe(303);
   });
 
   it('shows the code-error page when the IP limiter denies the attempt', async () => {
