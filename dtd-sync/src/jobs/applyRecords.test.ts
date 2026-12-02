@@ -6,6 +6,7 @@ import type { DtdDonation } from '../dtd/types';
 import type { DonationItem, DtdMondayClient, PersonItem } from '../monday/client';
 import { getRecord, upsertRecord, type StoredRecord } from '../db/records';
 import { getExport, recordExports } from '../db/pushes';
+import { MondayApiError } from '../monday/graphql';
 import sandbox from '../../config/sandbox.json';
 
 const config = validateConfig(sandbox);
@@ -252,6 +253,32 @@ describe('applyRecords', () => {
     await applyRecords(h2.deps, [rec()], LATER);
     expect(h2.donationWrites).toHaveLength(1);
     expect(await getRecord(env.DB, 'fr-1')).toMatchObject({ unmatched: false });
+  });
+
+  it('a Monday outage mid-file throws so the file retries, and the next delivery finishes the rest', async () => {
+    const h = harness();
+    h.items.set('500', item());
+    h.items.set('501', item({ id: '501', funraiseId: 'fr-2' }));
+    h.deps.monday.updateDonation = async (id, values) => {
+      if (id === '501') throw new MondayApiError('Monday 429', { httpStatus: 429 });
+      h.donationWrites.push({ id, values });
+    };
+    await expect(applyRecords(h.deps, [rec(), rec({ donation_identifier: 'fr-2' })], NOW)).rejects.toBeInstanceOf(MondayApiError);
+    expect(h.donationWrites.map((w) => w.id)).toEqual(['500']);
+    expect(await getRecord(env.DB, 'fr-2')).toMatchObject({ mondayItemId: '501', unmatched: true });
+
+    const h2 = harness();
+    h2.items.set('500', item());
+    h2.items.set('501', item({ id: '501', funraiseId: 'fr-2' }));
+    expect(await applyRecords(h2.deps, [rec(), rec({ donation_identifier: 'fr-2' })], LATER)).toEqual(counts({ rows: 2, written: 1, unchanged: 1 }));
+    expect(h2.donationWrites.map((w) => w.id)).toEqual(['501']);
+  });
+
+  it('a non-outage Monday error stays a per-row failure', async () => {
+    const h = harness();
+    h.items.set('500', item());
+    h.deps.monday.updateDonation = async () => { throw new MondayApiError('bad value', { httpStatus: 200, code: 'ColumnValueException' }); };
+    expect(await applyRecords(h.deps, [rec()], NOW)).toEqual(counts({ rows: 1, unresolved: 1 }));
   });
 
   it('keeps a record retryable when updatePerson throws after updateDonation, then finishes it', async () => {

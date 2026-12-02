@@ -283,6 +283,31 @@ describe('consumeExportBatch', () => {
     expect(first.acked || second.acked).toBe(false);
   });
 
+  it('an outage thrown by the apply step leaves the upload queued and not Done, and a second delivery finishes', async () => {
+    const h = harness();
+    let calls = 0;
+    h.deps.apply = async () => {
+      calls++;
+      if (calls === 1) throw new MondayApiError('Monday 429', { httpStatus: 429 });
+      return result();
+    };
+    const first = queued(msg(), 1);
+    const second = queued(msg({ assetId: 'a2' }), 1);
+    await consumeExportBatch([first, second], h.deps, ctx('on'));
+    expect(first.acked).toBe(false);
+    expect(first.retried).toEqual({ delaySeconds: 60 });
+    expect(second.retried).toEqual({ delaySeconds: 60 }); // deferred by the breaker
+    expect(h.statuses).toEqual([]);
+    expect(await uploadStatus()).toBe('queued');
+    expect(await env.FLAGS.get(WEEKLY_DONE_KEY)).toBeNull();
+
+    const again = queued(msg(), 2);
+    await consumeExportBatch([again], h.deps, ctx('on'));
+    expect(again.acked).toBe(true);
+    expect(h.statuses).toEqual(['Done']);
+    expect(await uploadStatus()).toBe('done');
+  });
+
   it('another failure retries just that message and carries on', async () => {
     const h = harness({ fetchError: new Error('HTTP 502') });
     const first = queued(msg({ assetId: 'a1' }));

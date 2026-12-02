@@ -6,6 +6,7 @@ import { emailHash } from '../hash';
 import { getRecord, upsertRecord, type StoredRecord } from '../db/records';
 import { matchStatusLabel } from '../mapping/status';
 import { logItemFailure } from '../logSafe';
+import { isMondayOutage } from '../monday/outage';
 
 export interface ApplyDeps {
   monday: DtdMondayClient;
@@ -102,7 +103,7 @@ interface Handled { outcome: Outcome; written: boolean; confirmed: boolean; erro
 /**
  * Resolve, write (when changed) and store one DTD record. A Monday failure part-way stores the
  * record as unmatched (keeping any known item id) so the next file re-handles it, and comes back
- * as `error`; only a D1 failure throws.
+ * as `error`; only a D1 failure or a Monday outage (429, 5xx, timeout, spent budget) throws.
  */
 async function handle(deps: ApplyDeps, d: DtdDonation, nowISO: string): Promise<Handled> {
   const { monday, db, config } = deps;
@@ -145,7 +146,8 @@ async function handle(deps: ApplyDeps, d: DtdDonation, nowISO: string): Promise<
         const owner = await ownedBy(deps, resolved.item, hash, d.donation_amount);
         if (owner.kind === 'ok') { item = resolved.item; donor = owner.person; exported = resolved.exported; } else outcome = failedOwner(owner);
       }
-    } catch {
+    } catch (err) {
+      if (isMondayOutage(err)) throw err; // Monday is down: retry the whole file, not a row at a time
       item = null;
     }
     if (!item || !donor || item.id !== prev.mondayItemId) {
@@ -199,6 +201,9 @@ async function handle(deps: ApplyDeps, d: DtdDonation, nowISO: string): Promise<
   } catch (err) {
     // Retryable: unmatched rows always count as changed, so the next file rewrites everything.
     await upsertRecord(db, { ...next, unmatched: true });
+    // An outage would fail every row after this one the same way and end the upload Done with the
+    // rest silently deferred; throw so the queue retries the file (re-applying is idempotent).
+    if (isMondayOutage(err)) throw err;
     return { outcome: 'unresolved', written, confirmed, error: err };
   }
 
