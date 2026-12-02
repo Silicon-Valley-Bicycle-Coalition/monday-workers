@@ -53,6 +53,15 @@ export interface DonationFormWatch {
   name: string;
 }
 
+// A Worker that records each success under a FLAGS key (an ISO timestamp), for work no cron run
+// can vouch for (dtd-sync's weekly item reaching Done). Alerts when the key is older than
+// maxAgeHours; `subject` is the alert's name.
+export interface HeartbeatWatch {
+  subject: string;
+  key: string;
+  maxAgeHours: number;
+}
+
 export interface WatchdogConfig {
   accountId: string;
   selfScript: string; // this Worker's own script: proves Cloudflare's run data is arriving
@@ -62,6 +71,7 @@ export interface WatchdogConfig {
   domains?: DomainWatch;
   mailchimp?: MailchimpWatch;
   donationForm?: DonationFormWatch;
+  heartbeats?: HeartbeatWatch[];
 }
 
 type Json = Record<string, unknown>;
@@ -144,6 +154,15 @@ export function validateConfig(raw: unknown): WatchdogConfig {
       fail('donationForm.name is required: lowercase letters, digits and hyphens');
     }
     if (Object.keys(f).some((k) => k !== 'name')) fail('donationForm takes only a name; the form token is the DONATION_FORM_TOKEN secret');
+  }
+  if (raw.heartbeats !== undefined) {
+    if (!Array.isArray(raw.heartbeats)) fail('heartbeats must be an array');
+    for (const h of raw.heartbeats as unknown[]) {
+      if (!isObject(h) || typeof h.subject !== 'string' || h.subject === '' || typeof h.key !== 'string' || h.key === '') {
+        fail('each heartbeat needs a subject and a key');
+      }
+      if (!positive(h.maxAgeHours)) fail(`heartbeat ${h.subject}: maxAgeHours must be a positive number`);
+    }
   }
   return raw as unknown as WatchdogConfig;
 }

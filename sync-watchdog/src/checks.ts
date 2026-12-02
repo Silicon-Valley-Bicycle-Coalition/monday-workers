@@ -81,6 +81,34 @@ export async function writeSwitchSubjects(cfg: WatchdogConfig, flags: KVNamespac
   return Promise.all(jobs);
 }
 
+// <subject> — a Worker's own record of its last success, in the FLAGS KV as an ISO timestamp. Judged
+// like a cron: from max(timestamp, armedAt), so a key that has never been written is fine until the
+// watchdog has known the subject for longer than maxAgeHours.
+export async function heartbeatSubjects(
+  cfg: WatchdogConfig,
+  flags: KVNamespace,
+  now: Date,
+  states: Map<string, SubjectState> = new Map(),
+): Promise<SubjectResult[]> {
+  const jobs = (cfg.heartbeats ?? []).map(async ({ subject, key, maxAgeHours }): Promise<SubjectResult> => {
+    try {
+      const value = await flags.get(key, { cacheTtl: 30 });
+      const doneAt = value === null ? null : Date.parse(value);
+      if (doneAt !== null && Number.isNaN(doneAt)) throw new Error(`FLAGS ${key} is not an ISO timestamp`);
+      const armedAt = Date.parse(states.get(subject)?.armedAt ?? now.toISOString());
+      if (now.getTime() - Math.max(doneAt ?? 0, armedAt) <= maxAgeHours * HOUR_MS) return { subject, health: { ok: true } };
+      const detail =
+        doneAt === null
+          ? `never done in the last ${Math.floor(maxAgeHours / 24)} days`
+          : `last done ${Math.floor((now.getTime() - doneAt) / (24 * HOUR_MS))} days ago`;
+      return { subject, health: { ok: false, detail } };
+    } catch (err) {
+      return { subject, health: 'check-failed', error: errorText(err) };
+    }
+  });
+  return Promise.all(jobs);
+}
+
 // queue:<name> — a backlog whose oldest message is older than the threshold isn't draining.
 export async function queueSubjects(cfg: WatchdogConfig, api: CloudflareApi): Promise<SubjectResult[]> {
   const jobs = cfg.queues.map(async ({ name, maxBacklogAgeHours }): Promise<SubjectResult> => {

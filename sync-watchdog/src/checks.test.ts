@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:workers';
-import { cronSubjects, domainSubjects, writeSwitchSubjects, queueSubjects, type SubjectResult } from './checks';
+import { cronSubjects, domainSubjects, heartbeatSubjects, writeSwitchSubjects, queueSubjects, type SubjectResult } from './checks';
 import { CloudflareApiError, type CloudflareApi, type CronRun } from './cloudflare';
 import recorded from '../test/fixtures/cronRuns.json';
 import { cloudflareApi } from './cloudflare';
@@ -255,5 +255,54 @@ describe('domainSubjects', () => {
     const r = await domainSubjects(withDomains, api({ customDomains: async () => live, zoneRoutes: async () => { throw new CloudflareApiError('403'); } }));
     expect(r[0]!.health).toBe('check-failed');
     expect(r[0]!.error).toContain('403');
+  });
+});
+
+describe('heartbeatSubjects', () => {
+  const SUBJECT = 'dtd-sync:weekly';
+  const KEY = 'dtd-sync:weekly-done';
+  const hcfg: WatchdogConfig = { ...cfg, heartbeats: [{ subject: SUBJECT, key: KEY, maxAgeHours: 192 }] };
+  const armed = (h: number) => new Map<string, SubjectState>([[SUBJECT, { armedAt: hoursAgo(h).toISOString(), bad: false, lastAlertAt: null, detail: null }]]);
+
+  it('fresh heartbeat ok', async () => {
+    await env.FLAGS.put(KEY, hoursAgo(30).toISOString());
+    expect(await heartbeatSubjects(hcfg, env.FLAGS, NOW, armed(1000))).toEqual([{ subject: SUBJECT, health: { ok: true } }]);
+  });
+
+  it('older than 192 h is not ok, with the days since', async () => {
+    await env.FLAGS.put(KEY, hoursAgo(9.5 * 24).toISOString());
+    expect(await heartbeatSubjects(hcfg, env.FLAGS, NOW, armed(1000))).toEqual([
+      { subject: SUBJECT, health: { ok: false, detail: 'last done 9 days ago' } },
+    ]);
+  });
+
+  it('exactly 192 h is still ok', async () => {
+    await env.FLAGS.put(KEY, hoursAgo(192).toISOString());
+    const [r] = await heartbeatSubjects(hcfg, env.FLAGS, NOW, armed(1000));
+    expect(r!.health).toEqual({ ok: true });
+  });
+
+  it('missing key is ok until armed for longer than maxAgeHours', async () => {
+    await env.FLAGS.delete(KEY);
+    expect((await heartbeatSubjects(hcfg, env.FLAGS, NOW, new Map()))[0]!.health).toEqual({ ok: true });
+    expect((await heartbeatSubjects(hcfg, env.FLAGS, NOW, armed(100)))[0]!.health).toEqual({ ok: true });
+    const [late] = await heartbeatSubjects(hcfg, env.FLAGS, NOW, armed(200));
+    expect(late!.health).toEqual({ ok: false, detail: 'never done in the last 8 days' });
+  });
+
+  it('a stale key is judged from the later of it and armedAt', async () => {
+    await env.FLAGS.put(KEY, hoursAgo(400).toISOString());
+    expect((await heartbeatSubjects(hcfg, env.FLAGS, NOW, armed(10)))[0]!.health).toEqual({ ok: true });
+  });
+
+  it('an unreadable value or a KV error is check-failed', async () => {
+    await env.FLAGS.put(KEY, 'not a date');
+    expect((await heartbeatSubjects(hcfg, env.FLAGS, NOW, armed(1000)))[0]!.health).toBe('check-failed');
+    const broken = { get: async () => { throw new Error('KV unavailable'); } } as unknown as KVNamespace;
+    expect((await heartbeatSubjects(hcfg, broken, NOW, armed(1000)))[0]!.health).toBe('check-failed');
+  });
+
+  it('no heartbeats configured gives no subjects', async () => {
+    expect(await heartbeatSubjects(cfg, env.FLAGS, NOW)).toEqual([]);
   });
 });
