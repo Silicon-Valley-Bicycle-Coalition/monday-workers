@@ -137,11 +137,12 @@ Monday access comes from the `MONDAY_AUTH` binding, not a secret: a `MONDAY_API_
 cutover-era fallback where a Worker still declares one, and is not set for production.
 
 Webhook secrets must be **fresh production values**, never the sandbox ones. Save each in
-Secret Manager before `wrangler secret put` — the same value goes into the registration URL
+the IT keychain before `wrangler secret put` — the same value goes into the registration URL
 below, and a lost copy means re-setting the secret and re-registering the webhook.
 
-**The store is Google Cloud Secret Manager** (chosen 2026-11-20, not set up yet as of 2026-11-24; naming and
-commands in [IT manual chapter 3](manual/03-accounts-and-access.md#where-secret-values-live-secret-manager)).
+**The store is the IT keychain** (`scripts/keychain-env.mjs`, environment `it-production`; chosen
+2026-12-02; naming, commands and the backup holder's copy in
+[IT manual chapter 3](manual/03-accounts-and-access.md#where-secret-values-live-the-it-keychain)).
 Google Passwords stays for staff's own logins only: it can't share an item, so a secret kept there
 is lost with its operator. Worker secrets, webhook secrets (and the registration URLs that contain
 them) and Monday integration-user credentials **never** go in Google Passwords, the shared Box

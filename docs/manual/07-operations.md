@@ -193,8 +193,7 @@ Also keep in mind:
   in Monday's 30-day trash, Worker D1 databases, and Cloudflare configuration (which is in Git).
   D1 has its own point-in-time recovery: `pnpm exec wrangler d1 time-travel restore <db> --timestamp …`
   covers the last 30 days. Secrets
-  are meant to be in Secret Manager, which is not set up yet
-  ([chapter 3](03-accounts-and-access.md#where-secret-values-live-secret-manager)).
+  are in the IT keychain ([chapter 3](03-accounts-and-access.md#where-secret-values-live-the-it-keychain)).
 
 ## Operator scripts at the repo root
 
