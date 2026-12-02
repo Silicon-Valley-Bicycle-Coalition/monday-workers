@@ -66,9 +66,9 @@ and forbids force-pushes.
 | `monday-backup` | **Automatically**, by Workers Builds on merges that touch `monday-backup/` | **Automatically**, by `deploy-sandbox` |
 | `svbc-bike-lanes` | **Automatically**, by its own workflow (`svbc-bike-lanes.yml`) | n/a |
 | `monday-auth`, `sync-watchdog` | **Automatically**, by `deploy-production` | **By hand**: `pnpm run deploy:sandbox` |
-| Every Worker with a `production` entry in `.github/workers.json` (`benevity-import`, `bp-feedback-notify`, `contact-roles`, `donation-rollups`, `eventbrite-sync`, `funraise-sync`, `impact-attribution`, `mailchimp-sync`, `member-map`, `member-portal` and its writer, `people-reclassification`, `report-digests`, `status-page`) | **Automatically**, by `deploy-production` on merges that touch it | **Automatically**, by `deploy-sandbox` |
+| Every Worker with a `production` entry in `.github/workers.json` (`benevity-import`, `bp-feedback-notify`, `contact-roles`, `donation-rollups`, `dtd-sync`, `eventbrite-sync`, `funraise-sync`, `impact-attribution`, `mailchimp-sync`, `member-map`, `member-portal` and its writer, `people-reclassification`, `report-digests`, `status-page`) | **Automatically**, by `deploy-production` on merges that touch it | **Automatically**, by `deploy-sandbox` |
 | `nearby-search` | **By hand**: `pnpm run deploy` (not deployed yet) | **Automatically**, by `deploy-sandbox` |
-| Not live yet (`dtd-sync`, `quickbooks-sync`, `zoom-phone-sync`) | **By hand**: `pnpm run deploy` | **By hand**: `pnpm run deploy:sandbox` |
+| Not live yet (`quickbooks-sync`, `zoom-phone-sync`) | **By hand**: `pnpm run deploy` | **By hand**: `pnpm run deploy:sandbox` |
 
 So merging a pull request deploys what it touched, sandbox first, then production. Before
 merging a change that needs a new secret, queue, D1 migration, custom domain or write-switch
@@ -345,6 +345,5 @@ one-time sequence each Worker went through to reach production:
 - register webhooks;
 - smoke test.
 
-Use it as a template when a built-but-undeployed Worker (for example `dtd-sync` or
-`nearby-search`) goes live. Its README's "Deploy" or "Operator setup" section has the
+Use it as a template when a built-but-undeployed Worker (for example `nearby-search`) goes live. Its README's "Deploy" or "Operator setup" section has the
 specifics.

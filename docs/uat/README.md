@@ -81,6 +81,7 @@ report again.
 | [QuickBooks sync](quickbooks-sync.md) | Two-way sync of customers, invoices, and products | Postponed indefinitely (2026-10-28) — nothing to test |
 | [Monday backup](monday-backup.md) | Nightly copy of every board to Google Drive | Production live 2026-11-03; sandbox not configured. The only check is the dated folder in the production Drive |
 | [Member map](member-map.md) | A staff-only map of where SVBC members live, shaded to show the neighborhoods where membership is thin | Production live 2026-11-03 (staff-only); see the script |
+| [DTD sync](dtd-sync.md) | A weekly file of non-Funraise gifts to import into Double the Donation, and DTD's match answers written back onto the gift and donor | Not testable yet (built 2026-12-01; not deployed). **Anything imported goes to the real DTD account** |
 | [Public calendars](svbc-calendars.md) | The events widget and committee calendar feeds on bikesiliconvalley.org | Live in production; a five-minute smoke check |
 
 ## How to give feedback
