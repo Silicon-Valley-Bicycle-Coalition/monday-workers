@@ -623,6 +623,32 @@ repo that holds the launch `stewardship` block (runbook step 8):
 `MAILCHIMP_API_KEY=... MONDAY_API_TOKEN=... node scripts/seed-member-emails-off.mjs --config ~/stewardship-seed.json [--apply]`.
 Dry run by default; output is counts and item ids only; it never unticks a box or writes to Mailchimp.
 
+### Bounces and spam complaints
+
+Email Service accepts a message before the receiving server answers, so a bounce comes later, as an
+event. A Queues event subscription on the sending domain (production only, since the sandbox sends
+from the same address on the same domain) delivers `message.bounced` and `message.complained` to
+`mailchimp-sync-email-events`, which this Worker consumes (`src/stewardship/bounces.ts`; the `-dlq`
+consumer only logs).
+
+- **Matching.** Each send keeps the provider's message id and a keyed fingerprint of the address on
+  its `stewardship_sends` row (`message_id`, `address_hash`, migration `0014`;
+  `src/stewardship/addressHash.ts` is HMAC-SHA256 under `STEWARDSHIP_UNSUBSCRIBE_SECRET`). An event is
+  matched by message id, or failing that by the fingerprint of its recipient against sends of the
+  last 7 days. An event from another sender, or matching no send here, is dropped.
+- **Record.** One row per event in `stewardship_bounces` (key `event_id`, so a redelivery writes
+  nothing twice): item, stage, cycle, fingerprint, `kind` (`hard`, `soft`, `complaint`), the
+  receiving server's reason with addresses scrubbed, and `written_at` once the People timeline entry
+  ("Not delivered: <subject>" or "Reported as spam: <subject>") is confirmed. No address is stored.
+- **Pause.** The daily run drops a planned send when the person's address as it is now has a `hard`
+  or `complaint` row, or the person has a `complaint` row (`skippedBounced`). It claims nothing and
+  doesn't hold the cursor, and it ends by itself when Personal Email changes. If the pauses can't be
+  read, nothing is sent that run.
+- **Write switch.** The D1 row is written under `on` and `off` (it can only stop mail); the timeline
+  entry only under `on`; `hold`/`unknown` retry the message.
+
+Setup, checks and releasing a pause: `docs/runbooks/stewardship-emails.md` "Bounces".
+
 ## Journey send log
 
 The stewardship emails log their own sends on the timeline (see Stewardship emails above); this

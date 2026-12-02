@@ -298,13 +298,79 @@ apex MX, SPF or `_dmarc` records can bounce staff mail.
 - **After the first morning**, read the log line `stewardship-run` (counts: `welcome`, `renewal`
   (the three reminders) and `lapsed` are emails sent; `skippedNoGift` is people due an email but with
   no gift; `skippedOptOut` and `skippedUndeliverable` are people left out for an opt-out or a Cleaned
-  address; `skippedBadAddress` is people whose Personal Email is not one usable address (two
+  address; `skippedBounced` is people whose address hard-bounced or who reported an email as spam (see "Bounces"); `skippedBadAddress` is people whose Personal Email is not one usable address (two
   addresses in the cell, a name, a stray space), so fix it on People; `skippedLabelMissing` is sends held back for a missing label (non-lapsed ones are in
   `deferred` too); `windowFrom` is the window's first day, `late` counts sends whose due
   date was before today less `catchUpDays`, never the lapsed email, `cursorAdvanced` says whether the cursor moved) and the Email Sending log in Cloudflare.
 - **Replies** go to `membership@`, which Martha manages in Gmail. The mailbox is no longer connected
   to Monday for these emails.
 - **A person's timeline** shows one entry per send, titled with the subject (see What reaches Monday).
+
+## Bounces
+
+Cloudflare accepts an email before the receiving server answers, so a bounce arrives after the
+Worker has recorded the send. Email Sending publishes each bounce and spam complaint to a queue
+(`mailchimp-sync-email-events`), and the Worker (`src/stewardship/bounces.ts`) then:
+
+- adds **Not delivered: <subject>** (or **Reported as spam: <subject>**) to the person's People
+  timeline, with the receiving server's reason;
+- records it in D1 `stewardship_bounces`, keyed by a fingerprint of the address (never the address);
+- from the next daily run, sends no member email to an address that **hard-bounced** until the
+  person's Personal Email is a different address, and none to a person who **reported spam**. A soft
+  bounce is recorded only. The run log counts these as `skippedBounced`.
+
+A full mailbox counts as a hard bounce when the receiving server calls it permanent. Nothing is
+unticked or cleared when an address is fixed: correcting Personal Email on People is the whole fix.
+
+**Production only.** Sandbox and production send from the same address on the same domain, and a
+subscription is per domain, so a sandbox subscription would receive real members' bounces. The
+sandbox has the queue and consumer but no subscription.
+
+**Set up, once, before the deploy that adds the consumer** (from `mailchimp-sync/`):
+
+```sh
+pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --remote --env sandbox
+pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync --remote
+for q in mailchimp-sync-email-events mailchimp-sync-email-events-dlq \
+         mailchimp-sync-email-events-sandbox mailchimp-sync-email-events-sandbox-dlq; do
+  pnpm exec wrangler queues create "$q"
+  pnpm exec wrangler queues update "$q" --message-retention-period-secs 1209600
+done
+pnpm exec wrangler queues subscription create mailchimp-sync-email-events \
+  --source email.sending --events message.bounced,message.complained \
+  --zone-id <bikesiliconvalley.org zone id> --domain bikesiliconvalley.org
+```
+
+A deploy fails while a queue it consumes doesn't exist, and CI holds the production deploy until
+migration `0014` is applied.
+
+**Checking.** Counts by kind, and events whose timeline entry is still owed:
+
+```sh
+pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command \
+  "SELECT kind, count(*) AS n, sum(written_at IS NULL) AS unwritten FROM stewardship_bounces GROUP BY 1"
+```
+
+Log events: `stewardship-bounce-recorded`, `stewardship-bounce-unmatched` (an event for a send this
+environment didn't make, or one from before message ids were kept; dropped after three tries),
+`stewardship-bounce-unparsed` (Cloudflare's event didn't have the documented fields: read the key
+names it lists and fix `bounces.ts`), `stewardship-bounce-dead-letter`, `stewardship-skipped-bounced`,
+`stewardship-pauses-read-failed` (nothing was sent that run; the next run catches up).
+
+**Releasing a pause by hand** (a mailbox that was full and is now fine, or a complaint the person
+says was a mistake): delete the person's rows, using the item id from the People item's URL.
+
+```sh
+pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command \
+  "DELETE FROM stewardship_bounces WHERE item_id = '<item id>'"
+```
+
+Cloudflare keeps its own suppression list as well (hard bounces 7 days or for good, complaints for
+good): an address on it is refused at send time, which the run records as "Not delivered" too.
+Remove it there (Email Service > Email Sending > Suppressions) before expecting a send to go.
+
+Bounces of sends made before this was deployed (2026-12-01's three were marked by hand) match
+nothing and are dropped.
 
 ## Turning on the portal link
 

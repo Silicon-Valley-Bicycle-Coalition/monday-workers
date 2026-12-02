@@ -71,9 +71,11 @@ The fingerprint is `HMAC-SHA256(STEWARDSHIP_UNSUBSCRIBE_SECRET, "bounce:" + trim
 Personal Email)`, unpadded base64url. It is computed from the person's People address, not from
 the event's `recipient`, so the sandbox (where every message goes to the sink) works the same.
 
-The builder must confirm in the sandbox that the binding's `messageId` equals the `messageId`
-Cloudflare reports for that message (analytics `emailSendingAdaptive.messageId` is enough). If
-they differ in form (angle brackets, a domain suffix), normalise both sides in one function.
+Cloudflare documents the id a send returns and the id an event carries in different forms, and no
+real event has been captured to compare. So the consumer matches by message id first and, when
+that finds nothing, fingerprints the event's `recipient` (in memory; it is never stored) and takes
+the latest accepted send with that fingerprint from the 7 days before the event (added at planning,
+2026-12-01). In production the recipient is the person's address, so the fingerprints agree.
 
 ### The bounce record
 
