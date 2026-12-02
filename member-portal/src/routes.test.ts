@@ -18,6 +18,7 @@ import type { WriteMode } from './flags';
 import type { BatchSkipContext } from './writeSwitch';
 import { CONFIRM_LOGIN_SCRIPT, escapeHtml } from './views';
 import { DEFAULT_CSP, scriptHashCsp } from './securityHeaders';
+import { IMMUTABLE_CACHE_CONTROL, PORTAL_CSS_ASSET } from './assets/static';
 import { sha256Base64, sha256Hex } from './crypto/hash';
 import type { MemberEmailsBinding } from './emailSettings/memberEmails';
 import { EMAIL_LINK_SCRIPT } from './emailSettings/views';
@@ -492,7 +493,7 @@ describe('full login flow', () => {
     expect(portalHtml).toContain('<title>Your Member Portal — SVBC Member Portal</title>');
     // Donor PII must never be servable from browser cache/bfcache after logout — POST /logout
     // only clears the server-side session, it can't evict an already-cached rendering of this page.
-    expect(portalRes.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(portalRes.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
   });
 
   it('rejects a second use of the same magic-link token', async () => {
@@ -681,7 +682,7 @@ describe('GET /auth/callback with the token in the fragment', () => {
   it('sends no-store, noindex and a same-origin Referrer-Policy', async () => {
     const { res, html } = await fragmentPage();
     expect(res.headers.get('referrer-policy')).toBe('same-origin');
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     expect(html).not.toContain('action="/lang"');
   });
@@ -1562,7 +1563,7 @@ describe('GET /:locale/portal/giving — tax letters', () => {
     expect(html).toContain('<section id="tax-letters">');
     expect(html).toContain('/en/portal/letters/donor-1/2025');
     expect(html).toContain('<title>Your giving — SVBC Member Portal</title>');
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
   });
 
   it('leaves the section out while letter language is placeholder', async () => {
@@ -1617,7 +1618,7 @@ describe('GET /:locale/portal/letters/:donorItemId/:year', () => {
     // (and URL) in default print headers/footers — so the title must identify the letter itself,
     // not just say "SVBC Member Portal".
     expect(html).toContain('<title>SVBC 2025 Tax Letter — Donor donor-1</title>');
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
   });
 
   it("404s for a donor item id that is not the session's own", async () => {
@@ -1706,7 +1707,7 @@ describe('GET /:locale/portal/info', () => {
     const html = await res.text();
     expect(html).toContain('1 Old St');
     expect(html).toContain('<title>Profile — SVBC Member Portal</title>');
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
   });
 
   // Issue GL#31: this route had no error handling at all — one donor's failed contact read
@@ -2039,7 +2040,7 @@ describe('GET /:locale/portal — dashboard membership card widget', () => {
     expect(html).toContain('Member #donor-1');
     expect(html).toContain('<svg'); // the QR code stays inline (per-donor, not cacheable)
     expect(html).toMatch(/<div class="member-card-logo"><img src="\/assets\/logo\.[0-9a-f]{16}\.svg"/);
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
 
     expect(await cardTokenStore.getActiveToken('donor-1')).toEqual(expect.any(String));
   });
@@ -2524,7 +2525,7 @@ describe('GET /verify/:token', () => {
     expect(html).toContain('Donor donor-1');
     expect(html).toContain('Tier: Member');
     expect(html).toContain('Status: Active');
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     // The card shows name, tier, status and expiry only; a public scan must not load the
     // donor's donation history.
@@ -2654,7 +2655,7 @@ describe('GET /:locale/portal/pledges', () => {
     expect(html).toContain('2026 Annual Pledge');
     expect(html).toContain('40%');
     expect(html).toContain('<title>Your Pledges — SVBC Member Portal</title>');
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
     // Scoped to the session's donor ids only:
     expect(monday.getPledgesForDonor).toHaveBeenCalledTimes(1);
     expect(monday.getPledgesForDonor).toHaveBeenCalledWith('donor-1');
@@ -2712,7 +2713,7 @@ describe('GET /:locale/portal/matching-gifts', () => {
     const html = await res.text();
     expect(html).toContain('src="/en/portal/matching-gifts/search"');
     expect(html).toContain('00-0000000');
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
     // Issue GL#102: the portal page itself runs no third-party JS, so it keeps the baseline CSP.
     expect(html).not.toContain('ddplugin.js');
     expect(res.headers.get('content-security-policy')).toBe(DEFAULT_CSP);
@@ -2760,7 +2761,7 @@ describe('GET /:locale/portal/matching-gifts/search', () => {
     expect(csp).toContain("frame-ancestors 'self'");
     expect(csp).toContain("form-action 'none'");
     expect(res.headers.get('x-frame-options')).toBe('SAMEORIGIN');
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
   });
 
   it('is 404 without a session', async () => {
@@ -3409,6 +3410,22 @@ describe('security headers', () => {
     expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin');
   });
 
+  // Keeps Cloudflare's automatic Web Analytics injection (an inline loader the CSP would block) off
+  // every HTML page, with or without a Cache-Control of its own.
+  it('marks HTML no-transform, keeping any Cache-Control a route set', async () => {
+    const app = createApp(makeDeps());
+    const login = await app.request('/');
+    expect(login.headers.get('content-type')).toMatch(/^text\/html/);
+    expect(login.headers.get('cache-control') ?? '').toMatch(/(^|,)\s*no-transform\s*(,|$)/);
+    const callback = await app.request('/auth/callback?lang=en');
+    expect(callback.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
+  });
+
+  it('leaves non-HTML responses alone', async () => {
+    const res = await createApp(makeDeps()).request(PORTAL_CSS_ASSET.path);
+    expect(res.headers.get('cache-control')).toBe(IMMUTABLE_CACHE_CONTROL);
+  });
+
   it('never sends includeSubDomains or preload (single host under a shared domain)', async () => {
     const hsts = (await createApp(makeDeps()).request('/')).headers.get('strict-transport-security') ?? '';
     expect(hsts).not.toMatch(/includeSubDomains|preload/i);
@@ -3789,7 +3806,7 @@ describe('doors', () => {
     for (const [path, label] of tabs) {
       const res = await app.request(path!, { headers: { Cookie: cookie } });
       expect(res.status, path).toBe(200);
-      expect(res.headers.get('cache-control'), path).toBe('private, no-store, max-age=0');
+      expect(res.headers.get('cache-control'), path).toBe('private, no-store, max-age=0, no-transform');
       const html = await res.text();
       expect(html, path).toContain(`href="${path}#tabs" aria-current="page">${label}</a>`);
       expect(html.indexOf('class="member-card"'), path).toBeLessThan(html.indexOf('class="portal-tabs"'));
@@ -3824,7 +3841,7 @@ describe('doors', () => {
 
       const res = await app.request('/en/portal/info', { headers: { Cookie: cookie } });
       expect(res.status).toBe(200);
-      expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+      expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
       const html = await res.text();
       expect(html).toContain(`<title>${escapeHtml(t('en', 'tabs.profile'))} — ${t('en', 'site.title')}</title>`);
       expect(html).toContain('aria-current="page">Profile</a>');
@@ -4339,7 +4356,7 @@ describe('organization page and year-end statement', () => {
     const { app, headers } = await withSession();
     const res = await app.request('/en/portal/org/org-1', { headers });
     expect(res.status).toBe(200);
-    expect(res.headers.get('Cache-Control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store, max-age=0, no-transform');
     const html = await res.text();
     expect(html).toContain('Acme Bikes');
     expect(html).toContain('Sponsorship');
@@ -4373,7 +4390,7 @@ describe('organization page and year-end statement', () => {
       const { app, headers, deps } = await withSession(opts);
       const res = await app.request('/en/portal/org/org-1', { headers });
       seen.push({ status: res.status, body: await res.text(), headers: JSON.stringify([...res.headers.entries()].sort()) });
-      expect(res.headers.get('Cache-Control')).toBe('private, no-store, max-age=0');
+      expect(res.headers.get('Cache-Control')).toBe('private, no-store, max-age=0, no-transform');
       expect(deps.monday.getOrganizationGifts).not.toHaveBeenCalled();
       expect(deps.monday.getOrganizationMatches).not.toHaveBeenCalled();
     }
@@ -4406,7 +4423,7 @@ describe('organization page and year-end statement', () => {
     const { app, headers } = await withSession({ cfg: orgConfig({ ack: true }) });
     const res = await app.request('/en/portal/org/org-1/statement/2025', { headers });
     expect(res.status).toBe(200);
-    expect(res.headers.get('Cache-Control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store, max-age=0, no-transform');
     const html = await res.text();
     expect(html).toContain('Acme Bikes');
     expect(html).toContain('Sponsorship');
@@ -4726,7 +4743,7 @@ describe('GET /email-settings (the email link lands here)', () => {
     expect(html).toContain('<input type="hidden" name="e" value="welcome-day-after" />');
     expect(html).toContain('<input type="hidden" name="lang" value="en" />');
     expect(html).toContain(`<script>${EMAIL_LINK_SCRIPT}</script>`);
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     expect(res.headers.get('referrer-policy')).toBe('same-origin');
     expect(res.headers.get('content-security-policy')).toBe(scriptHashCsp(`sha256-${await sha256Base64(EMAIL_LINK_SCRIPT)}`));
@@ -4862,7 +4879,7 @@ describe('/:locale/portal/email-settings (the page an email link opens)', () => 
     const res = await app.request(PATH, { headers: { Cookie: cookie } });
 
     expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(res.headers.get('cache-control')).toBe('private, no-store, max-age=0, no-transform');
     const html = await res.text();
     expect(html).toContain('<h1>Email settings</h1>');
     expect(checked(html, 'memberEmails')).toBe('on');

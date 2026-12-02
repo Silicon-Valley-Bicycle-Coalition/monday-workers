@@ -74,6 +74,16 @@ export function securityHeaders(): MiddlewareHandler[] {
       if (!c.res.headers.has('Cross-Origin-Resource-Policy')) {
         c.res.headers.set('Cross-Origin-Resource-Policy', DEFAULT_CORP);
       }
+      // Every HTML page says no-transform so Cloudflare leaves it as sent. The zone's Web Analytics
+      // is on automatic setup, which injects an inline loader and a static.cloudflareinsights.com
+      // script into proxied HTML; script-src 'self' would block both, and a donor's portal visits
+      // shouldn't go to a third party anyway. no-transform is the documented way to opt a response
+      // out of that injection (and out of other edge HTML rewrites).
+      if (c.res.headers.get('Content-Type')?.startsWith('text/html')) {
+        const cacheControl = c.res.headers.get('Cache-Control');
+        if (!cacheControl) c.res.headers.set('Cache-Control', 'no-transform');
+        else if (!/(^|,)\s*no-transform\s*(,|$)/i.test(cacheControl)) c.res.headers.set('Cache-Control', `${cacheControl}, no-transform`);
+      }
     },
   ];
 }
