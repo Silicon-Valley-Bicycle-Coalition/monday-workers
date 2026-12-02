@@ -17,7 +17,7 @@ publishing; each one is listed under "Before publishing". "What changed" explain
 |---|---|---|---|
 | 1 | Effective date | The date it goes on the website | Deanna |
 | 2 | Access and removal: response time | What staff can actually do. Removing someone means Monday, the retained Salesforce org and backups that age out on their own schedule; the draft promises a reply in 30 days and says backups expire on their own | Deanna |
-| 3 | Ad tracking | The Site Usage text describes the Google Ads, Meta and Reddit pixels that are live now. If staff add one (TikTok, LinkedIn) or drop one, change the list; if they decide to stop retargeting, cut "so that we can show our ads to people who have visited our site" | Alejandro, Deanna |
+| 3 | Ad tracking | The Site Usage text describes the Google Ads, Meta and Reddit pixels that are live now. If staff add one (TikTok, LinkedIn), including through Google Tag Manager, or drop one, change the list before the tag goes live; a GTM move must keep the "Your Privacy Choices" opt-out blocking the ad tags; if they decide to stop retargeting, cut "so that we can show our ads to people who have visited our site" | Alejandro, Deanna |
 
 Done since the review, so no bracket is needed: the policy owner (Deanna approves), who sees wealth
 data (three staff, on a private board, since 2026-11-15), the divorce and death flags (removed
