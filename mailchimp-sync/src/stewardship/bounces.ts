@@ -12,13 +12,15 @@
 //   the id an event carries are documented in different forms).
 // - The row is written before Monday is touched and keyed by the event's id, so a redelivery or a
 //   retry writes one entry. It is written under `on` and `off` alike (it can only stop mail); the
-//   timeline entry only under `on`. `hold`/`unknown` retry.
+//   timeline entry only under `on`. `hold`/`unknown` retry. A timeline write of unknown outcome
+//   (AmbiguousWriteError) is logged and not retried: at most one entry, possibly none.
 // - The event's shape is Cloudflare's documented one (Email Service > Event subscriptions). An
 //   event of a handled type that can't be read is logged by its key names and acked.
 // - Nothing here stores or logs an address: the recipient is only ever fingerprinted in memory,
 //   and the receiving server's answer is scrubbed before it is kept.
 import { retryDelaySeconds, runDisposition } from '../flags';
 import { outageHintSeconds } from '../monday/outage';
+import { AmbiguousWriteError } from '../monday/graphql';
 import { redactEmails } from '../logSafe';
 import type { BatchSkipContext } from '../writeSwitch';
 import type { StewardshipConfig } from '../types';
@@ -62,13 +64,16 @@ function addressOf(sender: unknown): string {
   return (angled === null ? raw : angled[1]!).trim().toLowerCase();
 }
 
-// The receiving server's answer with every address taken out (redactEmails leaves a member id,
-// which is derived from the address, so that goes too).
+// The receiving server's answer with every address taken out: whole addresses (redactEmails leaves
+// a member id, which is derived from the address, so that goes too), a mailbox at an IP literal,
+// and anything in angle brackets (servers quote a bare mailbox name that way).
 function scrubReason(...candidates: unknown[]): string | null {
   for (const candidate of candidates) {
     const raw = text(candidate);
     if (raw === null) continue;
-    return redactEmails(raw).replace(/<member [0-9a-f]+>/g, '[address]').slice(0, MAX_REASON);
+    return redactEmails(raw.replace(/\S+@\[[^\]\s]*\]/g, '[address]'))
+      .replace(/<[^<>\s][^<>]*>/g, '[address]')
+      .slice(0, MAX_REASON);
   }
   return null;
 }
@@ -109,6 +114,13 @@ export async function consumeEmailEvents(messages: readonly Message<unknown>[], 
       continue;
     }
     const payload = isRecord(body.payload) ? body.payload : {};
+    const unparsed = () => console.warn(line('stewardship-bounce-unparsed', { type: body.type, keys: Object.keys(payload).sort() }));
+    // No sender at all is a shape this code doesn't know, not another Worker's email: say so.
+    if (text(payload.sender) === null) {
+      unparsed();
+      message.ack();
+      continue;
+    }
     if (addressOf(payload.sender) !== settings.email.from.trim().toLowerCase()) {
       message.ack();
       continue;
@@ -117,7 +129,7 @@ export async function consumeEmailEvents(messages: readonly Message<unknown>[], 
     const messageId = text(payload.messageId);
     const recipient = text(payload.recipient);
     if (eventId === null || (messageId === null && recipient === null)) {
-      console.warn(line('stewardship-bounce-unparsed', { type: body.type, keys: Object.keys(payload).sort() }));
+      unparsed();
       message.ack();
       continue;
     }
@@ -144,13 +156,18 @@ export async function consumeEmailEvents(messages: readonly Message<unknown>[], 
 
       const bounce = isRecord(payload.bounce) ? payload.bounce : {};
       const delivery = isRecord(payload.delivery) ? payload.delivery : {};
-      const kind: BounceKind = body.type === COMPLAINED ? 'complaint' : bounce.type === 'hard' ? 'hard' : 'soft';
+      const bounceType = (text(bounce.type) ?? '').toLowerCase();
+      const kind: BounceKind = body.type === COMPLAINED ? 'complaint' : bounceType === 'hard' ? 'hard' : 'soft';
+      // Counted as soft, so nothing is paused on a value this code can't read: make it visible.
+      if (body.type === BOUNCED && bounceType !== 'hard' && bounceType !== 'soft') {
+        console.warn(line('stewardship-bounce-unknown-type', { eventId, bounceType: bounceType.replace(/[^a-z0-9_-]/g, '').slice(0, 40) }));
+      }
       const reason = kind === 'complaint' ? null : scrubReason(bounce.reason, delivery.smtpResponse);
       const key: SendKey = { itemId: send.itemId, stage: send.stage, cycleKey: send.cycleKey };
       // A row from before fingerprints were kept: the event's recipient is the address it went to.
       const hash = send.addressHash ?? recipientHash;
       if (hash === null) {
-        console.warn(line('stewardship-bounce-unparsed', { type: body.type, keys: Object.keys(payload).sort() }));
+        unparsed();
         message.ack();
         continue;
       }
@@ -164,9 +181,22 @@ export async function consumeEmailEvents(messages: readonly Message<unknown>[], 
         message.ack();
         continue;
       }
-      await deps.monday.createTimelineItem(bounceEntry(settings, key, kind, reason, at));
-      await markBounceWritten(deps.db, eventId, clock().toISOString());
-      console.log(line('stewardship-bounce-recorded', { itemId: key.itemId, stage: key.stage, kind, eventId }));
+      // The entry is not idempotent, so nothing after a write that went (or may have gone) through
+      // may retry the message: a second delivery would add a second entry.
+      let wrote = true;
+      try {
+        await deps.monday.createTimelineItem(bounceEntry(settings, key, kind, reason, at));
+      } catch (err) {
+        if (!(err instanceof AmbiguousWriteError)) throw err;
+        wrote = false;
+        console.error(line('stewardship-bounce-write-unknown', { itemId: key.itemId, stage: key.stage, kind, eventId }));
+      }
+      try {
+        await markBounceWritten(deps.db, eventId, clock().toISOString());
+      } catch (err) {
+        console.error(line('stewardship-bounce-written-unrecorded', { itemId: key.itemId, eventId, error: err instanceof Error ? err.name : 'Error' }));
+      }
+      if (wrote) console.log(line('stewardship-bounce-recorded', { itemId: key.itemId, stage: key.stage, kind, eventId }));
       message.ack();
     } catch (err) {
       console.error(line('stewardship-bounce-failed', { eventId, error: err instanceof Error ? err.name : 'Error', outage: deps.isOutage(err) }));

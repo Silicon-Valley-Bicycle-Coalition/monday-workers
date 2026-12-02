@@ -365,6 +365,13 @@ pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command \
   "DELETE FROM stewardship_bounces WHERE item_id = '<item id>'"
 ```
 
+That releases the pauses recorded against that item. A person paused through another item that
+shares the same Personal Email needs that item's rows deleted too.
+
+**Rotating `STEWARDSHIP_UNSUBSCRIBE_SECRET` releases every hard-bounce pause**, because the
+fingerprints are keyed with it and stop matching (complaint pauses hold, by item id). The bounced
+addresses then get one more email each, which bounces and pauses them again.
+
 Cloudflare keeps its own suppression list as well (hard bounces 7 days or for good, complaints for
 good): an address on it is refused at send time, which the run records as "Not delivered" too.
 Remove it there (Email Service > Email Sending > Suppressions) before expecting a send to go.

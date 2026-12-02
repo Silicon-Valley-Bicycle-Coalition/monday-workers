@@ -4,7 +4,7 @@ import { consumeEmailEvents, type BounceDeps } from './bounces';
 import { addressHash } from './addressHash';
 import { stewardshipCopy } from './copy';
 import { claimSend, markSent, type SendKey } from '../db/stewardshipSends';
-import { MondayApiError } from '../monday/graphql';
+import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
 import productionConfig from '../../config/svbc.json';
 import { validateConfig } from '../config';
 import type { BatchSkipContext } from '../writeSwitch';
@@ -224,6 +224,66 @@ describe('consumeEmailEvents', () => {
       expect(logs.lines().join('\n')).not.toContain('@');
       expect(monday.createTimelineItem.mock.calls[0]![0].content).not.toContain('gone@example.com');
     } finally { logs.restore(); }
+  });
+
+  it('logs an event of a handled type that names no sender, instead of dropping it silently', async () => {
+    const logs = captureLogs();
+    try {
+      const body = bounced();
+      delete (body.payload as Record<string, unknown>).sender;
+      const m = message(body);
+      await run([m], deps());
+      expect(m.ack).toHaveBeenCalledTimes(1);
+      expect(logs.lines().some((l) => l.includes('stewardship-bounce-unparsed') && l.includes('eventId'))).toBe(true);
+    } finally { logs.restore(); }
+  });
+
+  it('reads the bounce type whatever its case, and logs a type it does not know', async () => {
+    await sent(key, 'msg-1', 'gone@example.com');
+    const logs = captureLogs();
+    try {
+      await run([message(bounced({ eventId: 'ev-upper' }, { type: 'HARD', reason: 'x' }))], deps());
+      await run([message(bounced({ eventId: 'ev-odd' }, { type: 'transient', reason: 'x' }))], deps());
+      expect((await bounceRows()).map((r) => [r.event_id, r.kind])).toEqual([['ev-odd', 'soft'], ['ev-upper', 'hard']]);
+      const odd = logs.lines().filter((l) => l.includes('stewardship-bounce-unknown-type'));
+      expect(odd).toHaveLength(1);
+      expect(odd[0]).toContain('transient');
+    } finally { logs.restore(); }
+  });
+
+  it('writes one entry even when recording that it was written fails', async () => {
+    await sent(key, 'msg-1', 'gone@example.com');
+    const monday = fakeMonday();
+    const db = { prepare: (q: string) => { if (/UPDATE stewardship_bounces/.test(q)) throw new Error('D1 is down'); return env.DB.prepare(q); } } as unknown as D1Database;
+    const logs = captureLogs();
+    try {
+      const m = message(bounced());
+      await run([m], deps(monday, { db }));
+      expect(m.ack).toHaveBeenCalledTimes(1);
+      expect(m.retry).not.toHaveBeenCalled();
+      expect(monday.createTimelineItem).toHaveBeenCalledTimes(1);
+      expect(logs.lines().some((l) => l.includes('stewardship-bounce-written-unrecorded'))).toBe(true);
+    } finally { logs.restore(); }
+  });
+
+  it('does not retry a timeline write that may have gone through', async () => {
+    await sent(key, 'msg-1', 'gone@example.com');
+    const monday = { createTimelineItem: vi.fn().mockRejectedValue(new AmbiguousWriteError('timed out')) };
+    const logs = captureLogs();
+    try {
+      const m = message(bounced());
+      await run([m], deps(monday));
+      expect(m.ack).toHaveBeenCalledTimes(1);
+      expect(m.retry).not.toHaveBeenCalled();
+      expect((await bounceRows())[0]!.written_at).not.toBeNull();
+      expect(logs.lines().some((l) => l.includes('stewardship-bounce-write-unknown'))).toBe(true);
+    } finally { logs.restore(); }
+  });
+
+  it('takes a mailbox name out of the reason when it is not a whole address', async () => {
+    await sent(key, 'msg-1', 'gone@example.com');
+    await run([message(bounced({}, { type: 'hard', reason: '550 5.1.1 <jdoe>: user unknown; jdoe@[192.0.2.1] rejected' }))], deps());
+    expect((await bounceRows())[0]!.reason).toBe('550 5.1.1 [address]: user unknown; [address] rejected');
   });
 
   it('does nothing when stewardship is not configured', async () => {
