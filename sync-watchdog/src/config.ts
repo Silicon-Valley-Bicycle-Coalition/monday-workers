@@ -42,6 +42,9 @@ export interface MailchimpWatch {
   jumpPerRun: number; // alert when the count rises by more than this between hourly runs
   monthlySendLimit: number | null;
   sendWarnPercent: number;
+  // Slack user ids @-mentioned on these alerts (not on recoveries): billing goes to whoever pays
+  // the bill. A mention only notifies someone who is in the channel the webhook posts to.
+  notify: string[];
 }
 
 // The staff "Enter a gift" form (src/forms.ts). Its token is the DONATION_FORM_TOKEN secret, not
@@ -131,6 +134,9 @@ export function validateConfig(raw: unknown): WatchdogConfig {
       if (!positive(m[k]) || (m[k] as number) > 100) fail(`mailchimp.${k} must be a number from 1 to 100`);
     }
     if (!(m.monthlySendLimit === null || positive(m.monthlySendLimit))) fail('mailchimp.monthlySendLimit must be a positive number or null');
+    if (!Array.isArray(m.notify) || !m.notify.every((id) => typeof id === 'string' && /^[UW][A-Z0-9]{2,}$/.test(id))) {
+      fail('mailchimp.notify must be an array of Slack user ids (U…), not names or emails');
+    }
   }
   if (raw.donationForm !== undefined) {
     const f = raw.donationForm;

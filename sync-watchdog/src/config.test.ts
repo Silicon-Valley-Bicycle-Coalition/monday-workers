@@ -90,6 +90,17 @@ describe('validateConfig', () => {
     expect(() => validateConfig(plan)).toThrow(/mailchimp.plan/);
   });
 
+  it('requires mailchimp.notify to hold Slack user ids, not names or emails', () => {
+    for (const notify of [undefined, 'U067Q6LT8AW', ['deanna'], ['@deanna'], ['a@b.org']]) {
+      const c = base();
+      c.mailchimp.notify = notify;
+      expect(() => validateConfig(c)).toThrow(/mailchimp.notify/);
+    }
+    const none = base();
+    none.mailchimp.notify = [];
+    expect(() => validateConfig(none)).not.toThrow();
+  });
+
   it('accepts a send limit for the current plans', () => {
     const c = base();
     Object.assign(c.mailchimp, { basis: 'contacts', limit: 25000, monthlySendLimit: 300000 });
