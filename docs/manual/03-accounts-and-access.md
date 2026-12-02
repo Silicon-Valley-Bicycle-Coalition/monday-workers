@@ -11,9 +11,10 @@ is stored, is in the **private appendix** ([chapter 0](00-about.md#whats-public-
   Other vendors' keys are issued to SVBC's account and stored only as Cloudflare Worker secrets.
 - **Secrets belong in two places only:** as Cloudflare Worker secrets (`pnpm exec wrangler secret put`),
   and in Google Cloud Secret Manager, which is not set up yet
-  ([below](#where-secret-values-live-secret-manager)). Operators also keep local `.env` files at the repo root,
-  which are gitignored: `.env` (dev), `.env.sandbox` and `.env.production`. These hold the
-  operator's own personal tokens for running scripts. Never commit a secret, paste one into an
+  ([below](#where-secret-values-live-secret-manager)). Operators also keep their own personal
+  tokens for running scripts on their laptop: on a Mac in a locked keychain of their own
+  (`scripts/keychain-env.mjs`, [chapter 5](05-development.md#secrets-on-your-laptop)), elsewhere in
+  gitignored `.env` files at the repo root (`.env` for dev, `.env.sandbox`, `.env.production`). Never commit a secret, paste one into an
   issue or chat, or log one.
 - **Production and sandbox have separate credentials** for every service that has a sandbox. No
   secret is shared between environments.

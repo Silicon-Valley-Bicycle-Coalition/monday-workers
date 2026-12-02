@@ -25,4 +25,13 @@ describe('D1CodeFailureStore', () => {
     await failures.releaseFailure(first!.failureSlot!);
     expect((await tokens.takeCodeAttempt('req-rel', NOW, 5, BUDGET))?.failureSlot).not.toBeNull();
   });
+
+  it('counts wrong guesses across every address since the cutoff', async () => {
+    const insert = env.DB.prepare('INSERT INTO code_failures (email_hash, failed_at) VALUES (?1, ?2)');
+    await insert.bind('count-a', '2030-01-01T10:30:00.000Z').run();
+    await insert.bind('count-b', '2030-01-01T11:15:00.000Z').run();
+    await insert.bind('count-c', '2030-01-01T11:45:00.000Z').run();
+
+    expect(await new D1CodeFailureStore(env.DB).countSince('2030-01-01T11:00:00.000Z')).toBe(2);
+  });
 });

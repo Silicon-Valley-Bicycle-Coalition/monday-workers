@@ -15,10 +15,12 @@
 //   MONDAY_API_TOKEN=... node dtd-sync/scripts/setup-columns.mjs --donations <id> --people <id> --people-historical <id> --workspace <id>
 //     [--config dtd-sync/config/sandbox.json]   # statusLabels / programSummary keys come from here
 //     [--outreach yes]   # also the post-gift email's columns (README, "Post-gift email")
+//     [--apply]          # without it, only prints what it would create
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { bareTitle } from '../../scripts/lib/column-titles.mjs';
+import { APPLY_FLAG, applyRequested, planFirst, planSummary } from '../../scripts/lib/plan-first.mjs';
 
 export const PROGRAM_BOARD_NAME = 'Matching Gift Program';
 export const VIEW_NAME = 'Matching gifts to follow up';
@@ -189,7 +191,9 @@ export function parseArgs(argv) {
 }
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
+  // --apply is the one flag without a value, so it is taken out before the pairs are parsed.
+  const apply = applyRequested();
+  const args = parseArgs(process.argv.slice(2).filter((a) => a !== APPLY_FLAG));
   const token = process.env.MONDAY_API_TOKEN;
   if (!token) throw new Error('setup-columns: MONDAY_API_TOKEN is required');
   const configPath = args.config ?? fileURLToPath(new URL('../config/sandbox.json', import.meta.url));
@@ -199,7 +203,8 @@ async function main() {
   const { MondayGraphQL } = await import('../src/monday/graphql.ts');
   const monday = new MondayGraphQL('https://api.monday.com/v2', token);
   // Mutations that may have committed throw AmbiguousWriteError instead of retrying into a duplicate.
-  const graphql = (query, variables) => monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) });
+  // Plan first: without --apply a mutation is printed, not sent (scripts/lib/plan-first.mjs).
+  const graphql = planFirst((query, variables) => monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) }), { apply, name: 'setup-columns' });
   const log = (msg) => console.error(`setup-columns: ${msg}`);
 
   async function readBoard(id) {
@@ -219,7 +224,7 @@ async function main() {
            create_column (board_id: $board, title: $title, column_type: $type, defaults: $defaults, description: $description) { id } }`,
         { board: board.id, title: spec.title, type: spec.type, defaults: createColumnDefaults(spec, args.donations), description: spec.description });
       ids[spec.key] = created.create_column.id;
-      log(`${board.name}: created "${spec.title}" → ${ids[spec.key]}`);
+      if (apply) log(`${board.name}: created "${spec.title}" → ${ids[spec.key]}`);
     }
     return Object.fromEntries(specs.map((s) => [s.key, ids[s.key]]));
   }
@@ -237,7 +242,7 @@ async function main() {
       'mutation ($name: String!, $ws: ID) { create_board (board_name: $name, board_kind: public, workspace_id: $ws) { id } }',
       { name: PROGRAM_BOARD_NAME, ws: args.workspace });
     summary = { id: created.create_board.id };
-    log(`created board "${PROGRAM_BOARD_NAME}" → ${summary.id}`);
+    if (apply) log(`created board "${PROGRAM_BOARD_NAME}" → ${summary.id}`);
   }
   const summaryBoard = await readBoard(summary.id);
   const programSummary = await ensureColumns(summaryBoard, programSummarySpecs(Object.keys(config.programSummary)));
@@ -254,6 +259,14 @@ async function main() {
   // View: re-read Match Status for its label index, then create unless a view of that name exists.
   const fresh = await readBoard(args.donations);
   const statusCol = fresh.columns.find((c) => c.id === donations.matchStatus);
+  // In a plan, Match Status may be one of the columns not created yet: the view then has nothing
+  // to filter on until --apply has made it.
+  if (!apply && statusCol === undefined) {
+    log(`would create view "${VIEW_NAME}" once Match Status exists`);
+    console.log(JSON.stringify({ boards: { programSummary: Number(summary.id) || null }, donations, people, programSummary, ...(outreach ? { outreach } : {}) }, null, 2));
+    planSummary('setup-columns', apply, graphql.planned + 1);
+    return;
+  }
   const waiting = labelIndex(statusCol.settings_str, WAITING_LABEL);
   if (waiting === undefined) throw new Error(`setup-columns: Match Status has no "${WAITING_LABEL}" label`);
   const views = await graphql('query ($ids: [ID!]) { boards(ids: $ids) { views { id name } } }', { ids: [args.donations] });
@@ -268,10 +281,11 @@ async function main() {
          create_view_table (board_id: $board, name: $name, filter: $filter, sort: $sort) { id } }`,
       { board: args.donations, name: VIEW_NAME, filter: viewFilter(donations.matchStatus, waiting), sort: [{ column_id: fresh.columns.find((c) => bareTitle(c.title) === 'Date').id, direction: 'desc' }] });
     viewId = created.create_view_table.id;
-    log(`created view "${VIEW_NAME}" → ${viewId}`);
+    if (apply) log(`created view "${VIEW_NAME}" → ${viewId}`);
   }
 
-  console.log(JSON.stringify({ boards: { programSummary: Number(summary.id) }, donations, people, programSummary, ...(outreach ? { outreach } : {}), viewId }, null, 2));
+  console.log(JSON.stringify({ boards: { programSummary: Number(summary.id) || null }, donations, people, programSummary, ...(outreach ? { outreach } : {}), viewId }, null, 2));
+  planSummary('setup-columns', apply, graphql.planned);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

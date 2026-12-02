@@ -54,7 +54,8 @@
     "warnPercent": 90,
     "jumpPerRun": 1000,
     "monthlySendLimit": null,
-    "sendWarnPercent": 80
+    "sendWarnPercent": 80,
+    "notify": ["U067Q6LT8AW"]
   },
   "domains": {
     "zone": "bikesiliconvalley.org",

@@ -1,7 +1,7 @@
 import { SUPPORTED_LOCALES, LOCALE_NATIVE_LABELS, type Locale } from './i18n/locales';
 import { t, type TranslationKey } from './i18n/t';
 import { CODE_LENGTH } from './crypto/code';
-import { LOGO_SVG_ASSET, PORTAL_CSS_ASSET } from './assets/static';
+import { LOGO_SVG_ASSET, PAGE_JS_ASSET, PORTAL_CSS_ASSET } from './assets/static';
 
 // Brand chrome constants — same values as config/svbc.json's taxLetter.orgLegalName /
 // officeAddress / mailingAddress / ein, duplicated here (rather than threaded through every
@@ -79,7 +79,7 @@ function siteFooter(locale: Locale, languagePicker: boolean): string {
           languagePicker
             ? `<form class="site-footer-lang" action="/lang" method="get" aria-label="${escapeHtml(t(locale, 'languagePicker.label'))}">
           <input type="hidden" name="to" value="" />
-          <select name="code" onchange="this.form.to.value = location.pathname + location.search; this.form.submit()">${options}</select>
+          <select name="code">${options}</select>
         </form>`
             : ''
         }
@@ -110,6 +110,7 @@ export function page(
     <link rel="icon" href="/favicon.png" type="image/png" />
     <title>${escapeHtml(title)}</title>
     <link rel="stylesheet" href="${PORTAL_CSS_ASSET.path}" />
+    <script src="${PAGE_JS_ASSET.path}" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">${escapeHtml(t(locale, 'a11y.skipToContent'))}</a>

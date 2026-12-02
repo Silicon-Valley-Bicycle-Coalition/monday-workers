@@ -1,4 +1,4 @@
-// Retention deletes for the three auth tables (issue GL#31) — used only by the daily scheduled()
+// Retention deletes for the auth tables (issue GL#31) — used only by the daily scheduled()
 // purge, so it's its own store rather than widening the request-path stores' interfaces.
 export interface AuthRetentionStore {
   // login_attempts holds a hashed address per login email allowed (valid donor or not) — only
@@ -10,6 +10,10 @@ export interface AuthRetentionStore {
   purgeMagicLinkTokensExpiredBefore(nowISO: string): Promise<number>;
   // Wrong-code guesses per address, only needed inside the 24-hour per-address cap.
   purgeCodeFailuresBefore(cutoffISO: string): Promise<number>;
+  // verified_emails rows (hashed address + person id) not re-verified since the cutoff. They only
+  // drive the "verified" mark beside an address; it comes back the next time the member signs in
+  // with that address.
+  purgeVerifiedEmailsBefore(cutoffISO: string): Promise<number>;
 }
 
 export interface BatchOptions {
@@ -44,9 +48,16 @@ export class D1AuthRetentionStore implements AuthRetentionStore {
     return this.deleteInBatches('code_failures', 'failed_at', cutoffISO);
   }
 
+  // last_verified_at has no index: the table holds one row per address a member has signed in
+  // with, small enough for a daily scan.
+  purgeVerifiedEmailsBefore(cutoffISO: string): Promise<number> {
+    return this.deleteInBatches('verified_emails', 'last_verified_at', cutoffISO);
+  }
+
   // DELETE ... LIMIT needs SQLITE_ENABLE_UPDATE_DELETE_LIMIT, which D1 doesn't promise — so each
   // batch deletes by rowid from a LIMITed subquery instead. Table/column names are fixed literals
-  // from the methods above, never input. Each column is indexed (migrations/0005, 0007).
+  // from the methods above, never input. Each column but verified_emails.last_verified_at is
+  // indexed (migrations/0005, 0007).
   private async deleteInBatches(table: string, column: string, cutoffISO: string): Promise<number> {
     let total = 0;
     for (let i = 0; i < this.batch.maxBatches; i++) {

@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import { fillPlaceholders } from './text';
+
+describe('fillPlaceholders', () => {
+  it('fills a known name, with or without spaces inside the braces', () => {
+    expect(fillPlaceholders('Hi {{First Name}} and {{  First Name }}', { 'First Name': 'Sam' })).toBe('Hi Sam and Sam');
+  });
+
+  it('leaves an unknown, null or empty placeholder as typed', () => {
+    expect(fillPlaceholders('{{ Nope }} {{Gone}} {{ }} {{}}', { Gone: null })).toBe('{{ Nope }} {{Gone}} {{ }} {{}}');
+  });
+
+  it('rejects a long unclosed placeholder quickly', () => {
+    const text = '{{' + ' '.repeat(50_000);
+    const started = Date.now();
+    expect(fillPlaceholders(text, {})).toBe(text);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});

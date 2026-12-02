@@ -60,7 +60,7 @@ export const SEARCH_DOCUMENT_CSP =
 
 // Reports the document's height to the framing portal page so the iframe can grow with the
 // widget's results instead of scrolling inside a fixed box. Posts only a number; the receiving
-// listener (matchingGiftsView) checks the message came from its own iframe and bounds the value.
+// listener (assets/pageScript.ts) checks the message came from its own iframe and bounds the value.
 // targetOrigin is '*' because an opaque-origin document has no meaningful origin to name, and
 // the payload is not sensitive.
 const RESIZE_REPORTER = `
@@ -92,22 +92,12 @@ export function matchingGiftsSearchDocument(publicApiKey: string, locale: Locale
 }
 
 // The portal-side frame. Starts at a height that fits the empty search box and grows on the
-// search document's height reports.
+// search document's height reports (the listener is in assets/pageScript.ts).
 function searchFrame(locale: Locale): string {
   return `
     <iframe id="dd-search-frame" src="/${locale}/portal/matching-gifts/search" sandbox="${SEARCH_SANDBOX_FLAGS}"
       title="${escapeHtml(t(locale, 'matchingGifts.searchFrameTitle'))}" loading="lazy"
       style="width: 100%; height: 480px; border: 0;"></iframe>
-    <script>
-      (function () {
-        var frame = document.getElementById("dd-search-frame");
-        window.addEventListener("message", function (event) {
-          if (event.source !== frame.contentWindow) return;
-          var height = event.data && event.data.ddSearchHeight;
-          if (typeof height === "number" && height > 0 && height < 10000) frame.style.height = Math.ceil(height) + "px";
-        });
-      })();
-    </script>
   `;
 }
 

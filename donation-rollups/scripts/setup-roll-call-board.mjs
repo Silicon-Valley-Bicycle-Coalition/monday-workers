@@ -6,6 +6,7 @@
 // complete `donationRollups.rollCall` config block. Idempotent: same-titled columns are reused,
 // so re-running against an existing board (--board) only fills in what's missing.
 //
+// Plans first: without --apply it prints what it would create and writes nothing.
 // Usage:
 //   MONDAY_API_TOKEN=... node scripts/setup-roll-call-board.mjs \
 //     --workspace 18210301 [--name "Donor Roll Call"] [--board <existingId>] \
@@ -15,6 +16,7 @@
 // copy-household-greetings.mjs creates and fills them); the script only looks them up.
 
 import { MondayGraphQL } from '../src/monday/graphql.ts';
+import { applyRequested, planFirst, planSummary } from '../../scripts/lib/plan-first.mjs';
 
 const token = process.env.MONDAY_API_TOKEN;
 if (!token) {
@@ -33,7 +35,7 @@ const organizationsId = arg('--organizations');
 const donationsId = arg('--donations');
 if ((!workspaceId && !boardId) || peopleIds.length === 0 || !organizationsId || !donationsId) {
   console.error('usage: setup-roll-call-board.mjs --workspace <id> [--name "..."] [--board <existingId>] ' +
-    '--people <id>[,<id>] --organizations <id> --donations <id>');
+    '--people <id>[,<id>] --organizations <id> --donations <id> [--apply]');
   process.exit(1);
 }
 
@@ -56,9 +58,9 @@ const RECOGNITION_FISCAL_YEAR = { title: 'Recognition Fiscal Year', type: 'text'
 const monday = new MondayGraphQL('https://api.monday.com/v2', token);
 // Mutations here create boards and columns, so a failure that may have committed throws
 // AmbiguousWriteError instead of being retried into a duplicate; queries get the full retry.
-async function graphql(query, variables) {
-  return monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) });
-}
+// Plan first: without --apply a mutation is printed, not sent (scripts/lib/plan-first.mjs).
+const apply = applyRequested();
+const graphql = planFirst((query, variables) => monday.request(query, variables, { idempotent: !/^\s*mutation\b/.test(query) }), { apply, name: 'setup-roll-call-board' });
 
 async function columnsOf(id) {
   const data = await graphql('query ($ids: [ID!]) { boards(ids: $ids) { columns { id title type } } }', { ids: [id] });
@@ -74,7 +76,7 @@ async function ensureColumn(board, byTitle, spec) {
        create_column (board_id: $board, title: $title, column_type: $type, defaults: $defaults, description: $description) { id } }`,
     { board, title: spec.title, type: spec.type, defaults: spec.defaults, description: spec.description });
   byTitle.set(spec.title, created.create_column.id);
-  console.error(`setup-roll-call-board: board ${board}: created "${spec.title}" → ${created.create_column.id}`);
+  if (apply) console.error(`setup-roll-call-board: board ${board}: created "${spec.title}" → ${created.create_column.id}`);
   return created.create_column.id;
 }
 
@@ -99,7 +101,7 @@ if (!boardId) {
   for (const item of created.create_board.items_page?.items ?? []) {
     await graphql('mutation ($id: ID!) { delete_item (item_id: $id) { id } }', { id: item.id });
   }
-  console.error(`setup-roll-call-board: created board ${boardId} ("${boardName}")`);
+  if (apply) console.error(`setup-roll-call-board: created board ${boardId} ("${boardName}")`);
 }
 
 const boardColumns = await columnsOf(boardId);
@@ -212,5 +214,6 @@ for (const view of VIEWS) {
        create_view_table (board_id: $board, name: $name, filter: $filter, sort: $sort) { id } }`,
     { board: boardId, name: view.name, filter: { rules: view.rules, operator: 'and' },
       sort: [{ column_id: columns.total, direction: "desc" }] });
-  console.error(`setup-roll-call-board: created view "${view.name}"`);
+  if (apply) console.error(`setup-roll-call-board: created view "${view.name}"`);
 }
+planSummary('setup-roll-call-board', apply, graphql.planned);

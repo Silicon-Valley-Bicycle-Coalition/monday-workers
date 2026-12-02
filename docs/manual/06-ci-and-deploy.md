@@ -113,6 +113,23 @@ merge, or if "require a review before merging to main" is declined. `sandbox-pr`
 it runs a pull request's own code, so it gets a reviewer (step 3 of
 [Deploying a pull request to the sandbox](#deploying-a-pull-request-to-the-sandbox)).
 
+**No required reviewer on `production` either (decided 2026-12-01).** The same reasoning holds:
+it runs only on `main`, and an approval on every merge would be the one maintainer clicking from
+a second account. Revisit on the same conditions.
+
+**Repository settings these jobs rely on (as set 2026-12-01).** A change to any of them is a
+change to who can deploy, so record it here.
+
+- Every environment (`production`, `sandbox`, `sandbox-pr`, `svbc-bike-lanes`) has "Allow
+  administrators to bypass configured protection rules" off. A repository admin can't skip the
+  `sandbox-pr` approval or deploy from a branch the environment doesn't allow.
+- Actions policy (Settings → Actions → General): only actions GitHub owns, plus
+  `pnpm/action-setup`, `anthropics/claude-code-action` and `oven-sh/setup-bun` (which the review
+  action calls), each pinned to a full commit SHA. A workflow that names any other action, or a
+  tag instead of a SHA, doesn't start; add the action to the list first.
+- Code scanning is CodeQL's default setup, and private vulnerability reporting is on
+  ([SECURITY.md](../../SECURITY.md)).
+
 - **Possibly narrower:** Cloudflare says a deploy needs Workers Routes Write only when it adds,
   changes or removes a route or Custom Domain ([Cloudflare docs](https://developers.cloudflare.com/workers/authorization/workers/#routes-and-custom-domains)). The sandbox domains
   don't change between deploys, so the token may work without that permission. This is untested.
@@ -165,6 +182,12 @@ A Worker missing from the policy fails its `deploy-production` job at `wrangler 
 *"A request to the Cloudflare API (/accounts/…/workers/services/svbc-<worker>) failed. No access
 to the specified service."* Add it to the token, then re-run that run's failed jobs.
 
+**Verified:** `funraise-sync` deployed to production from `main` on 2026-11-27, migration check
+included. `sync-watchdog` and `status-page` failed that day with the error above, because the
+token's policy didn't list them yet. After they were added, a re-run of the same run deployed both
+on 2026-11-30. A job reads the environment's secret when it starts, so a re-run picks up a
+changed token. You don't need a new commit.
+
 ## Deploying a pull request to the sandbox
 
 Add the **`deploy-sandbox`** label to a pull request from a branch in this repo. From then on,
@@ -207,6 +230,37 @@ restricted to `main`:
 5. Create the `deploy-sandbox` label (Issues → Labels).
 
 Until step 4 is done, a labelled PR's deploy job fails red. Nothing happens without the label.
+
+**Approving a deploy.** A labelled PR's deploy job shows **Waiting**, with a banner
+"sandbox-pr require an approval to start deploying changes". On the run page, click **View** in
+that banner (or **Review deployments**), tick `sandbox-pr`, then **Approve and deploy**.
+Approving the pull request as a code review does *not* release the job. That approval and this
+one are separate. `restore-sandbox-pr` waits for approval too. The sandbox keeps running the PR's
+code until someone approves the restore. The gate is still worth having on the restore: on a
+`closed` event GitHub runs the PR's own copy of `workers.yml`, so the restore job is PR code
+too.
+
+- **If the job doesn't wait, the reviewers are missing.** Without required reviewers on
+  `sandbox-pr`, the job deploys as soon as `test` passes. That happened on the first test run.
+  After changing the environment, label a PR and check that the run shows **Waiting**.
+- **A red "There was a problem approving one of the gates" banner** appeared once on approval,
+  while the deploy went ahead and succeeded. Trust the job's own status, not the banner.
+- **"No access to the specified service"** at `wrangler deploy` means the `sandbox-pr` token's
+  Workers policy is missing that `svbc-<worker>-sandbox` Worker. Its list must match
+  [the sandbox deploy token](#the-sandbox-deploy-token)'s. `svbc-status-page-sandbox` was missing
+  at first. Fix the token, then re-run the failed job.
+- **Skipped matrix jobs show their raw name**, such as `deploy-sandbox-pr (${{ matrix.worker.dir }}…)`.
+  GitHub doesn't expand the name of a job that never ran. This is cosmetic.
+
+**Verified 2026-12-01** with a throwaway PR (#165) that only added a comment to `status-page`:
+
+1. The label started `deploy-sandbox-pr (status-page)`. It waited for approval, then deployed
+   `svbc-status-page-sandbox` (version `3ad7b439`).
+2. Closing the PR unmerged started `restore-sandbox-pr` for `status-page` only. After approval,
+   it deployed `main` back (version `34c7fc44`).
+
+To repeat the test, do the same with any one-line change to a sandbox Worker. Close the PR
+unmerged and delete its branch afterwards.
 
 ## Deploying a Worker by hand
 

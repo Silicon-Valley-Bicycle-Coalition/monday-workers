@@ -34,11 +34,14 @@ when a Worker directory isn't listed). `ci-ok` and `checks` are the required che
   (every `ratelimits[].namespace_id` unique across `wrangler*.jsonc`; GL#113) and
   `check-wrangler-configs.mjs` (a Worker's config is `<worker>/wrangler*.jsonc` only, never
   `wrangler.json` or `wrangler.toml`, which Wrangler would read first or instead; every workflow
-  `wrangler deploy` passes `-c`).
+  `wrangler deploy` passes `-c`; a workflow job that reads `CLOUDFLARE_API_TOKEN` restores no
+  dependency cache, so its `setup-node` step sets `package-manager-cache: false`).
 - `.github/CODEOWNERS` gives a second account (`dwk-svbc`) the review on what decides a deploy:
   `.github/`, `scripts/`, `.githooks/`, every Wrangler config, and every `package.json`,
   `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `.npmrc`. A dependency change, Dependabot's included, waits for it.
-- Operator tools, not CI checks: `flags.mjs`, `mark-read-only-columns.mjs`,
+- Operator tools, not CI checks: `keychain-env.mjs` (operator secrets in a locked macOS keychain
+  of their own instead of plaintext `.env.*` files; `run --env <name> -- <cmd>` asks for its
+  password each time; never try to unlock it or read the user's `.env.*` files for them), `flags.mjs`, `mark-read-only-columns.mjs`,
   `check-donation-form.mjs`, `check-monday-token-scope.mjs` (which workspaces a Monday token can
   really reach, GL#18), `make-boards-private.mjs`, `windfall-board.mjs` (runbook:
   `docs/runbooks/windfall-private-board.md`), `funding-leads-board.mjs` (sandbox-only Funding

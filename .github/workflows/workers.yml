@@ -156,8 +156,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.23'
-          cache: pnpm
-          cache-dependency-path: ${{ matrix.worker.dir }}/pnpm-lock.yaml
+          # No dependency cache in a job that holds the deploy token: the test job runs install
+          # scripts and could write to a cache this job would then restore.
+          package-manager-cache: false
       - id: order
         name: Skip if main has a newer change to this Worker
         env:
@@ -245,8 +246,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.23'
-          cache: pnpm
-          cache-dependency-path: ${{ matrix.worker.dir }}/pnpm-lock.yaml
+          # No dependency cache in a job that holds the deploy token: the test job runs install
+          # scripts and could write to a cache this job would then restore.
+          package-manager-cache: false
       - id: order
         name: Skip if main has a newer change to this Worker
         env:
@@ -326,8 +328,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.23'
-          cache: pnpm
-          cache-dependency-path: ${{ matrix.worker.dir }}/pnpm-lock.yaml
+          # No dependency cache in a job that holds the deploy token: the test job runs install
+          # scripts and could write to a cache this job would then restore.
+          package-manager-cache: false
       # `checks` is a separate workflow this job doesn't wait for, and a merge to main is what its
       # required status gates, not this deploy. So the checks on what a Wrangler config binds and
       # exposes run here too, before anything is published: a sandbox Worker bound to the
@@ -391,8 +394,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.23'
-          cache: pnpm
-          cache-dependency-path: ${{ matrix.worker.dir }}/pnpm-lock.yaml
+          # No dependency cache in a job that holds the deploy token: the test job runs install
+          # scripts and could write to a cache this job would then restore.
+          package-manager-cache: false
       - working-directory: ${{ matrix.worker.dir }}
         run: pnpm install --frozen-lockfile --ignore-scripts
       - working-directory: ${{ matrix.worker.dir }}

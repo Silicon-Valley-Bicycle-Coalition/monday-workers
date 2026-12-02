@@ -68,6 +68,11 @@ report"):
 - `mailchimp:sends`: campaign emails sent this month reach `sendWarnPercent` of
   `monthlySendLimit`. Only when `monthlySendLimit` isn't null (Legacy Monthly has no limit).
 
+These alerts go to **#staff-tech-help** through `SLACK_BILLING_WEBHOOK_URL` (to
+`SLACK_WEBHOOK_URL` until that secret is set) and @-mention the Slack users in `notify` (Slack
+user ids, `U…`; Deanna Chevas, who handles billing, as of 2026-11-30), but not when they recover.
+A mention only notifies someone in that channel; Deanna is.
+
 **When the plan changes, change the block and redeploy.** On Legacy Monthly the `limit` is the
 current tier's top (it moves up a tier on its own, so the alert means "the bill is about to rise").
 For Standard at 20,001–25,000 it would be `"basis": "contacts", "limit": 25000,
@@ -102,6 +107,10 @@ configs.
 - `DONATION_FORM_TOKEN` (secret): the "Enter a gift" form's token, the string after `/forms/` in
   its share link (the sandbox v4 form's in the sandbox). Without it, or without `MONDAY_AUTH`,
   `form:enter-a-gift` is "check failed" (logged, not posted).
+- `SLACK_BILLING_WEBHOOK_URL` (secret, optional): an incoming webhook for #staff-tech-help, where
+  the `mailchimp:` alerts go. Create it in the same Slack app as `SLACK_WEBHOOK_URL` (Incoming
+  Webhooks → Add New Webhook → #staff-tech-help), then `pnpm exec wrangler secret
+  put SLACK_BILLING_WEBHOOK_URL`.
 - `MAILCHIMP_USAGE`: service binding to `mailchimp-sync`'s `UsageReport` entrypoint
   (`svbc-mailchimp-sync-sandbox` in the sandbox, unused there). Without it, every `mailchimp:`
   subject is "check failed".

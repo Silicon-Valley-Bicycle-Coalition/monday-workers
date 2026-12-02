@@ -25,7 +25,8 @@
   // Secrets: CLOUDFLARE_API_TOKEN (Account Analytics Read + Queues Read + Workers Scripts Read,
   // and Workers Routes Read on the zone), SLACK_WEBHOOK_URL
   // (the private staff channel), DONATION_FORM_TOKEN (the "Enter a gift" form's token, from its
-  // share link; kept out of this public repo).
+  // share link; kept out of this public repo), SLACK_BILLING_WEBHOOK_URL (optional:
+  // #staff-tech-help, for the mailchimp: billing alerts).
   "limits": { "cpu_ms": 1000 },
   "triggers": {
     "crons": ["40 * * * *"]

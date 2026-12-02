@@ -4,10 +4,12 @@
 // `classification` block for donationBoards[].columns. Fiscal-period labels are created on
 // first write (create_labels_if_missing), so only the fixed vocabularies are pre-seeded.
 //
-// Usage: MONDAY_API_TOKEN=... node scripts/setup-classification-columns.mjs <donationsBoardId>
+// Usage: MONDAY_API_TOKEN=... node scripts/setup-classification-columns.mjs <donationsBoardId> [--apply]
+// Prints what it would create; --apply creates it.
 
 import { MONDAY_API_VERSION } from '../src/monday/graphql.ts';
 import { bareTitle } from '../../scripts/lib/column-titles.mjs';
+import { applyRequested, planFirst, planSummary } from '../../scripts/lib/plan-first.mjs';
 
 const token = process.env.MONDAY_API_TOKEN;
 const boardId = process.argv[2];
@@ -25,7 +27,7 @@ const FIELDS = {
   giftFiscalYear: { title: 'Gift Fiscal Year' },
 };
 
-async function graphql(query, variables) {
+async function send(query, variables) {
   const res = await fetch('https://api.monday.com/v2', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: token, 'API-Version': MONDAY_API_VERSION },
@@ -35,6 +37,9 @@ async function graphql(query, variables) {
   if (body.errors) throw new Error(JSON.stringify(body.errors));
   return body.data;
 }
+// Plan first: without --apply a mutation is printed, not sent (scripts/lib/plan-first.mjs).
+const apply = applyRequested();
+const graphql = planFirst(send, { apply, name: 'setup-classification-columns' });
 
 const { boards } = await graphql('query ($id: [ID!]) { boards(ids: $id) { columns { id title } } }', { id: [boardId] });
 const byTitle = new Map(boards[0].columns.map((c) => [bareTitle(c.title), c.id]));
@@ -47,8 +52,9 @@ for (const [key, spec] of Object.entries(FIELDS)) {
          create_column(board_id: $board, title: $title, column_type: status, defaults: $defaults) { id } }`,
       { board: boardId, title: spec.title, defaults: spec.defaults });
     id = created.create_column.id;
-    console.error(`setup-classification-columns: created "${spec.title}" → ${id}`);
+    if (apply) console.error(`setup-classification-columns: created "${spec.title}" → ${id}`);
   }
   out[key] = id;
 }
 console.log(JSON.stringify({ classification: out }, null, 2));
+planSummary('setup-classification-columns', apply, graphql.planned);

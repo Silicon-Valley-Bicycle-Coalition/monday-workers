@@ -14,6 +14,7 @@ const LEGACY: MailchimpWatch = {
   jumpPerRun: 1_000,
   monthlySendLimit: null,
   sendWarnPercent: 80,
+  notify: [],
 };
 const STANDARD: MailchimpWatch = { ...LEGACY, plan: 'Standard 25,000', basis: 'contacts', limit: 25_000, monthlySendLimit: 300_000 };
 

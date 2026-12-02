@@ -14,7 +14,9 @@ export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim(
 
 // Fills what's known, and leaves anything else as typed so a mistake stays visible.
 export function fillPlaceholders(text: string, values: Record<string, string | null>): string {
-  return text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (whole, name: string) => values[name] ?? whole);
+  // The name is trimmed in the callback, not by `\s*` on each side of the group: three patterns
+  // that can all match the same spaces make a long run of them slow to reject.
+  return text.replace(/\{\{([^{}]+)\}\}/g, (whole, name: string) => values[name.trim()] ?? whole);
 }
 
 export function escapeHtml(text: string): string {
