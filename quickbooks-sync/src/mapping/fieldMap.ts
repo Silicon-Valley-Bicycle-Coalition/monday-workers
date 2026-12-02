@@ -8,21 +8,33 @@ export function getPath(obj: Record<string, unknown>, path: string): unknown {
   }, obj);
 }
 
-// Path segments that would reach Object.prototype instead of a field of the record.
-const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+// Path segments that would reach Object.prototype instead of a field of the record. Compared
+// inline, one segment at a time, so the check sits on the same value that indexes the object.
+function isUnsafeKey(key: string): boolean {
+  return key === '__proto__' || key === 'constructor' || key === 'prototype';
+}
 
 function setPath(obj: Record<string, unknown>, path: string, value: unknown): void {
   const parts = path.split('.');
-  if (parts.some((part) => UNSAFE_KEYS.has(part))) throw new Error(`fieldMap: unsafe path "${path}"`);
   let cursor = obj;
-  for (let i = 0; i < parts.length - 1; i++) {
+  for (let i = 0; i < parts.length; i++) {
     const key = parts[i]!;
-    if (typeof cursor[key] !== 'object' || cursor[key] === null) {
-      cursor[key] = {};
+    if (isUnsafeKey(key)) throw new Error(`fieldMap: unsafe path "${path}"`);
+    if (i === parts.length - 1) {
+      cursor[key] = value;
+      return;
     }
-    cursor = cursor[key] as Record<string, unknown>;
+    // Only an object this function (or the caller) put there is walked into: an inherited
+    // property is replaced, never followed.
+    const next = Object.hasOwn(cursor, key) ? cursor[key] : undefined;
+    if (typeof next !== 'object' || next === null) {
+      const created: Record<string, unknown> = {};
+      cursor[key] = created;
+      cursor = created;
+    } else {
+      cursor = next as Record<string, unknown>;
+    }
   }
-  cursor[parts[parts.length - 1]!] = value;
 }
 
 // Monday column ids start with their type (`text_mm7nwjfb`, `long_text4`, `text`). QuickBooks

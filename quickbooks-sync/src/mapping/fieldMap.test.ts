@@ -85,6 +85,18 @@ describe('mapMondayToQbCustomerFields', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
+  it('writes nothing when a later segment of the path is unsafe', () => {
+    const unsafe = { ...config, quickbooksSync: { ...config.quickbooksSync, customerCreateFieldMap: { text_col: 'Notes.constructor.x' } } };
+    expect(() => mapMondayToQbCustomerFields({ text_col: 'x' }, unsafe)).toThrow(/unsafe path/);
+  });
+
+  it('replaces an inherited property instead of walking into it', () => {
+    const viaInherited = { ...config, quickbooksSync: { ...config.quickbooksSync, customerCreateFieldMap: { text_col: 'toString.polluted' } } };
+    const result = mapMondayToQbCustomerFields({ text_col: 'x' }, viaInherited);
+    expect(result).toEqual({ toString: { polluted: 'x' } });
+    expect((Object.prototype.toString as unknown as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
   it('combines flat and nested fields from one payload', () => {
     const result = mapMondayToQbCustomerFields({ text_col: 'New Co', email_col: 'new@co.com' }, config);
     expect(result).toEqual({ DisplayName: 'New Co', PrimaryEmailAddr: { Address: 'new@co.com' } });
