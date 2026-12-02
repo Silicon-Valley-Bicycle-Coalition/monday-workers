@@ -182,7 +182,7 @@ When this gets built, its `wrangler.jsonc` follows the conventions applied fleet
   calls (read from the code, not yet measured live; issue [GL#95](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/95) cut it from 1,500–2,000): one request
   per board for its schema, first items page and first updates page together, then items 500 to a
   page (`src/monday/client.ts`, which halves a page that hits the per-query complexity cap or times
-  out). Once the cap is enforced, hitting it fails each remaining board at once rather than
+  out, after one attempt rather than five, down to 50 items). Once the cap is enforced, hitting it fails each remaining board at once rather than
   retrying (`priorityWorkspaceIds` means the CRM workspace is already captured by then). The limit
   read is `total`, so a purchased API add-on
   raises the thresholds with it. Each check costs one call, 24 a day. Because the limit is

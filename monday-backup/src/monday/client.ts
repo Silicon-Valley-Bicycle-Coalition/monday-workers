@@ -19,7 +19,9 @@ const BOARDS_PAGE_SIZE = 50;
 // is about 4 KB per item, so a full page is about 2 MB, well inside the 60 s request timeout at the
 // 2-4 s per 100 items measured on 2026-11-04. A page that still proves too big (over the per-query
 // complexity cap, or timing out) is fetched again at half the size, down to the floor, and that
-// board keeps the smaller size (see withItemsLimit).
+// board keeps the smaller size (see withItemsLimit). Above the floor a page gets one attempt
+// before it is halved, not the transport's five: five 60 s timeouts per size spent the board's
+// whole 25-minute budget before reaching the floor (Organizations, from 2026-11-20).
 const ITEMS_PAGE_SIZE = 500;
 const MIN_ITEMS_PAGE_SIZE = 50;
 
@@ -260,10 +262,15 @@ export class HttpMondayClient implements MondayClient {
   // MondayGraphQL, which re-asks a provider once on a 401.
   constructor(apiUrl: string, apiToken: string | TokenProvider, options: HttpMondayClientOptions = {}) {
     this.transport = new MondayGraphQL(apiUrl, apiToken, options);
+    // The same transport with no retries, for an items page that can still shrink. Pointless when
+    // the transport itself makes a single attempt.
+    this.oneAttempt = (options.maxAttempts ?? 5) > 1 ? new MondayGraphQL(apiUrl, apiToken, { ...options, maxAttempts: 1 }) : this.transport;
   }
 
-  private graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-    return this.transport.request<T>(query, variables);
+  private readonly oneAttempt: MondayGraphQL;
+
+  private graphql<T>(query: string, variables: Record<string, unknown>, transport = this.transport): Promise<T> {
+    return transport.request<T>(query, variables);
   }
 
   // Each board's items page size, once a page of it has had to shrink.
@@ -271,11 +278,22 @@ export class HttpMondayClient implements MondayClient {
 
   // Runs one items-page request at the board's page size, halving it while the page is too big.
   // The cursor stays valid across a failed request, so the retry picks up exactly where it was.
-  private async withItemsLimit<T>(boardId: string, request: (limit: number) => Promise<T>): Promise<T> {
+  // Above the floor the page gets a single attempt: a too-big failure halves it at once, and any
+  // other failure (a rate limit, an outage) goes to the retrying transport at the same size. The
+  // floor goes straight to the retrying transport.
+  private async withItemsLimit<T>(boardId: string, request: (limit: number, transport: MondayGraphQL) => Promise<T>): Promise<T> {
     for (;;) {
       const limit = this.itemsLimits.get(boardId) ?? ITEMS_PAGE_SIZE;
+      const oneTryFirst = limit > MIN_ITEMS_PAGE_SIZE && this.oneAttempt !== this.transport;
       try {
-        return await request(limit);
+        if (!oneTryFirst) return await request(limit, this.transport);
+        try {
+          return await request(limit, this.oneAttempt);
+        } catch (err) {
+          // Not MondayApiError (the run's budget running out, say): nothing to retry.
+          if (!(err instanceof MondayApiError) || pageTooBig(err)) throw err;
+          return await request(limit, this.transport);
+        }
       } catch (err) {
         if (!pageTooBig(err) || limit <= MIN_ITEMS_PAGE_SIZE) throw err;
         const smaller = Math.max(MIN_ITEMS_PAGE_SIZE, Math.floor(limit / 2));
@@ -320,7 +338,7 @@ export class HttpMondayClient implements MondayClient {
   // per board before it held data, ~520 of the nightly run's calls on ~262 mostly tiny boards.
   // The later pages still go through boardItemPages / boardUpdatePages.
   async getBoardSchema(boardId: string): Promise<BoardSchema> {
-    const data = await this.withItemsLimit(boardId, (limit) =>
+    const data = await this.withItemsLimit(boardId, (limit, transport) =>
       this.graphql<{
         boards: {
           columns: { id: string; title: string; type: string; settings_str: string; description: string | null }[];
@@ -338,6 +356,7 @@ export class HttpMondayClient implements MondayClient {
           }
         }`,
         { boardId: [boardId], limit, updatesLimit: UPDATES_PAGE_SIZE },
+        transport,
       ),
     );
     const board = data.boards[0];
@@ -366,7 +385,7 @@ export class HttpMondayClient implements MondayClient {
       page = head.items;
       head.items = undefined;
     } else {
-      const first = await this.withItemsLimit(boardId, (limit) =>
+      const first = await this.withItemsLimit(boardId, (limit, transport) =>
         this.graphql<{ boards: { items_page: ItemsPage }[] }>(
           `query ($boardId: [ID!], $limit: Int!) {
             boards(ids: $boardId, state: all) {
@@ -374,6 +393,7 @@ export class HttpMondayClient implements MondayClient {
             }
           }`,
           { boardId: [boardId], limit },
+          transport,
         ),
       );
       page = first.boards[0]?.items_page;
@@ -382,12 +402,13 @@ export class HttpMondayClient implements MondayClient {
       yield page.items.map(toItem);
       const cursor = page.cursor;
       if (cursor === null) return;
-      const next: { next_items_page: ItemsPage } = await this.withItemsLimit(boardId, (limit) =>
+      const next: { next_items_page: ItemsPage } = await this.withItemsLimit(boardId, (limit, transport) =>
         this.graphql<{ next_items_page: ItemsPage }>(
           `query ($cursor: String!, $limit: Int!) {
             next_items_page(cursor: $cursor, limit: $limit) { cursor items { ${ITEM_FIELDS} } }
           }`,
           { cursor, limit },
+          transport,
         ),
       );
       page = next.next_items_page;
