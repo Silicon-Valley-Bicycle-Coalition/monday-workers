@@ -92,7 +92,7 @@ applying a file is idempotent, so rows already applied just show as unchanged.
 | The file is missing a required column | You downloaded the wrong file. Download it again from **Donations** with **CSV Download** (not from Data Export or Import History) and drop the new file on the same item's **From DTD** column |
 | A quote left open (nothing applied), or rows with too few cells (the other rows were applied) | The file was edited or cut off. Download it again from DTD and drop the new one |
 | The file is over 10 MB | Use a shorter date range, such as the last 30 days, and download again |
-| The identifier points at a gift whose donor email or amount does not agree (the other rows were applied) | One of our gifts shows up in DTD with a different email or amount. Check that record in DTD. If the Monday gift or the donor's email on People is wrong, fix it there, then drop the file again. If you are unsure, ask the development team |
+| The identifier points at a gift whose donor email or amount does not agree (the other rows were applied) | The note ends with "Donations item ids:" and a list of `monday-<id>` identifiers; each number is the Donations item id of a gift that shows up in DTD with a different email or amount. Search for that identifier in DTD and check that record. If the Monday gift or the donor's email on People is wrong, fix it there, then drop the file again. If you are unsure, ask the development team |
 | The file was not in this item's From DTD column | Drop it on the **From DTD** column of the right item |
 
 To try again, drop a new file on the same column. Don't delete the item.
@@ -136,7 +136,9 @@ the operator's own step; never paste one into chat or a file in the repo.
   Done or Needs review.
 - The Worker, `svbc-dtd-sync` (production) and `svbc-dtd-sync-sandbox`, and its write switch,
   `dtd-sync:writes`.
-- The watchdog's `dtd-sync:weekly` check, once the Worker is live.
+- The watchdog's `dtd-sync:weekly` check, once the Worker is live. Its heartbeat is written when a
+  weekly item's file was read and applied: **Done**, or **Needs review** caused only by row
+  problems (malformed rows, ownership mismatches). It is not written when nothing was applied.
 
 ### Setup, sandbox first
 

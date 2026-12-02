@@ -64,7 +64,7 @@ function harness(): Harness {
   return h;
 }
 
-const counts = (over: Partial<ApplyResult>): ApplyResult => ({ rows: 0, written: 0, unchanged: 0, confirmed: 0, unresolved: 0, notOnPeople: 0, ownMismatch: 0, ...over });
+const counts = (over: Partial<ApplyResult>): ApplyResult => ({ rows: 0, written: 0, unchanged: 0, confirmed: 0, unresolved: 0, notOnPeople: 0, ownMismatch: 0, ownMismatchIds: [], ...over });
 
 beforeEach(async () => {
   await env.DB.prepare('DELETE FROM dtd_records').run();
@@ -178,7 +178,7 @@ describe('applyRecords', () => {
       const h = harness();
       h.items.set('501', item({ id: '501', funraiseId: null }));
       const result = await applyRecords(h.deps, [mondayRec('501', { donor_email: 'attacker@evil.example' })], NOW);
-      expect(result).toEqual(counts({ rows: 1, ownMismatch: 1 }));
+      expect(result).toEqual(counts({ rows: 1, ownMismatch: 1, ownMismatchIds: ['501'] }));
       expect(h.donationWrites).toEqual([]);
       expect(h.personWrites).toEqual([]);
       expect((await getExport(env.DB, '501'))!.confirmedAt).toBeNull();
@@ -189,7 +189,7 @@ describe('applyRecords', () => {
       await exportItem('501');
       const h = harness();
       h.items.set('501', item({ id: '501', funraiseId: null, amount: 50 }));
-      expect((await applyRecords(h.deps, [mondayRec('501', { donation_amount: 5000 })], NOW)).ownMismatch).toBe(1);
+      expect(await applyRecords(h.deps, [mondayRec('501', { donation_amount: 5000 })], NOW)).toMatchObject({ ownMismatch: 1, ownMismatchIds: ['501'] });
       expect(h.donationWrites).toEqual([]);
       expect((await getExport(env.DB, '501'))!.confirmedAt).toBeNull();
     });

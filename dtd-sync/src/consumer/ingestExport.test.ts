@@ -14,7 +14,7 @@ const NOW = new Date('2026-12-08T18:00:00Z');
 const HEADER = 'Timestamp,Donation Amount,Email,Company,Matching Gift Stage,Identifier,Source,Employer Identification,Matched Amount';
 const GOOD = `${HEADER}\n2026-11-28,25,pat@example.org,Acme,Waiting for Donor,fr-1,,Complete,\n2026-11-29,50,sam@example.org,Acme,Waiting for Donor,fr-2,,Complete,\n`;
 
-const result = (over: Partial<ApplyResult> = {}): ApplyResult => ({ rows: 2, written: 2, unchanged: 0, confirmed: 0, unresolved: 0, notOnPeople: 0, ownMismatch: 0, ...over });
+const result = (over: Partial<ApplyResult> = {}): ApplyResult => ({ rows: 2, written: 2, unchanged: 0, confirmed: 0, unresolved: 0, notOnPeople: 0, ownMismatch: 0, ownMismatchIds: [], ...over });
 
 interface Harness { deps: IngestDeps; statuses: string[]; updates: string[]; applied: string[][]; fetched: string[]; calls: string[] }
 function harness(opts: { csv?: string; itemName?: string; item?: 'ok' | 'other-board' | 'gone'; assetIds?: string[]; asset?: 'gone' | 'ok'; apply?: ApplyResult; fetchError?: Error; boardError?: Error } = {}): Harness {
@@ -103,12 +103,30 @@ describe('ingestExport', () => {
     expect(h.updates[0]).toMatch(/quote/i);
   });
 
-  it('ownMismatch > 0 sets Needs review, after applying', async () => {
-    const h = harness({ apply: result({ ownMismatch: 2 }) });
+  it('ownMismatch > 0 sets Needs review, after applying, and lists the failing gifts by id', async () => {
+    const h = harness({ apply: result({ ownMismatch: 2, ownMismatchIds: ['501', '502'] }) });
     await ingestExport(msg(), h.deps);
     expect(h.applied).toHaveLength(1);
     expect(h.statuses).toEqual(['Needs review']);
     expect(h.updates[0]).toMatch(/2 .*ownership/);
+    expect(h.updates[0]).toContain('monday-501');
+    expect(h.updates[0]).toContain('monday-502');
+    expect(h.updates[0]).not.toMatch(/@/);
+  });
+
+  it('a weekly item whose file was applied writes the heartbeat even when row problems make it Needs review', async () => {
+    const mismatch = harness({ apply: result({ ownMismatch: 1, ownMismatchIds: ['501'] }) });
+    await ingestExport(msg(), mismatch.deps);
+    expect(await env.FLAGS.get(WEEKLY_DONE_KEY)).toBe(NOW.toISOString());
+
+    await env.FLAGS.delete(WEEKLY_DONE_KEY);
+    await env.DB.prepare("UPDATE uploads SET status = 'queued'").run();
+    await ingestExport(msg(), harness({ csv: `${GOOD}short,row\n` }).deps);
+    expect(await env.FLAGS.get(WEEKLY_DONE_KEY)).toBe(NOW.toISOString());
+  });
+
+  it('a backfill item (not a weekly name) never writes the heartbeat', async () => {
+    await ingestExport(msg(), harness({ itemName: 'DTD backfill', apply: result({ ownMismatch: 1, ownMismatchIds: ['501'] }) }).deps);
     expect(await env.FLAGS.get(WEEKLY_DONE_KEY)).toBeNull();
   });
 

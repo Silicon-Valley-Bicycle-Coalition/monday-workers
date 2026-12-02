@@ -24,7 +24,7 @@ export interface ExportMessage {
 /** A DTD Donations export is a few hundred KB; anything near this is not one. */
 export const MAX_EXPORT_BYTES = 10 * 1024 * 1024;
 
-/** FLAGS key holding the ISO time the last weekly item reached Done; the watchdog reads it. */
+/** FLAGS key holding the ISO time a weekly item's file was last read and applied (Done, or Needs review for row problems only); the watchdog reads it. */
 export const WEEKLY_DONE_KEY = 'dtd-sync:weekly-done';
 
 /** Items whose name starts with this are the weekly ones (jobs/weekly.ts); a backfill item is not. */
@@ -98,7 +98,15 @@ export interface IngestDeps {
   now: () => Date;
 }
 
+/** How many failing gift ids the note lists before it says "and N more". */
+const MAX_LISTED_IDS = 25;
+
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+function listIds(ids: string[]): string {
+  const shown = ids.slice(0, MAX_LISTED_IDS).map((id) => `monday-${id}`).join(', ');
+  return ids.length > MAX_LISTED_IDS ? `${shown} and ${ids.length - MAX_LISTED_IDS} more` : shown;
+}
 
 /** The note staff read: counts only, never a donor, an email or a row. */
 function summary(result: ApplyResult, malformedRows: number): string {
@@ -107,16 +115,20 @@ function summary(result: ApplyResult, malformedRows: number): string {
   ];
   if (result.unresolved > 0) lines.push(`${result.unresolved} not matched to a gift yet; they are kept and tried again with the next file.`);
   if (result.notOnPeople > 0) lines.push(`${result.notOnPeople} on gifts whose donor is not on People, so DTD's match could not be checked against a person. Add the donor to People; the next file picks them up.`);
-  if (result.ownMismatch > 0) lines.push(`${result.ownMismatch} failed the ownership check: the identifier points at a gift whose donor email or amount does not agree. They were not applied. Check them in DTD.`);
+  if (result.ownMismatch > 0) lines.push(`${result.ownMismatch} failed the ownership check: the identifier points at a gift whose donor email or amount does not agree. They were not applied. Check them in DTD. Donations item ids: ${listIds(result.ownMismatchIds)}.`);
   if (malformedRows > 0) lines.push(`${plural(malformedRows, 'row', 'rows')} had fewer cells than the header and ${malformedRows === 1 ? 'was' : 'were'} skipped.`);
   return lines.join(' ');
 }
 
-async function finish(message: ExportMessage, deps: IngestDeps, outcome: 'done' | 'needs-review', note: string, itemName: string): Promise<void> {
+/**
+ * `applied`: the file was read and applied, so a weekly item counts as this week's run even when
+ * row-level problems leave it Needs review. A file nothing was applied from is not a heartbeat.
+ */
+async function finish(message: ExportMessage, deps: IngestDeps, outcome: 'done' | 'needs-review', note: string, itemName: string, applied = false): Promise<void> {
   const { board, db, flags } = deps;
   await board.setStatus(message.itemId, outcome === 'done' ? STATUS.done : STATUS.review);
   // Only a weekly item is the heartbeat; the watchdog reads it to tell a missed week from a quiet one.
-  if (outcome === 'done' && itemName.startsWith(WEEKLY_ITEM_PREFIX)) await flags.put(WEEKLY_DONE_KEY, deps.now().toISOString());
+  if (applied && itemName.startsWith(WEEKLY_ITEM_PREFIX)) await flags.put(WEEKLY_DONE_KEY, deps.now().toISOString());
   // The note comes after the steps that are likelier to fail, and before the ledger row that stops
   // a redelivery, so a retry repeats it only if finishing the ledger itself fails.
   await board.postUpdate(message.itemId, note);
@@ -167,7 +179,7 @@ export async function ingestExport(message: ExportMessage, deps: IngestDeps): Pr
   const result = await deps.apply({ monday: deps.monday, db: deps.db, config }, parsed.records, deps.now());
   console.log(`dtd-sync: export applied, ${result.rows} rows, ${result.written} written, ${result.unresolved} unresolved, ${result.notOnPeople} not on People, ${result.ownMismatch} ownership mismatches, ${parsed.malformedRows} malformed`);
   const clean = parsed.malformedRows === 0 && result.ownMismatch === 0;
-  await finish(message, deps, clean ? 'done' : 'needs-review', summary(result, parsed.malformedRows), context.name);
+  await finish(message, deps, clean ? 'done' : 'needs-review', summary(result, parsed.malformedRows), context.name, true);
 }
 
 export interface QueueMessageLike<T> {

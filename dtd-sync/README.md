@@ -65,7 +65,7 @@ Monday webhook on From DTD  →  POST /webhooks/monday/dtd-export  (JWT-verified
   └─ webhook   records the file in D1 `uploads` (deduped by asset id) and enqueues it
   └─ queue     svbc-dtd-sync-exports → consumer/ingestExport.ts → jobs/applyRecords.ts
                  · Status `Done` and an update with counts, or `Needs review` and an update saying why
-                 · on a weekly item that reaches Done, FLAGS `dtd-sync:weekly-done` = now (the watchdog's heartbeat)
+                 · on a weekly item whose file was read and applied (Done, or Needs review caused only by row problems: malformed rows or ownership mismatches), FLAGS `dtd-sync:weekly-done` = now (the watchdog's heartbeat); nothing is written when nothing was applied
 
 Cron 15 * * * *  (hourly, UTC)
   └─ pairing  Matching Donation items with no link → Matches gift + Match pairing; then every
@@ -103,7 +103,7 @@ SHA-256 of the email (migration `0002_add_donor_email_hash.sql`), never the addr
 someone who knows a donor's email and the gift amount can still pass the check.
 
 **`Needs review`** means staff must act: a required header is missing, a quote is left open, rows are
-malformed, one of our own exports failed the ownership check, the file is over 10 MB, or the file is
+malformed, one of our own exports failed the ownership check (the note lists the failing `monday-<id>` identifiers), the file is over 10 MB, or the file is
 not in that item's From DTD column.
 
 **Under the write switch**, `on` writes. `off` still creates the weekly item and file (staff can use

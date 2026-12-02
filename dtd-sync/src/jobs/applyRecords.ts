@@ -29,6 +29,8 @@ export interface ApplyResult {
   notOnPeople: number;
   /** `monday-<id>` records that resolved but failed the ownership check (a forged or mistyped record). */
   ownMismatch: number;
+  /** The Monday item ids (never emails) of those `monday-<id>` records, for the Needs review note. */
+  ownMismatchIds: string[];
 }
 
 const MONDAY_PREFIX = 'monday-';
@@ -223,7 +225,7 @@ async function writePerson(deps: ApplyDeps, person: PersonItem, companyName: str
  */
 export async function applyRecords(deps: ApplyDeps, records: DtdDonation[], now: Date): Promise<ApplyResult> {
   const nowISO = now.toISOString();
-  const result: ApplyResult = { rows: records.length, written: 0, unchanged: 0, confirmed: 0, unresolved: 0, notOnPeople: 0, ownMismatch: 0 };
+  const result: ApplyResult = { rows: records.length, written: 0, unchanged: 0, confirmed: 0, unresolved: 0, notOnPeople: 0, ownMismatch: 0, ownMismatchIds: [] };
   for (const d of records) {
     const r = await handle(deps, d, nowISO);
     if (r.written) result.written++;
@@ -231,7 +233,10 @@ export async function applyRecords(deps: ApplyDeps, records: DtdDonation[], now:
     if (r.outcome === 'unchanged') result.unchanged++;
     else if (r.outcome === 'unresolved') result.unresolved++;
     else if (r.outcome === 'notOnPeople') result.notOnPeople++;
-    else if (r.outcome === 'ownMismatch') result.ownMismatch++;
+    else if (r.outcome === 'ownMismatch') {
+      result.ownMismatch++;
+      result.ownMismatchIds.push(d.donation_identifier.slice(MONDAY_PREFIX.length));
+    }
     if (r.error !== undefined) logItemFailure('apply', d.donation_identifier, r.error);
   }
   console.log(JSON.stringify({ job: 'apply', ...result }));
