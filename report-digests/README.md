@@ -75,7 +75,8 @@ subscriptions are dropped, since nobody reads that mailbox.
   monitoring").
 * **Operator route**: `POST /digests/run?key=<key>[&date=YYYY-MM-DD]` with
   `Authorization: Bearer <DIGESTS_SECRET>` sends one digest now, even an empty one. `date` sets
-  the digest's date windows, not the data.
+  the digest's date windows, not the data. Each digest can be run by hand once a minute
+  (the `RUN_COOLDOWN` rate limit in `wrangler.jsonc`); a second call inside that gets a 429.
 
 ```sh
 curl -X POST -H "Authorization: Bearer $DIGESTS_SECRET" \

@@ -25,6 +25,8 @@ export interface Env {
   MONDAY_API_TOKEN?: string;
   DIGESTS_SECRET?: string;
   REQUEST_RATE_LIMITER: RateLimit;
+  // One manual run per digest per minute (wrangler.jsonc); keyed by the digest, not the caller.
+  RUN_COOLDOWN: RateLimit;
   ENVIRONMENT?: string;
   SANDBOX_EMAIL_SINK?: string;
   // The write switch (scripts/flags.mjs): every send is gated on `report-digests:writes`.
@@ -84,7 +86,7 @@ export async function runScheduledDigests(scheduledTime: Date, depsOf: () => Run
 export default {
   // POST /digests/run?key=<digest>[&date=YYYY-MM-DD] with `Authorization: Bearer <DIGESTS_SECRET>`
   // sends one digest now, even an empty one — to resend a missed Monday, or to check a digest by
-  // hand. `date` computes the digest as of that Pacific date (its windows, not the data).
+  // hand. At most once a minute per digest (RUN_COOLDOWN); a second call inside it gets a 429. `date` computes the digest as of that Pacific date (its windows, not the data).
   async fetch(request: Request, env: Env): Promise<Response> {
     configFor(env);
     const limited = await checkRequestRateLimit(request, { limit: (key) => env.REQUEST_RATE_LIMITER.limit({ key }) });
@@ -101,6 +103,11 @@ export default {
     }
     const date = url.searchParams.get('date');
     if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return Response.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 });
+    // After the secret and the key are checked, so only a real run request spends the allowance.
+    // Counted per digest, whoever asks: the point is how often staff can be mailed the same one.
+    if (!(await env.RUN_COOLDOWN.limit({ key })).success) {
+      return Response.json({ error: `digest "${key}" was run by hand in the last minute; wait and try again` }, { status: 429, headers: { 'Retry-After': '60' } });
+    }
     // The write switch gates this route like the cron: `off` builds the digest and logs the
     // would-be send; `hold` or an unreadable switch sends nothing and says so.
     const gate = await skipContext(env);

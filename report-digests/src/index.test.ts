@@ -76,10 +76,32 @@ describe('POST /digests/run under the write switch', () => {
     MONDAY_API_TOKEN: 't',
     DIGESTS_SECRET: 's3cret',
     REQUEST_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) },
+    RUN_COOLDOWN: { limit: vi.fn().mockResolvedValue({ success: true }) },
     ENVIRONMENT: 'sandbox',
     SANDBOX_EMAIL_SINK: 'sandbox@bikesiliconvalley.org',
     FLAGS: { get: vi.fn(get) },
   }) as unknown as Env;
+
+  it('refuses a second manual run of the same digest inside the cooldown, before reading the switch or sending', async () => {
+    const get = vi.fn().mockResolvedValue('on');
+    const env = envWith(get);
+    (env.RUN_COOLDOWN.limit as ReturnType<typeof vi.fn>).mockResolvedValue({ success: false });
+    const res = await worker.fetch(request(), env);
+    expect(res.status).toBe(429);
+    expect(res.headers.get('Retry-After')).toBe('60');
+    expect(env.RUN_COOLDOWN.limit).toHaveBeenCalledWith({ key: 'renewals' });
+    expect(get).not.toHaveBeenCalled();
+    expect(env.EMAIL.send).not.toHaveBeenCalled();
+  });
+
+  it('does not spend the cooldown on a wrong secret or an unknown digest', async () => {
+    const env = envWith(vi.fn().mockResolvedValue('on'));
+    const bad = new Request('https://digests.example/digests/run?key=renewals', { method: 'POST', headers: { Authorization: 'Bearer nope' } });
+    expect((await worker.fetch(bad, env)).status).toBe(401);
+    const unknown = new Request('https://digests.example/digests/run?key=nope', { method: 'POST', headers: { Authorization: 'Bearer s3cret' } });
+    expect((await worker.fetch(unknown, env)).status).toBe(400);
+    expect(env.RUN_COOLDOWN.limit).not.toHaveBeenCalled();
+  });
 
   it.each([
     ['hold', async (): Promise<string | null> => 'hold'],
@@ -97,7 +119,6 @@ describe('POST /digests/run under the write switch', () => {
 
 describe('Monday token from the monday-auth broker', () => {
   afterEach(() => vi.unstubAllGlobals());
-
   it('builds its Monday client from the MONDAY_AUTH binding when bound', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     // Any GraphQL body will do: the digest's first Monday read is all this checks.
@@ -110,6 +131,7 @@ describe('Monday token from the monday-auth broker', () => {
       MONDAY_AUTH: auth,
       DIGESTS_SECRET: 's3cret',
       REQUEST_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) },
+      RUN_COOLDOWN: { limit: vi.fn().mockResolvedValue({ success: true }) },
       ENVIRONMENT: 'sandbox',
       SANDBOX_EMAIL_SINK: 'sandbox@bikesiliconvalley.org',
       FLAGS: { get: vi.fn().mockResolvedValue('on') },

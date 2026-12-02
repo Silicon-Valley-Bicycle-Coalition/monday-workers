@@ -242,6 +242,11 @@ describe('registrations and events', () => {
     const client = clientReturning(regResponse({ att: 'Ada', ev: 'Bike Party', atd: 'Attended', role: 'Volunteer', hrs: '' }, { att: ['p1'], ev: ['e1'] }));
     expect(await client.getRegistration('r1', VOL_BOARD)).toEqual({ id: 'r1', state: 'active', attendeeItemId: 'p1', eventItemId: 'e1', attendanceLabel: 'Attended', roleLabel: 'Volunteer', hours: null });
   });
+  it('getRegistration reports the board Monday says the item is on', async () => {
+    const response = regResponse({ att: 'Ada' }, { att: ['p1'] });
+    (response.data.items[0] as Record<string, unknown>).board = { id: '7' };
+    expect((await clientReturning(response).getRegistration('r1', VOL_BOARD))?.boardId).toBe('7');
+  });
   it('getRegistration parses the item state: archived and deleted are returned as such', async () => {
     expect((await clientReturning(regResponse({ att: '' }, {}, 'archived')).getRegistration('r1', VOL_BOARD))?.state).toBe('archived');
     expect((await clientReturning(regResponse({ att: '' }, {}, 'deleted')).getRegistration('r1', VOL_BOARD))?.state).toBe('deleted');

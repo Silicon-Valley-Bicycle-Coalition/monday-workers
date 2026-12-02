@@ -22,7 +22,7 @@ views still work.
 | Trigger | What it does |
 |---|---|
 | Cron `0 * * * *` (production only) | Every hour, `src/schedule.ts` reads the Pacific wall clock and sends each digest whose schedule matches |
-| `POST /digests/run?key=<key>[&date=YYYY-MM-DD]` | Operator route, `Authorization: Bearer <DIGESTS_SECRET>`. Sends one digest now, even an empty one. `date` sets the digest's date windows |
+| `POST /digests/run?key=<key>[&date=YYYY-MM-DD]` | Operator route, `Authorization: Bearer <DIGESTS_SECRET>`. Sends one digest now, even an empty one, at most once a minute per digest (429 otherwise). `date` sets the digest's date windows |
 
 Flow for one digest:
 

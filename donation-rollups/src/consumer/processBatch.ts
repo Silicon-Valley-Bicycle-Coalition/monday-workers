@@ -362,6 +362,11 @@ async function processRegistration(message: RecomputeQueueMessage, deps: Process
   const owners: { ownerItemId: string; ownerBoardId: string }[] = [];
 
   const reg = await mondayClient.getRegistration(registrationItemId, board);
+  // Same reason as the donation path: the webhook's boardId is a claim. An item on another board
+  // that shares these column ids would otherwise be counted as a check-in for its attendee.
+  if (reg?.boardId !== undefined && reg.boardId !== boardId) {
+    throw new NonRetryableError(`registration "${registrationItemId}" is on board "${reg.boardId}", not board "${boardId}" as its webhook said`);
+  }
   if (reg !== null && reg.state === 'archived') {
     // An archived item reads its board relations back empty (the archived-gift trap, issue GL#26),
     // so a re-read would wrongly unlink the attendee: keep the stored row as it was, recompute nobody.
@@ -419,6 +424,11 @@ async function processAffiliation(message: RecomputeQueueMessage, deps: ProcessB
   let owner: { ownerItemId: string; ownerBoard: string } | undefined;
   if (affiliations && sync) {
     const summary = await mondayClient.getAffiliationSummary(affiliationItemId, affiliations.columns.personLink);
+    // The item must be on the configured Affiliations board, whatever the webhook said: an item
+    // elsewhere with a link in the same column id would otherwise set someone's Employer Name.
+    if (summary?.boardId !== undefined && summary.boardId !== String(affiliations.boardId)) {
+      throw new NonRetryableError(`affiliation "${affiliationItemId}" is on board "${summary.boardId}", not the Affiliations board "${affiliations.boardId}"`);
+    }
     const deleted = summary === null || summary.state === 'deleted';
     let person: { itemId: string; boardId: string } | null = null;
     if (summary?.personItemId && summary.personBoardId) {

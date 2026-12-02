@@ -30,9 +30,13 @@ export default {
   fetch(request: Request, env: Env, ctx: ExecutionContext) {
     // configFor validates synchronously and must keep throwing synchronously on a misconfigured
     // ENVIRONMENT, before any routing or rate-limit check.
-    configFor(env);
-    // Monday's own promote deliveries (passing the URL secret) skip the per-IP limit (issue GL#110).
-    return isVerifiedMondayWebhook(request, env.PROMOTE_WEBHOOK_SECRET).then((verified) => verified
+    const { monday } = configFor(env);
+    const jwtPolicy = {
+      signingSecret: env.MONDAY_SIGNING_SECRET, required: jwtRequired(env.MONDAY_WEBHOOK_JWT_REQUIRED),
+      ...(monday.accountId !== undefined ? { accountId: String(monday.accountId) } : {}),
+    };
+    // Monday's own promote deliveries (URL secret and signed JWT both) skip the per-IP limit (issue GL#110).
+    return isVerifiedMondayWebhook(request, env.PROMOTE_WEBHOOK_SECRET, jwtPolicy).then((verified) => verified
       ? null
       : checkRequestRateLimit(request, { limit: (key) => env.REQUEST_RATE_LIMITER.limit({ key }) }),
     ).then((limited) => {
@@ -47,10 +51,7 @@ export default {
         promote: (opts) => promoteFromWebhook(deps, opts).catch((err) => console.error(`promote ${opts.runId}: ${errorText(err)}`)),
         requestLabel: deps.config.promote.requestLabel,
         webhookSecret: env.PROMOTE_WEBHOOK_SECRET,
-        jwtPolicy: {
-          signingSecret: env.MONDAY_SIGNING_SECRET, required: jwtRequired(env.MONDAY_WEBHOOK_JWT_REQUIRED),
-          ...(deps.config.monday.accountId !== undefined ? { accountId: String(deps.config.monday.accountId) } : {}),
-        },
+        jwtPolicy,
         defer: (work) => ctx.waitUntil(work),
       });
       return app.fetch(request, env, ctx);

@@ -18,7 +18,12 @@
   "kv_namespaces": [{ "binding": "FLAGS", "id": "1dec1f10ebcc41e7a464179ba2b37628" }],
   // Traffic/cost guardrails — see the root README "Reliability: traffic and cost limits". The only
   // HTTP surface is the authenticated POST /digests/run operator route.
-  "ratelimits": [{ "name": "REQUEST_RATE_LIMITER", "namespace_id": "2091", "simple": { "limit": 60, "period": 60 } }],
+  // RUN_COOLDOWN: one manual POST /digests/run per digest per minute (src/index.ts), so a holder
+  // of DIGESTS_SECRET can't mail staff the same digest in a loop.
+  "ratelimits": [
+    { "name": "REQUEST_RATE_LIMITER", "namespace_id": "2091", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RUN_COOLDOWN", "namespace_id": "2097", "simple": { "limit": 1, "period": 60 } }
+  ],
   // The largest digest (the fiscal year by gift size) pages one fiscal year of Donations, a few
   // thousand items, through JSON.parse. Still far under Workers Paid's 30 s default.
   "limits": { "cpu_ms": 500 },
@@ -58,7 +63,10 @@
       "send_email": [{ "name": "EMAIL", "allowed_destination_addresses": ["sandbox@bikesiliconvalley.org"] }],
       // The sandbox-FLAGS namespace.
       "kv_namespaces": [{ "binding": "FLAGS", "id": "a80c21a348064e07bb9c1bff16bee1a4" }],
-      "ratelimits": [{ "name": "REQUEST_RATE_LIMITER", "namespace_id": "2092", "simple": { "limit": 60, "period": 60 } }],
+      "ratelimits": [
+        { "name": "REQUEST_RATE_LIMITER", "namespace_id": "2092", "simple": { "limit": 60, "period": 60 } },
+        { "name": "RUN_COOLDOWN", "namespace_id": "2098", "simple": { "limit": 1, "period": 60 } }
+      ],
       "limits": { "cpu_ms": 500 },
       "triggers": {
         "crons": [] /* Sandbox crons disabled to save cost; run handlers manually when testing. */

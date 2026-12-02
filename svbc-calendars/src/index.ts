@@ -32,12 +32,27 @@ const MAX_PAGE_SIZE = 50;
 /**
  * `page_size` for /events, clamped to 1..MAX_PAGE_SIZE. Anything missing or non-numeric
  * (`abc`, `NaN`) falls back to the default rather than flowing through as NaN — `slice(0, NaN)`
- * is an empty list, which would then be cached as a valid 200 under its own cache key.
+ * is an empty list, served as a valid 200.
  */
 function parsePageSize(raw: string | null): number {
   const parsed = raw === null ? NaN : parseInt(raw, 10);
   if (!Number.isFinite(parsed)) return DEFAULT_PAGE_SIZE;
   return Math.min(Math.max(parsed, 1), MAX_PAGE_SIZE);
+}
+
+/**
+ * The first `pageSize` events of a cached /events response. The cache holds one full list per
+ * organizer (MAX_PAGE_SIZE events), not one per page size: every size is the same Eventbrite
+ * fetch, so a key per size let one caller force up to fifty fetches per organizer per TTL.
+ * Headers (Cache-Control, X-Cache) carry over; an error response passes through untouched.
+ */
+async function firstEvents(full: Response, pageSize: number): Promise<Response> {
+  if (!full.ok) return full;
+  const body = await full.json<{ events?: unknown[] }>();
+  const events = Array.isArray(body.events) ? body.events.slice(0, pageSize) : [];
+  const headers = new Headers(full.headers);
+  headers.delete('Content-Length');
+  return new Response(JSON.stringify({ events, total: events.length }), { status: full.status, headers });
 }
 
 /**
@@ -194,8 +209,9 @@ export default {
       if (url.pathname === '/' || url.pathname === '/events') {
         const pageSize = parsePageSize(url.searchParams.get('page_size'));
         const cacheTTL = parseInt(env.CACHE_TTL || '900', 10);
-        const cacheKey = new Request(`${url.origin}/events?page_size=${pageSize}&organizer=${organizerId || 'all'}&v=${version}`, { method: 'GET' });
-        const response = await withCache(cacheKey, cacheTTL, ctx, () => limitedOr(() => fetchEventsResponse(env, organizerId, pageSize, cacheTTL)));
+        const cacheKey = new Request(`${url.origin}/events?organizer=${organizerId || 'all'}&v=${version}`, { method: 'GET' });
+        const full = await withCache(cacheKey, cacheTTL, ctx, () => limitedOr(() => fetchEventsResponse(env, organizerId, MAX_PAGE_SIZE, cacheTTL)));
+        const response = await firstEvents(full, pageSize);
         if (response.headers.get('X-Cache') === 'HIT') {
           recordMetric(env, { route: 'events', sourceId: organizerId || 'all', outcome: 'cache-hit' });
         }

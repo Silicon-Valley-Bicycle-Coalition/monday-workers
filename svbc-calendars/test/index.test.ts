@@ -49,9 +49,7 @@ beforeEach(async () => {
   const cache = caches.default;
   const version = env.CACHE_VERSION || "0";
   for (const key of [
-    `http://worker.test/events?page_size=1&organizer=all&v=${version}`,
-    `http://worker.test/events?page_size=20&organizer=all&v=${version}`,
-    `http://worker.test/events?page_size=50&organizer=all&v=${version}`,
+    `http://worker.test/events?organizer=all&v=${version}`,
   ]) {
     await cache.delete(new Request(key));
   }
@@ -194,6 +192,23 @@ describe("routing (existing events-widgets behavior, preserved)", () => {
     expect(data.events).toHaveLength(2);
     const version = env.CACHE_VERSION || "0";
     expect(await caches.default.match(new Request(`http://worker.test/events?page_size=NaN&organizer=all&v=${version}`))).toBeUndefined();
+  });
+
+  it("serves every page size from one cached list, with one Eventbrite fetch per organizer", async () => {
+    mockEventbrite();
+    const first = await call(req("/events?page_size=1"));
+    expect(first.headers.get("X-Cache")).toBe("MISS");
+    expect((await first.json<{ events: unknown[]; total: number }>())).toMatchObject({ total: 1 });
+    const fetchesAfterFirst = fetchSpy.mock.calls.length;
+
+    const second = await call(req("/events?page_size=2"));
+    expect(second.headers.get("X-Cache")).toBe("HIT");
+    const data = await second.json<{ events: unknown[]; total: number }>();
+    expect(data.events).toHaveLength(2);
+    expect(data.total).toBe(2);
+    expect(fetchSpy.mock.calls.length).toBe(fetchesAfterFirst);
+    const version = env.CACHE_VERSION || "0";
+    expect(await caches.default.match(new Request(`http://worker.test/events?page_size=2&organizer=all&v=${version}`))).toBeUndefined();
   });
 
   it.each(["0", "-5"])("clamps page_size=%s up to 1", async (value) => {

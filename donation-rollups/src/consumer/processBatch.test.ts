@@ -1535,6 +1535,24 @@ describe('registration messages (kind: registration)', () => {
         recomputesStore: fakeRecomputesStore(), volunteerStore, mondayClient, config: cfg, queue, now: NOW }) };
   }
 
+  it('refuses a registration Monday places on another board than its webhook said', async () => {
+    const d = deps({ registration: reg({ boardId: '999' }) });
+    const m = regMessage();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await d.run(m);
+    expect(d.volunteerStore.upsert).not.toHaveBeenCalled();
+    expect(d.changeColumnValues).not.toHaveBeenCalled();
+    expect(d.pendingStore.updateStatus).toHaveBeenCalledWith('r1', 'failed', expect.objectContaining({ error: expect.stringContaining('not board "7"') }));
+    expect(m.ack).toHaveBeenCalled();
+    expect(m.retry).not.toHaveBeenCalled();
+  });
+
+  it('accepts a registration Monday places on the board its webhook named', async () => {
+    const d = deps({ registration: reg({ boardId: '7' }) });
+    await d.run();
+    expect(d.volunteerStore.upsert).toHaveBeenCalledTimes(1);
+  });
+
   it('a qualifying check-in is stored and recomputes the attendee', async () => {
     const d = deps();
     await d.run();
@@ -1800,6 +1818,23 @@ describe('affiliation messages (kind: affiliation)', () => {
     expect(d.changeColumnValues).toHaveBeenCalledWith(2, 'p-1', { emp: 'Acme' });
     expect(d.pendingStore.updateStatus).toHaveBeenCalledWith('af-1', 'written', expect.objectContaining({ ownerItemId: 'p-1', ownerBoard: '2' }));
     expect(m.ack).toHaveBeenCalled();
+  });
+
+  it('refuses an affiliation Monday places on another board than the configured Affiliations board', async () => {
+    const d = deps({ monday: { getAffiliationSummary: vi.fn().mockResolvedValue({ name: 'Uma @ Acme', personItemId: 'p-1', personBoardId: '2', state: 'active', boardId: '999' }) } });
+    const m = message();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await d.run(m);
+    expect(d.changeColumnValues).not.toHaveBeenCalled();
+    expect(d.affiliationsStore.upsert).not.toHaveBeenCalled();
+    expect(d.pendingStore.updateStatus).toHaveBeenCalledWith('af-1', 'failed', expect.objectContaining({ error: expect.stringContaining('not the Affiliations board') }));
+    expect(m.retry).not.toHaveBeenCalled();
+  });
+
+  it('accepts an affiliation Monday places on the configured Affiliations board', async () => {
+    const d = deps({ monday: { getAffiliationSummary: vi.fn().mockResolvedValue({ name: 'Uma @ Acme', personItemId: 'p-1', personBoardId: '2', state: 'active', boardId: '555' }) } });
+    await d.run();
+    expect(d.changeColumnValues).toHaveBeenCalledWith(2, 'p-1', { emp: 'Acme' });
   });
 
   it('reads the changed affiliation as well as those on the person\'s link, which can lag', async () => {
