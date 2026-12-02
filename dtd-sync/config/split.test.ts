@@ -33,9 +33,15 @@ describe('config split', () => {
     }
   });
 
+  it('the DTD Sync board is never the same in both environments', () => {
+    const { boardId } = production.dtdSyncBoard;
+    expect(boardId === 0 || boardId !== sandbox.dtdSyncBoard.boardId).toBe(true);
+  });
+
   it('no sandbox column id appears in production', () => {
+    const { ownerUserId: _owner, boardId: _board, ...syncColumns } = sandbox.dtdSyncBoard;
     const sandboxIds = new Set(
-      [sandbox.donations, sandbox.people, sandbox.programSummary].flatMap(leafStrings).filter((id) => id !== 'REPLACE_WITH_COLUMN_ID'),
+      [sandbox.donations, sandbox.people, sandbox.programSummary, syncColumns].flatMap(leafStrings).filter((id) => id !== 'REPLACE_WITH_COLUMN_ID'),
     );
     const productionText = JSON.stringify(production);
     for (const id of sandboxIds) expect(productionText, id).not.toContain(`"${id}"`);

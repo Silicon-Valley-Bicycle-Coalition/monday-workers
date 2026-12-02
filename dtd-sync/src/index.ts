@@ -89,7 +89,7 @@ export async function runCron(
   if (cron === WEEKLY_CRON) {
     // Dry run: the item and file are still made, for staff to use; the dry-run db records no exports.
     try {
-      await jobs.weekly({ board: clients.board, monday, db, config }, now);
+      await jobs.weekly({ board: clients.board, monday, db, config, dryRun: dry }, now);
     } catch (err) {
       logFailure('weekly', err);
     }

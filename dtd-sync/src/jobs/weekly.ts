@@ -26,10 +26,12 @@ export interface WeeklyDeps {
   /** A dry run passes dryRunDb here, so exports are not recorded; the item and file are still made. */
   db: D1Database;
   config: DtdSyncConfig;
+  /** Write switch `off`: board writes for the staff's file still happen, but nothing is deleted. */
+  dryRun: boolean;
 }
 
 export async function runWeekly(deps: WeeklyDeps, now: Date): Promise<{ itemId: string; rows: number }> {
-  const { board, monday, db, config } = deps;
+  const { board, monday, db, config, dryRun } = deps;
   if (config.dtdSyncBoard.boardId === 0) {
     console.log('dtd-sync: weekly skipped, dtdSyncBoard.boardId is not set');
     return { itemId: '', rows: 0 };
@@ -41,7 +43,7 @@ export async function runWeekly(deps: WeeklyDeps, now: Date): Promise<{ itemId: 
   if (existing !== null && (await board.hasToDtdFile(existing))) {
     // This Monday's file is already attached; a rerun must not attach a second or re-record.
     console.log('dtd-sync: weekly already has its file, nothing to do');
-    await clearOldFiles(board, date);
+    await clearOldFiles(board, date, dryRun);
     return { itemId: existing, rows: 0 };
   }
 
@@ -56,21 +58,30 @@ export async function runWeekly(deps: WeeklyDeps, now: Date): Promise<{ itemId: 
   } else {
     await board.uploadFile(itemId, config.dtdSyncBoard.toDtd, `dtd-import-${date}.csv`, toDtdImportCsv(rows, config.dtd.campaign));
     await board.setStatus(itemId, STATUS.ready);
-    // Only a delivered file counts as an export.
-    await recordExports(db, rows.map((r) => ({ mondayItemId: r.itemId, giftDate: r.giftDate })), now.toISOString());
+    // Only a delivered file counts as an export. If recording fails the file is still good, so tell
+    // staff to check before rethrowing: a rerun sees the file and won't record.
+    try {
+      await recordExports(db, rows.map((r) => ({ mondayItemId: r.itemId, giftDate: r.giftDate })), now.toISOString());
+    } catch (err) {
+      await board.setStatus(itemId, STATUS.review).catch(() => undefined);
+      await board.postUpdate(itemId, 'The file was attached, but recording its gifts failed. Check the dtd-sync logs.').catch(() => undefined);
+      throw err;
+    }
     await board.postUpdate(itemId, `${rows.length} gift${rows.length === 1 ? '' : 's'} in this file.${skipNote === '' ? '' : ` ${skipNote}.`}`);
   }
   console.log(`dtd-sync: weekly ${rows.length} gifts, ${skipped.size === 0 ? 'none' : [...skipped.values()].reduce((a, b) => a + b, 0)} left out`);
 
-  await clearOldFiles(board, date);
+  await clearOldFiles(board, date, dryRun);
   return { itemId, rows: rows.length };
 }
 
 // Housekeeping must not fail the week's run.
-async function clearOldFiles(board: SyncBoardClient, today: string): Promise<void> {
+async function clearOldFiles(board: SyncBoardClient, today: string, dryRun: boolean): Promise<void> {
   try {
     for (const item of await board.itemsOlderThan(daysBefore(today, FILE_RETENTION_DAYS))) {
-      if (item.hasFiles) await board.clearFiles(item.id);
+      if (!item.hasFiles) continue;
+      if (dryRun) console.log(`dtd-sync: weekly would clear files on item ${item.id}`);
+      else await board.clearFiles(item.id);
     }
   } catch (err) {
     console.log(`dtd-sync: weekly file cleanup failed ${err instanceof Error ? redactText(err.message).slice(0, 200) : 'unknown error'}`);

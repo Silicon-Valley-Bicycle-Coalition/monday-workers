@@ -70,7 +70,7 @@ const happy = () => fakeMonday([gift('1'), gift('2')], [person('p1'), person('p2
 describe('runWeekly', () => {
   it('creates DTD sync <LA date> assigned to the owner with To DTD attached and Ready to upload', async () => {
     const board = fakeBoard();
-    const res = await runWeekly({ board, monday: happy(), db: env.DB, config: config() }, NOW);
+    const res = await runWeekly({ board, monday: happy(), db: env.DB, config: config(), dryRun: false }, NOW);
     expect(res).toEqual({ itemId: 'new1', rows: 2 });
     expect(board.calls).toContain('create:DTD sync 2026-12-07:7');
     expect(board.uploads).toHaveLength(1);
@@ -81,13 +81,13 @@ describe('runWeekly', () => {
 
   it('names the item by the Los Angeles date, not the UTC date', async () => {
     const board = fakeBoard();
-    await runWeekly({ board, monday: happy(), db: env.DB, config: config() }, new Date('2026-12-08T03:00:00Z'));
+    await runWeekly({ board, monday: happy(), db: env.DB, config: config(), dryRun: false }, new Date('2026-12-08T03:00:00Z'));
     expect(board.calls).toContain('find:DTD sync 2026-12-07');
   });
 
   it('no eligible gifts gives Nothing to send and no file', async () => {
     const board = fakeBoard();
-    const res = await runWeekly({ board, monday: fakeMonday([], []), db: env.DB, config: config() }, NOW);
+    const res = await runWeekly({ board, monday: fakeMonday([], []), db: env.DB, config: config(), dryRun: false }, NOW);
     expect(res).toEqual({ itemId: 'new1', rows: 0 });
     expect(board.uploads).toEqual([]);
     expect(board.statuses).toEqual(['Nothing to send']);
@@ -95,7 +95,7 @@ describe('runWeekly', () => {
 
   it('a second run the same Monday reuses the item and re-uploads nothing new', async () => {
     const board = fakeBoard({ existing: { id: 'old1', hasFile: true } });
-    const res = await runWeekly({ board, monday: happy(), db: env.DB, config: config() }, NOW);
+    const res = await runWeekly({ board, monday: happy(), db: env.DB, config: config(), dryRun: false }, NOW);
     expect(res.itemId).toBe('old1');
     expect(board.calls.some((c) => c.startsWith('create:'))).toBe(false);
     expect(board.uploads).toEqual([]);
@@ -105,7 +105,7 @@ describe('runWeekly', () => {
 
   it('reuses an existing item that has no file yet, and uploads to it', async () => {
     const board = fakeBoard({ existing: { id: 'old1', hasFile: false } });
-    const res = await runWeekly({ board, monday: happy(), db: env.DB, config: config() }, NOW);
+    const res = await runWeekly({ board, monday: happy(), db: env.DB, config: config(), dryRun: false }, NOW);
     expect(res.itemId).toBe('old1');
     expect(board.calls.some((c) => c.startsWith('create:'))).toBe(false);
     expect(board.uploads[0]!.itemId).toBe('old1');
@@ -113,13 +113,13 @@ describe('runWeekly', () => {
 
   it('records exports only after the upload succeeds', async () => {
     const board = fakeBoard();
-    await runWeekly({ board, monday: happy(), db: env.DB, config: config() }, NOW);
+    await runWeekly({ board, monday: happy(), db: env.DB, config: config(), dryRun: false }, NOW);
     expect((await getExport(env.DB, '1'))?.giftDate).toBe('2026-12-01');
     expect(await getExport(env.DB, '2')).not.toBeNull();
 
     await env.DB.prepare('DELETE FROM pushes').run();
     const failing = fakeBoard({ failUpload: true });
-    await expect(runWeekly({ board: failing, monday: happy(), db: env.DB, config: config() }, NOW)).rejects.toThrow('upload failed');
+    await expect(runWeekly({ board: failing, monday: happy(), db: env.DB, config: config(), dryRun: false }, NOW)).rejects.toThrow('upload failed');
     expect(await getExport(env.DB, '1')).toBeNull();
     expect(failing.statuses).toEqual([]);
   });
@@ -127,7 +127,7 @@ describe('runWeekly', () => {
   it('off: creates the item and file but records no exports', async () => {
     const board = fakeBoard();
     const dry = dryRunDb(env.DB, { worker: 'dtd-sync', environment: 'sandbox', mode: 'off', logLevel: 'normal', deliveryId: 't', piiKeys: DEFAULT_PII_KEYS });
-    const res = await runWeekly({ board, monday: happy(), db: dry, config: config() }, NOW);
+    const res = await runWeekly({ board, monday: happy(), db: dry, config: config(), dryRun: true }, NOW);
     expect(res.rows).toBe(2);
     expect(board.uploads).toHaveLength(1);
     expect(await getExport(env.DB, '1')).toBeNull();
@@ -136,22 +136,39 @@ describe('runWeekly', () => {
   it('clears files on items older than 56 days', async () => {
     expect(FILE_RETENTION_DAYS).toBe(56);
     const board = fakeBoard({ old: [{ id: 'a', hasFiles: true }, { id: 'b', hasFiles: false }] });
-    await runWeekly({ board, monday: happy(), db: env.DB, config: config() }, NOW);
+    await runWeekly({ board, monday: happy(), db: env.DB, config: config(), dryRun: false }, NOW);
     expect(board.calls).toContain('older:2026-10-12');
     expect(board.calls).toContain('clear:a');
     expect(board.calls).not.toContain('clear:b');
   });
 
+  it('off: does not clear old files', async () => {
+    const board = fakeBoard({ old: [{ id: 'a', hasFiles: true }] });
+    await runWeekly({ board, monday: happy(), db: env.DB, config: config(), dryRun: true }, NOW);
+    expect(board.calls.some((c) => c.startsWith('clear:'))).toBe(false);
+    expect(logSpy).toHaveBeenCalledWith('dtd-sync: weekly would clear files on item a');
+  });
+
+  it('if recording exports fails after the upload, sets Needs review, posts a note, and rethrows', async () => {
+    const board = fakeBoard();
+    const broken = { prepare: (sql: string) => env.DB.prepare(sql), batch: async () => { throw new Error('d1 down'); } } as unknown as D1Database;
+    await expect(runWeekly({ board, monday: happy(), db: broken, config: config(), dryRun: false }, NOW)).rejects.toThrow();
+    expect(board.uploads).toHaveLength(1);
+    expect(board.statuses).toEqual(['Ready to upload', 'Needs review']);
+    expect(board.updates.join('\n')).toContain('recording its gifts failed');
+    expect(board.updates.join('\n')).not.toMatch(/@/);
+  });
+
   it('a cleanup failure does not fail the run', async () => {
     const board = fakeBoard();
     board.itemsOlderThan = async () => { throw new Error('boom'); };
-    await expect(runWeekly({ board, monday: happy(), db: env.DB, config: config() }, NOW)).resolves.toMatchObject({ rows: 2 });
+    await expect(runWeekly({ board, monday: happy(), db: env.DB, config: config(), dryRun: false }, NOW)).resolves.toMatchObject({ rows: 2 });
   });
 
   it('posts skip counts by reason in an update, with no email addresses', async () => {
     const board = fakeBoard();
     const monday = fakeMonday([gift('1'), gift('2')], [person('p1'), person('p2', { email: '=bad@example.org' })]);
-    await runWeekly({ board, monday, db: env.DB, config: config() }, NOW);
+    await runWeekly({ board, monday, db: env.DB, config: config(), dryRun: false }, NOW);
     const text = board.updates.join('\n');
     expect(text).toContain('unsafe-email');
     expect(text).not.toMatch(/@example\.org/);
@@ -159,7 +176,7 @@ describe('runWeekly', () => {
 
   it('skips with a log line when the board is not set up yet', async () => {
     const board = fakeBoard();
-    const res = await runWeekly({ board, monday: happy(), db: env.DB, config: config(0) }, NOW);
+    const res = await runWeekly({ board, monday: happy(), db: env.DB, config: config(0), dryRun: false }, NOW);
     expect(res).toEqual({ itemId: '', rows: 0 });
     expect(board.calls).toEqual([]);
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('dtdSyncBoard.boardId'));

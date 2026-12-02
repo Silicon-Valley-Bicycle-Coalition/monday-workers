@@ -69,8 +69,9 @@ export class HttpSyncBoardClient implements SyncBoardClient {
 
   async createWeeklyItem(name: string, ownerUserId: number): Promise<string> {
     const values = ownerUserId > 0 ? { [this.board.owner]: { personsAndTeams: [{ id: ownerUserId, kind: 'person' }] } } : {};
-    // Not idempotent: a create that may have committed throws AmbiguousWriteError, and the next run's
-    // findItemByName adopts the item instead of duplicating it.
+    // Not idempotent: a create that may have committed throws AmbiguousWriteError. A rerun the same
+    // Monday would adopt the item by name; otherwise the orphan is left empty and its gifts roll
+    // into next week's file.
     const data = await this.transport.request<{ create_item: { id: string } }>(
       `mutation ($boardId: ID!, $itemName: String!, $columnValues: JSON!) {
         create_item(board_id: $boardId, item_name: $itemName, column_values: $columnValues, create_labels_if_missing: false) { id }
