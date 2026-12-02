@@ -4,6 +4,7 @@
 //               then prompt (the post-gift email). DTD records arrive as an uploaded export file,
 //               applied by applyRecords (jobs/applyRecords.ts); no cron calls the DTD API.
 //   0 10 * * *  summary (Matching Gift Program board)
+//   0 15 * * 1  weekly (Mondays: the "DTD sync <date>" item with the import CSV; jobs/weekly.ts)
 //
 // Write mode `on` runs live, `off` is a dry run (reads everything, logs each write it would make),
 // `hold`/unknown skips the run. Each job has its own try/catch: one failing job is logged by name
@@ -17,6 +18,8 @@ import { tokenProviderFor, type MondayTokenSource } from './monday/graphql';
 import { runPairing, type PairingDeps } from './jobs/pairing';
 import { runPrompt, type PromptDeps } from './jobs/prompt';
 import { runSummary, type SummaryDeps } from './jobs/summary';
+import { runWeekly, type WeeklyDeps } from './jobs/weekly';
+import { HttpSyncBoardClient, type SyncBoardClient } from './monday/syncBoard';
 import { sandboxEmailBinding } from './email/sandboxBinding';
 import { dryRunDb, dryRunEmail, dryRunMonday } from './writeSwitch';
 
@@ -25,6 +28,7 @@ const MONDAY_API_URL = 'https://api.monday.com/v2';
 
 export const HOURLY_CRON = '15 * * * *';
 export const NIGHTLY_CRON = '0 10 * * *';
+export const WEEKLY_CRON = '0 15 * * 1';
 
 // The generated Env types MONDAY_AUTH as a bare Service; at runtime it is the broker's SyncToken
 // entrypoint.
@@ -32,6 +36,8 @@ type DtdEnv = Omit<Env, 'MONDAY_AUTH'> & { MONDAY_AUTH?: MondayTokenSource; MOND
 
 export interface Clients {
   monday: DtdMondayClient;
+  /** The DTD Sync board. Its writes are the point of the weekly run, so a dry run uses it as is. */
+  board: SyncBoardClient;
   db: D1Database;
   /** Null unless config.outreach is in email mode and EMAIL is bound (emailFor). */
   email: SendEmail | null;
@@ -41,9 +47,10 @@ export interface Jobs {
   pairing: (deps: PairingDeps, now: Date) => Promise<unknown>;
   prompt: (deps: PromptDeps, now: Date) => Promise<unknown>;
   summary: (deps: SummaryDeps, now: Date) => Promise<unknown>;
+  weekly: (deps: WeeklyDeps, now: Date) => Promise<unknown>;
 }
 
-const LIVE_JOBS: Jobs = { pairing: runPairing, prompt: runPrompt, summary: runSummary };
+const LIVE_JOBS: Jobs = { pairing: runPairing, prompt: runPrompt, summary: runSummary, weekly: runWeekly };
 
 // Log the message only (a stack could carry more), scrubbed: Monday errors can echo submitted values.
 function logFailure(job: string, err: unknown): void {
@@ -71,13 +78,23 @@ export async function runCron(
   now: Date,
   jobs: Jobs = LIVE_JOBS,
 ): Promise<void> {
-  if (cron !== HOURLY_CRON && cron !== NIGHTLY_CRON) {
+  if (cron !== HOURLY_CRON && cron !== NIGHTLY_CRON && cron !== WEEKLY_CRON) {
     console.log(`dtd-sync: no jobs for cron ${cron}`);
     return;
   }
   const dry = mode === 'dry-run';
   const monday = dry ? dryRunMonday(clients.monday, skip) : clients.monday;
   const db = dry ? dryRunDb(clients.db, skip) : clients.db;
+
+  if (cron === WEEKLY_CRON) {
+    // Dry run: the item and file are still made, for staff to use; the dry-run db records no exports.
+    try {
+      await jobs.weekly({ board: clients.board, monday, db, config }, now);
+    } catch (err) {
+      logFailure('weekly', err);
+    }
+    return;
+  }
 
   if (cron === NIGHTLY_CRON) {
     try {
@@ -140,8 +157,10 @@ export default {
 
     const config = configFor(env);
     const bindings = env as unknown as DtdEnv;
+    const tokenFor = tokenProviderFor(bindings);
     const clients: Clients = {
-      monday: new HttpDtdMondayClient(MONDAY_API_URL, tokenProviderFor(bindings), config),
+      monday: new HttpDtdMondayClient(MONDAY_API_URL, tokenFor, config),
+      board: new HttpSyncBoardClient(MONDAY_API_URL, tokenFor, config.dtdSyncBoard),
       db: env.DB,
       email: emailFor(env as unknown as Parameters<typeof emailFor>[0], config),
     };

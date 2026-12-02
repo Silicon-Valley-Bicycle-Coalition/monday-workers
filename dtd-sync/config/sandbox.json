@@ -73,6 +73,14 @@
     "windowMonths": 18,
     "amountTolerance": 0.01
   },
+  "dtdSyncBoard": {
+    "boardId": 0,
+    "toDtd": "REPLACE_WITH_COLUMN_ID",
+    "fromDtd": "REPLACE_WITH_COLUMN_ID",
+    "status": "REPLACE_WITH_COLUMN_ID",
+    "owner": "REPLACE_WITH_COLUMN_ID",
+    "ownerUserId": 0
+  },
   "outreach": null,
   "exportColumns": {
     "identifier": "Identifier",

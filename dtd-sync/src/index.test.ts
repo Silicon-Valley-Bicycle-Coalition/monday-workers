@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:workers';
-import { emailFor, runCron, HOURLY_CRON, NIGHTLY_CRON, type Jobs, type Clients } from './index';
+import { emailFor, runCron, HOURLY_CRON, NIGHTLY_CRON, WEEKLY_CRON, type Jobs, type Clients } from './index';
 import worker from './index';
 import type { DtdMondayClient } from './monday/client';
 import { validateConfig, type OutreachConfig } from './config';
@@ -29,6 +29,7 @@ function fakeMonday(calls: string[]): DtdMondayClient {
 function clients(calls: string[]): Clients {
   return {
     monday: fakeMonday(calls),
+    board: {} as never,
     db: env.DB,
     email: { send: async () => { calls.push('email.send'); return { messageId: 'm' }; } } as unknown as SendEmail,
   };
@@ -44,6 +45,7 @@ function jobs(over: Partial<Jobs> = {}): Jobs {
     pairing: async () => { order.push('pairing'); },
     prompt: async () => { order.push('prompt'); },
     summary: async () => { order.push('summary'); },
+    weekly: async () => { order.push('weekly'); },
     ...over,
   };
 }
@@ -119,6 +121,21 @@ describe('runCron', () => {
   it('nightly cron runs summary only', async () => {
     await runCron(NIGHTLY_CRON, clients([]), config, 'run', ctx('on'), NOW, jobs());
     expect(order).toEqual(['summary']);
+  });
+
+  it('weekly cron runs weekly only, and dry-run still passes the real board and a dry-run db', async () => {
+    const board = {} as never;
+    let seen: Parameters<Jobs['weekly']>[0] | undefined;
+    const j = jobs({ weekly: async (deps) => { seen = deps; order.push('weekly'); } });
+    await runCron(WEEKLY_CRON, { ...clients([]), board }, config, 'dry-run', ctx('off'), NOW, j);
+    expect(order).toEqual(['weekly']);
+    expect(seen?.board).toBe(board);
+    expect(seen?.db).not.toBe(env.DB);
+  });
+
+  it('a weekly failure is logged by name', async () => {
+    await runCron(WEEKLY_CRON, clients([]), config, 'run', ctx('on'), NOW, jobs({ weekly: async () => { throw new Error('boom'); } }));
+    expect(logs.join('\n')).toContain('dtd-sync: weekly failed boom');
   });
 
   it('an unknown cron does nothing', async () => {

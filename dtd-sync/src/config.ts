@@ -56,6 +56,15 @@ export interface DtdSyncConfig {
   };
   statusLabels: Record<string, string>; // DTD Matching Gift Stage (e.g. "Waiting for Donor") → Match Status label
   outreach: OutreachConfig | null;
+  /**
+   * The weekly "DTD sync <date>" board (jobs/weekly.ts). boardId 0 means it isn't set up yet: the
+   * weekly cron logs and skips, and the column ids may still be placeholders.
+   */
+  dtdSyncBoard: {
+    boardId: number; toDtd: string; fromDtd: string; status: string; owner: string;
+    /** Monday user id the weekly item is assigned to; 0 assigns nobody. */
+    ownerUserId: number;
+  };
 }
 
 const PLACEHOLDER = 'REPLACE_WITH_COLUMN_ID';
@@ -199,6 +208,25 @@ function outreach(raw: unknown): OutreachConfig | null {
   };
 }
 
+function nonNegativeInteger(o: Record<string, unknown>, key: string, path: string): number {
+  const v = o[key];
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) throw new Error(`config: ${path}.${key} must be a non-negative integer`);
+  return v;
+}
+
+function dtdSyncBoard(raw: unknown): DtdSyncConfig['dtdSyncBoard'] {
+  const path = 'dtdSyncBoard';
+  const o = object(raw, path);
+  const boardId = nonNegativeInteger(o, 'boardId', path);
+  const ownerUserId = nonNegativeInteger(o, 'ownerUserId', path);
+  const keys = ['toDtd', 'fromDtd', 'status', 'owner'] as const;
+  // A board that isn't set up (boardId 0) may keep the placeholders; a live one may not.
+  if (boardId === 0) {
+    return { boardId, ownerUserId, ...Object.fromEntries(keys.map((k) => [k, string(o, k, path)])) } as DtdSyncConfig['dtdSyncBoard'];
+  }
+  return { boardId, ownerUserId, ...columns(o, path, keys) };
+}
+
 export function validateConfig(raw: unknown): DtdSyncConfig {
   const root = object(raw, 'root');
 
@@ -267,6 +295,7 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
     },
     statusLabels: labels as Record<string, string>,
     outreach: outreach(root.outreach),
+    dtdSyncBoard: dtdSyncBoard(root.dtdSyncBoard),
   };
 }
 
