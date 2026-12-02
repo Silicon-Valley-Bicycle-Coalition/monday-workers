@@ -20,7 +20,7 @@ function validRaw(): Record<string, any> {
     },
     push: {
       giftTypes: ['Donation', 'Event Ticket'], excludeGiftTypes: ['Matching Donation'], receivedStatus: 'Received',
-      windowDays: 30, backfillFromISO: null, allowEmails: '*',
+      windowDays: 45, keepUnconfirmedDays: 90, backfillFromISO: null, allowEmails: '*',
     },
     pairing: { windowMonths: 18, amountTolerance: 0.01 },
     statusLabels: { ':waiting-for-donor-action': 'Waiting for donor' },

@@ -25,7 +25,8 @@
     "giftTypes": ["Donation", "Event Ticket", "Board Donations"],
     "excludeGiftTypes": ["Matching Donation", "Sponsorship", "Grants", "Contracts", "Membership"],
     "receivedStatus": "Received",
-    "windowDays": 30,
+    "windowDays": 45,
+    "keepUnconfirmedDays": 90,
     "backfillFromISO": null,
     "allowEmails": "*"
   },

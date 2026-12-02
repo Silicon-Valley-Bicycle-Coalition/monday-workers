@@ -45,7 +45,7 @@ export interface DtdSyncConfig {
     newMatchingCompanies: string; firstTimeMatchedDonors: string; asOf: string;
   };
   push: {
-    giftTypes: string[]; excludeGiftTypes: string[]; receivedStatus: string; windowDays: number;
+    giftTypes: string[]; excludeGiftTypes: string[]; receivedStatus: string; windowDays: number; keepUnconfirmedDays: number;
     backfillFromISO: string | null; allowEmails: string[] | '*' | null;
   };
   pairing: { windowMonths: number; amountTolerance: number };
@@ -240,6 +240,7 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
       excludeGiftTypes: stringArray(push, 'excludeGiftTypes', 'push'),
       receivedStatus: string(push, 'receivedStatus', 'push'),
       windowDays: positiveNumber(push, 'windowDays', 'push'),
+      keepUnconfirmedDays: positiveNumber(push, 'keepUnconfirmedDays', 'push'),
       backfillFromISO: backfill,
       allowEmails: allowEmails(push),
     },

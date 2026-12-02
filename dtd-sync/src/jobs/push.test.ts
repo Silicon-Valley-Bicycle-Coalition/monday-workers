@@ -108,7 +108,7 @@ describe('runPush', () => {
     const h = harness();
     h.deps.config = { ...h.deps.config, push: { ...h.deps.config.push, backfillFromISO: '2026-10-23' } };
     await runPush(h.deps, NOW);
-    expect(h.listed).toEqual(['2026-10-04']);
+    expect(h.listed).toEqual(['2026-09-19']);
     h.deps.config = { ...h.deps.config, push: { ...h.deps.config.push, windowDays: 3 } };
     await runPush(h.deps, NOW);
     expect(h.listed[1]).toBe('2026-10-23');
