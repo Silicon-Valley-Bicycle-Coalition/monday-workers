@@ -65,8 +65,9 @@ Cloudflare Workflow (src/workflow.ts), one retried step per board or doc, about 
   │  1. Enumerate every board across every workspace (Monday GraphQL API), active and archived,
   │     with its metadata (kind, description, folder, permissions, state, type)
   │  2. Per board: its schema (columns with settings, groups), then every item, paginated —
-  │     column values (connect-boards/dependency linked item ids and mirror display values via
-  │     their typed fragments, since `text` is null for those), state, created/updated time,
+  │     column values (connect-boards/dependency linked item ids and display values via their
+  │     typed fragments, since `text` is null for those; not mirror values, which are derived
+  │     and too slow to read on Organizations), state, created/updated time,
   │     creator, parent item (subitems), file metadata — then every update with its replies.
   │     Subitems boards are backed up like any other board.
   │  3. Pull every monday Doc's blocks, paginated, with nesting and position — the one thing the
@@ -180,11 +181,8 @@ When this gets built, its `wrangler.jsonc` follows the conventions applied fleet
   cap may fail with `DAILY_LIMIT_EXCEEDED`. A complete snapshot costs an estimated 500–700
   calls (read from the code, not yet measured live; issue [GL#95](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/95) cut it from 1,500–2,000): one request
   per board for its schema, first items page and first updates page together, then items 500 to a
-  page (`src/monday/client.ts`). An items page is tried once before the usual retries; one that
-  times out is fetched again without mirror display values (Monday computes those per request, and
-  one Organizations item's People mirror can't finish inside the timeout), and one that still times
-  out or hits the per-query complexity cap is halved, down to 50. A snapshot page saved that way has
-  no `displayValue` on its mirror columns; restore never writes mirrors, so nothing restorable is lost. Once the cap is enforced, hitting it fails each remaining board at once rather than
+  page (`src/monday/client.ts`, which halves a page that hits the per-query complexity cap or times
+  out, after one attempt rather than five, down to 50 items). Once the cap is enforced, hitting it fails each remaining board at once rather than
   retrying (`priorityWorkspaceIds` means the CRM workspace is already captured by then). The limit
   read is `total`, so a purchased API add-on
   raises the thresholds with it. Each check costs one call, 24 a day. Because the limit is

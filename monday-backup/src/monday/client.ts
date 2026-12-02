@@ -18,18 +18,17 @@ const BOARDS_PAGE_SIZE = 50;
 // per item whatever the page size; what a bigger page risks is one request's own limits. Donations
 // is about 4 KB per item, so a full page is about 2 MB, well inside the 60 s request timeout at the
 // 2-4 s per 100 items measured on 2026-11-04. A page that still proves too big (over the per-query
-// complexity cap, or timing out even without mirror values) is fetched again at half the size, down
-// to the floor, and that board keeps the smaller size (see withItemsLimit).
+// complexity cap, or timing out) is fetched again at half the size, down to the floor, and that
+// board keeps the smaller size (see withItemsLimit). Above the floor a page gets one attempt
+// before it is halved, not the transport's five: five 60 s timeouts per size spent the board's
+// whole 25-minute budget before reaching the floor (Organizations, from 2026-11-20).
 const ITEMS_PAGE_SIZE = 500;
 const MIN_ITEMS_PAGE_SIZE = 50;
 
-// The two failures a smaller or lighter page can fix. Anything else (a rate limit, an outage) is no
-// better with fewer items, so it goes on to the caller as before.
+// The two failures a smaller page can fix. Anything else (a rate limit, an outage) is no better
+// with fewer items, so it goes on to the caller as before.
 function pageTooBig(err: unknown): boolean {
   return err instanceof MondayApiError && /exceeds max complexity|timed out/i.test(err.message);
-}
-function timedOut(err: unknown): boolean {
-  return err instanceof MondayApiError && /timed out/i.test(err.message);
 }
 const DOCS_PAGE_SIZE = 50;
 const UPDATES_PAGE_SIZE = 100; // the documented maximum for `updates`
@@ -89,9 +88,16 @@ function toUpdate(u: RawUpdate): UpdateRecord {
   };
 }
 
-// Everything a restore needs from an item (issue GL#30). Connect-boards, mirror and dependency
-// columns return `text: null` (and connect-boards `value: null`) on current API versions, so the
-// linked item ids and display values are captured through their typed fragments explicitly.
+// Everything a restore needs from an item (issue GL#30). Connect-boards and dependency columns
+// return `text: null` and `value: null` on current API versions, so the linked item ids and display
+// values are captured through their typed fragments explicitly.
+//
+// Mirror columns are left at `text`/`value` (both null): their display_value is resolved through
+// the linked board on every read, and it was the whole cost of Organizations' items. Its People
+// mirror reads Affiliations' own connect column, and once Affiliations was linked up on 2026-11-19
+// that came to about 0.9 s an item, so even a 50-item page ran past the 60 s timeout and every run
+// from 2026-11-20 was partial. A restore never writes mirror values (src/restore/columnValues.ts):
+// they come back from the connect column, whose linked item ids are kept.
 // Subitems are items of their own `sub_items_board`, backed up like any board; `parent_item`
 // is the link back.
 const UPDATE_FIELDS = `
@@ -106,12 +112,7 @@ const UPDATE_FIELDS = `
   assets { ${ASSET_FIELDS} }
 `;
 
-// `mirrors: false` leaves out mirror display values, which Monday computes at request time and can't
-// always finish: on Organizations one item's People mirror reads through 504 Affiliations and times
-// out alone (2026-11-26 on). A restore never writes mirrors, so a page without them loses only that
-// readable copy; its mirror columns carry no displayValue rather than an empty one.
-function itemFields(mirrors: boolean): string {
-  return `
+const ITEM_FIELDS = `
   id
   name
   state
@@ -126,11 +127,10 @@ function itemFields(mirrors: boolean): string {
     text
     value
     ... on BoardRelationValue { linked_item_ids display_value }
-    ... on DependencyValue { linked_item_ids display_value }${mirrors ? '\n    ... on MirrorValue { display_value }' : ''}
+    ... on DependencyValue { linked_item_ids display_value }
   }
   assets { ${ASSET_FIELDS} }
 `;
-}
 
 interface RawColumnValue {
   id: string;
@@ -262,56 +262,44 @@ export class HttpMondayClient implements MondayClient {
   // MondayGraphQL, which re-asks a provider once on a 401.
   constructor(apiUrl: string, apiToken: string | TokenProvider, options: HttpMondayClientOptions = {}) {
     this.transport = new MondayGraphQL(apiUrl, apiToken, options);
-    this.singleAttempt = new MondayGraphQL(apiUrl, apiToken, { ...options, maxAttempts: 1 });
+    // The same transport with no retries, for an items page that can still shrink. Pointless when
+    // the transport itself makes a single attempt.
+    this.oneAttempt = (options.maxAttempts ?? 5) > 1 ? new MondayGraphQL(apiUrl, apiToken, { ...options, maxAttempts: 1 }) : this.transport;
   }
 
-  // Items pages are tried once first: a page that times out is no likelier to answer on the next
-  // of five attempts, and each one cost a minute (an hour a night on Organizations), so it goes
-  // straight to withItemsLimit to be made lighter or smaller. Any other failure (a rate limit, a
-  // 5xx) gets the usual retry policy.
-  private readonly singleAttempt: MondayGraphQL;
-  private async itemsRequest<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-    try {
-      return await this.singleAttempt.request<T>(query, variables);
-    } catch (err) {
-      if (pageTooBig(err)) throw err;
-      return this.transport.request<T>(query, variables);
-    }
-  }
+  private readonly oneAttempt: MondayGraphQL;
 
-  private graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-    return this.transport.request<T>(query, variables);
+  private graphql<T>(query: string, variables: Record<string, unknown>, transport = this.transport): Promise<T> {
+    return transport.request<T>(query, variables);
   }
 
   // Each board's items page size, once a page of it has had to shrink.
   private readonly itemsLimits = new Map<string, number>();
 
-  // Runs one items-page request at the board's page size. A page that times out is fetched again
-  // without mirror display values (see itemFields), at the same size and for that page only; one
-  // that still times out, or is over the per-query complexity cap, is halved, and the board keeps
-  // the smaller size. The cursor stays valid across a failed request, so the retry picks up exactly
-  // where it was.
-  private async withItemsLimit<T>(boardId: string, request: (limit: number, mirrors: boolean) => Promise<T>): Promise<T> {
+  // Runs one items-page request at the board's page size, halving it while the page is too big.
+  // The cursor stays valid across a failed request, so the retry picks up exactly where it was.
+  // Above the floor the page gets a single attempt: a too-big failure halves it at once, and any
+  // other failure (a rate limit, an outage) goes to the retrying transport at the same size. The
+  // floor goes straight to the retrying transport.
+  private async withItemsLimit<T>(boardId: string, request: (limit: number, transport: MondayGraphQL) => Promise<T>): Promise<T> {
     for (;;) {
       const limit = this.itemsLimits.get(boardId) ?? ITEMS_PAGE_SIZE;
-      let failure: unknown;
+      const oneTryFirst = limit > MIN_ITEMS_PAGE_SIZE && this.oneAttempt !== this.transport;
       try {
-        return await request(limit, true);
-      } catch (err) {
-        failure = err;
-      }
-      if (timedOut(failure)) {
-        console.warn(`monday-backup: board ${boardId} items page of ${limit} timed out, retrying it without mirror values`);
+        if (!oneTryFirst) return await request(limit, this.transport);
         try {
-          return await request(limit, false);
+          return await request(limit, this.oneAttempt);
         } catch (err) {
-          failure = err;
+          // Not MondayApiError (the run's budget running out, say): nothing to retry.
+          if (!(err instanceof MondayApiError) || pageTooBig(err)) throw err;
+          return await request(limit, this.transport);
         }
+      } catch (err) {
+        if (!pageTooBig(err) || limit <= MIN_ITEMS_PAGE_SIZE) throw err;
+        const smaller = Math.max(MIN_ITEMS_PAGE_SIZE, Math.floor(limit / 2));
+        console.warn(`monday-backup: board ${boardId} items page of ${limit} too big, retrying at ${smaller}`);
+        this.itemsLimits.set(boardId, smaller);
       }
-      if (!pageTooBig(failure) || limit <= MIN_ITEMS_PAGE_SIZE) throw failure;
-      const smaller = Math.max(MIN_ITEMS_PAGE_SIZE, Math.floor(limit / 2));
-      console.warn(`monday-backup: board ${boardId} items page of ${limit} too big, retrying at ${smaller}`);
-      this.itemsLimits.set(boardId, smaller);
     }
   }
 
@@ -350,8 +338,8 @@ export class HttpMondayClient implements MondayClient {
   // per board before it held data, ~520 of the nightly run's calls on ~262 mostly tiny boards.
   // The later pages still go through boardItemPages / boardUpdatePages.
   async getBoardSchema(boardId: string): Promise<BoardSchema> {
-    const data = await this.withItemsLimit(boardId, (limit, mirrors) =>
-      this.itemsRequest<{
+    const data = await this.withItemsLimit(boardId, (limit, transport) =>
+      this.graphql<{
         boards: {
           columns: { id: string; title: string; type: string; settings_str: string; description: string | null }[];
           groups: { id: string; title: string; color: string | null; position: string | null }[];
@@ -363,11 +351,12 @@ export class HttpMondayClient implements MondayClient {
           boards(ids: $boardId, state: all) {
             columns { id title type settings_str description }
             groups { id title color position }
-            items_page(limit: $limit) { cursor items { ${itemFields(mirrors)} } }
+            items_page(limit: $limit) { cursor items { ${ITEM_FIELDS} } }
             updates(limit: $updatesLimit, page: 1) { ${UPDATE_FIELDS} }
           }
         }`,
         { boardId: [boardId], limit, updatesLimit: UPDATES_PAGE_SIZE },
+        transport,
       ),
     );
     const board = data.boards[0];
@@ -396,14 +385,15 @@ export class HttpMondayClient implements MondayClient {
       page = head.items;
       head.items = undefined;
     } else {
-      const first = await this.withItemsLimit(boardId, (limit, mirrors) =>
-        this.itemsRequest<{ boards: { items_page: ItemsPage }[] }>(
+      const first = await this.withItemsLimit(boardId, (limit, transport) =>
+        this.graphql<{ boards: { items_page: ItemsPage }[] }>(
           `query ($boardId: [ID!], $limit: Int!) {
             boards(ids: $boardId, state: all) {
-              items_page(limit: $limit) { cursor items { ${itemFields(mirrors)} } }
+              items_page(limit: $limit) { cursor items { ${ITEM_FIELDS} } }
             }
           }`,
           { boardId: [boardId], limit },
+          transport,
         ),
       );
       page = first.boards[0]?.items_page;
@@ -412,12 +402,13 @@ export class HttpMondayClient implements MondayClient {
       yield page.items.map(toItem);
       const cursor = page.cursor;
       if (cursor === null) return;
-      const next: { next_items_page: ItemsPage } = await this.withItemsLimit(boardId, (limit, mirrors) =>
-        this.itemsRequest<{ next_items_page: ItemsPage }>(
+      const next: { next_items_page: ItemsPage } = await this.withItemsLimit(boardId, (limit, transport) =>
+        this.graphql<{ next_items_page: ItemsPage }>(
           `query ($cursor: String!, $limit: Int!) {
-            next_items_page(cursor: $cursor, limit: $limit) { cursor items { ${itemFields(mirrors)} } }
+            next_items_page(cursor: $cursor, limit: $limit) { cursor items { ${ITEM_FIELDS} } }
           }`,
           { cursor, limit },
+          transport,
         ),
       );
       page = next.next_items_page;
