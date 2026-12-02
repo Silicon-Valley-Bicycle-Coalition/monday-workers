@@ -114,15 +114,26 @@ it runs a pull request's own code, so it gets a reviewer (step 3 of
 [Deploying a pull request to the sandbox](#deploying-a-pull-request-to-the-sandbox)).
 
 **No required reviewer on `production` either (decided 2026-12-01).** The same reasoning holds:
-it runs only on `main`, and an approval on every merge would be the one maintainer clicking from
-a second account. Revisit on the same conditions.
+it runs only on `main`, and an approval on every merge would be the one maintainer approving
+their own change. Revisit on the same conditions.
+
+**One maintainer account (decided 2026-12-02).** The second account, `dwk-svbc`, which approved
+the maintainer's code-owned PRs, was folded into `davidwkeith`. GitHub never counts an author's
+own review, so the `main` ruleset lets org admins bypass its pull-request rules (bypass mode
+"pull request" only: a change still needs a pull request and green `ci-ok` and `checks`, and
+nobody can push to `main` directly). The maintainer's own changes to code-owned paths merge with
+that bypass; a pull request from anyone else still needs the owner's review. Revisit when a
+second person can review.
 
 **Repository settings these jobs rely on (as set 2026-12-01).** A change to any of them is a
 change to who can deploy, so record it here.
 
 - Every environment (`production`, `sandbox`, `sandbox-pr`, `svbc-bike-lanes`) has "Allow
   administrators to bypass configured protection rules" off. A repository admin can't skip the
-  `sandbox-pr` approval or deploy from a branch the environment doesn't allow.
+  `sandbox-pr` approval or deploy from a branch the environment doesn't allow. `sandbox-pr`'s
+  required reviewer is `davidwkeith`, who may approve their own runs.
+- The `main` ruleset requires `ci-ok`, `checks` and a code-owner review, with org admins as a
+  pull-request-only bypass (see "One maintainer account" above).
 - Actions policy (Settings → Actions → General): only actions GitHub owns, plus
   `pnpm/action-setup`, `anthropics/claude-code-action` and `oven-sh/setup-bun` (which the review
   action calls), each pinned to a full commit SHA. A workflow that names any other action, or a

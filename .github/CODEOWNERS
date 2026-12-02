@@ -3,23 +3,26 @@
 # and with which bindings, so a stolen session alone can't change them. Ordinary Worker source
 # still merges on green checks.
 #
-# The owner is a second account, not the one that opens pull requests: GitHub never counts an
-# author's own approval.
-/.github/                 @dwk-svbc
-/scripts/                 @dwk-svbc
-/.githooks/               @dwk-svbc
-**/wrangler*.jsonc        @dwk-svbc
+# One maintainer account since 2026-12-02 (dwk-svbc was folded into davidwkeith). GitHub never
+# counts an author's own approval, so the maintainer merges their own changes to these paths with
+# the main ruleset's pull-request bypass for org admins, deliberately and with the status checks
+# still required; anyone else's change still waits for the owner's review
+# (docs/manual/06-ci-and-deploy.md, "Repository settings").
+/.github/                 @davidwkeith
+/scripts/                 @davidwkeith
+/.githooks/               @davidwkeith
+**/wrangler*.jsonc        @davidwkeith
 # Wrangler reads wrangler.json before wrangler.jsonc, falls back to wrangler.toml, and follows a
 # redirect under .wrangler/. scripts/check-wrangler-configs.mjs refuses all of them; owning the
 # paths as well means adding one can't merge on the author's say-so.
-**/wrangler.*             @dwk-svbc
-**/.wrangler/             @dwk-svbc
+**/wrangler.*             @davidwkeith
+**/.wrangler/             @davidwkeith
 # These decide which `wrangler` binary and which dependencies run beside the deploy token, so
 # every dependency change, Dependabot's included, needs the owner's approval.
-**/package.json           @dwk-svbc
-**/pnpm-lock.yaml         @dwk-svbc
+**/package.json           @davidwkeith
+**/pnpm-lock.yaml         @davidwkeith
 # allowBuilds there decides which dependencies may run install scripts.
-**/pnpm-workspace.yaml    @dwk-svbc
+**/pnpm-workspace.yaml    @davidwkeith
 # npm lockfiles are gone (pnpm since 2026-12); owning the path keeps one from returning unreviewed.
-**/package-lock.json      @dwk-svbc
-**/.npmrc                 @dwk-svbc
+**/package-lock.json      @davidwkeith
+**/.npmrc                 @davidwkeith
