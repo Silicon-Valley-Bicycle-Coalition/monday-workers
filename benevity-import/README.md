@@ -138,7 +138,7 @@ PII):
 | Address / City / State/Province / Postal Code | Not written to Monday (see PII); may inform a worklist proposal |
 | Donation Date | Donations `Date` |
 | *(preamble)* Period Ending | Donations `Benevity Disbursement Date`, on every item the block produces — distinct from `Donation Date`, since one disbursement covers donations made on different dates |
-| Transaction ID | Idempotency key → `Benevity Transaction ID` column |
+| Transaction ID | Idempotency key → `Benevity Transaction ID` column. A block is refused (shown as its header error) when a row's ID is empty, over 100 characters, contains a space or control character, or starts with `=`, `+`, `-` or `@`; the value is stored as written, so it is checked on the way in |
 | Donation Frequency | One-time vs recurring payroll giving — informational, written to item description |
 | Currency (row-level) | Must be USD; anything else goes to the worklist. Confirmed non-hypothetical: the verification export's one data row was reported in EUR |
 | Total Donation to be Acknowledged | Employee gift amount (gross) |

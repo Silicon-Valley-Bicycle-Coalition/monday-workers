@@ -68,6 +68,24 @@ export function parseBenevityReport(csvText: string): ParsedBlock[] {
   });
 }
 
+const MAX_TRANSACTION_ID_LENGTH = 100;
+
+// What is wrong with a Transaction ID, or null. The ID is the idempotency key (D1 primary key,
+// and the lookup that stops a gift being created twice) and is written as it is to a Monday text
+// column, so it can't be escaped on the way out without breaking that lookup. It is checked on
+// the way in instead. The rules say nothing about Benevity's format, which isn't documented:
+// they only refuse what no id scheme produces and what would be unsafe or ambiguous to store.
+// The message never quotes the value.
+export function transactionIdProblem(id: string): string | null {
+  if (id === '') return 'is empty';
+  if (id.length > MAX_TRANSACTION_ID_LENGTH) return `is longer than ${MAX_TRANSACTION_ID_LENGTH} characters`;
+  // Whitespace or a control character: two ids that look the same would be different keys.
+  if (/[\s\u0000-\u001f\u007f]/.test(id)) return 'contains a space or control character';
+  // A spreadsheet reads a cell starting with one of these as a formula when the board is exported.
+  if (/^[=+\-@]/.test(id)) return 'starts with =, +, - or @';
+  return null;
+}
+
 function parseBlock(lines: string[]): ParsedBlock {
   try {
     return parseBlockOrThrow(lines);
@@ -124,6 +142,11 @@ function parseBlockOrThrow(lines: string[]): ParsedBlock {
     // i < lines.length checked by the while condition
     const fields = parseCsvLine(lines[i]!);
     const field = (name: string): string => (fields[colIndex(name)] ?? '').trim();
+    const idProblem = transactionIdProblem(field('Transaction ID'));
+    if (idProblem !== null) {
+      // Refuses the block, like a missing column: a row with no usable key can't be made idempotent.
+      throw new Error(`report: row ${rows.length + 1} has a Transaction ID that ${idProblem}`);
+    }
     rows.push({
       company: field('Company'),
       donorFirstName: field('Donor First Name'),
