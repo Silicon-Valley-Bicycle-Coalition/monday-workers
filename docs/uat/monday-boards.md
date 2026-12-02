@@ -381,13 +381,13 @@ from the public Bicycle Parking Request Form.
 3. After the event, set **Event Done** (optional: Confirmed is enough for the reminder).
 
 **What happens next:** at 9:00 the day after the Event Date(s) end date, if Booking Status is
-Confirmed or Event Done, Monday adds a subitem **"Send invoice: \<item name\>"** and notifies
-Deanna. Once the invoice goes out, she marks the subitem Done and sets Booking Status to
+Confirmed or Event Done, Monday adds a subitem **"Send invoice: \<item name\>"** with Deanna as
+Owner, which notifies her. Once the invoice goes out, she marks the subitem Done and sets Booking Status to
 **Invoiced**. A Requested, Quoted or Cancelled booking gets no reminder.
 
-**Known limits:** no reminder without an Event Date(s) end date, or for one already in the past
-when the status is set. The subitem has no Owner or due date; the notification is what reaches
-Deanna. Billing details stay in the free-text "Contract Signatory + Invoicing Instructions" and
+**Known limits:** no reminder without an Event Date(s) end date. Booking Status must already be
+Confirmed or Event Done at 9:00 the day after: setting it later sends no reminder, so add the
+subitem by hand. The subitem has no due date. Billing details stay in the free-text "Contract Signatory + Invoicing Instructions" and
 "Hours on ground x Hourly Rate" columns. There is no sandbox copy of this board, so test with a
 throwaway request and delete it afterwards.
 
