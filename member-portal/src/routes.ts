@@ -529,11 +529,13 @@ export function createApp(deps: AppDeps) {
 
     let sessionToken: string | null;
     try {
-      sessionToken = await verifyCode(requestId, code, {
+      sessionToken = await verifyCode(requestId, code, ip, {
         tokenStore: deps.tokenStore,
         sessionStore: deps.sessionStore,
         verifiedEmailStore: deps.verifiedEmailStore,
         codeFailureStore: deps.codeFailureStore,
+        codeFailuresPerClientDaily: deps.config.rateLimit.codeFailuresPerClientDaily,
+        codeFailuresPerAddressDaily: deps.config.rateLimit.codeFailuresPerAddressDaily,
         codeFailuresGlobalHourlyAlert: deps.config.rateLimit.codeFailuresGlobalHourlyAlert,
         sessionTtlHours: deps.config.auth.sessionTtlHours,
         now: deps.now,

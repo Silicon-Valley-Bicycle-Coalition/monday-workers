@@ -20,22 +20,30 @@ export interface ConsumedToken {
 export interface CodeAttempt {
   codeHash: string;
   emailHash: string;
-  // The code_failures row this try recorded (the global wrong-code alert counts them). A wrong
-  // guess keeps it; a right one gives it back through CodeFailureStore.releaseFailure. null only if
-  // the record didn't land, and the caller then refuses without comparing.
+  // The code_failures row this try reserved in its client's and its address's daily budgets, or
+  // null when either is spent (the caller then refuses without comparing). A wrong guess keeps the
+  // slot; a right one gives it back through CodeFailureStore.releaseFailure.
   failureSlot: number | null;
+}
+
+// Wrong guesses counted at or after sinceISO: at most perClient from one client (clientHash) for
+// an address, and at most perAddress from all clients together (2026-11-30 audit). The per-client
+// cap is what keeps someone guessing at a code they asked for from using up the donor's tries;
+// the ceiling bounds guessing against one address however many clients take part.
+export interface FailureBudget {
+  sinceISO: string;
+  clientHash: string;
+  perClient: number;
+  perAddress: number;
 }
 
 export interface MagicLinkTokenStore {
   createToken(params: NewMagicLinkToken): Promise<void>;
   consumeToken(tokenHash: string, nowISO: string): Promise<ConsumedToken | null>;
-  // Counts one try against the row and, in the same transaction, records it in code_failures.
-  // null = nothing usable (expired, used, no code or address, unknown, or already at maxAttempts),
-  // and then nothing is recorded either. There is no per-address cap on wrong guesses any more
-  // (2026-11-30 audit): it let anyone who requested a code for a donor's address, from their own
-  // browser, use up that donor's tries for the day. Guessing stays bounded by maxAttempts per code
-  // and the per-address cap on sign-in emails (rateLimit.emailDailyMaxPerAddress).
-  takeCodeAttempt(requestHash: string, nowISO: string, maxAttempts: number): Promise<CodeAttempt | null>;
+  // Counts one try against the row and, in the same transaction, reserves a slot in the failure
+  // budget. null = nothing usable (expired, used, no code or address, unknown, or already at
+  // maxAttempts), and then no slot is reserved either.
+  takeCodeAttempt(requestHash: string, nowISO: string, maxAttempts: number, budget: FailureBudget): Promise<CodeAttempt | null>;
   // Single-use claim of the row by request hash, for a correct code. null = nothing to claim.
   claimByRequest(requestHash: string, nowISO: string): Promise<ConsumedToken | null>;
 }
@@ -101,7 +109,7 @@ export class D1MagicLinkTokenStore implements MagicLinkTokenStore {
   // when the UPDATE just counted a live try: changes() is the UPDATE's row count, so a row the
   // UPDATE skipped (already at the cap, expired, used) never takes a slot. Its count subquery and
   // insert run as one statement, so parallel tries can't all pass the count first.
-  async takeCodeAttempt(requestHash: string, nowISO: string, maxAttempts: number): Promise<CodeAttempt | null> {
+  async takeCodeAttempt(requestHash: string, nowISO: string, maxAttempts: number, budget: FailureBudget): Promise<CodeAttempt | null> {
     const [attempt, slot] = await this.db.batch([
       this.db
         .prepare(
@@ -113,14 +121,17 @@ export class D1MagicLinkTokenStore implements MagicLinkTokenStore {
         .bind(requestHash, nowISO, maxAttempts),
       this.db
         .prepare(
-          `INSERT INTO code_failures (email_hash, failed_at)
-           SELECT t.email_hash, ?2 FROM magic_link_tokens t
+          `INSERT INTO code_failures (email_hash, client_hash, failed_at)
+           SELECT t.email_hash, ?3, ?2 FROM magic_link_tokens t
            WHERE changes() > 0
              AND t.request_hash = ?1 AND t.used_at IS NULL AND t.expires_at > ?2
              AND t.code_hash IS NOT NULL AND t.email_hash IS NOT NULL
+             AND (SELECT COUNT(*) FROM code_failures f
+                  WHERE f.email_hash = t.email_hash AND f.client_hash = ?3 AND f.failed_at >= ?4) < ?5
+             AND (SELECT COUNT(*) FROM code_failures f WHERE f.email_hash = t.email_hash AND f.failed_at >= ?4) < ?6
            RETURNING id`
         )
-        .bind(requestHash, nowISO),
+        .bind(requestHash, nowISO, budget.clientHash, budget.sinceISO, budget.perClient, budget.perAddress),
     ]);
 
     const row = (attempt!.results as { code_hash: string; email_hash: string }[])[0];

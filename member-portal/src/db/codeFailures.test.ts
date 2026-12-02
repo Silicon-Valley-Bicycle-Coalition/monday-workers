@@ -18,7 +18,7 @@ describe('D1CodeFailureStore', () => {
       emailHash: 'cf-rel',
     });
 
-    const first = await tokens.takeCodeAttempt('req-rel', NOW, 5);
+    const first = await tokens.takeCodeAttempt('req-rel', NOW, 5, { sinceISO: '2026-11-17T09:00:00.000Z', clientHash: 'c', perClient: 10, perAddress: 50 });
     expect(first?.failureSlot).not.toBeNull();
     const count = () => env.DB.prepare("SELECT COUNT(*) AS n FROM code_failures WHERE email_hash = 'cf-rel'").first<{ n: number }>().then((r) => r!.n);
     expect(await count()).toBe(1);

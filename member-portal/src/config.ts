@@ -120,6 +120,8 @@ const REQUIRED_RATE_LIMIT_KEYS = [
   'emailMaxAttempts',
   'emailDailyMax',
   'emailDailyMaxPerAddress',
+  'codeFailuresPerClientDaily',
+  'codeFailuresPerAddressDaily',
   'codeFailuresGlobalHourlyAlert',
   'attemptRetentionHours',
 ] as const;
@@ -243,7 +245,7 @@ export function validateConfig(raw: unknown): Config {
 
   const rateLimit = requireObject(cfg, 'rateLimit');
   requireKeys(rateLimit, 'rateLimit', REQUIRED_RATE_LIMIT_KEYS);
-  for (const key of ['emailCooldownSeconds', 'emailWindowSeconds', 'emailMaxAttempts', 'emailDailyMax', 'emailDailyMaxPerAddress', 'codeFailuresGlobalHourlyAlert'] as const) {
+  for (const key of ['emailCooldownSeconds', 'emailWindowSeconds', 'emailMaxAttempts', 'emailDailyMax', 'emailDailyMaxPerAddress', 'codeFailuresPerClientDaily', 'codeFailuresPerAddressDaily', 'codeFailuresGlobalHourlyAlert'] as const) {
     const value = rateLimit[key];
     if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
       throw new Error(`config: "rateLimit.${key}" must be a positive integer`);
@@ -251,6 +253,9 @@ export function validateConfig(raw: unknown): Config {
   }
   if ((rateLimit.emailDailyMaxPerAddress as number) < (rateLimit.emailDailyMax as number)) {
     throw new Error('config: "rateLimit.emailDailyMaxPerAddress" must be at least rateLimit.emailDailyMax');
+  }
+  if ((rateLimit.codeFailuresPerAddressDaily as number) < (rateLimit.codeFailuresPerClientDaily as number)) {
+    throw new Error('config: "rateLimit.codeFailuresPerAddressDaily" must be at least rateLimit.codeFailuresPerClientDaily');
   }
   // The daily purge deletes login_attempts older than this; anything shorter than the longest
   // look-back (the 24-hour daily cap, or the window if longer) would silently loosen the limit

@@ -52,7 +52,7 @@ function inMemoryCardTokenStore(): CardTokenStore {
 }
 
 // The code_failures table both fakes below share: takeCodeAttempt reserves, releaseFailure frees.
-type FailureLedger = { id: number; emailHash: string; at: string }[];
+type FailureLedger = { id: number; emailHash: string; client: string; at: string }[];
 let nextFailureId = 1;
 
 // Same semantics as D1MagicLinkTokenStore: one row per request, link and code share used_at,
@@ -88,15 +88,19 @@ function inMemoryTokenStore(failures: FailureLedger = []): MagicLinkTokenStore {
       row.usedAt = nowISO;
       return { donorItemIds: row.donorItemIds, emailHash: row.emailHash, orgGrants: [] };
     },
-    async takeCodeAttempt(requestHash, nowISO, maxAttempts) {
+    async takeCodeAttempt(requestHash, nowISO, maxAttempts, budget) {
       const row = byRequest(requestHash);
       if (!row || row.usedAt !== null || row.expiresAt <= nowISO || row.attempts >= maxAttempts || row.codeHash === null || row.emailHash === null) {
         return null;
       }
       row.attempts += 1;
       const emailHash = row.emailHash;
-      const failureSlot = nextFailureId++;
-      failures.push({ id: failureSlot, emailHash, at: nowISO });
+      let failureSlot: number | null = null;
+      const recent = failures.filter((f) => f.emailHash === emailHash && f.at >= budget.sinceISO);
+      if (recent.filter((f) => f.client === budget.clientHash).length < budget.perClient && recent.length < budget.perAddress) {
+        failureSlot = nextFailureId++;
+        failures.push({ id: failureSlot, emailHash, client: budget.clientHash, at: nowISO });
+      }
       return { codeHash: row.codeHash, emailHash, failureSlot };
     },
     async claimByRequest(requestHash, nowISO) {
@@ -288,7 +292,7 @@ const config: Config = {
   monday: { apiUrl: 'x', donorsBoardId: 1, donationsBoardId: 2, organizationsBoardId: 3, volunteersBoardId: null, columns: {} as never },
   email: { fromAddress: 'a@example.org', fromName: 'Test', logoUrl: 'https://example.org/email/logo.png' },
   auth: { magicLinkTtlMinutes: 15, letterLinkTtlHours: 168, sessionTtlHours: 24, emailSessionTtlHours: 1, portalBaseUrl: 'https://portal.example.org' },
-  rateLimit: { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, emailDailyMaxPerAddress: 25, codeFailuresGlobalHourlyAlert: 50, attemptRetentionHours: 24 },
+  rateLimit: { emailCooldownSeconds: 60, emailWindowSeconds: 900, emailMaxAttempts: 5, emailDailyMax: 10, emailDailyMaxPerAddress: 25, codeFailuresPerClientDaily: 10, codeFailuresPerAddressDaily: 50, codeFailuresGlobalHourlyAlert: 50, attemptRetentionHours: 24 },
   taxLetter: {
     orgLegalName: 'SVBC',
     ein: '00-0000000',

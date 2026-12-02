@@ -313,6 +313,11 @@ export interface Config {
     // Login emails allowed per address across all clients per rolling 24 hours (at least
     // emailDailyMax). With 5 tries per code it also bounds guesses against one address's codes.
     emailDailyMaxPerAddress: number;
+    // Wrong sign-in codes allowed per address from one client, and from all clients together, per
+    // rolling 24 hours. Each code also has 5 tries. The per-client cap keeps a guesser from using up
+    // the donor's tries; the per-address ceiling (at least the per-client cap) bounds the guessing.
+    codeFailuresPerClientDaily: number;
+    codeFailuresPerAddressDaily: number;
     // Wrong sign-in codes across all addresses in a rolling hour that log an alert (verifyCode).
     codeFailuresGlobalHourlyAlert: number;
     // How long login_attempts rows (hashed addresses, donor or not) survive the daily purge.

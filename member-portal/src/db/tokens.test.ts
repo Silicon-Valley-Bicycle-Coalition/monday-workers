@@ -56,6 +56,10 @@ describe('D1MagicLinkTokenStore', () => {
     expect(await store.consumeToken('tok-eh', NOW)).toEqual({ donorItemIds: ['donor-1'], emailHash: 'email-tok-eh', orgGrants: [] });
   });
 
+  // The failure budget each takeCodeAttempt call below is given: wide unless a test is about it.
+  const SINCE = '2026-08-21T00:30:00.000Z';
+  const BUDGET = { sinceISO: SINCE, clientHash: 'client-x', perClient: 100, perAddress: 100 };
+
   async function failureRows(emailHash: string): Promise<number> {
     const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM code_failures WHERE email_hash = ?1').bind(emailHash).first<{ n: number }>();
     return row!.n;
@@ -65,23 +69,23 @@ describe('D1MagicLinkTokenStore', () => {
     const store = new D1MagicLinkTokenStore(env.DB);
     await codeRow(store, 'tok-att', 'req-att');
     for (let i = 0; i < 5; i++) {
-      expect(await store.takeCodeAttempt('req-att', NOW, 5)).toEqual({
+      expect(await store.takeCodeAttempt('req-att', NOW, 5, BUDGET)).toEqual({
         codeHash: 'code-tok-att',
         emailHash: 'email-tok-att',
         failureSlot: expect.any(Number),
       });
     }
-    expect(await store.takeCodeAttempt('req-att', NOW, 5)).toBeNull();
+    expect(await store.takeCodeAttempt('req-att', NOW, 5, BUDGET)).toBeNull();
     expect(await failureRows('email-tok-att')).toBe(5);
   });
 
   it('takeCodeAttempt reserves no failure slot for a row already at the attempt cap', async () => {
     const store = new D1MagicLinkTokenStore(env.DB);
     await codeRow(store, 'tok-capped', 'req-capped');
-    for (let i = 0; i < 2; i++) await store.takeCodeAttempt('req-capped', NOW, 2);
+    for (let i = 0; i < 2; i++) await store.takeCodeAttempt('req-capped', NOW, 2, BUDGET);
     expect(await failureRows('email-tok-capped')).toBe(2);
 
-    expect(await store.takeCodeAttempt('req-capped', NOW, 2)).toBeNull();
+    expect(await store.takeCodeAttempt('req-capped', NOW, 2, BUDGET)).toBeNull();
     expect(await failureRows('email-tok-capped')).toBe(2);
   });
 
@@ -91,28 +95,57 @@ describe('D1MagicLinkTokenStore', () => {
     await codeRow(store, 'tok-nos-used', 'req-nos-used');
     await store.consumeToken('tok-nos-used', NOW);
     for (const req of ['req-nos-exp', 'req-nos-used', 'req-nos-unknown']) {
-      expect(await store.takeCodeAttempt(req, NOW, 5)).toBeNull();
+      expect(await store.takeCodeAttempt(req, NOW, 5, BUDGET)).toBeNull();
     }
     expect(await failureRows('email-tok-nos-exp')).toBe(0);
     expect(await failureRows('email-tok-nos-used')).toBe(0);
   });
 
-  // 2026-11-30 audit: no per-address cap. Another request's wrong guesses for the same address
-  // don't use up this one's tries; every try is still recorded for the global alert.
-  it('takeCodeAttempt gives each request its own tries, whatever other requests for the address did', async () => {
+  // 2026-11-30 audit: wrong guesses are capped per address and client, under a per-address
+  // ceiling, so one client guessing at codes it asked for can't use up the donor's tries.
+  it("takeCodeAttempt caps one client's failures for an address without touching another client's", async () => {
     const store = new D1MagicLinkTokenStore(env.DB);
-    await codeRow(store, 'tok-own-a', 'req-own-a', { emailHash: 'email-own' });
-    await codeRow(store, 'tok-own-b', 'req-own-b', { emailHash: 'email-own' });
-    for (let i = 0; i < 5; i++) expect(await store.takeCodeAttempt('req-own-a', NOW, 5)).not.toBeNull();
-    expect(await store.takeCodeAttempt('req-own-a', NOW, 5)).toBeNull();
-    for (let i = 0; i < 5; i++) expect((await store.takeCodeAttempt('req-own-b', NOW, 5))?.failureSlot).toEqual(expect.any(Number));
-    expect(await failureRows('email-own')).toBe(10);
+    await codeRow(store, 'tok-cl-a', 'req-cl-a', { emailHash: 'email-cl' });
+    await codeRow(store, 'tok-cl-b', 'req-cl-b', { emailHash: 'email-cl' });
+    const attacker = { ...BUDGET, clientHash: 'attacker', perClient: 2, perAddress: 10 };
+    const donor = { ...BUDGET, clientHash: 'donor', perClient: 2, perAddress: 10 };
+    expect((await store.takeCodeAttempt('req-cl-a', NOW, 5, attacker))?.failureSlot).toEqual(expect.any(Number));
+    expect((await store.takeCodeAttempt('req-cl-a', NOW, 5, attacker))?.failureSlot).toEqual(expect.any(Number));
+    expect((await store.takeCodeAttempt('req-cl-a', NOW, 5, attacker))?.failureSlot).toBeNull();
+    expect((await store.takeCodeAttempt('req-cl-b', NOW, 5, donor))?.failureSlot).toEqual(expect.any(Number));
+    expect(await failureRows('email-cl')).toBe(3);
+  });
+
+  it('takeCodeAttempt stops every client at the per-address ceiling, counting only that address and window', async () => {
+    const store = new D1MagicLinkTokenStore(env.DB);
+    await codeRow(store, 'tok-ceil-old', 'req-ceil-old', { emailHash: 'email-ceil' });
+    await codeRow(store, 'tok-ceil', 'req-ceil', { emailHash: 'email-ceil' });
+    await codeRow(store, 'tok-ceil-other', 'req-ceil-other', { emailHash: 'email-ceil-other' });
+    // Outside the window, and on another address: neither counts.
+    await store.takeCodeAttempt('req-ceil-old', '2026-08-21T00:00:00.000Z', 5, BUDGET);
+    await store.takeCodeAttempt('req-ceil-other', NOW, 5, BUDGET);
+    const budget = (c: string) => ({ ...BUDGET, clientHash: c, perClient: 5, perAddress: 2 });
+    expect((await store.takeCodeAttempt('req-ceil', NOW, 5, budget('c1')))?.failureSlot).toEqual(expect.any(Number));
+    expect((await store.takeCodeAttempt('req-ceil', NOW, 5, budget('c2')))?.failureSlot).toEqual(expect.any(Number));
+    expect((await store.takeCodeAttempt('req-ceil', NOW, 5, budget('c3')))?.failureSlot).toBeNull();
+  });
+
+  it('takeCodeAttempt grants exactly the ceiling when tries race', async () => {
+    const store = new D1MagicLinkTokenStore(env.DB);
+    for (const n of [1, 2, 3]) await codeRow(store, `tok-race-${n}`, `req-race-${n}`, { emailHash: 'email-race' });
+    const tries = [1, 2, 3].flatMap((n) => Array.from({ length: 5 }, () =>
+      store.takeCodeAttempt(`req-race-${n}`, NOW, 5, { ...BUDGET, clientHash: `c${n}`, perClient: 5, perAddress: 10 })));
+    const results = await Promise.all(tries);
+    const slots = results.map((r) => r?.failureSlot ?? null).filter((id) => id !== null);
+    expect(results.every((r) => r !== null)).toBe(true);
+    expect(slots).toHaveLength(10);
+    expect(await failureRows('email-race')).toBe(10);
   });
 
   it('takeCodeAttempt allows exactly maxAttempts tries when they race on one request', async () => {
     const store = new D1MagicLinkTokenStore(env.DB);
     await codeRow(store, 'tok-race1', 'req-race1');
-    const results = await Promise.all(Array.from({ length: 12 }, () => store.takeCodeAttempt('req-race1', NOW, 5)));
+    const results = await Promise.all(Array.from({ length: 12 }, () => store.takeCodeAttempt('req-race1', NOW, 5, BUDGET)));
     expect(results.filter((r) => r !== null)).toHaveLength(5);
     expect(await failureRows('email-tok-race1')).toBe(5);
   });
@@ -123,12 +156,12 @@ describe('D1MagicLinkTokenStore', () => {
     await codeRow(store, 'tok-used', 'req-used');
     await store.consumeToken('tok-used', NOW);
     await store.createToken({ tokenHash: 'tok-nocode', donorItemIds: ['d'], expiresAt: FUTURE, requestHash: 'req-nocode' });
-    expect(await store.takeCodeAttempt('req-exp', NOW, 5)).toBeNull();
-    expect(await store.takeCodeAttempt('req-used', NOW, 5)).toBeNull();
-    expect(await store.takeCodeAttempt('req-nocode', NOW, 5)).toBeNull();
+    expect(await store.takeCodeAttempt('req-exp', NOW, 5, BUDGET)).toBeNull();
+    expect(await store.takeCodeAttempt('req-used', NOW, 5, BUDGET)).toBeNull();
+    expect(await store.takeCodeAttempt('req-nocode', NOW, 5, BUDGET)).toBeNull();
     await store.createToken({ tokenHash: 'tok-noemail', donorItemIds: ['d'], expiresAt: FUTURE, requestHash: 'req-noemail', codeHash: 'c' });
-    expect(await store.takeCodeAttempt('req-noemail', NOW, 5)).toBeNull();
-    expect(await store.takeCodeAttempt('req-unknown', NOW, 5)).toBeNull();
+    expect(await store.takeCodeAttempt('req-noemail', NOW, 5, BUDGET)).toBeNull();
+    expect(await store.takeCodeAttempt('req-unknown', NOW, 5, BUDGET)).toBeNull();
   });
 
   it('claimByRequest claims once, and then consumeToken on the same row is null', async () => {
@@ -149,14 +182,14 @@ describe('D1MagicLinkTokenStore', () => {
     const store = new D1MagicLinkTokenStore(env.DB);
     await codeRow(store, 'tok-after', 'req-after');
     await store.consumeToken('tok-after', NOW);
-    expect(await store.takeCodeAttempt('req-after', NOW, 5)).toBeNull();
+    expect(await store.takeCodeAttempt('req-after', NOW, 5, BUDGET)).toBeNull();
   });
 
   it('keeps rows with different request hashes separate', async () => {
     const store = new D1MagicLinkTokenStore(env.DB);
     await codeRow(store, 'tok-sep-a', 'req-sep-a');
     await codeRow(store, 'tok-sep-b', 'req-sep-b');
-    expect((await store.takeCodeAttempt('req-sep-a', NOW, 5))?.codeHash).toBe('code-tok-sep-a');
+    expect((await store.takeCodeAttempt('req-sep-a', NOW, 5, BUDGET))?.codeHash).toBe('code-tok-sep-a');
     expect((await store.claimByRequest('req-sep-b', NOW))?.emailHash).toBe('email-tok-sep-b');
     expect(await store.claimByRequest('req-sep-a', NOW)).not.toBeNull();
   });

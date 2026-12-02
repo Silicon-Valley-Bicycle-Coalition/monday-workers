@@ -240,12 +240,12 @@ requires eight digits and signs the donor in exactly as the link does (same sess
 `magic_link_tokens` and share `used_at`: whichever is used first spends both. The cookie is set
 whether or not the address matched, or was even well-formed, so the response reveals nothing; it
 is withheld only when a rate limit (per IP or per address) denied the request, since no code was
-sent. Each request's code gets `MAX_CODE_ATTEMPTS` (5) tries, right or wrong; with the
-`emailDailyMaxPerAddress` cap on codes sent, that bounds guesses against one address at 125 a day
-against 100,000,000 codes. There is no per-address cap on wrong guesses (removed after the
-2026-11-30 audit): it let anyone who asked for a donor's code from their own browser use up the
-donor's tries for the day. Every try is still recorded in `code_failures` for the global sign-in
-alert below. One D1 batch counts the try and records it before the comparison, and a request that matched no donor runs the
+sent. Three caps guard guessing: each request's code gets `MAX_CODE_ATTEMPTS` (5) tries, right or
+wrong; each address gets `rateLimit.codeFailuresPerClientDaily` (10) wrong guesses per rolling 24
+hours from one client; and `rateLimit.codeFailuresPerAddressDaily` (50) from all clients together
+(`code_failures`). The per-client cap is new after the 2026-11-30 audit: with only a per-address
+cap, anyone who asked for a donor's code from their own browser could use up the donor's tries
+for the day. One D1 batch counts the try and reserves the failure slot before the comparison, and a request that matched no donor runs the
 same batch and hashes the code too, so response time doesn't tell whether an address is on file.
 The IP limiter also covers `POST /auth/code` (`code:<ip>` keys); every per-IP key counts an IPv6
 client by its /64 (`src/clientIp.ts`), so one subscriber's prefix is one key. The code is eight
@@ -435,8 +435,8 @@ can open the portal instead of a one-purpose page. Design:
   that address) or `--person <People item id>` (every session and unused letter or sign-in link
   that lists the item, an organization rep's work-email sign-in included). It counts first and deletes only with `--apply`; it uses wrangler's login.
   The member can sign in again with any address still on their People item.
-* Sign-in alert: wrong codes are capped per code (5 tries) and by how many codes an address can
-  be sent; a guess spread across many addresses is caught by a global count instead. When wrong codes
+* Sign-in alert: wrong codes are capped per code, per address and client, and per address; a
+  guess spread across many addresses is caught by a global count instead. When wrong codes
   across all addresses in the last hour reach `rateLimit.codeFailuresGlobalHourlyAlert` (50),
   each refusal logs `member-portal sign-in alert: …` with `console.error` (at most once per 10
   minutes per isolate), which Workers Observability raises as an issue. Nothing changes for
