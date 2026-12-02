@@ -41,7 +41,7 @@ The Worker has no secrets. Monday access comes from the `MONDAY_AUTH` service bi
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
-| `MONDAY_API_TOKEN` (operator shell only, not a Worker secret) | Lets the two operator scripts call Monday | The SVBC Integration user (production) or Sandbox Integration user (sandbox) in Monday | When the integration user's token is regenerated |
+| `MONDAY_API_TOKEN` (operator shell only, not a Worker secret; from the keychain through `scripts/keychain-env.mjs`) | Lets the two operator scripts call Monday | The operator's own personal admin token, never an integration user's ([Accounts and access](../03-accounts-and-access.md)) | When the operator leaves or the token is exposed |
 
 ## Write switch
 
