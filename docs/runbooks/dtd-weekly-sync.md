@@ -1,13 +1,13 @@
 # DTD weekly sync: the weekly routine, and setup for the operator
 
-Double the Donation (DTD) is the service that finds a donor's employer and emails them about a
-matching gift. Funraise sends its own gifts to DTD. Everything else (event tickets, gifts someone
-typed in) reaches DTD only through this weekly routine. It also brings DTD's answers (who works
-where, whose employer has a matching program) back into Monday.
+Double the Donation (DTD) is the service that finds a donor's employer and tells us whether their
+employer matches gifts. SVBC does not send gifts to DTD from Monday: DTD's connection costs about
+$5,000 a year, and SVBC is not renewing DTD after July 2028. Donors who give outside Funraise are
+emailed by SVBC's own system instead (the post-gift email, once it is switched on).
 
-DTD told SVBC on 2026-12-01 that connecting the two directly costs an account upgrade, and SVBC is
-not buying it. So once a week someone moves two files by hand: one from Monday into DTD, one from
-DTD back into Monday. It takes about ten minutes. The system does everything else.
+What is left is one small job a week: bring DTD's answers (who works where, whose employer has a
+matching program) back into Monday. You download one file from DTD and drop it on a Monday item.
+It takes about two minutes. The system does everything else.
 
 Part 1 is for the person who does the weekly routine (Felicia Ward). Part 2 is for whoever sets it
 up or fixes it.
@@ -19,43 +19,21 @@ up or fixes it.
 **When:** Monday morning. Monday notifies you when the week's item is ready, assigned to you.
 **Where:** the **DTD Sync** board in Monday, and DTD (360MatchPro) in your browser.
 
-You will do four things: download a file, import it in DTD, download a second file from DTD, and drop
-it back on the Monday item.
+You will do two things: download a file from DTD, and drop it on the Monday item.
 
 ### 1. Find this week's item
 
 Open the **DTD Sync** board. At the top is the item for this week, named `DTD sync` and the date
-(for example `DTD sync 2026-12-07`). Its **Status** is one of:
+(for example `DTD sync 2026-12-07`). Its **Status** says **Waiting for export**, and the note on it
+repeats these steps.
 
-| Status | What it means | What you do |
-|---|---|---|
-| **Ready to upload** | There are gifts to send, and the file is on the item | Do steps 2 to 4 |
-| **Nothing to send** | No gift needs sending this week | Skip step 2; do steps 3 and 4, so DTD's answers still come back |
-
-Open the item. The note on it says how many gifts are in the file.
-
-### 2. Import the file into DTD
-
-1. On the item, download the file in the **To DTD** column (its name starts with `dtd-import-`).
-2. In DTD, go to **Data Import/Export**, then **Data Import**.
-3. Choose **Add New Records** and upload the file.
-4. DTD shows how it understood each column; they should already be matched. Set the **time zone to
-   Pacific Time**. (DTD assumes Eastern if you don't, which shifts gift times by three hours.)
-5. Finish the import.
-6. Go to **Import History**, find the import you just did, and click **Send Emails** on it.
-   **This is the step that matters:** importing alone sends nothing. Until you click Send Emails, no
-   donor hears from DTD.
-
-If a gift is in the file but DTD already has it, DTD skips it. That is normal: the same gift can
-appear in the file for a few weeks until DTD shows it back to us.
-
-### 3. Download DTD's records
+### 2. Download DTD's records
 
 1. In DTD, go to **Donations**.
 2. Set the date range to the **last 90 days**.
 3. Click **CSV Download**.
 
-### 4. Drop the file on the Monday item
+### 3. Drop the file on the Monday item
 
 Drag the CSV you just downloaded onto the item's **From DTD** column. Don't open and re-save it in a
 spreadsheet first.
@@ -64,7 +42,7 @@ Within a minute or two the **Status** changes and the item gets a note:
 
 | Status | What it means | What you do |
 |---|---|---|
-| **Done** | DTD's answers are in Monday. The note gives counts: how many gifts were updated, how many DTD confirmed receiving, how many it could not match to a gift yet | Nothing. You are finished |
+| **Done** | DTD's answers are in Monday. The note gives counts: how many gifts were updated, how many it could not match to a gift yet | Nothing. You are finished |
 | **Needs review** | The file could not be used. The note says why | See "If it says Needs review", below |
 
 **What "not matched to a gift yet" means.** DTD holds records for gifts from before the move to
@@ -99,30 +77,23 @@ To try again, drop a new file on the same column. Don't delete the item.
 
 ### If nothing happens
 
-Wait two minutes and refresh the board. If **Status** is still **Ready to upload** after five, tell
-the development team which item and when you dropped the file: it may not have reached the system.
-
-If the item is there but **Status** says **Needs review**, has no file in **To DTD** and the note says
-"The file could not be attached", nothing was sent and nothing is lost: next Monday's file will
-include these gifts. Tell the development team if you want them sooner.
+Wait two minutes and refresh the board. If **Status** is still **Waiting for export** after five,
+tell the development team which item and when you dropped the file: it may not have reached the
+system.
 
 If **no item appeared on a Monday**, tell the development team. Once the system is fully set up, it
-also posts a Slack alert when a week goes more than eight days without reaching **Done**.
+also posts a Slack alert when a week goes more than eight days without a file read and applied.
 
 ### If you missed a week
 
-Do the routine whenever you can; nothing is lost. A gift stays in each week's file until DTD shows
-it back, so a missed week's gifts appear in the next file. A gift is dropped from the file only once
-it is 90 days past its gift date, and the week that happens the item's note says `expired
-unconfirmed: N`: that many gifts never came back from DTD and will not be sent again. If you see
-that count, ask the development team to check those gifts. Don't leave the routine more than a few
-weeks.
+Do the routine whenever you can; nothing is lost. DTD's export covers the last 90 days, so a missed
+week is picked up by the next file. Don't leave the routine more than a few weeks.
 
 ### Privacy
 
-Both files contain donor names and email addresses. The board is private. Don't email the files or
-save them to a shared folder, and delete them from your Downloads folder once Status says **Done**.
-The system removes the files from the item after eight weeks; the item and its notes stay.
+The file contains donor names and email addresses. The board is private. Don't email the file or
+save it to a shared folder, and delete it from your Downloads folder once Status says **Done**.
+The system removes the file from the item after eight weeks; the item and its notes stay.
 
 ---
 
@@ -134,8 +105,9 @@ the operator's own step; never paste one into chat or a file in the repo.
 
 ### What exists
 
-- A private Monday board, **DTD Sync**, with the columns Owner, To DTD, From DTD and Status.
-- A weekly job (Mondays 15:00 UTC) that creates the item and its file and assigns it to the owner.
+- A private Monday board, **DTD Sync**, with the columns Owner, From DTD and Status.
+- A weekly job (Mondays 15:00 UTC) that creates the item, sets Status `Waiting for export`, posts the
+  steps on it and assigns it to the owner. It sends nothing to DTD.
 - A Monday webhook on From DTD that sends each dropped file to the Worker, which reads it and sets
   Done or Needs review.
 - The Worker, `svbc-dtd-sync` (production) and `svbc-dtd-sync-sandbox`, and its write switch,
@@ -150,8 +122,8 @@ The exact commands, in order, are in the README's "Operator setup". In short:
 
 1. Run `dtd-sync/scripts/setup-columns.mjs` (plan, then `--apply`) against the sandbox boards. It
    creates the DTD Sync board and its columns and **DTD data from** on the Program Summary board.
-   If it says the Status column lacks labels, edit them by hand to exactly `Ready to upload`,
-   `Nothing to send`, `Done` and `Needs review`, and re-run. Paste the printed ids into
+   If it says the Status column lacks labels, edit them by hand to exactly `Waiting for export`,
+   `Done` and `Needs review`, and re-run. Paste the printed ids into
    `dtd-sync/config/sandbox.json`, and set `dtdSyncBoard.ownerUserId`.
 2. Add the staff who use the board to it. It must stay private.
 3. **Before merging this branch:** create the two sandbox queues. The sandbox deploy that runs on
@@ -187,8 +159,8 @@ The exact commands, in order, are in the README's "Operator setup". In short:
 
 | Switch | The Monday job | An uploaded file |
 |---|---|---|
-| `on` | Makes the item and file | Applied |
-| `off` | Makes the item and file, but records nothing, so no gift counts as sent | **Dropped.** Upload it again after switching to `on` |
+| `on` | Makes the item | Applied |
+| `off` | Makes the item, but deletes no old files | **Dropped.** Upload it again after switching to `on` |
 | `hold` or unknown | Skipped | Kept and retried until the switch is `on` (applied) or `off` (dropped) |
 
 A file whose retries run out (about four days, while Monday is down, say) goes to the dead-letter
@@ -199,15 +171,12 @@ queue and is only logged; upload the file again.
 | Problem | Cause and fix |
 |---|---|
 | No item on a Monday | Check the flag is not `hold`. Tail the Worker for `dtd-sync: weekly`. `boardId is not set` means the config still has `boardId` 0 |
-| Item exists with Status `Nothing to send` | No gift passes the rules, or DTD has confirmed them all. The update on the item gives any left-out count |
 | Dropped a file, nothing happens | The webhook is missing or points at the wrong URL (`setup-webhook.mjs` without `--apply` lists it), `MONDAY_SIGNING_SECRET` is wrong or unset (the log says the JWT was rejected), or the flag is `off` (the upload was dropped) |
 | `Needs review`: file not in From DTD | A file went onto another column or board. Drop it on From DTD |
-| A gift never gets Sent to DTD | It is in the file but DTD's export doesn't show it: it wasn't imported, or Send Emails wasn't clicked, or its Identifier was changed. Compare with the import in DTD's Import History |
 | Watchdog alert: weekly sync missed | The newest item is more than eight days old without Done. Ask Felicia; check the board and the Worker logs |
 
-### Sandbox rehearsals reach real DTD
+### Sandbox rehearsals
 
-DTD has no sandbox. A sandbox file contains only gifts for the addresses in `push.allowEmails` in
-`config/sandbox.json` (none while it is `null`). Import it under the campaign `SVBC Sandbox Test`,
-and afterwards undo the import in DTD's Import History and delete the test records. Don't click Send
-Emails on a sandbox import unless every address in it is a staff test address.
+Nothing goes to DTD, so a rehearsal only reads a file. Use an export from DTD's Donations table (or a
+hand-made CSV with the same header) and drop it on a sandbox item; the sandbox Donations board
+decides what it can match.

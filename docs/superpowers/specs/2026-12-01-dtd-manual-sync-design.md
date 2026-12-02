@@ -2,6 +2,29 @@
 
 **Date:** 2026-12-01. **Worker:** `dtd-sync` (reworked). **Issue:** #48.
 
+## 2026-12-02 amendment: outbound dropped, inbound kept
+
+David decided that `dtd-sync` sends **no gifts to DTD**. Everything below about the weekly import
+file ("To DTD", the outbound selection, the `monday-<id>` export ledger, Send Emails, Pacific time
+zone, the `Ready to upload` and `Nothing to send` statuses, `push.keepUnconfirmedDays`) is
+superseded and kept only as the record of the 2026-12-01 design. What stays:
+
+- The weekly Monday item `DTD sync <date>`, assigned to the owner. Its Status is now `Waiting for
+  export` and it carries one note: in DTD, Donations, last 90 days, CSV Download, then drop the file
+  in **From DTD**. The Status labels are `Waiting for export`, `Done`, `Needs review`.
+- The whole inbound path: webhook, queue, parse, ownership check, writes, `Done` / `Needs review`,
+  the watchdog heartbeat, the 8-week file cleanup (now only the From DTD column), the one-time
+  backfill, pairing and the Program Summary.
+- The D1 `pushes` ledger and its migrations stay for legacy rows; the `monday-<id>` gate in
+  `applyRecords` stays and simply never matches a new row.
+
+Outbound contact with donors is the Worker's own post-gift email (`outreach.mode: "email"`, built,
+off until its sign-offs), which was this design's approach 3.
+
+**Why.** DTD's API is a paid add-on (about $5,000 a year, offered at half that). SVBC is not renewing
+DTD after July 2028. And a hand-imported file plus our email would have DTD and SVBC both emailing
+the same donor.
+
 ## Why
 
 Double the Donation (DTD) told SVBC on 2026-12-01 that its API needs a paid account upgrade.

@@ -1,12 +1,13 @@
 # dtd-sync
 
-**Status:** Reworked on 2026-12-01 into a **weekly manual CSV sync**: the DTD API path (pull, push,
-the client and its key) is gone. Built and tested; **not deployed** in either environment. The
+**Status:** Reworked on 2026-12-01 into a **weekly manual CSV sync**, and on 2026-12-02 cut down to
+its inbound half: the DTD API path (pull, push, the client and its key) is gone, and so is the weekly
+import file. Nothing is sent to DTD. Built and tested; **not deployed** in either environment. The
 operator steps under "Operator setup" (board, columns, migrations, webhook, secret, deploy, UAT) have
 not been run, and production ids in `config/svbc.json` are still `REPLACE_WITH_COLUMN_ID` (the
 sandbox's `dtdSyncBoard` is too).
 **Priority:** Post-migration, non-blocking. Donors who give outside Funraise get no matching-gift
-prompt until it ships (see "The ask").
+prompt until the post-gift email is switched on (see "The ask" and "Post-gift email (off)").
 **Stack:** TypeScript, one weekly cron plus an hourly and a nightly one, one webhook route, a queue,
 D1, the write switch and sandbox environment shared by the other Workers (see `../README.md`).
 **Design:** [`docs/superpowers/specs/2026-12-01-dtd-manual-sync-design.md`](../docs/superpowers/specs/2026-12-01-dtd-manual-sync-design.md)
@@ -26,17 +27,20 @@ integration was removed from DTD because Salesforce is being retired. Nothing re
 
 DTD has no Monday.com integration, and nobody at SVBC sees what DTD knows without logging into DTD.
 
-**DTD's answer, 2026-12-01: its API needs a paid account upgrade, and SVBC is not buying it.** SVBC's
-Standard plan does include a CSV import and a CSV export in DTD's web app, so this Worker does the
-data work and staff move two files a week (about ten minutes, Felicia Ward):
+**DTD's answer, 2026-12-01: its API needs a paid account upgrade, and SVBC is not buying it.
+Decided 2026-12-02 (David): no gifts go to DTD at all.** The API add-on is about $5,000 a year
+(offered at half that), SVBC is not renewing DTD after July 2028, and sending gifts by hand-imported
+file would only have DTD email donors a second time alongside our own email. So outbound to donors is
+this Worker's own post-gift email, and DTD stays a source of match status that staff bring in by
+file. DTD's Standard plan includes a CSV export in its web app, so this Worker does the data work and
+staff move one file a week (about two minutes, Felicia Ward):
 
-* **builds the import file.** Every Monday it attaches DTD's import CSV, listing eligible Monday gifts
-  that did not come through Funraise, to a new "DTD sync <date>" item on the DTD Sync board.
-  Staff import it in DTD and click Send Emails, and DTD prompts the donors (DTD sends the emails);
-* **reads DTD's export.** Staff download DTD's Donations CSV and drop it on the same item. The
-  Worker writes each record's match status and employer back onto Donations and People, so staff can
-  follow up and the member portal can show the result;
-* can instead **email** those donors itself (built, off; see "Post-gift email");
+* **asks for the export.** Every Monday it creates a "DTD sync <date>" item on the DTD Sync board,
+  Status `Waiting for export`, with a note on how to download DTD's Donations CSV;
+* **reads DTD's export.** Staff drop that file on the item. The Worker writes each record's match
+  status and employer back onto Donations and People, so staff can follow up and the member portal
+  can show the result;
+* **emails** non-Funraise donors itself (built, off; see "Post-gift email");
 * **pairs** each Matching Donation (written by `benevity-import` or by staff) to the gift it
   matched, so the program's effectiveness can be reported;
 * **summarizes** the program per fiscal year on a Matching Gift Program board.
@@ -49,17 +53,14 @@ The weekly steps for staff are in [`docs/runbooks/dtd-weekly-sync.md`](../docs/r
 Cron 0 15 * * 1  (Mondays 15:00 UTC, 7 or 8 am Pacific)
   └─ weekly   create the "DTD sync <YYYY-MM-DD>" item on the DTD Sync board (jobs/weekly.ts)
                  · Owner = dtdSyncBoard.ownerUserId (Felicia Ward in production; a staff test user in the sandbox), so Monday notifies her
-                 · To DTD = dtd-import-<date>.csv, Status `Ready to upload`
-                   (no eligible gift: no file, Status `Nothing to send`)
-                 · an update with the row count and, if any, what was left out: `N left out (unsafe-email)`
-                   (an address that could read as a spreadsheet formula) and `expired unconfirmed: N`
+                 · Status `Waiting for export` and one update: drop DTD's Donations CSV (Donations,
+                   last 90 days, CSV Download) into From DTD
+                 · nothing is sent to DTD; a rerun the same Monday finds the item by name and does nothing
               then remove the files from items older than 8 weeks (the items and their notes stay)
 
 Staff (Felicia)
-  1. download To DTD → DTD: Data Import/Export → Data Import → "Add New Records", time zone
-     Pacific Time, import → Import History → Send Emails on that import
-  2. DTD: Donations, date range the last 90 days, CSV Download
-  3. drop that file on the item's From DTD column
+  1. DTD: Donations, date range the last 90 days, CSV Download
+  2. drop that file on the item's From DTD column
 
 Monday webhook on From DTD  →  POST /webhooks/monday/dtd-export  (JWT-verified)
   └─ webhook   records the file in D1 `uploads` (deduped by asset id) and enqueues it
@@ -81,15 +82,15 @@ Cron 0 10 * * *  (nightly, UTC)
 
 Each row is resolved to a Donations item by Identifier: the Funraise ID, else the Salesforce ID, else
 our own `monday-<itemId>`, which counts only if the D1 `pushes` ledger shows an export contained it
-(an item on another board doesn't count). Then:
+(an item on another board doesn't count). The Worker no longer exports, so a new `monday-<id>` row
+never resolves; the ledger and this gate stay for legacy rows (the Worker never ran in production, so there are none yet). Then:
 
 * Donations: **Match Status** (mapped from Matching Gift Stage and Employer Identification through
   `statusLabels`), **DTD Status (raw)** (the stage text as exported, so a mapping can be fixed without
   re-importing) and **Match Company**;
 * People: **DTD Company**, only when the donor is on People (not Organizations or People (Historical));
-* ledger: `confirmedAt` for every `monday-<id>` row seen, then **Sent to DTD** on the gift. **Sent to
-  DTD is set only when DTD's export confirms a gift**, never at export time, so a gift stays in each
-  week's file until DTD shows it.
+* ledger: `confirmedAt` for every legacy `monday-<id>` row seen, then **Sent to DTD** on the gift.
+  **Sent to DTD is set only when DTD's export confirms a gift.**
 
 **Ownership check.** DTD's data entry is open to anyone who can upload a file or, formerly, held the
 public key, so a row is written only when the Worker can tie it to the item: for every resolved item
@@ -106,37 +107,34 @@ someone who knows a donor's email and the gift amount can still pass the check.
 malformed, one of our own exports failed the ownership check (the note lists the failing `monday-<id>` identifiers), the file is over 10 MB, or the file is
 not in that item's From DTD column.
 
-**Under the write switch**, `on` writes. `off` still creates the weekly item and file (staff can use
-it) but records no exports, writes nothing to Donations or People, and drops an upload (staff upload
+**Under the write switch**, `on` writes. `off` still creates the weekly item (staff can use it) but
+deletes no old files, writes nothing to Donations or People, and drops an upload (staff upload
 again after switching on). `hold` or unknown skips the cron and leaves an upload recorded and queued,
 retrying until `on` or `off`. A message that exhausts its retries (about four days) goes to the DLQ,
 where it is only logged, and needs a re-upload.
 
-### Which gifts are sent
+### Which gifts get the email
 
-Sent when all hold: Gift Type is `Donation`, `Event Ticket` or `Board Donations` (`push.giftTypes`;
-Eventbrite orders go at the full order amount, as the old Salesforce feed did); Status is `Received`;
-Amount > 0; the donor is a Person with an email; the gift date is inside the window (45 days,
-`push.windowDays`, wide enough that one missed week is still covered); DTD hasn't confirmed it yet.
-A gift stays in each week's file until DTD's export shows its `monday-<id>` Identifier (DTD skips
-repeats) or it is `push.keepUnconfirmedDays` (90) past its gift date, when it drops out. The week
-it does, the item's update says `expired unconfirmed: N` (gifts exported but never confirmed whose
-gift date crossed the 90-day floor since the last run), so a gift DTD never took is visible.
+Nothing is sent to DTD, so there is no weekly file and no "which gifts are sent" list for DTD. The
+send rules in `src/mapping/eligibility.ts` (`config.push`) now decide only which gifts the post-gift
+email may go to, and the email adds its own rules (see "Post-gift email (off)"). In short, a gift
+qualifies when all hold: Gift Type is `Donation`, `Event Ticket` or `Board Donations`
+(`push.giftTypes`); Status is `Received`; Amount > 0; the donor is a Person with an email; the gift
+date is inside `push.windowDays` (45); and it has not been marked Sent to DTD.
 
-**Never sent** (each is a config list or a hard rule in `src/mapping/eligibility.ts`):
+**Never** (each is a config list or a hard rule in `src/mapping/eligibility.ts`):
 
 * Gift Types `Matching Donation`, `Sponsorship`, `Grants`, `Contracts`, `Membership`
   (`push.excludeGiftTypes`);
-* anything with a Funraise ID (Funraise already sends it) or a Benevity Transaction ID (workplace
-  giving, matched inside Benevity);
+* anything with a Funraise ID (Funraise already sends it to DTD) or a Benevity Transaction ID
+  (workplace giving, matched inside Benevity);
 * Anonymous Donor items, and any Status other than `Received` (refunded, failed, pending);
 * an item whose Sent to DTD date is already set;
 * a donor with no email;
 * a donor whose email is not in the sandbox allow-list (below).
 
-DTD's own account-level duplicate rule (same email, same amount, within N days) stays enabled as a
-second guard. The file holds donor names and emails, so it lives only on the private DTD Sync board:
-the Worker never logs a row, and the fixed update texts carry counts only.
+DTD's export file holds donor names and emails, so it lives only on the private DTD Sync board: the
+Worker never logs a row, and the fixed update texts carry counts only.
 
 ### Pairing rules
 
@@ -163,12 +161,13 @@ was made).
 ## DTD file formats
 
 Recorded 2026-12-01 from SVBC's DTD account (Standard plan) for the weekly manual sync
-(`docs/superpowers/specs/2026-12-01-dtd-manual-sync-design.md`). A test record imported with
-Identifier `monday-test-2026-12-01` came back in the Donations export with the same Identifier and
-Source `CSV Import`; it was then removed with Import History → Undo.
+(`docs/superpowers/specs/2026-12-01-dtd-manual-sync-design.md`).
 
-**Import** (Data Import/Export → Data Import, "Add New Records"). Header row of DTD's sample file,
-in this order; DTD auto-maps these names:
+**Import (historical; the Worker no longer builds this file).** Data Import/Export → Data Import,
+"Add New Records". It was to be the header row of DTD's sample file, in this order, which DTD
+auto-maps. A test record imported with Identifier `monday-test-2026-12-01` came back in the Donations
+export with the same Identifier and Source `CSV Import`; it was then removed with Import History →
+Undo.
 
 ```
 Campaign,Identifier,Donation Amount,Email,Phone,First Name,Last Name,Company,Timestamp
@@ -179,7 +178,8 @@ Only Campaign and Identifier are required. Set the wizard's time zone to **Pacif
 row in Import History has a **Send Emails** button for its "Identification in Progress" stream,
 which staff click after the import.
 
-**Export** (Donations → date range → CSV Download; the visible columns don't limit it):
+**Export** (what the Worker reads: Donations → date range → CSV Download; the visible columns don't
+limit it):
 
 ```
 Timestamp,First Name,Last Name,Donation Amount,Email,Phone,Campaign,Company,Entered Company,Status,Identifier,Insights,Emails,Forms URL,Matching Gift Eligible,Volunteer Grant Eligible,Source,Promise Amount,Matched Amount,Promise Created On,Custom Fields,Matching Gift Stage,Employer Identification,Corporate Giving Platform,salutation
@@ -201,13 +201,13 @@ Values seen in the all-time export (537 records, which reach back only to 2026-0
 
 | System | How | Notes |
 |---|---|---|
-| DTD | None. No API calls and no DTD secret: staff move two files between DTD's web app and the DTD Sync board by hand each week. | DTD's 2026-12-01 answer: the API needs a paid upgrade, which SVBC is not buying. |
+| DTD | None. No API calls, no DTD secret and nothing sent: staff carry one export file from DTD's web app to the DTD Sync board by hand each week. | DTD's 2026-12-01 answer: the API needs a paid upgrade, which SVBC is not buying. |
 | Monday | The `monday-auth` broker's Staff sync app, bound as `MONDAY_AUTH` (`SyncToken` entrypoint). | Same arrangement as the other Workers; no Monday token here. |
 | Monday webhook | `POST /webhooks/monday/dtd-export` on the Worker's workers.dev hostname (`workers_dev` true in both environments; the sandbox has `routes: []`). Monday's JWT is required: secret `MONDAY_SIGNING_SECRET` (the Staff sync app's), var `MONDAY_WEBHOOK_JWT_REQUIRED` `"true"`, account id from `config.monday.accountId`. | Subscribed by `scripts/setup-webhook.mjs`. The route ignores any event that isn't the From DTD column of the DTD Sync board, so a placeholder `boardId` of 0 ignores everything. |
 | Queues | `svbc-dtd-sync-exports` and its `-dlq` (`-sandbox` suffix in the sandbox). | The consumer retries with the fleet's outage policy (about four days); the DLQ consumer only logs. |
 | D1 | `DB`: `dtd_records` (rows not yet resolved to a gift), `pushes` (the export ledger), `uploads` (one row per accepted file), `sync_state` (pairing review sweep), `prompts` (post-gift email). | Migrations `0001` to `0006`; `0005_manual_ledger.sql` and `0006_uploads.sql` are the weekly sync's. |
 
-**Decided 2026-12-02 (David): email mode, no DTD API.** DTD's API needs a paid add-on (about $5k a year, offered at half that), SVBC isn't renewing DTD after July 2028, and the manual CSV export covers DTD's own records meanwhile. So `dtd-sync` runs with `outreach.mode: "email"` and no `DTD_PRIVATE_KEY`: it pairs matches and emails non-Funraise donors itself, and never calls DTD.
+**Decided 2026-12-02 (David): email mode, no DTD API, no gifts sent to DTD.** DTD's API needs a paid add-on (about $5k a year, offered at half that), SVBC isn't renewing DTD after July 2028, and the manual CSV export covers DTD's own records meanwhile. So `dtd-sync` is meant to run with `outreach.mode: "email"` and no `DTD_PRIVATE_KEY`: it pairs matches and emails non-Funraise donors itself, and never calls DTD. Both configs still ship `outreach: null` until the sign-offs under "Post-gift email (off)" are done.
 
 **No endpoint updates a match stage, so "match paid" is not written back to DTD.** "Matched" in
 Monday comes from pairing a Matching Donation to its gift, not from DTD.
@@ -222,17 +222,17 @@ ignores events).
 | Key | What it is |
 |---|---|
 | `monday.accountId` | The Monday account a webhook JWT must name |
-| `dtd.campaign` | The DTD campaign name in the import file (the sandbox uses `SVBC Sandbox Test`) |
+| `dtd.campaign` | A DTD campaign name; unused now that no import file is built |
 | `boards.donations`, `people`, `organizations`, `programSummary` | Board ids |
 | `donations.*` | Existing columns it reads (amount, date, status, gift type, Funraise ID, Salesforce ID, Benevity Transaction ID, anonymous, donor, matched by) and the six it writes (below) |
 | `people.*` | Email, household email, phone, first and last name, and the one it writes (DTD Company) |
 | `programSummary.*` | The Matching Gift Program columns, including `dtdDataFrom` (a date: the earliest DTD record held, written nightly, empty while none are held; optional until the column exists) |
-| `dtdSyncBoard.boardId`, `toDtd`, `fromDtd`, `status`, `owner` | The DTD Sync board and its columns. `boardId` 0 means not set up |
+| `dtdSyncBoard.boardId`, `fromDtd`, `status`, `owner` | The DTD Sync board and its columns. `boardId` 0 means not set up |
 | `dtdSyncBoard.ownerUserId` | The Monday user the weekly item is assigned to (Felicia Ward in production; set a staff test user in the sandbox) |
-| `push.giftTypes`, `excludeGiftTypes`, `receivedStatus` | Send rules |
-| `push.windowDays` (45), `keepUnconfirmedDays` (90) | How far back a new gift is looked up, and how long an exported gift DTD hasn't confirmed stays in the file |
+| `push.giftTypes`, `excludeGiftTypes`, `receivedStatus` | Which gifts the post-gift email may go to |
+| `push.windowDays` (45) | How far back a gift is looked up for the post-gift email |
 | `push.backfillFromISO` | Earliest gift date eligible, overriding the rolling window when earlier |
-| `push.allowEmails` | `"*"` sends to any donor; an array sends only to those addresses; `null` sends nothing |
+| `push.allowEmails` | `"*"` allows any donor; an array allows only those addresses; `null` allows none |
 | `pairing.windowMonths`, `amountTolerance` | Pairing rules above |
 | `exportColumns.*` | The header names read from DTD's export (the section above), so a renamed column is a config change |
 | `statusLabels` | DTD Matching Gift Stage to Match Status label. An unknown stage is stored verbatim in DTD Status (raw) and shown as `Other`; no stage yet reads `Identifying employer` |
@@ -251,9 +251,8 @@ config-ready JSON block of every id:
   link are no longer created: DTD's export carries neither. A leftover one is harmless and stays 🔒.
 * **The Matching Gift Program board** (one row per fiscal year, with **DTD data from** on it) and a
   Donations view, **Matching gifts to follow up** (Match Status = Waiting for donor, newest first).
-* **The DTD Sync board**, private, in the same workspace: **Owner** (people), **To DTD** (file),
-  **From DTD** (file) and **Status** with the four labels `Ready to upload`, `Nothing to send`, `Done`
-  and `Needs review`, exactly: the Worker writes them by name and Monday refuses any other. The new
+* **The DTD Sync board**, private, in the same workspace: **Owner** (people), **From DTD** (file) and **Status**
+  with the three labels `Waiting for export`, `Done` and `Needs review`, exactly: the Worker writes them by name and Monday refuses any other. The new
   board's own default Status column carries Monday's labels, so the script stops and names the
   missing ones until they are edited by hand. Add the staff who use it as board members; the board
   holds donor emails, so it stays private to the people on Donations, plus the integration user.
@@ -272,8 +271,8 @@ Gated by the fleet write switch (`dtd-sync:writes`, set with `scripts/flags.mjs`
 reads as `off`, so a new deployment starts as a dry run.
 
 * `on`: live.
-* `off`: **dry run.** The weekly item and its file are still made, so staff can use them, but no
-  export is recorded and nothing on Donations or People is written; hourly and nightly jobs log one
+* `off`: **dry run.** The weekly item is still made, so staff can use it, but old files are not
+  deleted and nothing on Donations or People is written; hourly and nightly jobs log one
   line per would-be write, and D1 writes are dropped too. **An upload is dropped**: staff upload the
   file again after switching on.
 * `hold` or unknown: crons are skipped; an upload is recorded and queued and retries until `on`
@@ -289,12 +288,10 @@ node scripts/flags.mjs status --env sandbox
 ## Sandbox environment
 
 `wrangler deploy --env sandbox` deploys `svbc-dtd-sync-sandbox` against CRM Sandbox v4 and a sandbox
-DTD Sync board, with its own D1 (`svbc-dtd-sync-sandbox`), queues, flags namespace and broker. **DTD
-has no sandbox account**, so a file imported from the sandbox reaches the real DTD account: the guard
-is `push.allowEmails`, which is `null` in `config/sandbox.json` and so puts no gift in the file until
-staff test addresses are added. Production is `"*"`. Import rehearsals under the clearly named
-`SVBC Sandbox Test` campaign, and remove the test records afterwards from DTD's Import History
-(Undo). The sandbox has **no cron**, so the weekly step does not run by itself there (see "Operator
+DTD Sync board, with its own D1 (`svbc-dtd-sync-sandbox`), queues, flags namespace and broker. Nothing
+is sent to DTD from either environment; the sandbox only reads an export file dropped on its board.
+`push.allowEmails` is `null` in `config/sandbox.json`, so the post-gift email (when on) reaches no one
+until staff test addresses are added; production is `"*"`. The sandbox has **no cron**, so the weekly step does not run by itself there (see "Operator
 setup", step 8).
 
 ## Operator setup
@@ -319,7 +316,7 @@ handler, so even an accidental production deploy reads and writes nothing.
 1. *(root)* `MONDAY_API_TOKEN=<sandbox token> node dtd-sync/scripts/setup-columns.mjs --donations <id> --people <id> --people-historical <id> --workspace <id> --config dtd-sync/config/sandbox.json`
    to plan, then again with `--apply`. It creates what is missing, including the **DTD Sync** board
    and **DTD data from** on the Program Summary board, and prints the ids. If it stops because the
-   board's Status column has Monday's default labels, edit them by hand to the four named above and
+   board's Status column has Monday's default labels, edit them by hand to the three named above and
    re-run. Paste the printed `dtdSyncBoard` and `programSummary.dtdDataFrom` into
    `config/sandbox.json`, and set `dtdSyncBoard.ownerUserId` to a sandbox staff user. Add staff to the
    board by hand.
@@ -327,7 +324,7 @@ handler, so even an accidental production deploy reads and writes nothing.
    `pnpm exec wrangler queues create svbc-dtd-sync-exports-sandbox`, the same for
    `svbc-dtd-sync-exports-dlq-sandbox`, then
    `pnpm exec wrangler d1 migrations apply svbc-dtd-sync-sandbox --remote --env sandbox`.
-3. Add staff test addresses to `push.allowEmails` in `config/sandbox.json`.
+3. Add staff test addresses to `push.allowEmails` in `config/sandbox.json` (only the post-gift email reads it).
 4. *(dtd-sync/)* `pnpm exec wrangler secret put MONDAY_SIGNING_SECRET --env sandbox` (the sandbox
    Staff sync app's signing secret, from its Monday developer page). Never paste it in chat or commit it.
 5. Deploy by merging (CI deploys the sandbox) or `pnpm run deploy:sandbox`. The flag is unset, so
@@ -339,7 +336,7 @@ handler, so even an accidental production deploy reads and writes nothing.
 8. Run [`docs/uat/dtd-sync.md`](../docs/uat/dtd-sync.md). It needs the weekly step to run once: in your
    working copy only, set `env.sandbox.triggers.crons` to `["0 15 * * 1"]` (the weekly job runs only
    for exactly that cron string), `pnpm run deploy:sandbox`, and wait for a Monday 15:00 UTC, or create
-   the item and attach a file by hand to test the upload half. Restore `[]` afterwards and deploy
+   the item by hand to test the upload half. Restore `[]` afterwards and deploy
    again; don't commit the cron (`config/split.test.ts` fails on it).
 
 ### Production
@@ -379,10 +376,9 @@ The first weekly run is the next Monday 15:00 UTC.
 ## Post-gift email (off)
 
 Design: [`docs/superpowers/specs/2026-11-16-post-gift-match-email-design.md`](../docs/superpowers/specs/2026-11-16-post-gift-match-email-design.md)
-(issue #7). **Built, off in both environments, and it has never sent an email.** It is the alternative
-to DTD's own emails: this Worker sends one email itself for each gift the weekly file would have sent
-to DTD, 2 to 30 days after the gift. **The weekly job does not check `outreach`,** so with email on the
-same donor could get this email and DTD's; decide which one prompts donors before turning it on. An employer SVBC has seen match gets that employer's steps; a donor
+(issue #7). **Built, off in both environments, and it has never sent an email.** It is the only
+outbound contact with donors about matching (decided 2026-12-02: no gifts are sent to DTD): this Worker
+sends one email itself for each eligible non-Funraise gift, 2 to 30 days after the gift. An employer SVBC has seen match gets that employer's steps; a donor
 with no employer on file is asked "Where do you work?"; anyone else gets nothing.
 
 **The switch is `outreach` in `config/*.json`.** `null`, as shipped, is off. `mode: "email"` runs
@@ -394,7 +390,7 @@ fails validation runs no job at all, so deploy only a finished block.
 the donor cooldown, so overlapping runs can't email a donor twice. The item's own Match Prompt Sent
 date (or a Match Status of `Prompted`) also blocks a send, which covers a lost database and lets staff
 hold one gift back by dating it. Monday is written after the send and repaired on the next run if that
-write fails. **Sent to DTD** is left alone, so a later switch to `dtd` still puts these gifts in the weekly file.
+write fails. **Sent to DTD** is left alone: it records only that DTD's export confirmed a gift.
 
 **When a send fails** (`src/outreach/sendErrors.ts`): a rejection of that email (bad or suppressed
 address, say) is retried up to 3 times, then logged `gave up`. A sender, quota or account error stops
@@ -495,5 +491,5 @@ browser check under the CSP (watch for blocked inline styles in the widget's sha
 
 * ~~Confirm with DTD that API access on the Standard plan is supported.~~ Answered: it needs a paid add-on; email mode instead (2026-12-02).
 * Whether Gift Types beyond Donation, Event Ticket and Board Donations should be sent (default: no).
-* Whether the weekly routine is worth a paid DTD upgrade later (the API is the only way to drop the two
-  file moves); not planned.
+* Whether the weekly export is worth a paid DTD upgrade later (the API is the only way to drop the
+  file move); not planned, since SVBC is not renewing DTD after July 2028.
