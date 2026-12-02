@@ -17,9 +17,8 @@ publishing; each one is listed under "Before publishing". "What changed" explain
 |---|---|---|---|
 | 1 | Effective date | The date it goes on the website | Deanna |
 | 2 | Wealth data "last updated" month | When SVBC last received Windfall data (the subscription has ended, so it's frozen). Salesforce's Windfall sync history or the staff who ran it | David or Clarrissa |
-| 3 | Advertising and demographics (Site Usage) | Whether the website runs ad or retargeting tags, or analyzes demographics. If not, cut the bracketed sentences | Whoever runs the website |
-| 4 | Access and removal: response time | What staff can actually do. Removing someone means Monday, the retained Salesforce org and backups that age out on their own schedule; the draft promises a reply in 30 days and says backups expire on their own | Deanna |
-| 5 | The publishing location | Today both footers link a PDF owned by one staff account. A page on the website is sturdier; if it moves, update `member-portal`'s footer link too | Deanna |
+| 3 | Access and removal: response time | What staff can actually do. Removing someone means Monday, the retained Salesforce org and backups that age out on their own schedule; the draft promises a reply in 30 days and says backups expire on their own | Deanna |
+| 4 | The publishing location | Today both footers link a PDF owned by one staff account. A page on the website is sturdier; if it moves, update `member-portal`'s footer link too | Deanna |
 
 Done since the review, so no bracket is needed: the policy owner (Deanna approves), who sees wealth
 data (three staff, on a private board, since 2026-11-15), the divorce and death flags (removed
@@ -76,9 +75,9 @@ about something that may interest you; when we do, we do not give the partner yo
 Information we collect through your use of our website (for example log files, cookies and similar
 technologies) is used to (a) monitor the operation, technical functions and quality of the site,
 (b) compile general statistics about its use, and (c) research and improve the site and the services
-we offer. **[We also use it to analyze demographic information about the site's users, and to deliver
-customized content and advertising to you when your use of the internet indicates that you are
-interested in a particular subject area.]**
+we offer. We use analytics services from Google, Squarespace and Cloudflare for these statistics;
+Google Analytics sets cookies to do so. We don't use advertising or retargeting cookies, and we
+don't show you ads based on your browsing.
 
 **Member Portal**
 
@@ -215,7 +214,7 @@ San José, CA 95109
 | Collection | Adds employer and the ways people actually give us information | Employer is now collected in the portal, Eventbrite questions and Mailchimp (issue #7) |
 | Use | Adds receipts and tax letters, nearby projects, and the staff-only member map; adds the unsubscribe line | `mailchimp-sync` sends renewal and stewardship email; `member-map` plots members for staff; `nearby-search` tags people near a project for outreach |
 | Use | "Customer lists" becomes "member or donor lists" | Wording only |
-| Site Usage | "Analyze demographic information" and the advertising sentence bracketed | Review finding 6: not confirmed |
+| Site Usage | "Analyze demographic information" and the advertising sentence cut; names the analytics providers and says there are no ad or retargeting cookies | Review finding 6: the website runs only Google, Squarespace and Cloudflare analytics, no ads or retargeting (David, 2026-12-01) |
 | Member Portal | New section | Review finding 5; portal live in production since 2026-11-19 |
 | Security | "(such as a credit card number) … SSL protocol" becomes "encrypted in transit" | SSL is the old name; the claim stays the same |
 | Changes | Points to the effective date | Review finding 8 |
