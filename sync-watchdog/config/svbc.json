@@ -73,7 +73,12 @@
       "status.sandbox.bikesiliconvalley.org": "svbc-status-page-sandbox"
     },
     "routes": {},
-    "pending": {}
+    "pending": {
+      "nearby.bikesiliconvalley.org": {
+        "script": "svbc-nearby-search",
+        "reason": "first production deploy (PR 277); move to customDomains once it is live"
+      }
+    }
   },
   "donationForm": { "name": "enter-a-gift" }
 }
