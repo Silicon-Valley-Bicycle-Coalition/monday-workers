@@ -7,6 +7,11 @@ The sandbox write switch is `off` (production was never turned on) and CI no lon
 sandbox Worker on merge; nothing below is scheduled. Before resuming, re-read "Sandbox environment"
 and the deploy checklist history, then set `quickbooks-sync:writes` deliberately.
 
+**Production waits on Deanna's sign-off.** `pnpm run deploy` refuses on purpose and production has
+`workers_dev: false`. A production Worker deployed by hand on 2026-12-01 is being removed (2026-12-02).
+Once Deanna signs off, restore the `deploy` script, give the Worker a route or `workers_dev`, and
+add a `production` entry in `.github/workers.json` so CI keeps it current.
+
 **Status before postponement:** Built — rules out the Monday Ultimate-plan upgrade and the QuickBooks Complete
 Marketplace app (both carry an ongoing cost this avoids). 133 tests passing across 19 files;
 webhook routes, OAuth token store, rate limiting, and both sync directions are implemented. The
