@@ -560,11 +560,81 @@ describe('HttpMondayClient retry/backoff (issue #29)', () => {
       expect(fetchMock.mock.calls.map((_, n) => bodyOf(fetchMock, n).variables.limit)).toEqual([500, 250, 125, 62, 50]);
     });
 
+    // Organizations, 2026-11-26 on: one item's People mirror reads through 504 Affiliations, and
+    // Monday can't compute its display_value inside the request timeout at any page size.
+    describe('a page that times out', () => {
+      const timeout = () => Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+      const asksForMirrors = (fetchMock: ReturnType<typeof vi.fn>, n: number) => bodyOf(fetchMock, n).query.includes('MirrorValue');
+      function stub(responses: unknown[]) {
+        const fetchMock = vi.fn();
+        for (const r of responses) {
+          if (r instanceof Error) fetchMock.mockRejectedValueOnce(r);
+          else fetchMock.mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers(), json: async () => r });
+        }
+        vi.stubGlobal('fetch', fetchMock);
+        return fetchMock;
+      }
+      const sleeps: number[] = [];
+      const newClient = () =>
+        new HttpMondayClient('https://api.monday.com/v2', 'token-123', { sleepFn: async (ms) => void sleeps.push(ms) });
+
+      it('is fetched again at the same size without mirror display values, after one attempt', async () => {
+        const fetchMock = stub([
+          head('c1'),
+          timeout(),
+          { data: { next_items_page: { cursor: 'c2', items: [rawItem('i2')] } } },
+          { data: { next_items_page: { cursor: null, items: [rawItem('i3')] } } },
+        ]);
+        const client = newClient();
+        await client.getBoardSchema('7');
+        const ids: string[] = [];
+        for await (const page of client.boardItemPages('7')) ids.push(...page.map((i) => i.id));
+        expect(ids).toEqual(['i1', 'i2', 'i3']);
+        expect(bodyOf(fetchMock, 1).variables).toEqual({ cursor: 'c1', limit: 500 });
+        expect(asksForMirrors(fetchMock, 1)).toBe(true);
+        expect(bodyOf(fetchMock, 2).variables).toEqual({ cursor: 'c1', limit: 500 });
+        expect(asksForMirrors(fetchMock, 2)).toBe(false);
+        // Only that page goes without: the next one asks for mirror values again, at full size.
+        expect(bodyOf(fetchMock, 3).variables).toEqual({ cursor: 'c2', limit: 500 });
+        expect(asksForMirrors(fetchMock, 3)).toBe(true);
+      });
+
+      it('is halved when it still times out without mirror display values', async () => {
+        const fetchMock = stub([timeout(), timeout(), head(null)]);
+        await newClient().getBoardSchema('7');
+        expect(fetchMock.mock.calls.map((_, n) => [bodyOf(fetchMock, n).variables.limit, asksForMirrors(fetchMock, n)])).toEqual([
+          [500, true],
+          [500, false],
+          [250, true],
+        ]);
+      });
+
+      it('gives up at 50 items', async () => {
+        const fetchMock = stub(Array.from({ length: 10 }, timeout));
+        await expect(newClient().getBoardSchema('7')).rejects.toThrow(/timed out/);
+        expect(fetchMock.mock.calls.map((_, n) => bodyOf(fetchMock, n).variables.limit)).toEqual([500, 500, 250, 250, 125, 125, 62, 62, 50, 50]);
+      });
+    });
+
+    it('retries a rate-limited items page under the usual policy, without shrinking it', async () => {
+      const fetchMock = vi.fn();
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 429, headers: new Headers(), text: async () => '{}', json: async () => ({}) });
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 429, headers: new Headers(), text: async () => '{}', json: async () => ({}) });
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers(), json: async () => head(null) });
+      vi.stubGlobal('fetch', fetchMock);
+      const client = new HttpMondayClient('https://api.monday.com/v2', 'token-123', { sleepFn: async () => {} });
+      await client.getBoardSchema('7');
+      expect(fetchMock.mock.calls.map((_, n) => bodyOf(fetchMock, n).variables.limit)).toEqual([500, 500, 500]);
+    });
+
     it('does not shrink on an ordinary error', async () => {
-      const fetchMock = mockFetchSequence([{ errors: [{ message: 'Field x does not exist' }] }]);
+      const error = { errors: [{ message: 'Field x does not exist' }] };
+      const fetchMock = mockFetchSequence([error, error]);
       const client = new HttpMondayClient('https://api.monday.com/v2', 'token-123');
       await expect(client.getBoardSchema('7')).rejects.toThrow(/does not exist/);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      // The single first attempt can't tell a terminal error from a retryable one, so the usual
+      // retry policy sees it once more: one extra read, never a smaller page.
+      expect(fetchMock.mock.calls.map((_, n) => bodyOf(fetchMock, n).variables.limit)).toEqual([500, 500]);
     });
   });
 
