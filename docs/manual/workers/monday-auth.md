@@ -26,8 +26,8 @@ the Donations board, rollups go stale, and the donor portal cannot load donor da
    binds which.
 2. The broker reads the app's row from D1 (`oauth_tokens`) and returns the access token. Tokens
    are stored encrypted (AES-256-GCM, `enc:v2:` prefix), bound to the environment, the app and
-   the Monday user who consented, so a pair copied into another app's row does not decrypt. A
-   plaintext value is refused; an older `enc:v1:` value is rewritten the first time it is read.
+   the Monday user who consented, so a pair copied into another app's row does not decrypt. Any
+   other value is refused, plaintext and the older `enc:v1:` form alike.
 3. A consumer that gets a 401 calls `token(rejected)` with the bad token. The broker then forces a
    refresh.
 4. Only this Worker refreshes. Monday rotates refresh tokens on each use, so a D1 lease plus

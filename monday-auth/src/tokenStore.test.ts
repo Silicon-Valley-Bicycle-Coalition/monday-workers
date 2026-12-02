@@ -53,7 +53,7 @@ describe('D1AppTokenStore', () => {
       `INSERT INTO oauth_tokens (app, access_token, refresh_token, access_token_expires_at, authorized_user_id, status, version, updated_at)
        VALUES ('sync', 'plain-acc', 'plain-ref', '2026-10-30T12:00:00.000Z', '42', 'ok', 1, '2026-10-30T10:00:00.000Z')`
     ).run();
-    await expect(new D1AppTokenStore(env.DB, TEST_ENC_KEY, 'sandbox').get('sync')).rejects.toThrow(/not encrypted/);
+    await expect(new D1AppTokenStore(env.DB, TEST_ENC_KEY, 'sandbox').get('sync')).rejects.toThrow(/not an enc:v2 value/);
   });
 
   const rawPair = () =>
@@ -87,7 +87,7 @@ describe('D1AppTokenStore', () => {
     expect((await store.get('sync'))?.accessToken).toBe('acc1');
   });
 
-  // A value as the cipher wrote it before v2: only the column name bound.
+  // A value as the cipher wrote it before v2: only the column name bound. No longer accepted.
   async function legacyCiphertext(plaintext: string, column: string): Promise<string> {
     const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
     const key = await crypto.subtle.importKey('raw', new Uint8Array(32), 'AES-GCM', false, ['encrypt']);
@@ -96,21 +96,16 @@ describe('D1AppTokenStore', () => {
     return `enc:v1:${b64(iv)}:${b64(new Uint8Array(data))}`;
   }
 
-  it('reads a v1 pair once and rewrites it bound to its app, user and environment', async () => {
+  it('refuses a v1 pair, which was bound to its column only, and leaves the row as it was', async () => {
     await env.DB.prepare(
       `INSERT INTO oauth_tokens (app, access_token, refresh_token, access_token_expires_at, authorized_user_id, status, version, updated_at)
        VALUES ('sync', ?1, ?2, '2026-10-30T12:00:00.000Z', '42', 'ok', 5, '2026-10-30T10:00:00.000Z')`
     )
       .bind(await legacyCiphertext('old-acc', 'access_token'), await legacyCiphertext('old-ref', 'refresh_token'))
       .run();
-    const store = new D1AppTokenStore(env.DB, TEST_ENC_KEY, 'sandbox');
-    expect(await store.get('sync')).toMatchObject({ accessToken: 'old-acc', refreshToken: 'old-ref', version: 5 });
-    const after = await rawPair();
-    expect(after?.access_token).toMatch(/^enc:v2:/);
-    expect(after?.refresh_token).toMatch(/^enc:v2:/);
-    expect(await store.get('sync')).toMatchObject({ accessToken: 'old-acc', refreshToken: 'old-ref', version: 5 });
-    expect(await rawPair()).toEqual(after); // already v2: not rewritten again
-    await expect(new D1AppTokenStore(env.DB, TEST_ENC_KEY, 'production').get('sync')).rejects.toThrow(/could not decrypt/);
+    const before = await rawPair();
+    await expect(new D1AppTokenStore(env.DB, TEST_ENC_KEY, 'sandbox').get('sync')).rejects.toThrow(/not an enc:v2 value/);
+    expect(await rawPair()).toEqual(before);
   });
 
   it('statuses reads every app without the key', async () => {
