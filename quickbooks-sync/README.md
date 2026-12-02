@@ -8,7 +8,8 @@ sandbox Worker on merge; nothing below is scheduled. Before resuming, re-read "S
 and the deploy checklist history, then set `quickbooks-sync:writes` deliberately.
 
 **Production waits on Deanna's sign-off.** `pnpm run deploy` refuses on purpose and production has
-`workers_dev: false`. A production Worker deployed by hand on 2026-12-01 is being removed (2026-12-02).
+`workers_dev: false`. A production Worker deployed by hand on 2026-12-01 was deleted on 2026-12-02; its D1 database and
+queues (`quickbooks-sync-writes` and its `-dlq`) were kept, with no consumer.
 Once Deanna signs off, restore the `deploy` script, give the Worker a route or `workers_dev`, and
 add a `production` entry in `.github/workers.json` so CI keeps it current.
 
