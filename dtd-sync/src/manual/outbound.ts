@@ -21,7 +21,9 @@ const HEADER = ['Campaign', 'Identifier', 'Donation Amount', 'Email', 'Phone', '
  * already exported that DTD's feed hasn't confirmed, kept until `push.keepUnconfirmedDays` past the gift
  * date. Confirmed gifts are never sent again. The caller records the export once the file is delivered.
  */
-export async function selectOutbound(deps: OutboundDeps, now: Date): Promise<OutboundRow[]> {
+export async function selectOutbound(
+  deps: OutboundDeps, now: Date, onSkip?: (reason: 'unsafe-email') => void,
+): Promise<OutboundRow[]> {
   const { monday, db, config } = deps;
   const push = config.push;
   const keepFloor = windowFloor({ windowDays: push.keepUnconfirmedDays, backfillFromISO: null }, now);
@@ -44,6 +46,9 @@ export async function selectOutbound(deps: OutboundDeps, now: Date): Promise<Out
     const email = donor?.email?.trim() || donor?.householdEmail?.trim() || null;
     const resolved = donor === null ? null : { ...donor, email };
     if (!pushDecision(gift, resolved, judge, now).send || resolved === null || email === null) continue;
+    // The address goes into a spreadsheet unquoted-by-prefix (an apostrophe would corrupt it), so one
+    // that could read as a formula, or isn't plainly one address, is left out rather than altered.
+    if (!SAFE_EMAIL.test(email)) { onSkip?.('unsafe-email'); continue; }
     // Eligibility passed, so these are set; a gift DTD already confirmed is done.
     if (gift.amount === null || gift.date === null) continue;
     if ((await getExport(db, gift.id))?.confirmedAt) continue;
@@ -54,6 +59,11 @@ export async function selectOutbound(deps: OutboundDeps, now: Date): Promise<Out
   }
   return out.sort((a, b) => a.giftDate.localeCompare(b.giftDate) || a.itemId.localeCompare(b.itemId));
 }
+
+// No leading = + - @ or whitespace; no whitespace; exactly one @; a dotted domain.
+const SAFE_EMAIL = /^[^\s@=+\-][^\s@]*@[^\s@.]+(\.[^\s@.]+)+$/;
+// A leading + then digits and separators; anything else would be read as a formula or isn't a number.
+const SAFE_PHONE = /^\+?[0-9][0-9 ().-]*$/;
 
 // RFC 4180: quote a field holding a comma, quote, or line break; double its quotes.
 function field(value: string): string {
@@ -68,7 +78,7 @@ export function toDtdImportCsv(rows: OutboundRow[], campaign: string): string {
   const lines = [HEADER.join(',')];
   for (const r of rows) {
     lines.push([
-      campaign, `monday-${r.itemId}`, r.amount.toFixed(2), r.email, r.phone ?? '',
+      campaign, `monday-${r.itemId}`, r.amount.toFixed(2), r.email, r.phone !== null && SAFE_PHONE.test(r.phone.trim()) ? r.phone.trim() : '',
       spreadsheetSafe(r.firstName), spreadsheetSafe(r.lastName), '', r.giftDate,
     ].map(field).join(','));
   }

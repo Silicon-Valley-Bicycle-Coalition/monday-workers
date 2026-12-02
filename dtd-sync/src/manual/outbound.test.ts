@@ -74,6 +74,27 @@ describe('selectOutbound', () => {
   });
 });
 
+describe('selectOutbound email shape', () => {
+  it.each([['=', '=cmd@example.org'], ['@', '@example.org'], ['+', '+x@example.org'], ['two @', 'a@b@example.org'], ['space', 'a b@example.org']])(
+    'skips a gift whose email starts with or contains %s', async (_n, email) => {
+      const skips: string[] = [];
+      const rows = await selectOutbound({ monday: fakeMonday([gift('1')], [person('p1', { email })]), db: env.DB, config: config() }, NOW, (r) => skips.push(r));
+      expect(rows).toEqual([]);
+      expect(skips).toEqual(['unsafe-email']);
+    });
+});
+
+describe('toDtdImportCsv', () => {
+  it('keeps +1 415-555-0100 as the phone', () => {
+    const r: OutboundRow = { itemId: '1', amount: 5, email: 'a@example.org', phone: '+1 415-555-0100', firstName: 'A', lastName: 'B', giftDate: '2026-11-30' };
+    expect(toDtdImportCsv([r], 'S').split('\r\n')[1]).toBe('S,monday-1,5.00,a@example.org,+1 415-555-0100,A,B,,2026-11-30');
+  });
+  it('blanks a phone of =1+1', () => {
+    const r: OutboundRow = { itemId: '1', amount: 5, email: 'a@example.org', phone: '=1+1', firstName: 'A', lastName: 'B', giftDate: '2026-11-30' };
+    expect(toDtdImportCsv([r], 'S').split('\r\n')[1]).toBe('S,monday-1,5.00,a@example.org,,A,B,,2026-11-30');
+  });
+});
+
 describe('toDtdImportCsv', () => {
   const row = (over: Partial<OutboundRow> = {}): OutboundRow => ({
     itemId: '123', amount: 25, email: 'pat@example.org', phone: '+14155550123', firstName: 'Pat', lastName: 'Rivera', giftDate: '2026-11-30', ...over,
