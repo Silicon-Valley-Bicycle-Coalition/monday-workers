@@ -146,8 +146,8 @@ describe('wrangler.jsonc env.sandbox', () => {
   it('never shares a dead-letter queue name with production (#37)', () => {
     const prod = dlqNames(wrangler);
     const sb = dlqNames(sandboxEnv);
-    expect(prod).toEqual(['mailchimp-sync-outbound-dlq', 'mailchimp-sync-inbound-dlq']);
-    expect(sb).toEqual(['mailchimp-sync-outbound-sandbox-dlq', 'mailchimp-sync-inbound-sandbox-dlq']);
+    expect(prod).toEqual(['mailchimp-sync-outbound-dlq', 'mailchimp-sync-inbound-dlq', 'mailchimp-sync-email-events-dlq']);
+    expect(sb).toEqual(['mailchimp-sync-outbound-sandbox-dlq', 'mailchimp-sync-inbound-sandbox-dlq', 'mailchimp-sync-email-events-sandbox-dlq']);
     for (const name of sb) expect(prod).not.toContain(name);
   });
 
