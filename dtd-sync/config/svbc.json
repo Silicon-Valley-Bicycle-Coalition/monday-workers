@@ -1,8 +1,5 @@
 {
   "monday": { "accountId": 26331880 },
-  "dtd": {
-    "campaign": "SVBC"
-  },
   "boards": { "donations": 18437909794, "people": 18437909781, "organizations": 18437909779, "programSummary": 0 },
   "donations": {
     "amount": "numeric_mm8nsb7t", "date": "date_mm8nty3x", "status": "color_mm8nspep", "giftType": "color_mm9afjhr", "funraiseId": "link_mm8nbqv8",

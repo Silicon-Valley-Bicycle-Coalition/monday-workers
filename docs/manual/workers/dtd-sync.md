@@ -155,7 +155,7 @@ See [Operations](../07-operations.md).
 |---|---|---|
 | No `DTD sync` item on a Monday | Flag `hold`/unknown, `dtdSyncBoard.boardId` still 0 (log `weekly skipped`), or the cron failed | Check the flag and the config; tail for `dtd-sync: weekly` |
 | Dropped file, nothing happens | Webhook not subscribed, JWT rejected (`MONDAY_SIGNING_SECRET` wrong or unset), or flag `off` (upload dropped) | `setup-webhook.mjs` (plan) lists subscriptions; check the secret; switch to `on` and re-upload |
-| Status `Needs review` | See the update on the item: missing header, open quote, malformed rows, an export of ours failing the ownership check, over 10 MB, or the wrong column | Staff fix the file or the donor's email and upload again |
+| Status `Needs review` | See the update on the item: missing header, open quote, malformed rows, an older gift (sent to DTD before 2026-12) failing the ownership check, over 10 MB, or the wrong column | Staff fix the file or the donor's email and upload again |
 | Log `dtd-sync: apply item <id> skipped: donor mismatch` | A DTD row's email or amount doesn't match the Monday donor | Usually correct. If it's a real gift, fix the donor's email on People |
 | Update says many rows not matched to a gift | Pre-migration gifts, gifts not in Monday, organization donors; Salesforce-era rows may use a 15-character Id where Monday holds the 18-character one | Expected in numbers; investigate only if recent Funraise gifts are in it |
 | Log `dtd-sync: <job> item <id> failed <message>` | One item's write failed; the job continues | Retried next run (pairing next day); check the column or label named |

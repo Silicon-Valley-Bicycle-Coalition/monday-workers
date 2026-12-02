@@ -90,7 +90,7 @@ never resolves; the ledger and this gate stay for legacy rows (the Worker never 
   re-importing) and **Match Company**;
 * People: **DTD Company**, only when the donor is on People (not Organizations or People (Historical));
 * ledger: `confirmedAt` for every legacy `monday-<id>` row seen, then **Sent to DTD** on the gift.
-  **Sent to DTD is set only when DTD's export confirms a gift.**
+  **Sent to DTD is a legacy field: nothing sets it now** except an export row for a gift an earlier build sent (none in production).
 
 **Ownership check.** DTD's data entry is open to anyone who can upload a file or, formerly, held the
 public key, so a row is written only when the Worker can tie it to the item: for every resolved item
@@ -120,7 +120,7 @@ send rules in `src/mapping/eligibility.ts` (`config.push`) now decide only which
 email may go to, and the email adds its own rules (see "Post-gift email (off)"). In short, a gift
 qualifies when all hold: Gift Type is `Donation`, `Event Ticket` or `Board Donations`
 (`push.giftTypes`); Status is `Received`; Amount > 0; the donor is a Person with an email; the gift
-date is inside `push.windowDays` (45); and it has not been marked Sent to DTD.
+date is inside `push.windowDays` (45); and it has not been marked Sent to DTD (legacy; nothing sets it now).
 
 **Never** (each is a config list or a hard rule in `src/mapping/eligibility.ts`):
 
@@ -129,7 +129,7 @@ date is inside `push.windowDays` (45); and it has not been marked Sent to DTD.
 * anything with a Funraise ID (Funraise already sends it to DTD) or a Benevity Transaction ID
   (workplace giving, matched inside Benevity);
 * Anonymous Donor items, and any Status other than `Received` (refunded, failed, pending);
-* an item whose Sent to DTD date is already set;
+* an item whose Sent to DTD date is already set (legacy; nothing sets it now);
 * a donor with no email;
 * a donor whose email is not in the sandbox allow-list (below).
 
@@ -222,7 +222,6 @@ ignores events).
 | Key | What it is |
 |---|---|
 | `monday.accountId` | The Monday account a webhook JWT must name |
-| `dtd.campaign` | A DTD campaign name; unused now that no import file is built |
 | `boards.donations`, `people`, `organizations`, `programSummary` | Board ids |
 | `donations.*` | Existing columns it reads (amount, date, status, gift type, Funraise ID, Salesforce ID, Benevity Transaction ID, anonymous, donor, matched by) and the six it writes (below) |
 | `people.*` | Email, household email, phone, first and last name, and the one it writes (DTD Company) |
@@ -390,7 +389,7 @@ fails validation runs no job at all, so deploy only a finished block.
 the donor cooldown, so overlapping runs can't email a donor twice. The item's own Match Prompt Sent
 date (or a Match Status of `Prompted`) also blocks a send, which covers a lost database and lets staff
 hold one gift back by dating it. Monday is written after the send and repaired on the next run if that
-write fails. **Sent to DTD** is left alone: it records only that DTD's export confirmed a gift.
+write fails. **Sent to DTD** is left alone (a legacy field nothing sets now). The `known-to-dtd` skip therefore mostly covers legacy gifts; the real guard against a donor getting both this email and DTD's own is the Funraise exclusion (Funraise sends its gifts to DTD itself).
 
 **When a send fails** (`src/outreach/sendErrors.ts`): a rejection of that email (bad or suppressed
 address, say) is retried up to 3 times, then logged `gave up`. A sender, quota or account error stops

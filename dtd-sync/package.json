@@ -1,7 +1,7 @@
 {
   "name": "dtd-sync",
   "version": "0.1.0",
-  "description": "Double the Donation (360MatchPro) <-> Monday.com sync: pushes eligible gifts to DTD, pulls match status back onto Donations.",
+  "description": "Double the Donation (360MatchPro) to Monday.com: a weekly item for DTD's Donations export, whose match status is applied to Donations and People; Matching Donation pairing; the program summary; and a post-gift matching email (off).",
   "main": "src/index.ts",
   "scripts": {
     "test": "vitest run",

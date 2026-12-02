@@ -7,7 +7,6 @@ const PLACEHOLDER = 'REPLACE_WITH_COLUMN_ID';
 function validRaw(): Record<string, any> {
   return {
     monday: { accountId: 26331880 },
-    dtd: { campaign: 'Test' },
     boards: { donations: 1, people: 2, organizations: 3, programSummary: 4 },
     donations: {
       amount: 'a', date: 'd', status: 's', giftType: 'gt', funraiseId: 'fi', salesforceId: 'si',
@@ -44,7 +43,7 @@ describe('validateConfig', () => {
   });
 
   it('accepts a complete config', () => {
-    expect(validateConfig(validRaw()).dtd.campaign).toBe('Test');
+    expect(validateConfig(validRaw()).monday.accountId).toBeGreaterThan(0);
   });
 
   it('rejects REPLACE_WITH_COLUMN_ID in any column', () => {
@@ -80,12 +79,6 @@ describe('validateConfig', () => {
     expect(validateConfig(raw).programSummary.dtdDataFrom).toBeNull();
     raw.programSummary.dtdDataFrom = 'REPLACE_WITH_COLUMN_ID';
     expect(() => validateConfig(raw)).toThrow(/programSummary\.dtdDataFrom/);
-  });
-
-  it('requires dtd.campaign', () => {
-    const raw = validRaw();
-    delete raw.dtd.campaign;
-    expect(() => validateConfig(raw)).toThrow(/dtd\.campaign/);
   });
 
   it('rejects push.allowEmails missing', () => {

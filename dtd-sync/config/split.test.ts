@@ -55,10 +55,6 @@ describe('config split', () => {
     expect(production.push.allowEmails).toBe('*');
   });
 
-  it('sandbox uses a DTD campaign that differs from production', () => {
-    expect(sandbox.dtd.campaign).not.toBe(production.dtd.campaign);
-  });
-
   it('the weekly board ships unset, owned by the routine owner in production and by nobody in the sandbox', () => {
     expect(production.dtdSyncBoard).toMatchObject({ boardId: 0, ownerUserId: 68302743 });
     expect(sandbox.dtdSyncBoard).toMatchObject({ boardId: 0, ownerUserId: 0 });

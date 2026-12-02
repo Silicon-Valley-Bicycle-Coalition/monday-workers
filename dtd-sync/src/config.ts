@@ -32,7 +32,6 @@ export interface OutreachConfig {
 export interface DtdSyncConfig {
   /** The Monday account a webhook's JWT must name (src/mondayJwt.ts). */
   monday: { accountId: number };
-  dtd: { campaign: string };
   boards: { donations: number; people: number; organizations: number; programSummary: number };
   donations: {
     amount: string; date: string; status: string; giftType: string; funraiseId: string;
@@ -242,7 +241,6 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
   const root = object(raw, 'root');
 
   const monday = object(root.monday, 'monday');
-  const dtd = object(root.dtd, 'dtd');
   const boards = object(root.boards, 'boards');
   const push = object(root.push, 'push');
   const pairing = object(root.pairing, 'pairing');
@@ -265,9 +263,6 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
 
   return {
     monday: { accountId },
-    dtd: {
-      campaign: string(dtd, 'campaign', 'dtd'),
-    },
     boards: {
       donations: positiveNumber(boards, 'donations', 'boards'),
       people: positiveNumber(boards, 'people', 'boards'),
