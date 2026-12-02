@@ -35,7 +35,7 @@ export const CONFIG: Config = validateConfig({
     eventsBoardId: 104,
     eventsAddressColumn: 'location',
   },
-  osm: { nominatimUrl: 'https://nominatim.example', overpassUrl: 'https://overpass.example', userAgent: 'test' },
+  osm: { nominatimUrl: 'https://nominatim.example', overpassUrls: ['https://overpass.example'], userAgent: 'test' },
   serviceArea: [36.89, -122.53, 37.71, -121.2],
   access: { teamDomain: 'svbc.cloudflareaccess.com', aud: 'aud-tag', allowedEmailDomain: 'bikesiliconvalley.org' },
   geocode: { censusUrl: 'https://census.example', perRun: 200 },

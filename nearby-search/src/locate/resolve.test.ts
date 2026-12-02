@@ -8,7 +8,7 @@ import divided from './fixtures/divided-carriageway.json';
 const AREA: [number, number, number, number] = [36.89, -122.53, 37.71, -121.2];
 const OSM_CONFIG = {
   nominatimUrl: 'https://nominatim.example',
-  overpassUrl: 'https://overpass.example/api/interpreter',
+  overpassUrls: ['https://overpass.example/api/interpreter'],
   userAgent: 'svbc-nearby-search (test)',
 };
 
@@ -286,7 +286,7 @@ describe('createOsmClient', () => {
     expect(first.elements).toHaveLength(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(OSM_CONFIG.overpassUrl);
+    expect(url).toBe(OSM_CONFIG.overpassUrls[0]);
     expect(init.method).toBe('POST');
     expect(new Headers(init.headers).get('user-agent')).toBe(OSM_CONFIG.userAgent);
     expect(new URLSearchParams(init.body as string).get('data')).toBe('node(1); out;');
@@ -331,6 +331,63 @@ describe('createOsmClient', () => {
     const error = await createOsmClient(OSM_CONFIG, cache).overpass('node(1); out;').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(OsmError);
     expect(store.size).toBe(0);
+  });
+
+  describe('with several Overpass servers', () => {
+    const SERVERS = { ...OSM_CONFIG, overpassUrls: ['https://a.example/api', 'https://b.example/api', 'https://c.example/api'] };
+    const answer = { elements: [{ type: 'node', id: 1, lat: 37, lon: -122 }] };
+    const calledUrls = (mock: ReturnType<typeof vi.fn>) => mock.mock.calls.map((c) => c[0]);
+
+    it('moves on when a server does not answer or is busy, and caches the answer under the first server', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const fetchMock = vi.fn(async (url: string) => {
+        if (url.startsWith('https://a.')) throw new DOMException('The operation timed out.', 'TimeoutError');
+        if (url.startsWith('https://b.')) return new Response('busy', { status: 504 });
+        return json(answer);
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      const { cache, store } = fakeCache();
+      const osm = createOsmClient(SERVERS, cache);
+
+      expect(await osm.overpass('node(1); out;')).toEqual(answer);
+      expect(calledUrls(fetchMock)).toEqual(SERVERS.overpassUrls);
+      expect([...store.keys()][0]).toMatch(/^https:\/\/a\.example\/api\?body=/);
+      // Every attempt carries its own timeout.
+      for (const call of fetchMock.mock.calls) expect((call as unknown as [string, RequestInit])[1].signal).toBeInstanceOf(AbortSignal);
+
+      await osm.overpass('node(1); out;');
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('moves on after an Overpass runtime error', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const fetchMock = vi.fn(async (url: string) =>
+        url.startsWith('https://a.') ? json({ elements: [], remark: 'runtime error: Query timed out' }) : json(answer),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      expect(await createOsmClient(SERVERS, fakeCache().cache).overpass('node(1); out;')).toEqual(answer);
+      expect(calledUrls(fetchMock)).toEqual(SERVERS.overpassUrls.slice(0, 2));
+    });
+
+    it('stops at a 400, which every server would give', async () => {
+      const fetchMock = vi.fn(async () => new Response('bad query', { status: 400 }));
+      vi.stubGlobal('fetch', fetchMock);
+      const error = await createOsmClient(SERVERS, fakeCache().cache).overpass('nonsense').catch((e: unknown) => e);
+      expect((error as OsmError).status).toBe(400);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws the last failure when every server fails, caching nothing', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const fetchMock = vi.fn(async (url: string) => new Response('', { status: url.startsWith('https://c.') ? 429 : 503 }));
+      vi.stubGlobal('fetch', fetchMock);
+      const { cache, store } = fakeCache();
+      const error = await createOsmClient(SERVERS, cache).overpass('node(1); out;').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(OsmError);
+      expect((error as OsmError).status).toBe(429);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(store.size).toBe(0);
+    });
   });
 });
 

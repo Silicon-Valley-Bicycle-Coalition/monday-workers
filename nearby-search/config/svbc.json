@@ -36,7 +36,11 @@
   },
   "osm": {
     "nominatimUrl": "https://nominatim.openstreetmap.org",
-    "overpassUrl": "https://overpass-api.de/api/interpreter",
+    "overpassUrls": [
+      "https://overpass-api.de/api/interpreter",
+      "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+      "https://overpass.private.coffee/api/interpreter"
+    ],
     "userAgent": "svbc-nearby-search (https://bikesiliconvalley.org)"
   },
   "serviceArea": [36.89, -122.53, 37.71, -121.20],

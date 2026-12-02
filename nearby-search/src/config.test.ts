@@ -16,7 +16,7 @@ function fixture() {
       eventsBoardId: 104,
       eventsAddressColumn: 'location',
     },
-    osm: { nominatimUrl: 'https://nominatim.example', overpassUrl: 'https://overpass.example', userAgent: 'svbc-nearby-search (test)' },
+    osm: { nominatimUrl: 'https://nominatim.example', overpassUrls: ['https://overpass.example'], userAgent: 'svbc-nearby-search (test)' },
     serviceArea: [36.89, -122.53, 37.71, -121.2],
     access: { teamDomain: 'svbc.cloudflareaccess.com', aud: 'aud-tag', allowedEmailDomain: 'bikesiliconvalley.org' },
     geocode: { censusUrl: 'https://census.example', perRun: 200 },
@@ -40,6 +40,12 @@ describe('validateConfig', () => {
     const raw = fixture();
     raw.monday.sources[0]!.latColumn = 'REPLACE_WITH_COLUMN_ID';
     expect(() => validateConfig(raw)).toThrow('placeholder');
+  });
+
+  it('rejects an empty overpassUrls list', () => {
+    const raw = fixture() as any;
+    raw.osm.overpassUrls = [];
+    expect(() => validateConfig(raw)).toThrow('osm.overpassUrls');
   });
 
   it('rejects a null board id (an unwired board)', () => {
