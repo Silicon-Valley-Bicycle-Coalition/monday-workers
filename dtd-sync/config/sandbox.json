@@ -76,13 +76,24 @@
     "amountTolerance": 0.01
   },
   "outreach": null,
+  "exportColumns": {
+    "identifier": "Identifier",
+    "source": "Source",
+    "date": "Timestamp",
+    "email": "Email",
+    "amount": "Donation Amount",
+    "company": "Company",
+    "stage": "Matching Gift Stage",
+    "status": "Status",
+    "employerIdentification": "Employer Identification",
+    "matchedAmount": "Matched Amount"
+  },
   "statusLabels": {
-    ":identification-in-progress": "Identifying employer",
-    ":waiting-for-donor-action": "Waiting for donor",
-    ":waiting-for-verification": "Submitted",
-    ":closed-program-eligibility": "Not eligible",
-    ":closed-no-matching-gift-program": "No program",
-    ":ineligible": "Not eligible",
-    ":unknown-employer": "Employer unknown"
+    "Employer Identification in Progress": "Identifying employer",
+    "Waiting for Donor": "Waiting for donor",
+    "Match Initiated": "Submitted",
+    "Closed (Program Eligibility)": "Not eligible",
+    "Closed (No Matching Gift Program)": "No program",
+    "Closed (Declined to Provide)": "Employer unknown"
   }
 }

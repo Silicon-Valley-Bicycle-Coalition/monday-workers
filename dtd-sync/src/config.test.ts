@@ -23,7 +23,11 @@ function validRaw(): Record<string, any> {
       windowDays: 45, keepUnconfirmedDays: 90, backfillFromISO: null, allowEmails: '*',
     },
     pairing: { windowMonths: 18, amountTolerance: 0.01 },
-    statusLabels: { ':waiting-for-donor-action': 'Waiting for donor' },
+    exportColumns: {
+      identifier: 'Identifier', source: 'Source', date: 'Timestamp', email: 'Email', amount: 'Donation Amount', company: 'Company',
+      stage: 'Matching Gift Stage', status: 'Status', employerIdentification: 'Employer Identification', matchedAmount: 'Matched Amount',
+    },
+    statusLabels: { 'Waiting for Donor': 'Waiting for donor' },
   };
 }
 
@@ -78,8 +82,17 @@ describe('validateConfig', () => {
 
   it('statusLabels values must be strings', () => {
     const raw = validRaw();
-    raw.statusLabels[':ineligible'] = 5;
+    raw.statusLabels['Waiting for Donor'] = 5;
     expect(() => validateConfig(raw)).toThrow(/statusLabels/);
+  });
+
+  it('rejects a missing or empty exportColumns entry', () => {
+    const raw = validRaw();
+    raw.exportColumns.identifier = '';
+    expect(() => validateConfig(raw)).toThrow(/exportColumns\.identifier/);
+    const gone = validRaw() as Record<string, unknown>;
+    delete gone.exportColumns;
+    expect(() => validateConfig(gone)).toThrow(/exportColumns/);
   });
 
   it('rejects a missing board id', () => {

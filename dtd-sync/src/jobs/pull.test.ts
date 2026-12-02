@@ -36,7 +36,7 @@ function dtd(over: Partial<DtdDonation> = {}): DtdDonation {
   return {
     donation_identifier: 'fr-1', source: null, donation_datetime: '2026-10-01T08:00:00-07:00',
     donor_email: 'pat@example.org', donation_amount: null, company_name: 'Example Corp', doublethedonation_company_id: 'c-7',
-    status: ':waiting-for-donor-action', matching_gift_status: null, employer_identification_status: 'identified',
+    status: 'Waiting for Donor', matching_gift_status: null, employer_identification_status: 'identified',
     matched_amount: null, plugin_link: 'https://example.org/match/abc', ...over,
   };
 }
@@ -111,7 +111,7 @@ describe('runPull', () => {
       id: '500',
       values: {
         [D.matchStatus]: { label: 'Waiting for donor' },
-        [D.dtdStatusRaw]: ':waiting-for-donor-action',
+        [D.dtdStatusRaw]: 'Waiting for Donor',
         [D.matchCompany]: 'Example Corp',
       },
     }]);
@@ -121,7 +121,7 @@ describe('runPull', () => {
   });
 
   it('prefers matching_gift_status over status for Match Status', async () => {
-    const h = harness([dtd({ matching_gift_status: ':waiting-for-verification' })]);
+    const h = harness([dtd({ matching_gift_status: 'Match Initiated' })]);
     h.items.set('500', item());
     await runPull(h.deps, NOW);
     expect(h.donationWrites[0]!.values[D.matchStatus]).toEqual({ label: 'Submitted' });
@@ -160,7 +160,7 @@ describe('runPull', () => {
     const h = harness([dtd()]);
     h.items.set('500', item());
     await runPull(h.deps, NOW);
-    h.state.donations = [dtd({ status: ':ineligible' })];
+    h.state.donations = [dtd({ status: 'Closed (Program Eligibility)' })];
     const second = await runPull(h.deps, new Date('2026-11-03T13:00:00Z'));
     expect(second.written).toBe(1);
     expect(h.donationWrites[1]!.values[D.matchStatus]).toEqual({ label: 'Not eligible' });
@@ -191,14 +191,14 @@ describe('runPull', () => {
     h.state.failDonationWrite = true;
     await runPull(h.deps, NOW);
     expect(await getWatermark(env.DB)).toBe(NOW.toISOString());
-    expect(await getRecord(env.DB, 'fr-1')).toMatchObject({ mondayItemId: '500', unmatched: true, status: ':waiting-for-donor-action' });
+    expect(await getRecord(env.DB, 'fr-1')).toMatchObject({ mondayItemId: '500', unmatched: true, status: 'Waiting for Donor' });
     expect(await getRecord(env.DB, 'fr-2')).toMatchObject({ mondayItemId: '501', unmatched: true });
     // The next run (Monday back up, DTD reporting nothing new) retries both from D1.
     h.state.failDonationWrite = false;
     h.state.donations = [];
     await runPull(h.deps, new Date('2026-11-03T13:00:00Z'));
     expect(h.donationWrites.map((w) => w.id).sort()).toEqual(['500', '501']);
-    expect(h.donationWrites[0]!.values[D.dtdStatusRaw]).toBe(':waiting-for-donor-action');
+    expect(h.donationWrites[0]!.values[D.dtdStatusRaw]).toBe('Waiting for Donor');
     expect(await getRecord(env.DB, 'fr-1')).toMatchObject({ unmatched: false });
     expect(await getRecord(env.DB, 'fr-2')).toMatchObject({ unmatched: false });
   });
@@ -352,7 +352,7 @@ describe('runPull', () => {
     });
     const h = harness([dtd()]);
     await runPull(h.deps, NOW);
-    expect(await getRecord(env.DB, 'fr-1')).toMatchObject({ mondayItemId: '500', unmatched: true, status: ':waiting-for-donor-action' });
+    expect(await getRecord(env.DB, 'fr-1')).toMatchObject({ mondayItemId: '500', unmatched: true, status: 'Waiting for Donor' });
   });
 
   it('writes the stored status once a carried-forward record resolves on retry', async () => {
@@ -368,7 +368,7 @@ describe('runPull', () => {
     h.items.set('500', item());
     await runPull(h.deps, new Date('2026-11-03T13:00:00Z'));
     expect(h.donationWrites).toHaveLength(1);
-    expect(h.donationWrites[0]!.values[D.dtdStatusRaw]).toBe(':waiting-for-donor-action');
+    expect(h.donationWrites[0]!.values[D.dtdStatusRaw]).toBe('Waiting for Donor');
     expect(await getRecord(env.DB, 'fr-1')).toMatchObject({ unmatched: false });
   });
 
@@ -516,7 +516,7 @@ describe('runPull', () => {
       expect(before).toMatchObject({ mondayItemId: '500', unmatched: false });
       h.donationWrites.length = 0;
       h.personWrites.length = 0;
-      h.state.donations = [dtd({ donor_email: 'attacker@evil.example', status: ':ineligible', company_name: 'Evil Co' })];
+      h.state.donations = [dtd({ donor_email: 'attacker@evil.example', status: 'Closed (Program Eligibility)', company_name: 'Evil Co' })];
       await runPull(h.deps, new Date('2026-11-03T13:00:00Z'));
       noWrites(h);
       expect(await getRecord(env.DB, 'fr-1')).toEqual(before);
@@ -533,7 +533,7 @@ describe('runPull', () => {
         expect(before).toMatchObject({ mondayItemId: '500', unmatched: false });
         h.donationWrites.length = 0;
         h.personWrites.length = 0;
-        h.state.donations = [dtd({ status: ':ineligible', company_name: 'Other Co' })];
+        h.state.donations = [dtd({ status: 'Closed (Program Eligibility)', company_name: 'Other Co' })];
         return { h, before };
       }
       const LATER = new Date('2026-11-03T13:00:00Z');
@@ -568,7 +568,7 @@ describe('runPull', () => {
         const { h } = await verified();
         await runPull(h.deps, LATER);
         expect(h.donationWrites).toHaveLength(1);
-        expect(await getRecord(env.DB, 'fr-1')).toMatchObject({ mondayItemId: '500', unmatched: false, status: ':ineligible', companyName: 'Other Co' });
+        expect(await getRecord(env.DB, 'fr-1')).toMatchObject({ mondayItemId: '500', unmatched: false, status: 'Closed (Program Eligibility)', companyName: 'Other Co' });
       });
     });
 

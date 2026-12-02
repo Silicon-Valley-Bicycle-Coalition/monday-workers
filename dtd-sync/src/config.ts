@@ -49,7 +49,12 @@ export interface DtdSyncConfig {
     backfillFromISO: string | null; allowEmails: string[] | '*' | null;
   };
   pairing: { windowMonths: number; amountTolerance: number };
-  statusLabels: Record<string, string>; // DTD keyword (e.g. ":waiting-for-donor-action") → Match Status label
+  /** DTD Donations export header name for each logical field (src/manual/exportCsv.ts). */
+  exportColumns: {
+    identifier: string; source: string; date: string; email: string; amount: string; company: string;
+    stage: string; status: string; employerIdentification: string; matchedAmount: string;
+  };
+  statusLabels: Record<string, string>; // DTD Matching Gift Stage (e.g. "Waiting for Donor") → Match Status label
   outreach: OutreachConfig | null;
 }
 
@@ -202,6 +207,7 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
   const push = object(root.push, 'push');
   const pairing = object(root.pairing, 'pairing');
   const labels = object(root.statusLabels, 'statusLabels');
+  const exportColumns = object(root.exportColumns, 'exportColumns');
 
   for (const [keyword, label] of Object.entries(labels)) {
     if (typeof label !== 'string' || label === '') throw new Error(`config: statusLabels["${keyword}"] must be a non-empty string`);
@@ -247,6 +253,18 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
     pairing: {
       windowMonths: positiveNumber(pairing, 'windowMonths', 'pairing'),
       amountTolerance: positiveNumber(pairing, 'amountTolerance', 'pairing'),
+    },
+    exportColumns: {
+      identifier: string(exportColumns, 'identifier', 'exportColumns'),
+      source: string(exportColumns, 'source', 'exportColumns'),
+      date: string(exportColumns, 'date', 'exportColumns'),
+      email: string(exportColumns, 'email', 'exportColumns'),
+      amount: string(exportColumns, 'amount', 'exportColumns'),
+      company: string(exportColumns, 'company', 'exportColumns'),
+      stage: string(exportColumns, 'stage', 'exportColumns'),
+      status: string(exportColumns, 'status', 'exportColumns'),
+      employerIdentification: string(exportColumns, 'employerIdentification', 'exportColumns'),
+      matchedAmount: string(exportColumns, 'matchedAmount', 'exportColumns'),
     },
     statusLabels: labels as Record<string, string>,
     outreach: outreach(root.outreach),
