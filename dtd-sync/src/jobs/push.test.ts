@@ -20,7 +20,7 @@ function item(over: Partial<DonationItem> = {}): DonationItem {
   };
 }
 function person(over: Partial<PersonItem> = {}): PersonItem {
-  return { id: '900', email: 'staff@example.org', householdEmail: null, firstName: 'Sam', lastName: 'Okafor', phone: null, dtdCompanyId: null, ...over };
+  return { id: '900', email: 'staff@example.org', householdEmail: null, firstName: 'Sam', lastName: 'Okafor', phone: null, ...over };
 }
 
 interface Harness {

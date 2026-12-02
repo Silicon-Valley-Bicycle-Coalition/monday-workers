@@ -25,7 +25,7 @@ function item(over: Partial<DonationItem> = {}): DonationItem {
 }
 function person(over: Partial<PromptDonor> = {}): PromptDonor {
   return {
-    id: '900', email: 'pat@example.org', householdEmail: null, firstName: 'Pat', lastName: 'Okafor', phone: null, dtdCompanyId: null,
+    id: '900', email: 'pat@example.org', householdEmail: null, firstName: 'Pat', lastName: 'Okafor', phone: null,
     employerName: 'Google', doNotSolicit: false, greetingName: 'Pat', ...over,
   };
 }

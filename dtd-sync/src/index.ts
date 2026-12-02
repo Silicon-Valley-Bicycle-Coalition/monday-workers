@@ -1,28 +1,24 @@
 // dtd-sync entrypoint: a cron-only Worker, gated by the fleet write switch (src/flags.ts).
 //
-//   15 * * * *  pull (DTD -> Monday), push (Monday -> DTD), pairing (Matching Donation <-> gift).
-//               With config.outreach in email mode: pairing, then prompt (the post-gift email),
-//               and neither pull nor push. Off (outreach null) in both environments as shipped.
+//   15 * * * *  pairing (Matching Donation <-> gift). With config.outreach in email mode: pairing,
+//               then prompt (the post-gift email). DTD records arrive as an uploaded export file,
+//               applied by applyRecords (jobs/applyRecords.ts); no cron calls the DTD API.
 //   0 10 * * *  summary (Matching Gift Program board)
 //
 // Write mode `on` runs live, `off` is a dry run (reads everything, logs each write it would make),
 // `hold`/unknown skips the run. Each job has its own try/catch: one failing job is logged by name
-// and the run goes on, except that push runs only after a pull that completed this run (push skips
-// items DTD already knows about, which it learns from pull's records), and pairing always runs.
+// and the run goes on.
 import { configFor, type DtdSyncConfig } from './config';
 import { environmentOf } from './environment';
 import { DEFAULT_PII_KEYS, readLogLevel, readWriteMode, runDisposition, type SkipContext } from './flags';
-import { DtdClient } from './dtd/client';
 import { HttpDtdMondayClient, type DtdMondayClient } from './monday/client';
 import { redactText } from './logSafe';
 import { tokenProviderFor, type MondayTokenSource } from './monday/graphql';
-import { runPull, type PullDeps } from './jobs/pull';
-import { runPush, type PushDeps } from './jobs/push';
 import { runPairing, type PairingDeps } from './jobs/pairing';
 import { runPrompt, type PromptDeps } from './jobs/prompt';
 import { runSummary, type SummaryDeps } from './jobs/summary';
 import { sandboxEmailBinding } from './email/sandboxBinding';
-import { dryRunDb, dryRunDtd, dryRunEmail, dryRunMonday, type DryRunnableDtd } from './writeSwitch';
+import { dryRunDb, dryRunEmail, dryRunMonday } from './writeSwitch';
 
 const WORKER = 'dtd-sync';
 const MONDAY_API_URL = 'https://api.monday.com/v2';
@@ -31,12 +27,10 @@ export const HOURLY_CRON = '15 * * * *';
 export const NIGHTLY_CRON = '0 10 * * *';
 
 // The generated Env types MONDAY_AUTH as a bare Service; at runtime it is the broker's SyncToken
-// entrypoint. DTD_PRIVATE_KEY is a secret, so wrangler types doesn't know it.
-type DtdEnv = Omit<Env, 'MONDAY_AUTH'> & { MONDAY_AUTH?: MondayTokenSource; MONDAY_API_TOKEN?: string; DTD_PRIVATE_KEY?: string };
+// entrypoint.
+type DtdEnv = Omit<Env, 'MONDAY_AUTH'> & { MONDAY_AUTH?: MondayTokenSource; MONDAY_API_TOKEN?: string };
 
 export interface Clients {
-  /** Null when DTD_PRIVATE_KEY is not set. */
-  dtd: DryRunnableDtd | null;
   monday: DtdMondayClient;
   db: D1Database;
   /** Null unless config.outreach is in email mode and EMAIL is bound (emailFor). */
@@ -44,14 +38,12 @@ export interface Clients {
 }
 
 export interface Jobs {
-  pull: (deps: PullDeps, now: Date) => Promise<unknown>;
-  push: (deps: PushDeps, now: Date) => Promise<unknown>;
   pairing: (deps: PairingDeps, now: Date) => Promise<unknown>;
   prompt: (deps: PromptDeps, now: Date) => Promise<unknown>;
   summary: (deps: SummaryDeps, now: Date) => Promise<unknown>;
 }
 
-const LIVE_JOBS: Jobs = { pull: runPull, push: runPush, pairing: runPairing, prompt: runPrompt, summary: runSummary };
+const LIVE_JOBS: Jobs = { pairing: runPairing, prompt: runPrompt, summary: runSummary };
 
 // Log the message only (a stack could carry more), scrubbed: Monday errors can echo submitted values.
 function logFailure(job: string, err: unknown): void {
@@ -86,7 +78,6 @@ export async function runCron(
   const dry = mode === 'dry-run';
   const monday = dry ? dryRunMonday(clients.monday, skip) : clients.monday;
   const db = dry ? dryRunDb(clients.db, skip) : clients.db;
-  const dtd = clients.dtd === null ? null : dry ? dryRunDtd(clients.dtd, skip) : clients.dtd;
 
   if (cron === NIGHTLY_CRON) {
     try {
@@ -102,23 +93,6 @@ export async function runCron(
     return;
   }
 
-  let pulled = false;
-  if (dtd === null) console.log('dtd-sync: DTD_PRIVATE_KEY is not set');
-  if (dtd !== null) {
-    try {
-      await jobs.pull({ dtd, monday, db, config }, now);
-      pulled = true;
-    } catch (err) {
-      logFailure('pull', err);
-    }
-  }
-  if (dtd !== null && pulled) {
-    try {
-      await jobs.push({ dtd, monday, db, config }, now);
-    } catch (err) {
-      logFailure('push', err);
-    }
-  }
   try {
     await jobs.pairing({ monday, db, config }, now);
   } catch (err) {
@@ -166,9 +140,7 @@ export default {
 
     const config = configFor(env);
     const bindings = env as unknown as DtdEnv;
-    const key = bindings.DTD_PRIVATE_KEY;
     const clients: Clients = {
-      dtd: key ? new DtdClient(config.dtd.apiBase, key, config.dtd.publicKey) : null,
       monday: new HttpDtdMondayClient(MONDAY_API_URL, tokenProviderFor(bindings), config),
       db: env.DB,
       email: emailFor(env as unknown as Parameters<typeof emailFor>[0], config),

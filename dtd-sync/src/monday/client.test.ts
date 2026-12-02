@@ -231,14 +231,14 @@ describe('deleted items', () => {
 describe('HttpDtdMondayClient people and organizations', () => {
   const person = (id: string, name: string, email: string, household: string) => ({
     id, name, board: { id: String(config.boards.people) }, column_values: [
-      cv(P.email, email), cv(P.householdEmail, household), cv(P.phone, '+15551230000'), cv(P.dtdCompanyId, 'co_1'),
+      cv(P.email, email), cv(P.householdEmail, household), cv(P.phone, '+15551230000'),
     ],
   });
 
   it('getPeople splits the name and prefers the personal email', async () => {
     const { client, calls } = mondayFetch([{ items: [person('1', 'Pat Example', 'pat@example.org', 'home@example.org')] }]);
     const [p] = await client.getPeople(['1']);
-    expect(p).toEqual({ id: '1', email: 'pat@example.org', householdEmail: 'home@example.org', firstName: 'Pat', lastName: 'Example', phone: '+15551230000', dtdCompanyId: 'co_1' });
+    expect(p).toEqual({ id: '1', email: 'pat@example.org', householdEmail: 'home@example.org', firstName: 'Pat', lastName: 'Example', phone: '+15551230000' });
     expect(calls[0]!.variables.ids).toEqual(['1']);
   });
 
@@ -338,7 +338,7 @@ describe('getPromptDonors', () => {
   it('getPeople asks for neither column even when the email is on', async () => {
     const { client, calls } = mondayFetch([{ items: [] }], withOutreach);
     await client.getPeople(['1']);
-    expect(calls[0]!.variables.columnIds).toEqual([P.email, P.householdEmail, P.firstName, P.lastName, P.phone, P.dtdCompanyId]);
+    expect(calls[0]!.variables.columnIds).toEqual([P.email, P.householdEmail, P.firstName, P.lastName, P.phone]);
   });
 });
 
@@ -373,7 +373,7 @@ describe('HttpDtdMondayClient writes', () => {
 
   it('updatePerson writes to the people board', async () => {
     const { client, calls } = mondayFetch([{ change_multiple_column_values: { id: '1' } }]);
-    await client.updatePerson('1', { [P.dtdCompanyId]: 'co_1' });
+    await client.updatePerson('1', { [P.dtdCompany]: 'Example Corp' });
     expect(calls[0]!.variables.boardId).toBe(config.boards.people);
   });
 

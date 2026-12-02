@@ -21,7 +21,7 @@ function gift(id: string, over: Partial<DonationItem> = {}): DonationItem {
   };
 }
 function person(id: string, over: Partial<PersonItem> = {}): PersonItem {
-  return { id, email: `${id}@example.org`, householdEmail: null, firstName: 'Pat', lastName: 'Rivera', phone: null, dtdCompanyId: null, ...over };
+  return { id, email: `${id}@example.org`, householdEmail: null, firstName: 'Pat', lastName: 'Rivera', phone: null, ...over };
 }
 
 // listDonationsDatedSince honors the floor it is asked for; getDonations serves the ledger's ids.
