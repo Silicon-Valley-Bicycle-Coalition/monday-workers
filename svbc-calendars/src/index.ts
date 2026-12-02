@@ -40,6 +40,14 @@ function parsePageSize(raw: string | null): number {
   return Math.min(Math.max(parsed, 1), MAX_PAGE_SIZE);
 }
 
+/** Cuts a cached /events response (MAX_PAGE_SIZE events) to the request's page size, keeping its headers. */
+async function firstEvents(response: Response, pageSize: number): Promise<Response> {
+  if (!response.ok || pageSize >= MAX_PAGE_SIZE) return response;
+  const body = await response.json<{ events: unknown[] }>();
+  const events = body.events.slice(0, pageSize);
+  return new Response(JSON.stringify({ events, total: events.length }), { status: response.status, headers: response.headers });
+}
+
 /**
  * Every route is public, unauthenticated, read-only data, so CORS is a plain `*`. An origin
  * allowlist bought nothing here: it fell back to `*` for any other origin anyway, and reflecting
@@ -194,8 +202,14 @@ export default {
       if (url.pathname === '/' || url.pathname === '/events') {
         const pageSize = parsePageSize(url.searchParams.get('page_size'));
         const cacheTTL = parseInt(env.CACHE_TTL || '900', 10);
-        const cacheKey = new Request(`${url.origin}/events?page_size=${pageSize}&organizer=${organizerId || 'all'}&v=${version}`, { method: 'GET' });
-        const response = await withCache(cacheKey, cacheTTL, ctx, () => limitedOr(() => fetchEventsResponse(env, organizerId, pageSize, cacheTTL)));
+        // One cache entry per organizer, holding the largest page; each request is cut to its own
+        // page_size after the cache (2026-11-30 audit). With page_size in the key, 50 values meant
+        // 50 entries and 50 rounds of Eventbrite calls for the same events.
+        const cacheKey = new Request(`${url.origin}/events?organizer=${organizerId || 'all'}&v=${version}`, { method: 'GET' });
+        const response = await firstEvents(
+          await withCache(cacheKey, cacheTTL, ctx, () => limitedOr(() => fetchEventsResponse(env, organizerId, MAX_PAGE_SIZE, cacheTTL))),
+          pageSize,
+        );
         if (response.headers.get('X-Cache') === 'HIT') {
           recordMetric(env, { route: 'events', sourceId: organizerId || 'all', outcome: 'cache-hit' });
         }
