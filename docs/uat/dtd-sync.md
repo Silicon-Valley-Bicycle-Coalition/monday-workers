@@ -26,7 +26,11 @@ click **Send Emails** unless every address in the import is one of yours.
    email, and add a test gift for them: Gift Type **Donation**, Status **Received**, Amount, today's
    date, no Funraise ID. Add a second gift of Gift Type **Sponsorship** for the same donor.
 2. The sandbox has no weekly schedule. Ask the development team to run the weekly step once (they
-   set the cron by hand and restore it), or to tell you when the item has appeared.
+   set the cron by hand and restore it), or to tell you when the item has appeared. For them: the
+   cron must be set to exactly `0 15 * * 1` (`runCron` dispatches on exact strings, so any other
+   expression does nothing), and it only fires on a Monday at 15:00 UTC. Before that, `push.allowEmails`
+   in `config/sandbox.json` must list the test donors' addresses; with the default `null` the item
+   says **Nothing to send**.
 
 ## Try it
 

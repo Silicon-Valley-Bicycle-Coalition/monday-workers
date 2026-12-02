@@ -122,7 +122,27 @@ describe('runWeekly', () => {
     const failing = fakeBoard({ failUpload: true });
     await expect(runWeekly({ board: failing, monday: happy(), db: env.DB, config: config(), dryRun: false }, NOW)).rejects.toThrow('upload failed');
     expect(await getExport(env.DB, '1')).toBeNull();
-    expect(failing.statuses).toEqual([]);
+    expect(failing.statuses).toEqual(['Needs review']);
+  });
+
+  it('if the upload fails after the item exists, sets Needs review, tells staff, and rethrows', async () => {
+    const board = fakeBoard({ failUpload: true });
+    await expect(runWeekly({ board, monday: happy(), db: env.DB, config: config(), dryRun: false }, NOW)).rejects.toThrow('upload failed');
+    expect(board.calls).toContain('create:DTD sync 2026-12-07:7');
+    expect(board.statuses).toEqual(['Needs review']);
+    expect(board.updates).toEqual(["The file could not be attached; next Monday's file will include these gifts."]);
+    expect(await getExport(env.DB, '1')).toBeNull();
+  });
+
+  it('records exports straight after the upload, before Ready to upload is set', async () => {
+    const board = fakeBoard();
+    board.setStatus = async (_id, label) => {
+      board.calls.push(`status:${label}`);
+      board.statuses.push(label);
+      if (label === 'Ready to upload') expect(await getExport(env.DB, '1')).not.toBeNull();
+    };
+    await runWeekly({ board, monday: happy(), db: env.DB, config: config(), dryRun: false }, NOW);
+    expect(board.statuses).toEqual(['Ready to upload']);
   });
 
   it('off: creates the item and file but records no exports', async () => {
@@ -155,7 +175,7 @@ describe('runWeekly', () => {
     const broken = { prepare: (sql: string) => env.DB.prepare(sql), batch: async () => { throw new Error('d1 down'); } } as unknown as D1Database;
     await expect(runWeekly({ board, monday: happy(), db: broken, config: config(), dryRun: false }, NOW)).rejects.toThrow();
     expect(board.uploads).toHaveLength(1);
-    expect(board.statuses).toEqual(['Ready to upload', 'Needs review']);
+    expect(board.statuses).toEqual(['Needs review']);
     expect(board.updates.join('\n')).toContain('recording its gifts failed');
     expect(board.updates.join('\n')).not.toMatch(/@/);
   });

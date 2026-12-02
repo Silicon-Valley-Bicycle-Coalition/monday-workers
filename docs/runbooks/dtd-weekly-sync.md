@@ -102,6 +102,10 @@ To try again, drop a new file on the same column. Don't delete the item.
 Wait two minutes and refresh the board. If **Status** is still **Ready to upload** after five, tell
 the development team which item and when you dropped the file: it may not have reached the system.
 
+If the item is there but **Status** says **Needs review**, has no file in **To DTD** and the note says
+"The file could not be attached", nothing was sent and nothing is lost: next Monday's file will
+include these gifts. Tell the development team if you want them sooner.
+
 If **no item appeared on a Monday**, tell the development team. Once the system is fully set up, it
 also posts a Slack alert when a week goes more than eight days without reaching **Done**.
 

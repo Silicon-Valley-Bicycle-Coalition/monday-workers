@@ -6,6 +6,7 @@ import {
 } from './prompts';
 import { seedLegacyPush } from '../../test/legacyPushes';
 import { upsertRecord } from './records';
+import { confirmExport, recordExports } from './pushes';
 
 const db = env.DB;
 const T0 = '2026-11-03T12:00:00.000Z';
@@ -130,14 +131,19 @@ describe('batched lookups', () => {
     await claim({ itemId: '5', donorItemId: '6', nowISO: '2026-01-01T00:00:00.000Z', cooldownSinceISO: '2025-10-01T00:00:00.000Z' });
     expect(await promptedDonors(db, many, '2026-08-05T12:00:00.000Z')).toEqual([{ donorItemId: '3', itemId: '1' }]);
   });
-  it('itemsKnownToDtd: a DTD record or a sent push, not a failed one', async () => {
+  it('itemsKnownToDtd: a DTD record or a confirmed export, not an unconfirmed or failed one', async () => {
     await upsertRecord(db, {
       donationIdentifier: 'monday-2', mondayItemId: '2', source: null, status: null, matchingGiftStatus: null, employerStatus: null, companyId: null,
       companyName: null, matchedAmount: null, donationDatetime: null, updatedSeenAt: T0, unmatched: false, donorEmailHash: null, donationAmount: null,
     });
+    // A legacy API push, as migration 0005 backfilled it (confirmed_at = sent_at).
     await seedLegacyPush(db, '200', 'sent', T0);
+    await db.prepare("UPDATE pushes SET confirmed_at = sent_at WHERE monday_item_id = '200'").run();
     await seedLegacyPush(db, '7', 'failed');
-    expect([...(await itemsKnownToDtd(db, many))].sort()).toEqual(['2', '200']);
+    // A file export DTD's own export confirmed, and one it has not.
+    await recordExports(db, [{ mondayItemId: '300', giftDate: '2026-10-01' }, { mondayItemId: '301', giftDate: '2026-10-01' }], T0);
+    await confirmExport(db, '300', T1);
+    expect([...(await itemsKnownToDtd(db, [...many, '300', '301']))].sort()).toEqual(['2', '200', '300']);
   });
 });
 

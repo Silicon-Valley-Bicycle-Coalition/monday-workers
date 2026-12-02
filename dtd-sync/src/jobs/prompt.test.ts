@@ -359,6 +359,7 @@ describe('runPrompt', () => {
       companyName: null, matchedAmount: null, donationDatetime: null, updatedSeenAt: NOW.toISOString(), unmatched: false, donorEmailHash: null, donationAmount: null,
     });
     await seedLegacyPush(env.DB, '3', 'sent', NOW.toISOString());
+    await env.DB.prepare("UPDATE pushes SET confirmed_at = sent_at WHERE monday_item_id = '3'").run(); // migration 0005's backfill
     expect(await runPrompt(h.deps, NOW)).toMatchObject({ sent: 0 });
     expect(h.mail).toHaveLength(0);
   });

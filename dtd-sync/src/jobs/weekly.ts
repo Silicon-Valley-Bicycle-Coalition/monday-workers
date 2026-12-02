@@ -56,10 +56,17 @@ export async function runWeekly(deps: WeeklyDeps, now: Date): Promise<{ itemId: 
     await board.setStatus(itemId, STATUS.nothing);
     if (skipNote !== '') await board.postUpdate(itemId, `No gifts to send this week. ${skipNote}.`);
   } else {
-    await board.uploadFile(itemId, config.dtdSyncBoard.toDtd, `dtd-import-${date}.csv`, toDtdImportCsv(rows, config.dtd.campaign));
-    await board.setStatus(itemId, STATUS.ready);
-    // Only a delivered file counts as an export. If recording fails the file is still good, so tell
-    // staff to check before rethrowing: a rerun sees the file and won't record.
+    try {
+      await board.uploadFile(itemId, config.dtdSyncBoard.toDtd, `dtd-import-${date}.csv`, toDtdImportCsv(rows, config.dtd.campaign));
+    } catch (err) {
+      // The item exists with no file. Nothing was recorded, so next Monday's selection still has these gifts.
+      await board.setStatus(itemId, STATUS.review).catch(() => undefined);
+      await board.postUpdate(itemId, "The file could not be attached; next Monday's file will include these gifts.").catch(() => undefined);
+      throw err;
+    }
+    // Only a delivered file counts as an export, and it is recorded at once: a failure between the
+    // upload and here would leave a file a rerun skips (it sees the file) with nothing recorded. If
+    // recording fails the file is still good, so tell staff to check before rethrowing.
     try {
       await recordExports(db, rows.map((r) => ({ mondayItemId: r.itemId, giftDate: r.giftDate })), now.toISOString());
     } catch (err) {
@@ -67,6 +74,7 @@ export async function runWeekly(deps: WeeklyDeps, now: Date): Promise<{ itemId: 
       await board.postUpdate(itemId, 'The file was attached, but recording its gifts failed. Check the dtd-sync logs.').catch(() => undefined);
       throw err;
     }
+    await board.setStatus(itemId, STATUS.ready);
     await board.postUpdate(itemId, `${rows.length} gift${rows.length === 1 ? '' : 's'} in this file.${skipNote === '' ? '' : ` ${skipNote}.`}`);
   }
   console.log(`dtd-sync: weekly ${rows.length} gifts, ${skipped.size === 0 ? 'none' : [...skipped.values()].reduce((a, b) => a + b, 0)} left out`);
