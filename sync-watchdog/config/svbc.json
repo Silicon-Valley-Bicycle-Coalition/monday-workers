@@ -68,17 +68,13 @@
       "map.sandbox.bikesiliconvalley.org": "svbc-member-map-sandbox",
       "member.bikesiliconvalley.org": "svbc-member-portal",
       "member.sandbox.bikesiliconvalley.org": "svbc-member-portal-sandbox",
+      "nearby.bikesiliconvalley.org": "svbc-nearby-search",
       "nearby.sandbox.bikesiliconvalley.org": "svbc-nearby-search-sandbox",
       "status.bikesiliconvalley.org": "svbc-status-page",
       "status.sandbox.bikesiliconvalley.org": "svbc-status-page-sandbox"
     },
     "routes": {},
-    "pending": {
-      "nearby.bikesiliconvalley.org": {
-        "script": "svbc-nearby-search",
-        "reason": "first production deploy (PR 277); move to customDomains once it is live"
-      }
-    }
+    "pending": {}
   },
   "donationForm": { "name": "enter-a-gift" }
 }
