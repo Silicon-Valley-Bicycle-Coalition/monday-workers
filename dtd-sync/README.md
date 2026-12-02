@@ -125,6 +125,43 @@ A paired gift's Match Status is `Matched`, and the pull stops overwriting Match 
 run re-checks this for each linked Matching Donation in the window, Staff links included, and sets
 `Matched` where it is missing (a hand link, or a write that failed after its link was made).
 
+## DTD file formats
+
+Recorded 2026-12-01 from SVBC's DTD account (Standard plan) for the weekly manual sync
+(`docs/superpowers/specs/2026-12-01-dtd-manual-sync-design.md`). A test record imported with
+Identifier `monday-test-2026-12-01` came back in the Donations export with the same Identifier and
+Source `CSV Import`; it was then removed with Import History → Undo.
+
+**Import** (Data Import/Export → Data Import, "Add New Records"). Header row of DTD's sample file,
+in this order; DTD auto-maps these names:
+
+```
+Campaign,Identifier,Donation Amount,Email,Phone,First Name,Last Name,Company,Timestamp
+```
+
+Only Campaign and Identifier are required. Set the wizard's time zone to **Pacific Time**
+(timestamps without a zone default to Eastern). **Importing sends no email by itself:** each import
+row in Import History has a **Send Emails** button for its "Identification in Progress" stream,
+which staff click after the import.
+
+**Export** (Donations → date range → CSV Download; the visible columns don't limit it):
+
+```
+Timestamp,First Name,Last Name,Donation Amount,Email,Phone,Campaign,Company,Entered Company,Status,Identifier,Insights,Emails,Forms URL,Matching Gift Eligible,Volunteer Grant Eligible,Source,Promise Amount,Matched Amount,Promise Created On,Custom Fields,Matching Gift Stage,Employer Identification,Corporate Giving Platform,salutation
+```
+
+Values seen in the all-time export (537 records, which reach back only to 2026-07-11):
+
+| Column | Values |
+|---|---|
+| Source | `Funraise` (Identifier: 8 digits, the Funraise donation id), `Salesforce` (Identifier: the 18-character Salesforce Id), `CSV Import` (our `monday-<id>`) |
+| Matching Gift Stage | `Employer Identification in Progress`, `Waiting for Donor`, `Match Initiated`, `Closed (Program Eligibility)`, `Closed (No Matching Gift Program)`, `Closed (Declined to Provide)` |
+| Status | `Unknown Employer`, `Waiting for Donor`, `Match Initiated`, `Ineligible` |
+| Employer Identification | `In Progress`, `Complete`, `Declined to Provide` |
+| Matching Gift Eligible | `true`, `false`, blank |
+| Donation Amount | plain number, no `$` or commas (`25`, `12.5`, `112.00`) |
+| Matched Amount | always blank so far |
+
 ## APIs & auth
 
 | System | How | Notes |
