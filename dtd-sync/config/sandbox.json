@@ -84,7 +84,6 @@
     "amount": "Donation Amount",
     "company": "Company",
     "stage": "Matching Gift Stage",
-    "status": "Status",
     "employerIdentification": "Employer Identification",
     "matchedAmount": "Matched Amount"
   },

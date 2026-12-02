@@ -52,7 +52,7 @@ export interface DtdSyncConfig {
   /** DTD Donations export header name for each logical field (src/manual/exportCsv.ts). */
   exportColumns: {
     identifier: string; source: string; date: string; email: string; amount: string; company: string;
-    stage: string; status: string; employerIdentification: string; matchedAmount: string;
+    stage: string; employerIdentification: string; matchedAmount: string;
   };
   statusLabels: Record<string, string>; // DTD Matching Gift Stage (e.g. "Waiting for Donor") → Match Status label
   outreach: OutreachConfig | null;
@@ -262,7 +262,6 @@ export function validateConfig(raw: unknown): DtdSyncConfig {
       amount: string(exportColumns, 'amount', 'exportColumns'),
       company: string(exportColumns, 'company', 'exportColumns'),
       stage: string(exportColumns, 'stage', 'exportColumns'),
-      status: string(exportColumns, 'status', 'exportColumns'),
       employerIdentification: string(exportColumns, 'employerIdentification', 'exportColumns'),
       matchedAmount: string(exportColumns, 'matchedAmount', 'exportColumns'),
     },

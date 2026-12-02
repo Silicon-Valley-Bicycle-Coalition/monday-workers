@@ -1,39 +1,32 @@
-export function parseCsvLine(line: string): string[] {
-  const fields: string[] = [];
+// dtd-sync's own CSV reader (it began as a copy of benevity-import/src/parse/csv.ts and has diverged:
+// DTD's export carries free-text cells such as Insights and Custom Fields, so a quoted field here may
+// contain CR or LF). RFC 4180: `""` inside quotes is a quote; rows end at CRLF, LF or CR outside
+// quotes; wholly blank lines are dropped.
+export function parseCsvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
   let field = '';
   let inQuotes = false;
+  const endRow = (): void => {
+    row.push(field);
+    field = '';
+    if (!(row.length === 1 && row[0] === '')) rows.push(row);
+    row = [];
+  };
 
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
     if (inQuotes) {
       if (char === '"') {
-        if (line[i + 1] === '"') {
-          field += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        field += char;
-      }
-    } else if (char === '"') {
-      inQuotes = true;
-    } else if (char === ',') {
-      fields.push(field);
-      field = '';
-    } else {
-      field += char;
-    }
+        if (text[i + 1] === '"') { field += '"'; i++; } else inQuotes = false;
+      } else field += char;
+    } else if (char === '"') inQuotes = true;
+    else if (char === ',') { row.push(field); field = ''; }
+    else if (char === '\r' || char === '\n') {
+      if (char === '\r' && text[i + 1] === '\n') i++;
+      endRow();
+    } else field += char;
   }
-  fields.push(field);
-  return fields;
-}
-
-// Line-oriented: does not handle a quoted field containing an embedded newline. See the
-// module-level note in this task's plan entry for why that's an accepted scope limit.
-export function parseCsvRows(text: string): string[][] {
-  return text
-    .split(/\r\n|\n/)
-    .filter((line) => line.length > 0)
-    .map(parseCsvLine);
+  if (field !== '' || row.length > 0) endRow();
+  return rows;
 }

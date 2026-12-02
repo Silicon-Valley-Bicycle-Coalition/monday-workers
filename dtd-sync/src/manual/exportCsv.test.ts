@@ -24,7 +24,7 @@ describe('parseDtdExport', () => {
     expect(records).toEqual([{
       donation_identifier: '12345678', source: null, donation_datetime: '2026-11-28', donor_email: 'pat@example.org',
       donation_amount: 25, company_name: 'Acme Co', doublethedonation_company_id: null, status: 'Waiting for Donor',
-      matching_gift_status: 'Waiting for Donor', employer_identification_status: 'Complete', matched_amount: 10.5, plugin_link: null,
+      matching_gift_status: null, employer_identification_status: 'Complete', matched_amount: 10.5, plugin_link: null,
     }]);
   });
 
@@ -78,6 +78,29 @@ describe('parseDtdExport', () => {
   });
 
   it('an empty file reports every required header missing', () => {
-    expect(parseDtdExport('', columns)).toEqual({ records: [], missingHeaders: ['Identifier', 'Source', 'Email', 'Matching Gift Stage'] });
+    expect(parseDtdExport('', columns)).toEqual({ records: [], malformedRows: 0, missingHeaders: ['Identifier', 'Source', 'Email', 'Matching Gift Stage'] });
+  });
+
+  it('a quoted Insights cell with a newline parses as one row with the right Source and Stage', () => {
+    const insights = '"line one\r\nline ""two"""';
+    const text = `${HEADER}\r\n${row({ Insights: insights, Source: 'Salesforce' })}\r\n${row({ Identifier: '9' })}\r\n`;
+    const out = parseDtdExport(text, columns);
+    expect(out.malformedRows).toBe(0);
+    expect(out.records).toHaveLength(2);
+    expect(out.records[0]).toMatchObject({ donation_identifier: '12345678', source: 'Salesforce', status: 'Waiting for Donor' });
+  });
+
+  it('a short row is counted as malformed, not parsed', () => {
+    const out = parseDtdExport(`${HEADER}\n12345678,Pat\n${row({ Identifier: '9' })}\n`, columns);
+    expect(out.malformedRows).toBe(1);
+    expect(out.records.map((r) => r.donation_identifier)).toEqual(['9']);
+  });
+
+  it('Source Funraise matches case-insensitively and trimmed', () => {
+    expect(parseDtdExport(`${HEADER}\n${row({ Source: ' FUNRAISE ' })}\n`, columns).records[0]!.source).toBeNull();
+  });
+
+  it('never reads the Status column', () => {
+    expect(parseDtdExport(`${HEADER}\n${row({ Status: 'Ineligible' })}\n`, columns).records[0]!.matching_gift_status).toBeNull();
   });
 });

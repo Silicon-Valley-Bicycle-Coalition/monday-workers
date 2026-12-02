@@ -25,7 +25,7 @@ function validRaw(): Record<string, any> {
     pairing: { windowMonths: 18, amountTolerance: 0.01 },
     exportColumns: {
       identifier: 'Identifier', source: 'Source', date: 'Timestamp', email: 'Email', amount: 'Donation Amount', company: 'Company',
-      stage: 'Matching Gift Stage', status: 'Status', employerIdentification: 'Employer Identification', matchedAmount: 'Matched Amount',
+      stage: 'Matching Gift Stage', employerIdentification: 'Employer Identification', matchedAmount: 'Matched Amount',
     },
     statusLabels: { 'Waiting for Donor': 'Waiting for donor' },
   };
