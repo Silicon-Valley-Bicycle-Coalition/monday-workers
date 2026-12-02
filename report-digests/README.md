@@ -156,7 +156,9 @@ Deployed and secrets set 2026-10-26. The five digests of that date rendered corr
 under `wrangler dev --env sandbox`. The deployed Worker built each digest, but Cloudflare
 reported **`permanent delivery failure for: sandbox@bikesiliconvalley.org`** on every send, even
 the smallest. A test email sent to the mailbox with `wrangler email sending send` on 2026-11-24 arrived,
-so the mailbox accepts mail now. A digest from the deployed Worker hasn't been retried (#45).
+so the mailbox accepts mail now. **Retried 2026-12-02:** `POST /digests/run?key=last-week` on the deployed
+sandbox Worker returned `{"sent":true,"count":0,"recipients":1}` with no delivery error, so the deployed
+Worker now sends to the sandbox mailbox (#45).
 
 ## Production (cutover weekend)
 
