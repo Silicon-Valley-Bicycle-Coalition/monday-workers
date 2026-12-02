@@ -8,6 +8,7 @@ import {
 import { stewardshipCopy } from './copy';
 import { addressHash } from './addressHash';
 import { recordUnsubscribe } from '../db/stewardshipUnsubscribes';
+import { recordBounce } from '../db/stewardshipBounces';
 import type { StewardshipPerson, StewardshipWrite } from './plan';
 import type { StewardshipConfig } from '../types';
 import type { BatchSkipContext } from '../writeSwitch';
@@ -120,6 +121,72 @@ beforeEach(async () => {
   await env.DB.prepare('DELETE FROM stewardship_sends').run();
   await env.DB.prepare('DELETE FROM stewardship_state').run();
   await env.DB.prepare('DELETE FROM stewardship_unsubscribes').run();
+  await env.DB.prepare('DELETE FROM stewardship_bounces').run();
+});
+
+describe('runStewardship: bounced addresses', () => {
+  const bounce = async (itemId: string, address: string, kind: 'hard' | 'soft' | 'complaint') => recordBounce(env.DB, {
+    eventId: `ev-${itemId}-${kind}`, itemId, stage: 'renewal3Weeks', cycleKey: '2025-12-22', addressHash: await addressHash('secret', address), kind, reason: null, bouncedAt: '2026-11-01T00:00:00.000Z',
+  });
+
+  it('skips a send to an address that hard-bounced, claiming nothing and still advancing the cursor', async () => {
+    await bounce('1', 'DUE@x.org', 'hard');
+    const email = binding();
+    const logs = captureLogs();
+    try {
+      const summary = await runStewardship(gate('on'), deps(monday(), { email }));
+      expect(summary).toMatchObject({ outcome: 'done', skippedBounced: 1, planned: 2, sent: 1, welcome: 1, renewal: 0, cleared: 1, deferred: 0, cursorAdvanced: true });
+      expect(logs.events().filter((e) => e.event === 'stewardship-skipped-bounced')).toEqual([expect.objectContaining({ itemId: '1', stage: 'renewal3Weeks' })]);
+    } finally { logs.restore(); }
+    expect(sentTo(email)).toEqual(['new@x.org']);
+    expect((await rows()).map((r) => r.item_id)).toEqual(['4']);
+  });
+
+  it('emails the person again once their Personal Email is a different address', async () => {
+    await bounce('1', 'old@x.org', 'hard');
+    const email = binding();
+    expect(await runStewardship(gate('on'), deps(monday(), { email }))).toMatchObject({ skippedBounced: 0, sent: 2 });
+    expect(sentTo(email)).toEqual(['due@x.org', 'new@x.org']);
+  });
+
+  it('skips every item that shares the bounced address', async () => {
+    await bounce('1', 'due@x.org', 'hard');
+    const email = binding();
+    const summary = await runStewardship(gate('on'), deps(monday([...people, { ...base, itemId: '6', email: 'Due@X.org' }]), { email }));
+    expect(summary).toMatchObject({ skippedBounced: 2, sent: 1 });
+    expect(sentTo(email)).toEqual(['new@x.org']);
+  });
+
+  it('keeps skipping a person who reported an email as spam, whatever their address now', async () => {
+    await bounce('1', 'old@x.org', 'complaint');
+    const email = binding();
+    expect(await runStewardship(gate('on'), deps(monday(), { email }))).toMatchObject({ skippedBounced: 1, sent: 1 });
+    expect(sentTo(email)).toEqual(['new@x.org']);
+  });
+
+  it('does not pause for a soft bounce', async () => {
+    await bounce('1', 'due@x.org', 'soft');
+    const email = binding();
+    expect(await runStewardship(gate('on'), deps(monday(), { email }))).toMatchObject({ skippedBounced: 0, sent: 2 });
+  });
+
+  it('still clears the label of a paused person who renewed', async () => {
+    await bounce('3', 'renewed@x.org', 'hard');
+    expect(await runStewardship(gate('on'), deps(monday()))).toMatchObject({ cleared: 1, skippedBounced: 0 });
+  });
+
+  it('sends nothing and holds the cursor when the pauses cannot be read', async () => {
+    await bounce('1', 'due@x.org', 'hard');
+    const email = binding();
+    const logs = captureLogs();
+    try {
+      const summary = await runStewardship(gate('on'), deps(monday(), { email, db: failingDb(/FROM stewardship_bounces/) }));
+      expect(summary).toMatchObject({ sent: 0, cleared: 1, deferred: 2, cursorAdvanced: false });
+      expect(logs.events().some((e) => e.event === 'stewardship-pauses-read-failed')).toBe(true);
+    } finally { logs.restore(); }
+    expect(email.send).not.toHaveBeenCalled();
+    expect(await rows()).toEqual([]);
+  });
 });
 
 describe('runStewardship', () => {
