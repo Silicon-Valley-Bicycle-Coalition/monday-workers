@@ -48,7 +48,7 @@ export interface AffiliationSummary {
   personItemId: string | null;
   personBoardId: string | null;
   // The board the affiliation is really on (items(ids:) reads any board); the consumer refuses one
-  // that isn't config.affiliations.boardId. Optional so fakes can omit it.
+  // that isn't config.affiliations.boardId, or doesn't say.
   boardId?: string;
   // 'deleted' while the item is in Monday's trash, where its Person link reads back empty (seen
   // 2026-11-20), so the consumer has to find the person from D1. Optional so fakes can omit it.
@@ -84,7 +84,8 @@ export interface RegistrationRecord {
   roleLabel: string | null;
   hours: number | null;
   // The board the item is really on, from getRegistration (items(ids:) reads any board); the
-  // consumer refuses one that isn't the board the webhook named. Paged reads leave it unset.
+  // consumer refuses one that isn't the board the webhook named, or doesn't say. Paged reads,
+  // already scoped to a board, leave it unset.
   boardId?: string;
 }
 

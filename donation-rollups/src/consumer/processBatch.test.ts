@@ -1233,7 +1233,7 @@ describe('consumer phase 2 — affiliation rollups', () => {
     (giftsStore.organizationalGivingTotals as ReturnType<typeof vi.fn>).mockResolvedValue({ cents: 50000, count: 1 });
     const mondayClient = fakeMondayClient({
       getDonationsByIds: donationsRead([donation]),
-      getAffiliationSummary: vi.fn().mockResolvedValue({ name: 'Uma @ Beta', personItemId: 'p-1', personBoardId: '2' }),
+      getAffiliationSummary: vi.fn().mockResolvedValue({ name: 'Uma @ Beta', personItemId: 'p-1', personBoardId: '2', boardId: '555' }),
       ...over.monday });
     const affiliationsStore = fakeAffiliationsStore(over.affiliationsStore);
     return { giftsStore, mondayClient, affiliationsStore };
@@ -1270,7 +1270,7 @@ describe('consumer phase 2 — affiliation rollups', () => {
   it('skips Organizational Giving with a warning when the person board has no such column, and skips a deleted affiliation', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { giftsStore, mondayClient, affiliationsStore } = setup({
-      monday: { getAffiliationSummary: vi.fn().mockResolvedValue({ name: 'X @ Y', personItemId: 'p-3', personBoardId: '3' }) } });
+      monday: { getAffiliationSummary: vi.fn().mockResolvedValue({ name: 'X @ Y', personItemId: 'p-3', personBoardId: '3', boardId: '555' }) } });
     await processRecomputeBatch([fakeMessage('dn1')], { pendingStore: fakePendingStore(), linksStore: fakeLinksStore(),
       recomputesStore: fakeRecomputesStore(), volunteerStore: fakeVolunteerStore(), giftsStore, affiliationsStore, mondayClient, config: configWithAffiliations, now: new Date('2026-01-01') });
     expect(mondayClient.changeColumnValues).not.toHaveBeenCalledWith(3, 'p-3', expect.anything());
@@ -1302,7 +1302,7 @@ describe('consumer phase 2 — affiliation rollups', () => {
       getDonationsByIds: donationsRead(donations),
       // aff-a resolves person p-shared to board 2 (fresh); aff-b is deleted on Monday.
       getAffiliationSummary: vi.fn().mockImplementation(async (id: string) =>
-        id === 'aff-a' ? { name: 'A name', personItemId: 'p-shared', personBoardId: '2' } : null),
+        id === 'aff-a' ? { name: 'A name', personItemId: 'p-shared', personBoardId: '2', boardId: '555' } : null),
     });
     const affiliationsStore = fakeAffiliationsStore({
       // aff-b's stale D1 row says p-shared lived on board 3.
@@ -1512,7 +1512,7 @@ describe('registration messages (kind: registration)', () => {
   const volunteerBoard = { boardId: 7, columns: { attendee: 'att', event: 'ev', attendance: 'atd', role: 'role', hours: null },
     eventBoard: { boardId: 8, columns: { start: 'start' } }, volunteerRoleLabels: ['Volunteer'], countedAttendanceLabels: ['Attended'] };
   const cfg: DonationRollupsConfig = { ...membershipEnabled, donationRollups: { ...membershipEnabled.donationRollups, volunteerBoards: [volunteerBoard] } };
-  const reg = (over = {}) => ({ id: 'r1', state: 'active', attendeeItemId: 'p1', eventItemId: 'e1', attendanceLabel: 'Attended', roleLabel: 'Volunteer', hours: null, ...over });
+  const reg = (over = {}) => ({ id: 'r1', state: 'active', attendeeItemId: 'p1', eventItemId: 'e1', attendanceLabel: 'Attended', roleLabel: 'Volunteer', hours: null, boardId: '7', ...over });
   const regMessage = () => ({ body: { kind: 'registration' as const, donationItemId: 'r1', donationBoardId: '7' }, ack: vi.fn(), retry: vi.fn() });
 
   function deps(over: { registration?: unknown; eventStart?: string | null; previousOwner?: { ownerItemId: string; ownerBoardId: string } | null; ownerBoard?: string } = {}) {
@@ -1546,6 +1546,14 @@ describe('registration messages (kind: registration)', () => {
     expect(d.volunteerStore.upsert).not.toHaveBeenCalled();
     expect(d.changeColumnValues).not.toHaveBeenCalled();
     expect(d.pendingStore.updateStatus).toHaveBeenCalledWith('r1', 'failed', expect.objectContaining({ error: expect.stringContaining('board 999') }));
+  });
+
+  it('refuses a registration that does not say its board (fails closed)', async () => {
+    const d = deps({ registration: reg({ boardId: undefined }) });
+    const m = regMessage();
+    await d.run(m);
+    expect(m.ack).toHaveBeenCalled();
+    expect(d.volunteerStore.upsert).not.toHaveBeenCalled();
   });
 
   it('accepts a registration whose board matches', async () => {
@@ -1799,7 +1807,7 @@ describe('affiliation messages (kind: affiliation)', () => {
     const affiliationsStore = fakeAffiliationsStore(over.affiliations);
     const mondayClient = fakeMondayClient({
       changeColumnValues,
-      getAffiliationSummary: vi.fn().mockResolvedValue({ name: 'Uma @ Acme', personItemId: 'p-1', personBoardId: '2' }),
+      getAffiliationSummary: vi.fn().mockResolvedValue({ name: 'Uma @ Acme', personItemId: 'p-1', personBoardId: '2', boardId: '555' }),
       getPersonEmployerState: vi.fn().mockResolvedValue({ employerName: 'Old Co', affiliationItemIds: ['af-1'] }),
       getEmployerAffiliations: vi.fn().mockResolvedValue([current('af-1', 'Acme')]),
       ...over.monday,
@@ -1852,7 +1860,7 @@ describe('affiliation messages (kind: affiliation)', () => {
   });
 
   it('does nothing for an affiliation that was deleted or has no Person linked', async () => {
-    for (const summary of [null, { name: 'x', personItemId: null, personBoardId: null }]) {
+    for (const summary of [null, { name: 'x', personItemId: null, personBoardId: null, boardId: '555' }]) {
       const d = deps({ monday: { getAffiliationSummary: vi.fn().mockResolvedValue(summary) } });
       await d.run();
       expect(d.changeColumnValues).not.toHaveBeenCalled();
@@ -1868,7 +1876,7 @@ describe('affiliation messages (kind: affiliation)', () => {
   });
 
   describe('a deleted affiliation (its Person link reads back empty)', () => {
-    const deleted = { name: 'Uma @ Acme', personItemId: null, personBoardId: null, state: 'deleted' as const };
+    const deleted = { name: 'Uma @ Acme', personItemId: null, personBoardId: null, state: 'deleted' as const, boardId: '555' };
     const known = { get: vi.fn().mockResolvedValue({ affiliationItemId: 'af-1', personItemId: 'p-1', personBoardId: '2', name: 'Uma @ Acme' }) };
     const gone = (extra: Partial<DonationRollupsMondayClient> = {}) => ({
       getAffiliationSummary: vi.fn().mockResolvedValue(deleted),
@@ -1928,7 +1936,7 @@ describe('affiliation messages (kind: affiliation)', () => {
   });
 
   it('does nothing for a person on a board with no Employer Name configured', async () => {
-    const d = deps({ monday: { getAffiliationSummary: vi.fn().mockResolvedValue({ name: 'x', personItemId: 'p-1', personBoardId: '99' }) } });
+    const d = deps({ monday: { getAffiliationSummary: vi.fn().mockResolvedValue({ name: 'x', personItemId: 'p-1', personBoardId: '99', boardId: '555' }) } });
     await d.run();
     expect(d.mondayClient.getPersonEmployerState).not.toHaveBeenCalled();
     expect(d.changeColumnValues).not.toHaveBeenCalled();
