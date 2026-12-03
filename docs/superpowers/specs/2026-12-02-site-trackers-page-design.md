@@ -241,9 +241,12 @@ domain, `workers_dev: false`, the weekly cron, KV `TRACKERS`, secrets `GTM_SERVI
 
 ## Open questions
 
-1. **Hostname.** `trackers.bikesiliconvalley.org` is simplest. A path on the apex
-   (`/privacy/trackers`) would need a Worker route in front of Squarespace on the zone; possible,
-   but it puts a Worker in the path of the main site.
+1. **Hostname.** Decided 2026-12-02: the subdomain `trackers.bikesiliconvalley.org`. Publishing the
+   list as a Squarespace page instead isn't automatable: Squarespace's developer APIs cover
+   commerce (orders, products, inventory, profiles, transactions), not pages or blog posts. The
+   other routes to a URL on the main site, a Worker route in front of Squarespace or a Code Block
+   that renders `trackers.json` in the browser, put a Worker in the main site's path or need
+   JavaScript, so they're not worth it for one page.
 2. **Scan reach.** Decided 2026-12-02: scan for tags outside GTM. Still to confirm in the build:
    that a Worker's fetch to its own zone with the header passes the bot rule (test on the first
    deploy before trusting a clean result), and whether Squarespace's built-in Google field renders
