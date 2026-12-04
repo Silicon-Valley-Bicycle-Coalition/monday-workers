@@ -4084,7 +4084,7 @@ describe('doors', () => {
       expect(hidden).toContain('href="/en/portal/matching-gifts"');
       expect(monday.getMemberPortalData).toHaveBeenLastCalledWith('donor-1', { includeDonations: false });
 
-      const after = await signedIn({ monday, config: gated, now: () => new Date('2027-01-01T00:00:00.000Z') });
+      const after = await signedIn({ monday, config: gated, now: () => new Date('2027-01-01T08:00:00.000Z') /* midnight in San José */ });
       const shown = await (await after.app.request('/en/portal/giving', { headers: { Cookie: after.cookie } })).text();
       expect(shown).toContain('$40.00');
       expect(shown).toContain('<td>Donation</td>');

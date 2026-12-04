@@ -2,6 +2,7 @@ import type { MondayClient } from '../monday/client';
 import type { DonationRecord, TaxLetterConfig } from '../types';
 import { parseAmount as parseAmountOrNull } from '../amounts';
 import { formatUsd } from '../money';
+import { yearInLosAngeles } from '../dates';
 import { letterTreatment, type LetterTreatment } from './giftTypes';
 
 export interface LetterGift {
@@ -58,7 +59,7 @@ export function splitForLetter<T extends { description: string }>(
 }
 
 function completedYearsWithGifts(donations: DonationRecord[], taxLetter: TaxLetterConfig, now: Date): number[] {
-  const currentYear = now.getUTCFullYear();
+  const currentYear = yearInLosAngeles(now);
   const years = new Set<number>();
   for (const donation of donations) {
     const year = giftYear(donation.date);
@@ -90,7 +91,7 @@ export async function loadLetterData(
   taxLetter: TaxLetterConfig,
   now: Date
 ): Promise<LetterData | null> {
-  if (year >= now.getUTCFullYear()) {
+  if (year >= yearInLosAngeles(now)) {
     return null;
   }
 

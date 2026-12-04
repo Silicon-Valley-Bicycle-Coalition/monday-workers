@@ -300,4 +300,16 @@ describe('listLetterYears', () => {
     const result = await listLetterYears(['donor-1'], fakeMonday({ 'donor-1': a }), taxLetter, NOW);
     expect(result[0]!.years).toEqual([2025]);
   });
+
+  it('lists a year only once it has ended in Los Angeles, not at midnight UTC', async () => {
+    const a = donor({ donations: [{ date: '2026-12-31', amount: '$5', description: 'Donation' }] });
+    const monday = fakeMonday({ 'donor-1': a });
+    // 4 PM on 31 December in San José: the year's last gifts are still coming in.
+    const dec31Afternoon = new Date('2027-01-01T00:00:00Z');
+    expect((await listLetterYears(['donor-1'], monday, taxLetter, dec31Afternoon))[0]!.years).toEqual([]);
+    expect(await loadLetterData('donor-1', 2026, monday, taxLetter, dec31Afternoon)).toBeNull();
+    const jan1Midnight = new Date('2027-01-01T08:00:00Z');
+    expect((await listLetterYears(['donor-1'], monday, taxLetter, jan1Midnight))[0]!.years).toEqual([2026]);
+    expect(await loadLetterData('donor-1', 2026, monday, taxLetter, jan1Midnight)).not.toBeNull();
+  });
 });

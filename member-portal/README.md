@@ -506,7 +506,10 @@ config-gated features:
 * **Tax letters** (`GET /:locale/portal/letters`, `GET /:locale/portal/letters/:donorItemId/:year`): a
   consolidated per-year giving letter rendered live from the Donations board as HTML with print
   CSS — the browser's Print → Save as PDF is the delivery mechanism; nothing is generated or
-  stored server-side. Only completed calendar years with at least one donation get a letter.
+  stored server-side. Only completed calendar years with at least one donation get a letter. A year
+  is complete at midnight in San José (`ORG_TIME_ZONE` in `src/dates.ts`), not UTC; the January
+  email's start date, the date printed on a letter and `donations.historyVisibleFromISO` use the
+  same clock.
   **Printed on the 2026 letterhead** (Box: SVBC Letter 2026): the sand band down the right edge
   with the logo, contact lines, board and executive director, the gold tagline and 501(c)(3) line
   at the foot of page one, and "· page N" after (`src/letters/letterViews.ts`, shared with the

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { membershipEnded, pageState, personState, todayInLosAngeles, type HomeConfig, type HomePerson, type PersonState } from './homeState';
+import { membershipEnded, pageState, personState, type HomeConfig, type HomePerson, type PersonState } from './homeState';
 
 const cfg: HomeConfig = { newMemberDays: 60, renewalWarningDays: 30, taxLetterUntil: '04-15' };
 const TODAY = '2027-01-10';
@@ -94,12 +94,5 @@ describe('pageState', () => {
   });
   it('passes a single person through', () => {
     expect(pageState([entry('A', { kind: 'default' })])).toEqual({ kind: 'default', personIds: ['A'] });
-  });
-});
-
-describe('todayInLosAngeles', () => {
-  it('uses the Los Angeles calendar date', () => {
-    expect(todayInLosAngeles(new Date('2027-01-01T07:30:00Z'))).toBe('2026-12-31');
-    expect(todayInLosAngeles(new Date('2027-01-01T08:30:00Z'))).toBe('2027-01-01');
   });
 });

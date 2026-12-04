@@ -1,6 +1,7 @@
 import { giftTypeIn } from './letters/giftTypes';
 import type { Config, EmployerAnswerConfig, FunraiseLinkUrls, MondayColumns, PrefField } from './types';
 import { isLocale } from './i18n/locales';
+import { todayInLosAngeles } from './dates';
 
 const REQUIRED_TOP_LEVEL = [
   'monday',
@@ -492,11 +493,11 @@ function requireISODateOrNull(obj: Record<string, unknown>, path: string, key: s
 // clock passes donations.historyVisibleFromISO (SVBC: the first day of the first full calendar
 // year after the clean start), with no January deploy. null means never shown — the safe
 // default for a fresh fork and for shipping ahead of launch. `now` is a parameter so tests can
-// pin the clock; compared as UTC date strings to match how the floor is applied.
+// pin the clock; compared as SVBC calendar dates (dates.ts), the same clock as the letters.
 export function donationHistoryEnabled(config: Config, now: Date): boolean {
   const from = config.donations.historyVisibleFromISO;
   if (from === null) return false;
-  return now.toISOString().slice(0, 10) >= from;
+  return todayInLosAngeles(now) >= from;
 }
 
 export function lettersEnabled(config: Config): boolean {
