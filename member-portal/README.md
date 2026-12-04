@@ -1036,7 +1036,7 @@ the `donations` stanza, both required, each `"YYYY-MM-DD"` or `null`:
   Giving rollup, so it never exceeds the rows under it. `null` means no floor. SVBC:
   `"2026-01-01"`.
 * **`historyVisibleFromISO`** — the launch gate. Donation history on the giving tab, and Total given on the card, render only once
-  the current UTC date reaches it; until then no portal page shows or queries giving history
+  the current San José date reaches it; until then no portal page shows or queries giving history
   (the home page never does). Organization pages (v10) do read Donations to list their statement
   years, but show no giving history before that date. `null` means never shown —
   the default for a fresh fork, and how this ships ahead of launch so the rest of the portal can
