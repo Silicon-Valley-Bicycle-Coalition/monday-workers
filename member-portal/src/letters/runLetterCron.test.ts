@@ -179,6 +179,17 @@ describe('runLetterCron', () => {
     expect(result).toEqual({ kind: 'skipped', reason: 'before-start-date' });
   });
 
+  it('compares the start date with the Los Angeles date, not the UTC date', async () => {
+    const settings = { autoSend: true, startDate: '2027-01-15', bodyTemplate: '' };
+    // 01:00 UTC on 15 January is still 14 January in San José.
+    const early = await runLetterCron({ monday: fakeMonday({ getLetterSettings: vi.fn().mockResolvedValue(settings) }), letterStore: fakeStore(), orgStore: fakeOrgStore(), queue: fakeQueue(), config, now: () => new Date('2027-01-15T01:00:00Z'), mode: 'on' });
+    expect(early).toEqual({ kind: 'skipped', reason: 'before-start-date' });
+
+    const monday = fakeMonday({ getLetterSettings: vi.fn().mockResolvedValue(settings) });
+    await runLetterCron({ monday, letterStore: fakeStore(), orgStore: fakeOrgStore(), queue: fakeQueue(), config, now: () => new Date('2027-01-15T09:00:00Z'), mode: 'on' });
+    expect(monday.listYearActivity).toHaveBeenCalledWith(2026, config.taxLetter);
+  });
+
   it('skips the sweep entirely when the target year ends before donations.historyStartISO', async () => {
     // January 2026 with a 2026-01-01 floor: the target year is 2025, which the floor excludes
     // wholesale, so no 2025 letters go out and Monday is never swept.

@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { Context, MiddlewareHandler } from 'hono';
 import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
+import { formatLongDateInLosAngeles } from './dates';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { MondayClient } from './monday/client';
 import type { MagicLinkTokenStore } from './db/tokens';
@@ -741,12 +742,7 @@ export function createApp(deps: AppDeps) {
       return c.html(page(t(locale, 'title.error') + ' — ' + t(locale, 'site.title'), errorView('error.letterNotFound', locale), locale, { authenticated: true }), 404);
     }
 
-    const generatedOn = deps.now().toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      timeZone: 'UTC',
-    });
+    const generatedOn = formatLongDateInLosAngeles(deps.now());
     // Browsers print the document <title> (and URL) in default print headers/footers, and this
     // page is meant to be printed/saved as a PDF — so the title needs to identify the letter on
     // its own, not just say "SVBC Member Portal".
@@ -819,7 +815,7 @@ export function createApp(deps: AppDeps) {
     }
     if (statement === null) return orgNotFound(c, locale);
 
-    const generatedOn = deps.now().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+    const generatedOn = formatLongDateInLosAngeles(deps.now());
     // Printed or saved as a PDF, so the title identifies the statement on its own.
     const title = `SVBC ${statement.year} Year-End Statement — ${statement.org.name}`;
     const view = orgStatementView(statement, deps.config.taxLetter, { ackOn: orgAcknowledgmentEnabled(deps.config), generatedOn }, locale);

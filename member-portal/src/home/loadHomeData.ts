@@ -25,7 +25,8 @@ import {
 import { hasOrgAccess, type OrgGrant } from '../orgs/grants';
 import type { Locale } from '../i18n/locales';
 import { errorText } from '../logSafe';
-import { membershipEnded, pageState, personState, todayInLosAngeles } from './homeState';
+import { membershipEnded, pageState, personState } from './homeState';
+import { todayInLosAngeles } from '../dates';
 import type { HomePerson, LetterSummary, PageState, PersonState } from './homeState';
 
 export type TabKey = 'benefits' | 'giving' | 'events' | 'volunteering' | 'profile';

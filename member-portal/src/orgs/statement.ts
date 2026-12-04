@@ -3,6 +3,7 @@
 import type { OrgGift } from '../monday/client';
 import type { TaxLetterConfig } from '../types';
 import { formatUsd } from '../money';
+import { yearInLosAngeles } from '../dates';
 import { giftYear, parseAmount, splitForLetter } from '../letters/loadLetterData';
 
 export interface OrgStatement {
@@ -109,9 +110,9 @@ function volunteering(hoursByPerson: Map<string, number> | null, employeeIds: st
   return { people, hours: Number.isInteger(hours) ? String(hours) : hours.toFixed(1) };
 }
 
-// Completed calendar years (UTC, as the person letters) with a gift or a match, newest first.
+// Completed calendar years (SVBC's time zone, as the person letters) with a gift or a match, newest first.
 export function statementYears(gifts: OrgGift[], matches: OrgGift[], now: Date): number[] {
-  const current = now.getUTCFullYear();
+  const current = yearInLosAngeles(now);
   const years = new Set<number>();
   for (const g of [...gifts, ...matches]) {
     const y = giftYear(g.date);

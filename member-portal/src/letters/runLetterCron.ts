@@ -7,6 +7,7 @@ import { triggerLetterSend } from './triggerLetterSend';
 import { runOrgStatementPass, type OrgStatementPassResult } from '../orgs/runOrgStatementPass';
 import { runDisposition, type WriteMode } from '../flags';
 import { stampedQueue } from '../writeSwitch';
+import { todayInLosAngeles, yearInLosAngeles } from '../dates';
 
 export type RunLetterCronResult =
   | {
@@ -94,7 +95,7 @@ async function runLetterCronInner(deps: RunLetterCronDeps): Promise<RunLetterCro
   // below the floor, so there is nothing to mail. (SVBC: a 2026-01-01 floor means the January
   // 2026 run, which would target 2025, does nothing.) A floor inside the target year falls
   // through — listYearActivity applies it per gift.
-  const targetYear = deps.now().getUTCFullYear() - 1;
+  const targetYear = yearInLosAngeles(deps.now()) - 1;
   const floor = config.donations.historyStartISO;
   if (floor !== null && floor >= `${targetYear + 1}-01-01`) {
     return { kind: 'skipped', reason: 'year-before-history-floor' };
@@ -110,7 +111,7 @@ async function runLetterCronInner(deps: RunLetterCronDeps): Promise<RunLetterCro
   if (!settings.autoSend) {
     return { kind: 'skipped', reason: 'auto-send-off' };
   }
-  const today = deps.now().toISOString().slice(0, 10);
+  const today = todayInLosAngeles(deps.now());
   // Lexicographic compare is calendar compare for YYYY-MM-DD strings. An empty startDate means
   // staff haven't picked one yet — treat as "not yet", never as "immediately".
   if (settings.startDate === '' || today < settings.startDate) {
