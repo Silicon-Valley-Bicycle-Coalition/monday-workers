@@ -193,8 +193,9 @@ optional status write-back (see "Optional: write Sent/Failed back to the item").
 `services`) to its `SyncToken` entrypoint — the *SVBC Staff Sync* OAuth app — production to
 `svbc-monday-auth`, sandbox to `svbc-monday-auth-sandbox`. This Worker carries no transport copy, so
 `src/mondayApi.ts` has its own `tokenProviderFor`: it asks the broker per request and re-asks once
-on a 401, as the shared `graphql.ts` does. A `MONDAY_API_TOKEN` secret is only the fallback while
-the cutover is under way (delete it once the binding works); with neither, the Worker logs
+on a 401, as the shared `graphql.ts` does. The cutover is done: neither deployment has a
+`MONDAY_API_TOKEN` secret (the last copies were deleted 2026-11-19), and none should be added. The
+code still reads one only when the binding is missing; with neither, the Worker logs
 `bp-feedback-misconfigured`, answers 500 and sends nothing. Local `wrangler dev` has no broker to
 call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for it. Design:
 `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.

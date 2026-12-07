@@ -139,10 +139,11 @@ Monday access (reads Donations, People and users) comes from the `monday-auth` b
 stored token. Both deployments bind `MONDAY_AUTH` (`wrangler.jsonc` `services`) to its
 `ReadOnlyToken` entrypoint — the *SVBC Read-only* OAuth app — production to `svbc-monday-auth`,
 sandbox to `svbc-monday-auth-sandbox`; `src/monday/graphql.ts` `tokenProviderFor` asks it per
-request and re-asks once on a 401. A `MONDAY_API_TOKEN` secret is only the fallback while the
-cutover is under way (delete it once the binding works); with neither, building the Monday client
-throws a config error naming both. Local `wrangler dev` has no broker to call, so put a
-`MONDAY_API_TOKEN` in `.dev.vars` (or the `--env-file`) for it. Design:
+request and re-asks once on a 401. The cutover is done: neither deployment has a `MONDAY_API_TOKEN`
+secret (the last copies were deleted 2026-11-19), and none should be added. The code still reads one
+only when the binding is missing; with neither, building the Monday client throws a config error
+naming both. Local `wrangler dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars`
+(or the `--env-file`) for it. Design:
 `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
 
 ## Sandbox environment
