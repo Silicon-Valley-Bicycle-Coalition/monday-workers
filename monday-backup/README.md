@@ -92,11 +92,12 @@ Google Drive, one snapshot folder per run, kept indefinitely (see Retention belo
   view access to every workspace — production (`svbc-monday-backup`) to `svbc-monday-auth`, sandbox
   (`--env sandbox`) to `svbc-monday-auth-sandbox` (Sandbox Integration). `src/monday/graphql.ts`
   `tokenProviderFor` asks it per request and re-asks once on a 401, so a token refreshed mid-run
-  doesn't fail the backup. A `MONDAY_API_TOKEN` secret is only the fallback while the cutover is
-  under way (delete it once the binding works); with neither, building the Monday client throws a
-  config error naming both. The restore CLI (`scripts/restore.ts`) keeps reading `MONDAY_API_TOKEN`
-  from the operator's shell. Local `wrangler dev` has no broker to call, so put a `MONDAY_API_TOKEN`
-  in `.dev.vars` for it. Design: `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
+  doesn't fail the backup. The cutover is done: neither deployment has a `MONDAY_API_TOKEN` secret
+  (the last copies were deleted 2026-11-19), and none should be added. The code still reads one only
+  when the binding is missing; with neither, building the Monday client throws a config error naming
+  both. The restore CLI (`scripts/restore.ts`) keeps reading `MONDAY_API_TOKEN` from the operator's
+  shell. Local `wrangler dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for
+  it. Design: `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
 * **Google Drive API** — a service account that is a **member of a Shared Drive** (role:
   **Contributor**), not a personal OAuth grant tied to one staff member's account — a personal
   grant breaks the day that person leaves or changes their password. It must be a Shared Drive,
