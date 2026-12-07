@@ -69,6 +69,33 @@ describe('getSourceCalendar', () => {
     expect(sendFailureAlert).toHaveBeenCalledWith('https://hooks.slack.com/x', 'santa-clara', 'Santa Clara', 3, 'third failure');
   });
 
+  it('logs failures below the alert threshold at warn, and at error once the streak reaches it', async () => {
+    const kv = KV();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchSourceEvents = vi.fn(async () => {
+      throw new Error('legistar down');
+    });
+    const deps = { kv, fetchSourceEvents, sendFailureAlert: vi.fn(), slackWebhookUrl: 'https://hooks.slack.com/x', now: () => new Date('2026-08-27T00:00:00Z') };
+
+    try {
+      await getSourceCalendar(SOURCE, deps);
+      await getSourceCalendar(SOURCE, deps);
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenLastCalledWith('svbc-calendars: source "santa-clara" failed (2 in a row): legistar down');
+      expect(errorSpy).not.toHaveBeenCalled();
+
+      await getSourceCalendar(SOURCE, deps);
+      await getSourceCalendar(SOURCE, deps);
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+      expect(errorSpy).toHaveBeenCalledTimes(2);
+      expect(errorSpy).toHaveBeenLastCalledWith('svbc-calendars: source "santa-clara" failed (4 in a row): legistar down');
+    } finally {
+      warnSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
+
   it('defers the success KV writes to waitUntil and serves without awaiting them', async () => {
     const kv = KV();
     const pending: Promise<unknown>[] = [];

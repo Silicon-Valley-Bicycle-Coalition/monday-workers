@@ -45,8 +45,12 @@ export async function getSourceCalendar(source: SourceConfig, deps: CalendarSour
     return { ics, servedFromFallback: false };
   } catch (err) {
     const message = errorMessage(err);
-    console.error(`svbc-calendars: source "${source.id}" failed: ${message}`);
     const consecutiveFailures = await recordSourceFailure(deps.kv, source.id, message);
+    // Below the alert threshold a failure is routine (a third-party outage the KV fallback covers),
+    // so it logs at warn: Cloudflare's real-time issue alerts fire on error-level logs and would
+    // otherwise page on the first miss, defeating the threshold. At and past it, log at error.
+    const log = consecutiveFailures >= FAILURE_ALERT_THRESHOLD ? console.error : console.warn;
+    log(`svbc-calendars: source "${source.id}" failed (${consecutiveFailures} in a row): ${message}`);
     if (consecutiveFailures === FAILURE_ALERT_THRESHOLD) {
       await deps.sendFailureAlert(deps.slackWebhookUrl, source.id, source.name, consecutiveFailures, message);
     }
