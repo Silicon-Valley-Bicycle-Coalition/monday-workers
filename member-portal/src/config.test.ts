@@ -1064,9 +1064,12 @@ describe('donationHistoryEnabled', () => {
     expect(donationHistoryEnabled(cfg, at('2026-12-31T23:59:59Z'))).toBe(false);
   });
 
-  it('is true from the first UTC instant of historyVisibleFromISO onward', () => {
+  it('is true from the first Los Angeles instant of historyVisibleFromISO onward', () => {
     const cfg = validateConfig(validConfig);
-    expect(donationHistoryEnabled(cfg, at('2027-01-01T00:00:00Z'))).toBe(true);
+    // Midnight UTC is still 31 December in San José.
+    expect(donationHistoryEnabled(cfg, at('2027-01-01T00:00:00Z'))).toBe(false);
+    expect(donationHistoryEnabled(cfg, at('2027-01-01T07:59:59Z'))).toBe(false);
+    expect(donationHistoryEnabled(cfg, at('2027-01-01T08:00:00Z'))).toBe(true);
     expect(donationHistoryEnabled(cfg, at('2030-06-15T12:00:00Z'))).toBe(true);
   });
 

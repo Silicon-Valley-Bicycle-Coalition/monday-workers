@@ -97,8 +97,3 @@ export function pageState(people: { person: HomePerson; state: PersonState }[]):
   const kind = STATE_RANK.find((k) => people.some((e) => e.state.kind === k)) ?? 'default';
   return { kind, personIds: people.filter((e) => e.state.kind === kind).map((e) => e.person.id) };
 }
-
-export function todayInLosAngeles(now: Date): string {
-  // en-CA formats as YYYY-MM-DD.
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-}

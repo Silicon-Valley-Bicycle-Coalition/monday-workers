@@ -1,5 +1,6 @@
 import type { OrgAffiliation, OrgGift } from '../monday/client';
 import type { AffiliationRecord } from '../changeRequests/employer';
+import { yearInLosAngeles } from '../dates';
 
 // The sandbox test organization behind the org-rep test accounts (see personas.ts). One
 // organization with a donation, a sponsorship and an employee match in the last completed year
@@ -43,8 +44,8 @@ export function testPersonAffiliations(personItemId: string, currentStatusLabel:
 
 // Gifts whose Donor is the organization: last year's donation and sponsorship, and one this year.
 export function testOrgGifts(now: Date): OrgGift[] {
-  const lastYear = now.getUTCFullYear() - 1;
-  const thisYear = now.getUTCFullYear();
+  const lastYear = yearInLosAngeles(now) - 1;
+  const thisYear = yearInLosAngeles(now);
   return [
     { itemId: 'test-org-gift-1', date: `${lastYear}-03-15`, amount: '1000.00', giftType: 'Donation' },
     { itemId: 'test-org-gift-2', date: `${lastYear}-05-01`, amount: '2500.00', giftType: 'Sponsorship' },
@@ -54,7 +55,7 @@ export function testOrgGifts(now: Date): OrgGift[] {
 
 // Employee gifts the organization matched (Matched By): date and amount only on the pages.
 export function testOrgMatches(now: Date): OrgGift[] {
-  const lastYear = now.getUTCFullYear() - 1;
+  const lastYear = yearInLosAngeles(now) - 1;
   return [{ itemId: 'test-org-match-1', date: `${lastYear}-09-20`, amount: '150.00', giftType: 'Matching Donation' }];
 }
 

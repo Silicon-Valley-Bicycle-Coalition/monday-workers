@@ -134,6 +134,12 @@ describe('statementYears', () => {
       )
     ).toEqual([2025, 2024]);
   });
+
+  it('keeps the year open until midnight in Los Angeles, not UTC', () => {
+    const gifts = [gift('1', '2026-12-31', '$1', 'a')];
+    expect(statementYears(gifts, [], new Date('2027-01-01T07:59:59Z'))).toEqual([]);
+    expect(statementYears(gifts, [], new Date('2027-01-01T08:00:00Z'))).toEqual([2026]);
+  });
 });
 
 describe('hasDeductibleGifts', () => {

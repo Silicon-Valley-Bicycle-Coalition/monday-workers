@@ -2,6 +2,7 @@ import type { AppDeps } from '../routes';
 import type { OrgGift } from '../monday/client';
 import { orgAcknowledgmentEnabled, volunteerHistoryEnabled } from '../config';
 import { errorText } from '../logSafe';
+import { yearInLosAngeles } from '../dates';
 import { buildStatement, statementYears } from './statement';
 import type { OrgStatement } from './statement';
 
@@ -47,7 +48,7 @@ async function loadVolunteering(
 }
 
 export async function loadOrgStatement(orgItemId: string, year: number, deps: OrgDeps): Promise<OrgStatement | null> {
-  if (year >= deps.now().getUTCFullYear()) return null;
+  if (year >= yearInLosAngeles(deps.now())) return null;
   const page = await loadOrgPage(orgItemId, deps);
   if (page === null) return null;
   const volunteering = await loadVolunteering(orgItemId, year, deps);
