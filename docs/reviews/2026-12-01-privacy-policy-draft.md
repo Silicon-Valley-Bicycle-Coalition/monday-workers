@@ -17,6 +17,7 @@ publishing; each one is listed under "Before publishing". "What changed" explain
 |---|---|---|---|
 | 1 | Effective date | The date it goes on the website | Deanna |
 | 2 | Access and removal: response time | What staff can actually do. Removing someone means Monday, the retained Salesforce org and backups that age out on their own schedule; the draft promises a reply in 30 days and says backups expire on their own | Deanna |
+| 3 | Ad tracking | The Site Usage text describes the Google Ads, Meta and Reddit pixels that are live now. If staff add one (TikTok, LinkedIn), including through Google Tag Manager, or drop one, change the list before the tag goes live; a GTM move must keep the "Your Privacy Choices" opt-out blocking the ad tags; if they decide to stop retargeting, cut "so that we can show our ads to people who have visited our site" | Alejandro, Deanna |
 
 Done since the review, so no bracket is needed: the policy owner (Deanna approves), who sees wealth
 data (three staff, on a private board, since 2026-11-15), the divorce and death flags (removed
@@ -78,8 +79,18 @@ Information we collect through your use of our website (for example log files, c
 technologies) is used to (a) monitor the operation, technical functions and quality of the site,
 (b) compile general statistics about its use, and (c) research and improve the site and the services
 we offer. We use analytics services from Google, Squarespace and Cloudflare for these statistics;
-Google Analytics sets cookies to do so. We don't use advertising or retargeting cookies, and we
-don't show you ads based on your browsing.
+Google Analytics sets cookies to do so.
+
+We also use advertising tools from Google Ads, Meta (Facebook and Instagram) and Reddit on our
+website. They set cookies and receive the pages you visit, so that we can tell whether our ads lead
+people to give, join or sign up, and so that we can show our ads to people who have visited our
+site. These companies may combine this with other information they hold about you, under their own
+privacy policies. To turn this off, use the "Your Privacy Choices" link at the bottom of any page of
+our website. Turning it off doesn't affect our analytics or the rest of the site.
+
+Our email provider, Mailchimp, also runs on our website. It shows our newsletter sign-up form and
+can recognize a visit that came from one of our emails. If you sign up, your email address and any
+other details you enter go to our mailing list.
 
 **Member Portal**
 
@@ -216,7 +227,7 @@ San José, CA 95109
 | Collection | Adds employer and the ways people actually give us information | Employer is now collected in the portal, Eventbrite questions and Mailchimp (issue #7) |
 | Use | Adds receipts and tax letters, nearby projects, and the staff-only member map; adds the unsubscribe line | `mailchimp-sync` sends renewal and stewardship email; `member-map` plots members for staff; `nearby-search` tags people near a project for outreach |
 | Use | "Customer lists" becomes "member or donor lists" | Wording only |
-| Site Usage | "Analyze demographic information" and the advertising sentence cut; names the analytics providers and says there are no ad or retargeting cookies | Review finding 6: the website runs only Google, Squarespace and Cloudflare analytics, no ads or retargeting (David, 2026-12-01) |
+| Site Usage | "Analyze demographic information" cut; names the analytics providers, the ad pixels and the Mailchimp script, and points to "Your Privacy Choices" | Review finding 6. Corrected 2026-12-02: the site's header code runs the Google Ads conversion tag (`AW-643356592`), the Meta Pixel (`1083265620371606`) and the Reddit pixel, with an opt-out link added 2026-11-19, plus Mailchimp Connected Sites. The 12-01 wording ("no advertising or retargeting cookies") was wrong |
 | Member Portal | New section | Review finding 5; portal live in production since 2026-11-19 |
 | Security | "(such as a credit card number) … SSL protocol" becomes "encrypted in transit" | SSL is the old name; the claim stays the same |
 | Changes | Points to the effective date | Review finding 8 |
