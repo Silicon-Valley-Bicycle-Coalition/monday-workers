@@ -27,6 +27,7 @@
   // The Eventbrite private token and Slack webhook are secrets, NOT in this file:
   //   pnpm exec wrangler secret put EVENTBRITE_TOKEN
   //   pnpm exec wrangler secret put SLACK_WEBHOOK_URL
+  //   pnpm exec wrangler secret put LEGISTAR_TOKENS   (optional; JSON {"<client>":"<token>"}, README Setup step 5)
   "vars": {
     "EVENTBRITE_ORG_ID": "9974694499",
     "CACHE_TTL": "900", // /events, /widget — 15 min, unchanged from events-widgets
@@ -72,6 +73,7 @@
   //                                                              unset means test-triggered
   //                                                              failures don't page the real
   //                                                              ops channel)
+  //   pnpm exec wrangler secret put LEGISTAR_TOKENS --env sandbox    (optional, same as production)
   "env": {
     "sandbox": {
       "workers_dev": true,

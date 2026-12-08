@@ -71,6 +71,47 @@ describe('fetchLegistarEvents', () => {
     ]);
   });
 
+  it('identifies itself with a User-Agent and asks for JSON', async () => {
+    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchLegistarEvents(SOURCE, new Date('2026-01-01T00:00:00.000Z'));
+
+    const headers = new Headers(fetchMock.mock.calls[0]![1]?.headers);
+    expect(headers.get('User-Agent')).toMatch(/^svbc-calendars\/\S+ \(\+https:\/\/github\.com\/Silicon-Valley-Bicycle-Coalition\/monday-workers\)$/);
+    expect(headers.get('Accept')).toBe('application/json');
+  });
+
+  it('sends no token parameter when none is given', async () => {
+    const fetchMock = vi.fn(async (_url: string | URL) => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchLegistarEvents(SOURCE, new Date('2026-01-01T00:00:00.000Z'));
+
+    expect(String(fetchMock.mock.calls[0]![0])).not.toContain('token=');
+  });
+
+  it('adds the client token as a URL-encoded token parameter when given', async () => {
+    const fetchMock = vi.fn(async (_url: string | URL) => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchLegistarEvents(SOURCE, new Date('2026-01-01T00:00:00.000Z'), 'ab+c/d=');
+
+    const url = String(fetchMock.mock.calls[0]![0]);
+    expect(url).toContain('EventBodyId%20eq%20170');
+    expect(url).toMatch(/&token=ab%2Bc%2Fd%3D$/);
+  });
+
+  it('never puts the token in the error message', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('denied', { status: 403, statusText: 'Forbidden' })));
+
+    const error = await fetchLegistarEvents(SOURCE, new Date('2026-01-01T00:00:00.000Z'), 'sekrit-token').catch((e: Error) => e);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe('legistar: cupertino events fetch failed: 403 Forbidden');
+    expect((error as Error).message).not.toContain('sekrit-token');
+  });
+
   it('throws with a descriptive message on a non-OK response', async () => {
     vi.stubGlobal(
       'fetch',

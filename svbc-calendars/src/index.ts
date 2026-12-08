@@ -110,7 +110,7 @@ async function handleCalendarIcs(sourceId: string, env: Env, ctx: ExecutionConte
   }
   const result = await getSourceCalendar(source, {
     kv: env.CALENDAR_KV,
-    fetchSourceEvents: createFetchSourceEvents(env.EVENTBRITE_TOKEN),
+    fetchSourceEvents: createFetchSourceEvents(env.EVENTBRITE_TOKEN, env.LEGISTAR_TOKENS),
     sendFailureAlert,
     slackWebhookUrl: env.SLACK_WEBHOOK_URL,
     now: () => new Date(),
@@ -253,7 +253,7 @@ export default {
   },
 
   async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
-    const fetchSourceEvents = createFetchSourceEvents(env.EVENTBRITE_TOKEN);
+    const fetchSourceEvents = createFetchSourceEvents(env.EVENTBRITE_TOKEN, env.LEGISTAR_TOKENS);
     for (const source of config.sources) {
       await getSourceCalendar(source, {
         kv: env.CALENDAR_KV,
