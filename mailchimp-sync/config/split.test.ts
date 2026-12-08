@@ -80,12 +80,12 @@ describe('config split: Monday ids', () => {
     const prod = production.monday.columns as Record<string, string | null>;
     let real = 0;
     for (const [key, id] of Object.entries(sb)) {
-      // A null id (nearby, until its column exists) is unset, not a shared id.
+      // A null id (a column this deployment doesn't have yet) is unset, not a shared id.
       if (id === PLACEHOLDER || id === null) continue;
       real += 1;
       expect(prod[key], `monday.columns.${key}`).not.toBe(id);
     }
-    expect(real).toBe(15);
+    expect(real).toBe(16); // 16 since nearby was wired (2026-12-08)
   });
 
   it('both shipped configs validate', () => {
