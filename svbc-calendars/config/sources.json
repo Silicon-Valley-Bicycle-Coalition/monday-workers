@@ -57,6 +57,14 @@
       "titleFilter": "Bicycle and Active Transportation Advisory Committee"
     },
     {
+      "id": "vta-bpac",
+      "name": "VTA",
+      "committeeName": "Bicycle & Pedestrian Advisory Committee (BPAC)",
+      "adapter": "iqm2",
+      "domain": "santaclaravta.iqm2.com",
+      "board": "Bicycle & Pedestrian Advisory Committee (BPAC)"
+    },
+    {
       "id": "eventbrite-public-events",
       "name": "SVBC Public Events",
       "committeeName": "SVBC Events — Public Events",

@@ -4,9 +4,9 @@
 
 A single Cloudflare Worker that serves two things for the Silicon Valley Bicycle Coalition:
 an embeddable Eventbrite events widget for the Squarespace site (`events.bikesiliconvalley.org`),
-and nine subscribable ICS calendar feeds — SVBC's own Eventbrite Public Events and Volunteer
-Opportunities, plus seven local Bicycle & Pedestrian Advisory Committee meetings across five
-cities and two transit agencies (`committees.bikesiliconvalley.org`) — with a staff-facing
+and ten subscribable ICS calendar feeds — SVBC's own Eventbrite Public Events and Volunteer
+Opportunities, plus eight local Bicycle & Pedestrian Advisory Committee meetings across five
+cities and three transit agencies (`committees.bikesiliconvalley.org`) — with a staff-facing
 listing page of every subscribe link. One-click "Subscribe to calendar" replaces staff or members
 manually checking a handful of different city, transit-agency, and Eventbrite pages.
 
@@ -22,7 +22,7 @@ manually checking a handful of different city, transit-agency, and Eventbrite pa
 ┌──────────────────────────┐      ┌──────────────────────────────┐
 │    Cloudflare Worker      │─────▶│  Eventbrite API v3             │
 │  (proxy + widget +        │      │  Legistar / CivicPlus /        │
-│   calendar feeds)         │      │  Caltrain BATAC (per source)   │
+│   calendar feeds)         │      │  Caltrain BATAC / iQM2 (VTA)   │
 └──────────────────────────┘      └──────────────────────────────┘
               │
        Cloudflare Cache (caches.default)
@@ -38,6 +38,7 @@ manually checking a handful of different city, transit-agency, and Eventbrite pa
 | Santa Clara, BART, San Jose, Cupertino | Legistar (Granicus) Web API | `santa-clara`, `bart`, `san-jose`, `cupertino` |
 | Campbell, Saratoga (PEBTAC) | CivicPlus Agenda Center `iCalendar.aspx` | `campbell`, `saratoga` |
 | Caltrain BATAC | `caltrain.com` BATAC page, embedded `data:text/calendar` links | `caltrain-batac` |
+| VTA BPAC | Granicus iQM2 portal (`santaclaravta.iqm2.com`), the calendar's HTML list view filtered to one `board` (no iCal export; its RSS has only published agendas). Cancelled meetings are left out | `vta-bpac` |
 | SVBC Public Events, SVBC Volunteer Opportunities | Eventbrite Organizer Events API | `eventbrite-public-events`, `eventbrite-volunteer-opportunities` |
 
 ## How it works
@@ -103,7 +104,7 @@ pnpm exec wrangler secret put LEGISTAR_TOKENS   # e.g. {"sanjose":"…","cuperti
 A client missing from the object is fetched without a token, so tokens can be added one client at a
 time. If the secret isn't valid JSON of that shape, every Legistar source fails (and alerts) rather
 than quietly fetching without its token. Every Legistar request also sends a `User-Agent` naming
-this Worker and the repo (`LEGISTAR_USER_AGENT` in `src/adapters/legistar.ts`).
+this Worker and the repo (`SOURCE_USER_AGENT` in `src/util/userAgent.ts`), as does every iQM2 request.
 
 ## Deploy
 

@@ -85,6 +85,7 @@ describe('createFetchSourceEvents', () => {
     { id: 'lg', name: 'LG', committeeName: 'BPAC', adapter: 'legistar', client: 'santaclara', bodyId: 232 },
     { id: 'cp', name: 'CP', committeeName: 'BPAC', adapter: 'civicplus', domain: 'www.campbellca.gov', catId: 32 },
     { id: 'ct', name: 'CT', committeeName: 'BATAC', adapter: 'caltrainBatac', pageUrl: 'https://www.caltrain.com/batac', titleFilter: 'BATAC' },
+    { id: 'iq', name: 'IQ', committeeName: 'BPAC', adapter: 'iqm2', domain: 'santaclaravta.iqm2.com', board: 'BPAC' },
   ] as SourceConfig[];
 
   it.each(everyAdapter.map((source) => [source.adapter, source] as const))('times out a hung %s source', async (_adapter, source) => {

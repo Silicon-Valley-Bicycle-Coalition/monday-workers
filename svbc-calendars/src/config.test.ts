@@ -22,9 +22,15 @@ describe('validateConfig', () => {
     });
   });
 
+  it('accepts an iqm2 source and requires its board', () => {
+    const iqm2 = { id: 'vta-bpac', name: 'VTA', committeeName: 'BPAC', adapter: 'iqm2', domain: 'santaclaravta.iqm2.com', board: 'BPAC' };
+    expect(validateConfig({ sources: [iqm2] }).sources[0]).toEqual(iqm2);
+    expect(() => validateConfig({ sources: [{ ...iqm2, board: '' }] })).toThrow('config: sources[0].board must be a non-empty string');
+  });
+
   it('rejects an unknown adapter name', () => {
     expect(() => validateConfig({ sources: [{ id: 'x', name: 'X', committeeName: 'X', adapter: 'bogus' }] })).toThrow(
-      'config: sources[0].adapter must be one of legistar, civicplus, caltrainBatac, eventbrite'
+      'config: sources[0].adapter must be one of legistar, civicplus, caltrainBatac, iqm2, eventbrite'
     );
   });
 

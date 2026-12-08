@@ -2,6 +2,7 @@ import type { NormalizedEvent, SourceConfig } from '../types';
 import { fetchLegistarEvents } from './legistar';
 import { fetchCivicPlusEvents } from './civicplus';
 import { fetchCaltrainBatacEvents } from './caltrainBatac';
+import { fetchIqm2Events } from './iqm2';
 import { fetchEventbriteEvents } from './eventbrite';
 
 export type FetchSourceEvents = (source: SourceConfig, now: Date) => Promise<NormalizedEvent[]>;
@@ -42,6 +43,8 @@ export function createFetchSourceEvents(eventbriteToken: string, legistarTokens?
         return fetchCivicPlusEvents(source);
       case 'caltrainBatac':
         return fetchCaltrainBatacEvents(source);
+      case 'iqm2':
+        return fetchIqm2Events(source, now);
       case 'eventbrite':
         return fetchEventbriteEvents(source, eventbriteToken);
     }

@@ -4,6 +4,7 @@ import worker from './index';
 import rawConfig from '../config/sources.json';
 import { validateConfig } from './config';
 import { getLastKnownGoodIcs } from './calendarStore';
+import { VTA_CALENDAR_LIST_FIXTURE } from './adapters/iqm2.fixture';
 
 const config = validateConfig(rawConfig);
 
@@ -30,6 +31,10 @@ describe('scheduled', () => {
         if (String(url).includes('iCalendar.aspx')) {
           // CivicPlus returns ICS text
           return new Response(minimalIcs, { status: 200 });
+        }
+        if (String(url).includes('iqm2.com')) {
+          // iQM2 returns its HTML meeting list; an empty page is a failure by design
+          return new Response(VTA_CALENDAR_LIST_FIXTURE, { status: 200 });
         }
         // Caltrain BATAC returns HTML text
         return new Response('', { status: 200 });

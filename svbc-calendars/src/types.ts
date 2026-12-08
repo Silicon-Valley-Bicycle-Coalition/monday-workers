@@ -50,6 +50,18 @@ export interface CaltrainBatacSourceConfig {
   titleFilter: string;
 }
 
+/** A Granicus iQM2 agenda portal (e.g. VTA's), read from its HTML meeting list. */
+export interface Iqm2SourceConfig {
+  id: string;
+  name: string;
+  committeeName: string;
+  adapter: 'iqm2';
+  /** The portal's host, e.g. `santaclaravta.iqm2.com`. */
+  domain: string;
+  /** The meeting group exactly as the list's tooltips name it after `Board:`. */
+  board: string;
+}
+
 export interface EventbriteSourceConfig {
   id: string;
   name: string;
@@ -58,7 +70,7 @@ export interface EventbriteSourceConfig {
   organizerId: string;
 }
 
-export type SourceConfig = LegistarSourceConfig | CivicPlusSourceConfig | CaltrainBatacSourceConfig | EventbriteSourceConfig;
+export type SourceConfig = LegistarSourceConfig | CivicPlusSourceConfig | CaltrainBatacSourceConfig | Iqm2SourceConfig | EventbriteSourceConfig;
 
 export interface CalendarsConfig {
   sources: SourceConfig[];
