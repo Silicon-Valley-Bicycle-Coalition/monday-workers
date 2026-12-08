@@ -653,8 +653,8 @@ Setup, checks and releasing a pause: `docs/runbooks/stewardship-emails.md` "Boun
 
 A Monday board, "Member Email Results", with one row per stewardship email per month (SVBC time),
 grouped by month with the newest on top: Sent, Bounced, Reported as spam, Unsubscribed, Renewed, Gave a
-gift, Gift total, Event registrations (people within `stewardship.results.windowDays`, 30, after the
-send), and a Google Analytics link per email's `utm_campaign`. Numbers are per email and not exclusive,
+gift, Gift total, Attended an event (people who registered within `stewardship.results.windowDays`, 30,
+after the send and were checked in), and a Google Analytics link per email's `utm_campaign`. Numbers are per email and not exclusive,
 so don't add a column up across emails. No address or name reaches the board, D1 or the logs.
 
 **Daily step (`src/stewardship/results`, in the `0 15 * * *` cron after the stewardship run, whether or

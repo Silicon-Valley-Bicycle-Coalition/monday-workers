@@ -101,7 +101,7 @@ export const MARKED_COLUMNS = {
   // Unsubscribe rate are Monday formulas, so nothing writes them and they carry no marker.
   'Member Email Results': {
     locked: ['Email', 'Month', 'Sent', 'Bounced', 'Reported as spam', 'Unsubscribed', 'Renewed', 'Gave a gift',
-      'Event registrations', 'Gift total', 'Google Analytics', 'Updated'],
+      'Attended an event', 'Gift total', 'Google Analytics', 'Updated'],
     history: [],
   },
   'Recurring Gifts': {

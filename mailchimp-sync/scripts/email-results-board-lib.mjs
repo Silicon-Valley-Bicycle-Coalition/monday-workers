@@ -17,7 +17,7 @@ export const COLUMN_SPECS = [
   { key: 'unsubscribed', title: 'Unsubscribed', type: 'numbers' },
   { key: 'renewed', title: 'Renewed', type: 'numbers' },
   { key: 'gave', title: 'Gave a gift', type: 'numbers' },
-  { key: 'registered', title: 'Event registrations', type: 'numbers' },
+  { key: 'registered', title: 'Attended an event', type: 'numbers' },
   { key: 'giftTotal', title: 'Gift total', type: 'numbers', settings: { unit: { symbol: '$' } } },
   { key: 'analytics', title: 'Google Analytics', type: 'link' },
   { key: 'updated', title: 'Updated', type: 'date' },
@@ -88,7 +88,8 @@ export function boardDescription(windowDays) {
   return [
     'One row per member email per month. Filled once a day by the mailchimp-sync Worker; do not edit the numbers.',
     'Sent: emails sent that month. Bounced: did not arrive. Reported as spam: the recipient marked it as spam.',
-    `Unsubscribed, Renewed, Gave a gift and Event registrations count people who did it within ${windowDays} days after the send.`,
+    `Unsubscribed, Renewed, Gave a gift and Attended an event count people who did it within ${windowDays} days after the send.`,
+    'Attended an event counts people who registered in that window and were checked in at the event.',
     'Gave a gift counts one-time gifts received (renewal gifts included); Gift total is their dollars.',
     "Google Analytics opens the website visits the email drove. People can count under more than one email, so don't add a column up across emails.",
   ].join('\n');

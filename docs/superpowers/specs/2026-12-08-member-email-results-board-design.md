@@ -90,9 +90,9 @@ All counts are of distinct People item ids, per (stage, month sent), over ledger
 | Reported as spam | `stewardship_bounces` of kind `complaint`, joined the same way (my call: the strongest bad signal, and the board's columns are hard to change once staff chart them) |
 | Unsubscribed | `stewardship_unsubscribes` with `stage` = this email, `requested_at` within 30 days of a send of it to that person |
 | Renewed | those sends with `renewed_at` set and within 30 days of `sent_at` |
-| Gave a gift | people with a Donations item (board 18437909794) linked through `board_relation_mm8n97wj`, Date `date_mm8nty3x` within 30 days after `sent_at`, Status `color_mm8nspep` = Received, Recurring Gift link `board_relation_mm8nn9n9` empty (no monthly installments), Gift Type `color_mm9afjhr` not Event Ticket, Matching Donation, In-Kind or Sponsorship (the excluded labels listed in config). Renewal gifts count (David, 2026-12-08), so on renewal and lapsed rows Gave a gift sits close to Renewed and Gift total is the dollars each reminder brought in |
+| Gave a gift | people with a Donations item (board 18437909794) linked through `board_relation_mm8n97wj`, Date `date_mm8nty3x` within 30 days after `sent_at`, Status `color_mm8nspep` = Received, Recurring Gift link `board_relation_mm8nn9n9` empty (no monthly installments), Gift Type `color_mm9afjhr` not Event Ticket, Matching Donation, In Kind Donation / Sponsorship or Sponsorship (the excluded labels listed in config). Renewal gifts count (David, 2026-12-08), so on renewal and lapsed rows Gave a gift sits close to Renewed and Gift total is the dollars each reminder brought in |
 | Gift total ($) | sum of Amount `numeric_mm8nsb7t` of those gifts |
-| Registered for an event | people with an Event Registrations item (board 18437909792) linked through `board_relation_mm8nbcw7`, created within 30 days after `sent_at`, leaving out refunded or cancelled attendees and staff/volunteer roles (exact Attendance and Role labels in config; my call). Creation date is right here: the only backfill (2026-11-03) predates the first send |
+| Attended an event | people with an Event Registrations item (board 18437909792) linked through `board_relation_mm8nbcw7`, created within 30 days after `sent_at`, leaving out refunded or cancelled attendees and staff/volunteer roles (exact Attendance and Role labels in config; my call). `eventbrite-sync` links the person only once Attendance is Attended, so this counts people who registered in the window and checked in; renamed from "Registered for an event" (David, 2026-12-08). Creation date is right here: the only backfill (2026-11-03) predates the first send |
 
 Column ids above are production's; sandbox ids go in `config/sandbox.json`.
 
@@ -128,7 +128,7 @@ Worker.
 - Item name: the email's staff label from `stewardship.plan.labels` (e.g. "Renewal: 3 weeks
   before").
 - Columns: Email (status, one label per stage), Month (date, the 1st), Sent, Bounced,
-  Reported as spam, Unsubscribed, Renewed, Gave a gift, Event registrations (numbers), Gift total (number, $),
+  Reported as spam, Unsubscribed, Renewed, Gave a gift, Attended an event (numbers), Gift total (number, $),
   Google Analytics (link), Updated (date). All 🔒 (add to `MARKED_COLUMNS`).
 - Monday formula columns for Bounce rate and Unsubscribe rate are added by the setup script
   (Monday computes them; the Worker doesn't write them).

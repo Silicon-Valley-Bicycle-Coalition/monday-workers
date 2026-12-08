@@ -1,7 +1,7 @@
 # Member Email Results board
 
 A Monday board, one row per member email per month, filled once a day by `mailchimp-sync`: sent,
-bounced, spam reports, unsubscribed, renewed, gave a gift, event registrations, gift total, and a
+bounced, spam reports, unsubscribed, renewed, gave a gift, attended an event, gift total, and a
 Google Analytics link. Design: `docs/superpowers/specs/2026-12-08-member-email-results-board-design.md`.
 Worker side: `mailchimp-sync/README.md`, "Member email results". Code: `mailchimp-sync/src/stewardship/results/`.
 
@@ -113,7 +113,9 @@ The production `gaUrlTemplate` must stay an `https://` URL containing `{campaign
 In Kind Donation / Sponsorship, Sponsorship). `excludedAttendance` and `excludedRoles` use the only values
 `eventbrite-sync` writes (`src/mapping/attendee.ts`): attendance Registered, Attended, Canceled (one L) and
 No Show; role Participant and Volunteer. An entry that matches no label excludes nothing, so recheck
-against the boards if those Workers change. **Pending staff decision:** which Gift Types to exclude, and what the "Event registrations" column should count.
+against the boards if those Workers change. "Attended an event" counts people whose registration was made within the window and who were checked in:
+`eventbrite-sync` links the person to the registration only once Attendance is Attended. **Pending staff
+decision:** which Gift Types to exclude.
 
 ## 4. Deploy and check the sandbox
 

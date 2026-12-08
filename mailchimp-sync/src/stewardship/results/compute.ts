@@ -1,5 +1,6 @@
 // The member email results board's numbers, computed from the stewardship ledgers plus the gifts and
-// event registrations read from Monday. Pure: no I/O, and no email address is held or handled here.
+// event registrations (people checked in at an event) read from Monday. Pure: no I/O, and no email
+// address is held or handled here.
 
 import type { LedgerBounce, LedgerSend, LedgerUnsubscribe } from '../../db/emailResults';
 import type { StageKey } from '../emails';
