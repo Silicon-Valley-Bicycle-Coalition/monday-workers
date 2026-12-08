@@ -649,6 +649,29 @@ consumer only logs).
 
 Setup, checks and releasing a pause: `docs/runbooks/stewardship-emails.md` "Bounces".
 
+## Member email results
+
+A Monday board, "Member Email Results", with one row per stewardship email per month (SVBC time),
+grouped by month with the newest on top: Sent, Bounced, Reported as spam, Unsubscribed, Renewed, Gave a
+gift, Gift total, Attended an event (people who registered within `stewardship.results.windowDays`, 30,
+after the send and were checked in), and a Google Analytics link per email's `utm_campaign`. Numbers are per email and not exclusive,
+so don't add a column up across emails. No address or name reaches the board, D1 or the logs.
+
+**Daily step (`src/stewardship/results`, in the `0 15 * * *` cron after the stewardship run, whether or
+not it succeeded).** Recomputes the current month and the `recomputeMonths` (6) before it from the D1
+ledgers (`stewardship_sends`, `stewardship_bounces`, `stewardship_unsubscribes`) plus Donations and Event
+Registrations read from Monday, and upserts each row. Items are found through D1 `email_results_items`
+(migration `0015`), not by name. It reads everything before writing anything, so a failed run leaves
+yesterday's numbers. Off when `stewardship.results` is `null`.
+
+**Write switch.** `on` writes; `off` computes and logs `email-results-would-write`, writing nothing;
+`hold` and `unknown` skip the run.
+
+Setup (board, config block, migration, deploy order) and checks:
+[`docs/runbooks/member-email-results.md`](../docs/runbooks/member-email-results.md). Design:
+[`docs/superpowers/specs/2026-12-08-member-email-results-board-design.md`](../docs/superpowers/specs/2026-12-08-member-email-results-board-design.md).
+Setup script: `scripts/email-results-board.mjs`.
+
 ## Journey send log
 
 The stewardship emails log their own sends on the timeline (see Stewardship emails above); this

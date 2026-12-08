@@ -43,6 +43,7 @@ const settings: StewardshipConfig = {
   maxSendsPerRun: 10,
   timelineActivityId: 'activity-1',
   copySourceUrl: 'https://github.com/x/y/blob/main/copy',
+  results: null,
 };
 const gate = (mode: WriteMode, environment: 'production' | 'sandbox' = 'production'): BatchSkipContext =>
   ({ worker: 'mailchimp-sync', environment, mode, logLevel: 'normal', piiKeys: [] });

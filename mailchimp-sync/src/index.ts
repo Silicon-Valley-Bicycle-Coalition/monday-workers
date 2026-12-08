@@ -23,6 +23,8 @@ import { reconcileCampaigns } from './campaigns/reconcile';
 import { runScheduledReconcile } from './campaigns/scheduled';
 import { CONSENT_CRON, runConsentSync } from './consent/run';
 import { runRenewalDue } from './renewalDue/run';
+import { createEmailResultsMonday } from './stewardship/results/monday';
+import { runEmailResults } from './stewardship/results/run';
 import { createStewardshipMonday, runStewardship, stewardshipEmailBinding } from './stewardship/run';
 import { createUnsubscribeApp, stageFromSlug, verifyUnsubscribeToken } from './stewardship/unsubscribe';
 import { state as memberEmailsState, turnOff as turnMemberEmailsOff, turnOn as turnMemberEmailsOn, type MemberEmailsDeps } from './stewardship/memberEmails';
@@ -350,6 +352,18 @@ export default {
       }, reconcileCampaigns);
     } catch (err) {
       console.error(`mailchimp-sync reconcile: run failed: ${(err as Error).name}: ${redactEmails((err as Error).message)}`);
+    }
+    // Last, the member email results board, from the same ledgers (after the reconcile, which the
+    // board's reads and writes must not starve).
+    try {
+      const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 3, requestTimeoutMs: 20_000 });
+      await runEmailResults(await skipContext(env), {
+        settings: config.stewardship,
+        monday: createEmailResultsMonday((query, variables, options) => transport.request(query, variables, options)),
+        db: env.DB,
+      });
+    } catch (err) {
+      console.error(`mailchimp-sync email-results: run failed: ${(err as Error).name}: ${redactEmails((err as Error).message)}`);
     }
   },
 };

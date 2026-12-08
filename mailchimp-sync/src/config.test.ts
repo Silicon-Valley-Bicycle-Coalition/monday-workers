@@ -393,6 +393,68 @@ describe('validateConfig: consent', () => {
     maxSendsPerRun: 100,
     timelineActivityId: 'activity-1',
     copySourceUrl: 'https://github.com/x/y/blob/main/copy',
+    results: null,
+  });
+
+  const results = () => ({
+    boardId: 11,
+    columns: {
+      stage: 'c1', month: 'c2', sent: 'c3', bounced: 'c4', spam: 'c5', unsubscribed: 'c6',
+      renewed: 'c7', gave: 'c8', giftTotal: 'c9', registered: 'c10', analytics: 'c11', updated: 'c12',
+    },
+    windowDays: 30,
+    recomputeMonths: 3,
+    gaUrlTemplate: 'https://ga.example/?s={start}&e={end}&q={campaign}',
+    donations: {
+      boardId: 22,
+      columns: { donor: 'd1', date: 'd2', amount: 'd3', status: 'd4', giftType: 'd5', recurringGift: 'd6' },
+      receivedValue: 'Received',
+      excludedGiftTypes: ['In-Kind'],
+    },
+    registrations: {
+      boardId: 33,
+      columns: { person: 'r1', attendance: 'r2', role: 'r3' },
+      excludedAttendance: ['Cancelled'],
+      excludedRoles: ['Speaker'],
+    },
+  });
+
+  it('reads stewardship.results: null when absent or null, the block when valid', () => {
+    const raw = validRaw() as Record<string, unknown>;
+    const { results: _drop, ...noResults } = stewardship();
+    raw.stewardship = noResults;
+    expect(validateConfig(raw).stewardship!.results).toBeNull();
+    raw.stewardship = stewardship();
+    expect(validateConfig(raw).stewardship!.results).toBeNull();
+    raw.stewardship = { ...stewardship(), results: results() };
+    expect(validateConfig(raw).stewardship!.results).toEqual(results());
+    raw.stewardship = { ...stewardship(), results: { ...results(), gaUrlTemplate: null } };
+    expect(validateConfig(raw).stewardship!.results!.gaUrlTemplate).toBeNull();
+  });
+
+  it('rejects a stewardship.results block that is out of range or missing a key', () => {
+    const missingColumn = results();
+    delete (missingColumn.columns as Record<string, unknown>).spam;
+    const missingDonationColumn = results();
+    delete (missingDonationColumn.donations.columns as Record<string, unknown>).giftType;
+    const cases: [Record<string, unknown>, RegExp][] = [
+      [{ ...results(), windowDays: 0 }, /stewardship\.results\.windowDays/],
+      [{ ...results(), windowDays: 91 }, /stewardship\.results\.windowDays/],
+      [{ ...results(), recomputeMonths: 25 }, /stewardship\.results\.recomputeMonths/],
+      [{ ...results(), recomputeMonths: 0 }, /stewardship\.results\.recomputeMonths/],
+      [{ ...results(), gaUrlTemplate: 'https://ga.example/?s={start}&q={campaign}' }, /stewardship\.results\.gaUrlTemplate/],
+      [{ ...results(), gaUrlTemplate: 'http://ga.example/?s={start}&e={end}&q={campaign}' }, /stewardship\.results\.gaUrlTemplate/],
+      [missingColumn, /stewardship\.results\.columns\.spam/],
+      [missingDonationColumn, /stewardship\.results\.donations\.columns\.giftType/],
+      [{ ...results(), boardId: '1' }, /stewardship\.results\.boardId/],
+      [{ ...results(), donations: { ...results().donations, excludedGiftTypes: 'In-Kind' } }, /stewardship\.results\.donations\.excludedGiftTypes/],
+      [{ ...results(), registrations: { ...results().registrations, excludedRoles: [''] } }, /stewardship\.results\.registrations\.excludedRoles/],
+    ];
+    for (const [bad, message] of cases) {
+      const raw = validRaw() as Record<string, unknown>;
+      raw.stewardship = { ...stewardship(), results: bad };
+      expect(() => validateConfig(raw)).toThrow(message);
+    }
   });
 
   it('reads stewardship, off when absent or null', () => {
