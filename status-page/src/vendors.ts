@@ -4,6 +4,7 @@ import { parseGoogle } from './feeds/google';
 import { parseSlack } from './feeds/slack';
 import { indicatorLevel, parseStatuspage } from './feeds/statuspage';
 import type { Incident, Level } from './types';
+import { trimTrailingSlashes } from './trimTrailingSlashes';
 
 export interface VendorRow {
   name: string;
@@ -14,7 +15,7 @@ export interface VendorRow {
   incidents: Incident[];
 }
 
-export const summaryUrl = (base: string) => `${base.replace(/\/+$/, '')}/api/v2/summary.json`;
+export const summaryUrl = (base: string) => `${trimTrailingSlashes(base)}/api/v2/summary.json`;
 
 type Read = { level: Level; incidents: Incident[] };
 
