@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import type { JWTVerifyGetKey } from 'jose';
 import productionConfig from '../config/svbc.json';
 import sandboxConfig from '../config/sandbox.json';
@@ -23,9 +23,12 @@ export interface AppDeps {
   // Tests: replaces config.access (the shipped configs have empty auds until the Access apps exist).
   accessOverride?: SignatureConfig['access'];
   now?: () => Date;
+  // Registers routes after the guards and before the static-asset fallback (Tasks 3 and 4 add the
+  // API here; tests add probes). Admin routes sit behind requireAdmin, matched by Hono's own router.
+  routes?: (app: Hono<{ Bindings: Env; Variables: Variables }>) => void;
 }
 
-type Variables = { identity: { email: string; admin: boolean } };
+export type Variables = { identity: { email: string; admin: boolean } };
 
 // The page's scripts, styles and fonts are its own; images come from the production image host
 // (the sandbox serves its own at /images/).
@@ -72,11 +75,22 @@ export function createApp(deps: AppDeps = {}): Hono<{ Bindings: Env; Variables: 
   app.use('*', async (c, next) => {
     const limited = await checkRequestRateLimit(c.req.raw, { limit: (key) => c.env.REQUEST_RATE_LIMITER.limit({ key }) });
     if (limited) return limited;
+    await next();
+  });
+
+  // Hono routes on the percent-decoded path; the gate must classify that same path. Refuse any
+  // path whose decoding differs from what was sent (/api/%61dmin/...), so the two can't disagree.
+  app.use('*', async (c, next) => {
+    if (c.req.path !== new URL(c.req.url).pathname) return new Response('Bad Request', { status: 400 });
+    await next();
+  });
+
+  app.use('*', async (c, next) => {
     if (devBypassAllowed(c.req.raw, c.env)) {
       c.set('identity', { email: 'dev@localhost', admin: true });
     } else {
       const access = deps.accessOverride ?? configFor(c.env).access;
-      const admin = isAdminPath(new URL(c.req.url).pathname);
+      const admin = isAdminPath(c.req.path);
       const aud = admin ? access.adminAud : access.staffAud;
       // Access not set up yet: refuse before building a JWKS URL from an empty teamDomain.
       if (!access.teamDomain || !aud) return forbidden();
@@ -96,11 +110,21 @@ export function createApp(deps: AppDeps = {}): Hono<{ Bindings: Env; Variables: 
     await next();
   });
 
+  // Defence in depth: the router's own view of the path. Admin routes are unreachable without an
+  // admin identity even if the gate's classification were ever wrong.
+  const requireAdmin: MiddlewareHandler<{ Bindings: Env; Variables: Variables }> = async (c, next) => {
+    if (c.get('identity')?.admin !== true) return forbidden();
+    await next();
+  };
+  for (const pattern of ['/admin', '/admin/*', '/api/admin/*']) app.use(pattern, requireAdmin);
+
+  deps.routes?.(app);
+
   // Static assets, GET only (Hono answers HEAD from it). API paths with no route are a 404, not an asset lookup.
   app.get('*', async (c) => {
     const url = new URL(c.req.url);
     if (url.pathname.startsWith('/api/')) return c.json({ error: 'not found' }, 404, { 'Cache-Control': 'private, no-store' });
-    url.pathname = assetPath(url.pathname);
+    url.pathname = assetPath(c.req.path);
     return await c.env.ASSETS.fetch(new Request(url, c.req.raw));
   });
 

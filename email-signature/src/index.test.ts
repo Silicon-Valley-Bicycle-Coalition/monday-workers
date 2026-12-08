@@ -98,6 +98,36 @@ describe('Access gate', () => {
   });
 });
 
+describe('percent-encoded paths', () => {
+  it('are refused, so the gate and the router cannot disagree', async () => {
+    const tok = await token('staff-aud');
+    expect((await call('/api/%61dmin/state', { tok })).status).toBe(400);
+    expect((await call('/%61dmin/', { tok })).status).toBe(400);
+    expect((await call('/api/%61dmin/draft', { tok, method: 'PUT', origin: ORIGIN })).status).toBe(400);
+  });
+
+  it('never let a staff token reach an admin route, under any spelling', async () => {
+    let hits = 0;
+    const app = createApp({
+      keys,
+      accessOverride: access,
+      routes: (a) => {
+        a.get('/api/admin/ping', (c) => {
+          hits++;
+          return c.text('pong');
+        });
+      },
+    });
+    const get = (path: string, tok: string) => app.request(ORIGIN + path, { headers: { 'Cf-Access-Jwt-Assertion': tok } }, makeEnv());
+    const staff = await token('staff-aud');
+    for (const path of ['/api/admin/ping', '/api/%61dmin/ping', '/api/admin%2Fping']) {
+      expect((await get(path, staff)).status, path).not.toBe(200);
+    }
+    expect(hits).toBe(0);
+    expect(await (await get('/api/admin/ping', await token('admin-aud'))).text()).toBe('pong');
+  });
+});
+
 describe('Origin check on writes', () => {
   it('403s a PUT with no Origin or a foreign one, even for an admin', async () => {
     const tok = await token('admin-aud');
