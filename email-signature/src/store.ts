@@ -31,7 +31,12 @@ export interface ImageRow {
   height: number;
 }
 
-export type SaveResult = { ok: true; revision: number } | { ok: false; conflict: { updatedAt: string } };
+// conflict: another admin saved first (revision). staleBase: a version was published since the
+// caller loaded, so a draft on its base would be stuck.
+export type SaveResult =
+  | { ok: true; revision: number }
+  | { ok: false; conflict: { updatedAt: string } }
+  | { ok: false; staleBase: { version: number; publishedAt: string } };
 export type PublishResult = { ok: true; version: number } | { ok: false; conflict: { version: number } };
 
 export class TemplateStore {
@@ -71,16 +76,21 @@ export class TemplateStore {
   // it, so two admins saving from the same load cannot both win.
   async saveDraft(template: unknown, o: { baseVersion: number; revision: number; by: string; at: string }): Promise<SaveResult> {
     const json = JSON.stringify(template);
+    // Both writes are conditional on baseVersion still being the newest version, in the same
+    // statement, so a publish that lands between a read and the write cannot slip a stale draft in.
+    const current = '(SELECT MAX(version) FROM template_versions) = ?';
     const write =
       o.revision === 0
         ? this.db
-            .prepare('INSERT INTO template_draft (id, template, base_version, revision, updated_by, updated_at) VALUES (1, ?, ?, 1, ?, ?) ON CONFLICT(id) DO NOTHING')
-            .bind(json, o.baseVersion, o.by, o.at)
+            .prepare(`INSERT INTO template_draft (id, template, base_version, revision, updated_by, updated_at) SELECT 1, ?, ?, 1, ?, ? WHERE ${current} ON CONFLICT(id) DO NOTHING`)
+            .bind(json, o.baseVersion, o.by, o.at, o.baseVersion)
         : this.db
-            .prepare('UPDATE template_draft SET template = ?, base_version = ?, revision = revision + 1, updated_by = ?, updated_at = ? WHERE id = 1 AND revision = ?')
-            .bind(json, o.baseVersion, o.by, o.at, o.revision);
+            .prepare(`UPDATE template_draft SET template = ?, base_version = ?, revision = revision + 1, updated_by = ?, updated_at = ? WHERE id = 1 AND revision = ? AND ${current}`)
+            .bind(json, o.baseVersion, o.by, o.at, o.revision, o.baseVersion);
     const { meta } = await write.run();
     if (meta.changes === 1) return { ok: true, revision: o.revision + 1 };
+    const cur = await this.current();
+    if (cur.version !== o.baseVersion) return { ok: false, staleBase: { version: cur.version, publishedAt: cur.publishedAt } };
     // The draft that won (or, if a publish cleared it, now).
     const winner = await this.draft();
     return { ok: false, conflict: { updatedAt: winner?.updatedAt ?? o.at } };
@@ -115,12 +125,6 @@ export class TemplateStore {
   }
 }
 
-// The size an image shows at: half its pixels (a 2x image), at most 300 wide, aspect kept.
-export function displaySize(width: number, height: number): { width: number; height: number } {
-  const w = Math.round(Math.min(width / 2, 300));
-  return { width: w, height: Math.round((height * w) / width) };
-}
-
 // Keeps only the keys a template defines, so a client can't park other data in the shared draft or
 // have it served to staff. Values are left as sent: validateTemplate judges them.
 export function pickTemplate(t: Record<string, unknown>): Record<string, unknown> {
@@ -137,28 +141,6 @@ export function pickTemplate(t: Record<string, unknown>): Record<string, unknown
     out.campaign = pick(t.campaign, ['enabled', 'url', 'bannerUrl', 'bannerWidth', 'bannerHeight', 'bannerAlt', 'cta', 'endsOn']);
   }
   return out;
-}
-
-// An image is allowed only if it is one of the uploaded ones (of the right kind), shown at its
-// display size. Tolerates a malformed template: validateTemplate reports that.
-export function imageProblems(template: unknown, images: ImageRow[]): string[] {
-  const problems: string[] = [];
-  const t = (template && typeof template === 'object' ? template : {}) as Record<string, any>;
-  const check = (url: unknown, kind: ImageRow['kind'], urlPath: string, w: unknown, h: unknown, sizeMessage: (s: { width: number; height: number }) => string) => {
-    if (typeof url !== 'string' || url === '') return; // required-ness is validateTemplate's
-    const row = images.find((i) => i.url === url);
-    if (!row || row.kind !== kind) {
-      problems.push(`"template.${urlPath}" must be one of the uploaded images`);
-      return;
-    }
-    const want = displaySize(row.width, row.height);
-    if (w !== want.width || h !== want.height) problems.push(sizeMessage(want));
-  };
-  const logo = t.logo && typeof t.logo === 'object' ? t.logo : {};
-  check(logo.url, 'logo', 'logo.url', logo.width, logo.height, (s) => `"template.logo.width" and "height" must be the image's display size, ${s.width} x ${s.height}`);
-  const c = t.campaign && typeof t.campaign === 'object' ? t.campaign : {};
-  check(c.bannerUrl, 'banner', 'campaign.bannerUrl', c.bannerWidth, c.bannerHeight, (s) => `"template.campaign.bannerWidth" and "bannerHeight" must be the image's display size, ${s.width} x ${s.height}`);
-  return problems;
 }
 
 const hasEnded = (t: Template, today: string): boolean => {

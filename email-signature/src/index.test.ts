@@ -290,12 +290,29 @@ describe('template routes', () => {
       expect((await send('GET', '/api/admin/state')).json.template.orgName).toBe('First');
     });
 
-    it('refuses a template that points at an image that was never uploaded', async () => {
+    it('saves a template that points at an unknown image, listing the problem; publish refuses it', async () => {
       const { send } = setup();
-      const r = await send('PUT', '/api/admin/draft', { template: tpl({ logo: { ...defaultTemplate.logo, url: 'https://evil.example/x.png' } }), baseVersion: 1, revision: 0 });
-      expect(r.status).toBe(422);
-      expect(r.json.problems[0]).toContain('template.logo.url');
+      const bad = tpl({ campaign: { ...defaultTemplate.campaign, bannerUrl: 'https://images.bikesiliconvalley.org/email/nope.png' } });
+      const r = await send('PUT', '/api/admin/draft', { template: bad, baseVersion: 1, revision: 0 });
+      expect(r.status).toBe(200);
+      expect(r.json).toEqual({ revision: 1, problems: ['"template.campaign.bannerUrl" must be an uploaded image'] });
+      expect((await send('GET', '/api/admin/state')).json.template.campaign.bannerUrl).toContain('nope.png');
+      const p = await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      expect(p.status).toBe(422);
+      expect(p.json.problems).toEqual(['"template.campaign.bannerUrl" must be an uploaded image']);
+      expect((await send('GET', '/api/admin/state')).json.current.version).toBe(1);
+    });
+
+    it('409s a save made from before a publish, with the version copy, and writes nothing', async () => {
+      const { send } = setup();
+      // A loaded at v1 with no draft; B saves and publishes v2; A then saves.
+      await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'B' }), baseVersion: 1, revision: 0 });
+      await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      const r = await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'A' }), baseVersion: 1, revision: 0 });
+      expect(r.status).toBe(409);
+      expect(r.json.error).toMatch(/^Version 2 was published at .+\. Reload to see it\.$/);
       expect((await send('GET', '/api/admin/state')).json.hasDraft).toBe(false);
+      expect((await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'A' }), baseVersion: 2, revision: 0 })).status).toBe(200);
     });
 
     it('drops keys the template does not define', async () => {
@@ -359,7 +376,7 @@ describe('template routes', () => {
       const { send } = setup();
       await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Two' }), baseVersion: 1, revision: 0 });
       await send('POST', '/api/admin/publish', { baseVersion: 1 });
-      await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Three' }), baseVersion: 1, revision: 0 });
+      expect((await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Three' }), baseVersion: 1, revision: 0 })).status).toBe(409);
       const r = await send('POST', '/api/admin/publish', { baseVersion: 1 });
       expect(r.status).toBe(409);
       expect(r.json).toMatchObject({ version: 2 });

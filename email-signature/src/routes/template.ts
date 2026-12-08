@@ -1,7 +1,8 @@
 import type { Context, Hono } from 'hono';
 import { fitsGmail, pacificDate, validateTemplate } from '../../public/signature.mjs';
 import type { Env, Variables } from '../index';
-import { TemplateStore, changedOn, imageProblems, pickTemplate, revisionOf, type Template } from '../store';
+import { lookupIn, templateImageProblems } from '../images';
+import { TemplateStore, changedOn, pickTemplate, revisionOf, type Template } from '../store';
 
 type App = Hono<{ Bindings: Env; Variables: Variables }>;
 type Ctx = Context<{ Bindings: Env; Variables: Variables }>;
@@ -84,12 +85,14 @@ export function registerTemplateRoutes(app: App, deps: { now?: () => Date }): vo
 
     const s = store(c);
     const clean = pickTemplate(template as Record<string, unknown>);
-    const images = imageProblems(clean, await s.images());
-    if (images.length) return bad(c, 422, { problems: images });
-
-    // A draft may be invalid: it is saved, and the problems come back for the editor to show.
-    const problems = validateTemplate(clean);
+    // A draft may be invalid, images included: it is saved, and the problems come back for the
+    // editor to show. Publish and restore refuse them.
+    const problems = [...validateTemplate(clean), ...templateImageProblems(clean, lookupIn(await s.images()))];
     const saved = await s.saveDraft(clean, { baseVersion, revision, by: c.get('identity').email, at: now().toISOString() });
+    if ('staleBase' in saved) {
+      const { version, publishedAt } = saved.staleBase;
+      return bad(c, 409, { error: `Version ${version} was published at ${when(publishedAt)}. Reload to see it.`, version });
+    }
     if (!saved.ok) {
       return bad(c, 409, { error: `Another admin saved the draft at ${when(saved.conflict.updatedAt)}. Reload to see it.`, updatedAt: saved.conflict.updatedAt });
     }
@@ -100,7 +103,7 @@ export function registerTemplateRoutes(app: App, deps: { now?: () => Date }): vo
   async function publishProblems(s: TemplateStore, template: Template): Promise<string[]> {
     const problems = validateTemplate(template);
     if (problems.length) return problems;
-    const images = imageProblems(template, await s.images());
+    const images = templateImageProblems(template, lookupIn(await s.images()));
     if (images.length) return images;
     return fitsGmail(template, pacificDate(now()));
   }

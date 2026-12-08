@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createD1 } from '../test/d1';
 import defaultTemplate from '../config/template.default.json';
-import { TemplateStore, changedOn, displaySize, imageProblems, revisionOf } from './store';
+import { TemplateStore, changedOn, revisionOf } from './store';
+import { displaySize, lookupIn, templateImageProblems } from './images';
 
 const tpl = (over: Record<string, unknown> = {}) => ({ ...structuredClone(defaultTemplate), ...over });
 
@@ -22,7 +23,7 @@ describe('seed', () => {
       ['banner', 'image/png', 812, 533],
       ['logo', 'image/png', 316, 138],
     ]);
-    expect(imageProblems(defaultTemplate, images)).toEqual([]);
+    expect(templateImageProblems(defaultTemplate, lookupIn(images))).toEqual([]);
     expect(displaySize(812, 533)).toEqual({ width: 300, height: 197 });
     expect(displaySize(316, 138)).toEqual({ width: 158, height: 69 });
   });
@@ -32,17 +33,17 @@ describe('imageProblems', () => {
   it('refuses a url that is not an uploaded image, or a size that is not its display size', async () => {
     const images = await new TemplateStore(createD1()).images();
     const stray = tpl({ logo: { ...defaultTemplate.logo, url: 'https://evil.example/x.png' } });
-    expect(imageProblems(stray, images)).toEqual(['"template.logo.url" must be one of the uploaded images']);
+    expect(templateImageProblems(stray, lookupIn(images))).toEqual(['"template.logo.url" must be an uploaded image']);
     const sized = tpl({ campaign: { ...defaultTemplate.campaign, bannerWidth: 400 } });
-    expect(imageProblems(sized, images)).toEqual(['"template.campaign.bannerWidth" and "bannerHeight" must be the image\'s display size, 300 x 197']);
+    expect(templateImageProblems(sized, lookupIn(images))).toEqual(['"template.campaign" size must be 300 \u00d7 197, the image\'s display size']);
     const swapped = tpl({ logo: { ...defaultTemplate.logo, url: defaultTemplate.campaign.bannerUrl } });
-    expect(imageProblems(swapped, images)[0]).toContain('template.logo.url');
+    expect(templateImageProblems(swapped, lookupIn(images))[0]).toContain('template.logo.url');
   });
 
   it('does not throw on a malformed template', async () => {
     const images = await new TemplateStore(createD1()).images();
-    expect(() => imageProblems(null, images)).not.toThrow();
-    expect(() => imageProblems({ logo: 5, campaign: 'x' }, images)).not.toThrow();
+    expect(() => templateImageProblems(null, lookupIn(images))).not.toThrow();
+    expect(() => templateImageProblems({ logo: 5, campaign: 'x' }, lookupIn(images))).not.toThrow();
   });
 });
 
@@ -113,6 +114,21 @@ describe('draft', () => {
     await store.saveDraft(tpl(), { baseVersion: 1, revision: 0, by, at: '2026-12-09T10:00:00Z' });
     await store.publish(tpl(), { baseVersion: 1, by, at: '2026-12-09T10:01:00Z' });
     expect(await store.saveDraft(tpl(), { baseVersion: 1, revision: 1, by, at: '2026-12-09T10:02:00Z' })).toMatchObject({ ok: false });
+  });
+});
+
+describe('saveDraft against a newer version', () => {
+  it('refuses a stale baseVersion, writing nothing, and accepts the current one', async () => {
+    const store = new TemplateStore(createD1());
+    await store.publish(tpl({ orgName: 'Two' }), { baseVersion: 1, by: 'b', at: '2026-12-09T11:00:00Z' });
+    expect(await store.saveDraft(tpl(), { baseVersion: 1, revision: 0, by: 'a', at: '2026-12-09T11:05:00Z' })).toEqual({
+      ok: false,
+      staleBase: { version: 2, publishedAt: '2026-12-09T11:00:00Z' },
+    });
+    expect(await store.draft()).toBeNull();
+    expect(await store.saveDraft(tpl(), { baseVersion: 2, revision: 0, by: 'a', at: '2026-12-09T11:06:00Z' })).toEqual({ ok: true, revision: 1 });
+    await store.publish(tpl({ orgName: 'Three' }), { baseVersion: 2, by: 'b', at: '2026-12-09T11:07:00Z' });
+    expect(await store.saveDraft(tpl(), { baseVersion: 2, revision: 1, by: 'a', at: '2026-12-09T11:08:00Z' })).toMatchObject({ ok: false, staleBase: { version: 3 } });
   });
 });
 
