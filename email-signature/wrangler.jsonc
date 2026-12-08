@@ -17,7 +17,7 @@
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none" },
   // Placeholder id until the operator creates the database (README Provisioning).
   "d1_databases": [
-    { "binding": "DB", "database_name": "svbc-email-signature", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "svbc-email-signature", "database_id": "8b647ee7-05a1-476a-bc3a-e197e8f37f10", "migrations_dir": "migrations" }
   ],
   "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "svbc-email-images" }],
   // Traffic/cost guardrails — see the root README "Reliability: traffic and cost limits".
@@ -37,7 +37,7 @@
       "routes": [{ "pattern": "signature.sandbox.bikesiliconvalley.org", "custom_domain": true }],
       "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none" },
       "d1_databases": [
-        { "binding": "DB", "database_name": "svbc-email-signature-sandbox", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+        { "binding": "DB", "database_name": "svbc-email-signature-sandbox", "database_id": "58657530-92d3-40a5-9c83-d30ba42a58e8", "migrations_dir": "migrations" }
       ],
       "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "svbc-email-images-sandbox" }],
       "ratelimits": [{ "name": "REQUEST_RATE_LIMITER", "namespace_id": "2110", "simple": { "limit": 120, "period": 60 } }],
