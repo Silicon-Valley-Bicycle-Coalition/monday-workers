@@ -1,6 +1,6 @@
 import type { CalendarsConfig, SourceConfig } from './types';
 
-const VALID_ADAPTERS = ['legistar', 'civicplus', 'caltrainBatac', 'eventbrite', 'googleCalendar'] as const;
+const VALID_ADAPTERS = ['legistar', 'civicplus', 'caltrainBatac', 'iqm2', 'eventbrite', 'googleCalendar'] as const;
 type AdapterName = (typeof VALID_ADAPTERS)[number];
 
 function requireString(src: Record<string, unknown>, key: string, index: number): string {
@@ -42,6 +42,9 @@ function validateSource(raw: unknown, index: number): SourceConfig {
   }
   if (adapter === 'caltrainBatac') {
     return { id, name, committeeName, adapter: 'caltrainBatac', pageUrl: requireString(src, 'pageUrl', index), titleFilter: requireString(src, 'titleFilter', index) };
+  }
+  if (adapter === 'iqm2') {
+    return { id, name, committeeName, adapter: 'iqm2', domain: requireString(src, 'domain', index), board: requireString(src, 'board', index) };
   }
   if (adapter === 'googleCalendar') {
     return { id, name, committeeName, adapter: 'googleCalendar', calendarId: requireString(src, 'calendarId', index) };

@@ -2,12 +2,7 @@ import type { LegistarSourceConfig, NormalizedEvent } from '../types';
 import { zonedTimeToUtc } from '../util/zonedTime';
 import { toValidUrl } from '../util/toValidUrl';
 import { SOURCE_FETCH_TIMEOUT_MS } from '../util/fetchTimeout';
-
-/**
- * Names this Worker to Legistar's edge. Requests with no User-Agent are an easy target for a bot
- * filter, and an honest one with a contact URL is what Granicus can reach us through.
- */
-export const LEGISTAR_USER_AGENT = 'svbc-calendars/1.0 (+https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers)';
+import { SOURCE_USER_AGENT } from '../util/userAgent';
 
 interface LegistarEventRecord {
   EventId: number;
@@ -58,7 +53,7 @@ export async function fetchLegistarEvents(source: LegistarSourceConfig, now: Dat
   }
 
   const response = await fetch(url, {
-    headers: { 'User-Agent': LEGISTAR_USER_AGENT, Accept: 'application/json' },
+    headers: { 'User-Agent': SOURCE_USER_AGENT, Accept: 'application/json' },
     signal: AbortSignal.timeout(SOURCE_FETCH_TIMEOUT_MS),
   });
   if (!response.ok) {
