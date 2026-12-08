@@ -55,6 +55,9 @@ test('saved details load without throwing, keeping only form fields', () => {
 
 test('the plain-text copy reads as text', () => {
   assert.equal(plainText('<b>A</b> &amp; B<br>C &lt;d&gt; &quot;e&quot;&nbsp;f'), 'A & B\nC <d> "e" f');
+  // Tags are dropped whole, even nested or broken ones, before entities are decoded once.
+  assert.equal(plainText('a<b<i>>c'), 'ac');
+  assert.equal(plainText('<scr<script>ipt>x'), 'x');
   const text = plainText(renderSignatures(example, campaign).reply);
   assert.ok(text.startsWith(`${example.name} (${example.pronouns}) · ${example.title}`));
   assert.doesNotMatch(text, /</);

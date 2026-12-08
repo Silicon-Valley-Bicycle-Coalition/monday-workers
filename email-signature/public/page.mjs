@@ -52,11 +52,26 @@ export function formMessages(details) {
 
 const ENTITIES = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ', '&amp;': '&' };
 
-/** The text/plain version put on the clipboard beside the HTML, for apps that can't paste HTML. */
+// Drops everything between < and >, counting nesting, so a broken or nested tag ("<scr<b>ipt>")
+// leaves nothing behind. A single regex pass can't promise that (CodeQL
+// js/incomplete-multi-character-sanitization).
+function stripTags(html) {
+  let text = '';
+  let depth = 0;
+  for (const ch of html) {
+    if (ch === '<') depth++;
+    else if (ch === '>') depth = Math.max(0, depth - 1);
+    else if (depth === 0) text += ch;
+  }
+  return text;
+}
+
+/**
+ * The text/plain version put on the clipboard beside the HTML, for apps that can't paste HTML.
+ * Plain text only: never insert the result into a page as HTML.
+ */
 export function plainText(html) {
-  return html
-    .replace(/<br\s*\/?>|<\/tr>|<div[^>]*>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
+  return stripTags(html.replace(/<br\s*\/?>|<\/tr>|<div[^>]*>/gi, '\n'))
     .replace(/&(lt|gt|quot|#39|nbsp|amp);/g, (e) => ENTITIES[e])
     .split('\n')
     .map((line) => line.replace(/[ \t]+/g, ' ').trim())
