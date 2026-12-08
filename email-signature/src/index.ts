@@ -6,6 +6,7 @@ import { devBypassAllowed, remoteKeysFor, verifyAccess } from './access';
 import { validateConfig, type SignatureConfig } from './config';
 import { createConfigSelector } from './environment';
 import { checkRequestRateLimit } from './rateLimit';
+import { registerTemplateRoutes } from './routes/template';
 
 export interface Env {
   DB: D1Database;
@@ -118,6 +119,7 @@ export function createApp(deps: AppDeps = {}): Hono<{ Bindings: Env; Variables: 
   };
   for (const pattern of ['/admin', '/admin/*', '/api/admin/*']) app.use(pattern, requireAdmin);
 
+  registerTemplateRoutes(app, deps);
   deps.routes?.(app);
 
   // Static assets, GET only (Hono answers HEAD from it). API paths with no route are a 404, not an asset lookup.

@@ -1,6 +1,8 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { SignJWT, generateKeyPair, type JWTVerifyGetKey } from 'jose';
 import { createApp, isAdminPath, type Env } from './index';
+import { createD1 } from '../test/d1';
+import defaultTemplate from '../config/template.default.json';
 
 const ISS = 'https://svbc.cloudflareaccess.com';
 const access = { teamDomain: ISS, staffAud: 'staff-aud', adminAud: 'admin-aud', allowedEmailDomain: 'bikesiliconvalley.org' };
@@ -180,5 +182,242 @@ describe('security headers', () => {
       expect(res.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
       expect(res.headers.get('Content-Security-Policy')).toContain('https://images.bikesiliconvalley.org');
     }
+  });
+});
+
+describe('template routes', () => {
+  const NOW = new Date('2026-12-09T20:00:00Z'); // 2026-12-09 in Pacific
+  const tpl = (over: Record<string, unknown> = {}) => ({ ...structuredClone(defaultTemplate), ...over });
+
+  // One database and clock per test; the app is rebuilt per request's env, like an isolate.
+  function setup(now: () => Date = () => NOW) {
+    const env = makeEnv({ DB: createD1() });
+    const app = createApp({ keys, accessOverride: access, now });
+    const send = async (method: string, path: string, body?: unknown, opts: { as?: 'admin' | 'staff'; contentType?: string | null; raw?: string } = {}) => {
+      const tok = await (opts.as === 'staff' ? token('staff-aud') : token('admin-aud', 'pat@bikesiliconvalley.org'));
+      const headers: Record<string, string> = { 'Cf-Access-Jwt-Assertion': tok };
+      if (method !== 'GET') headers['Origin'] = ORIGIN;
+      if (opts.contentType !== null && method !== 'GET') headers['Content-Type'] = opts.contentType ?? 'application/json';
+      const init: RequestInit = { method, headers };
+      if (opts.raw !== undefined) init.body = opts.raw;
+      else if (body !== undefined && method !== 'GET') init.body = JSON.stringify(body);
+      const res = await app.request(ORIGIN + path, init, env);
+      const text = await res.text();
+      return { res, status: res.status, json: (() => { try { return JSON.parse(text) as any; } catch { return null; } })(), text };
+    };
+    return { send, env };
+  }
+
+  describe('GET /api/template', () => {
+    it('serves the published template with revision and changedOn, no-store, and no publishedBy', async () => {
+      const { send } = setup();
+      const r = await send('GET', '/api/template', undefined, { as: 'staff' });
+      expect(r.status).toBe(200);
+      expect(r.res.headers.get('Cache-Control')).toBe('no-store');
+      expect(r.json).toEqual({ version: 1, publishedAt: '2026-12-08T00:00:00Z', template: defaultTemplate, revision: '1', changedOn: '2026-12-07' });
+      expect(r.text).not.toContain('publishedBy');
+      expect(r.text).not.toContain('seed');
+    });
+
+    it('turns revision to <n>-ended once the campaign has ended, by the pinned clock', async () => {
+      let now = NOW;
+      const { send } = setup(() => now);
+      await send('PUT', '/api/admin/draft', { template: tpl({ campaign: { ...defaultTemplate.campaign, endsOn: '2026-12-31' } }), baseVersion: 1, revision: 0 });
+      expect((await send('POST', '/api/admin/publish', { baseVersion: 1 })).status).toBe(200);
+      expect((await send('GET', '/api/template', undefined, { as: 'staff' })).json).toMatchObject({ version: 2, revision: '2', changedOn: '2026-12-09' });
+      now = new Date('2027-01-05T20:00:00Z');
+      expect((await send('GET', '/api/template', undefined, { as: 'staff' })).json).toMatchObject({ revision: '2-ended', changedOn: '2027-01-01' });
+    });
+  });
+
+  describe('admin routes need an admin', () => {
+    it('403s a staff token on each', async () => {
+      const { send } = setup();
+      for (const [m, p] of [['GET', '/api/admin/state'], ['GET', '/api/admin/versions/1'], ['PUT', '/api/admin/draft'], ['POST', '/api/admin/publish'], ['POST', '/api/admin/restore']] as const) {
+        expect((await send(m, p, {}, { as: 'staff' })).status, `${m} ${p}`).toBe(403);
+      }
+    });
+  });
+
+  describe('GET /api/admin/state', () => {
+    it('is the published template and history when there is no draft', async () => {
+      const { send } = setup();
+      const r = await send('GET', '/api/admin/state');
+      expect(r.status).toBe(200);
+      expect(r.json).toMatchObject({
+        template: defaultTemplate,
+        baseVersion: 1,
+        revision: 0,
+        hasDraft: false,
+        current: { version: 1, publishedAt: '2026-12-08T00:00:00Z' },
+        history: [{ version: 1, publishedAt: '2026-12-08T00:00:00Z', publishedBy: 'seed', restoredFrom: null }],
+      });
+      expect(r.res.headers.get('Cache-Control')).toContain('no-store');
+    });
+
+    it('is the draft once one is saved', async () => {
+      const { send } = setup();
+      await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Drafted' }), baseVersion: 1, revision: 0 });
+      const r = await send('GET', '/api/admin/state');
+      expect(r.json).toMatchObject({ hasDraft: true, revision: 1, baseVersion: 1, template: { orgName: 'Drafted' }, current: { version: 1 } });
+    });
+  });
+
+  describe('PUT /api/admin/draft', () => {
+    it('saves a valid template with no problems', async () => {
+      const { send } = setup();
+      const r = await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Fine' }), baseVersion: 1, revision: 0 });
+      expect(r.status).toBe(200);
+      expect(r.json).toEqual({ revision: 1, problems: [] });
+    });
+
+    it('returns the problems for an invalid template but still saves it', async () => {
+      const { send } = setup();
+      const r = await send('PUT', '/api/admin/draft', { template: tpl({ orgName: '' }), baseVersion: 1, revision: 0 });
+      expect(r.status).toBe(200);
+      expect(r.json.revision).toBe(1);
+      expect(r.json.problems).toEqual(['"template.orgName" is required']);
+      expect((await send('GET', '/api/admin/state')).json.template.orgName).toBe('');
+    });
+
+    it('409s a stale revision with the copy and the time, and keeps the first save', async () => {
+      const { send } = setup();
+      await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'First' }), baseVersion: 1, revision: 0 });
+      const r = await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Second' }), baseVersion: 1, revision: 0 });
+      expect(r.status).toBe(409);
+      expect(r.json.error).toMatch(/^Another admin saved the draft at .+\. Reload to see it\.$/);
+      expect(r.json.updatedAt).toBe('2026-12-09T20:00:00.000Z');
+      expect((await send('GET', '/api/admin/state')).json.template.orgName).toBe('First');
+    });
+
+    it('refuses a template that points at an image that was never uploaded', async () => {
+      const { send } = setup();
+      const r = await send('PUT', '/api/admin/draft', { template: tpl({ logo: { ...defaultTemplate.logo, url: 'https://evil.example/x.png' } }), baseVersion: 1, revision: 0 });
+      expect(r.status).toBe(422);
+      expect(r.json.problems[0]).toContain('template.logo.url');
+      expect((await send('GET', '/api/admin/state')).json.hasDraft).toBe(false);
+    });
+
+    it('drops keys the template does not define', async () => {
+      const { send } = setup();
+      await send('PUT', '/api/admin/draft', { template: tpl({ extra: 'x', logo: { ...defaultTemplate.logo, onclick: 'y' } }), baseVersion: 1, revision: 0 });
+      expect((await send('GET', '/api/admin/state')).json.template).toEqual(defaultTemplate);
+    });
+
+    it('415s a body that is not JSON', async () => {
+      const { send } = setup();
+      expect((await send('PUT', '/api/admin/draft', undefined, { contentType: 'text/plain', raw: '{}' })).status).toBe(415);
+      expect((await send('PUT', '/api/admin/draft', undefined, { contentType: null, raw: '{}' })).status).toBe(415);
+    });
+
+    it('400s malformed JSON and missing fields', async () => {
+      const { send } = setup();
+      expect((await send('PUT', '/api/admin/draft', undefined, { raw: '{nope' })).status).toBe(400);
+      expect((await send('PUT', '/api/admin/draft', {})).status).toBe(400);
+      expect((await send('PUT', '/api/admin/draft', { template: 'x', baseVersion: 1, revision: 0 })).status).toBe(400);
+      expect((await send('PUT', '/api/admin/draft', { template: tpl(), baseVersion: 'one', revision: 0 })).status).toBe(400);
+      expect((await send('PUT', '/api/admin/draft', { template: tpl(), baseVersion: 1 })).status).toBe(400);
+      expect((await send('PUT', '/api/admin/draft', undefined, { raw: '[1]' })).status).toBe(400);
+    });
+  });
+
+  describe('POST /api/admin/publish', () => {
+    it('publishes the draft as the next version, clears the draft, and records the token email', async () => {
+      const { send } = setup();
+      await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Two' }), baseVersion: 1, revision: 0 });
+      // A body that names a publisher is ignored: the token decides.
+      const r = await send('POST', '/api/admin/publish', { baseVersion: 1, publishedBy: 'someone@else.org' });
+      expect(r.status).toBe(200);
+      expect(r.json).toEqual({ version: 2 });
+      const state = (await send('GET', '/api/admin/state')).json;
+      expect(state.hasDraft).toBe(false);
+      expect(state.current.version).toBe(2);
+      expect(state.history[0]).toEqual({ version: 2, publishedAt: '2026-12-09T20:00:00.000Z', publishedBy: 'pat@bikesiliconvalley.org', restoredFrom: null });
+      expect(JSON.stringify(state)).not.toContain('someone@else.org');
+    });
+
+    it('422s with the problems when the draft is invalid', async () => {
+      const { send } = setup();
+      await send('PUT', '/api/admin/draft', { template: tpl({ orgName: '' }), baseVersion: 1, revision: 0 });
+      const r = await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      expect(r.status).toBe(422);
+      expect(r.json.problems).toEqual(['"template.orgName" is required']);
+      expect((await send('GET', '/api/admin/state')).json.current.version).toBe(1);
+    });
+
+    it('422s a template whose campaign makes a signature too long for Gmail', async () => {
+      const { send } = setup();
+      const longCta = 'Donate to help us reach our end-of-year goals! '.repeat(200).trim();
+      await send('PUT', '/api/admin/draft', { template: tpl({ campaign: { ...defaultTemplate.campaign, cta: longCta } }), baseVersion: 1, revision: 0 });
+      const r = await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      expect(r.status).toBe(422);
+      expect(r.json.problems.length).toBeGreaterThan(0);
+      expect((await send('GET', '/api/admin/state')).json.current.version).toBe(1);
+    });
+
+    it('409s when another version was published since baseVersion', async () => {
+      const { send } = setup();
+      await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Two' }), baseVersion: 1, revision: 0 });
+      await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Three' }), baseVersion: 1, revision: 0 });
+      const r = await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      expect(r.status).toBe(409);
+      expect(r.json).toMatchObject({ version: 2 });
+      expect((await send('GET', '/api/admin/state')).json.current.version).toBe(2);
+    });
+
+    it('400s when there is no draft, or the body has no baseVersion', async () => {
+      const { send } = setup();
+      expect((await send('POST', '/api/admin/publish', { baseVersion: 1 })).status).toBe(400);
+      expect((await send('POST', '/api/admin/publish', {})).status).toBe(400);
+    });
+
+    it('415s a body that is not JSON', async () => {
+      const { send } = setup();
+      expect((await send('POST', '/api/admin/publish', undefined, { contentType: 'text/plain', raw: '{}' })).status).toBe(415);
+    });
+  });
+
+  describe('POST /api/admin/restore', () => {
+    it('publishes a copy of an old version as the next one, recording where it came from', async () => {
+      const { send } = setup();
+      await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Two' }), baseVersion: 1, revision: 0 });
+      await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      const r = await send('POST', '/api/admin/restore', { version: 1, baseVersion: 2 });
+      expect(r.status).toBe(200);
+      expect(r.json).toEqual({ version: 3 });
+      const state = (await send('GET', '/api/admin/state')).json;
+      expect(state.current.template).toEqual(defaultTemplate);
+      expect(state.history[0]).toMatchObject({ version: 3, restoredFrom: 1, publishedBy: 'pat@bikesiliconvalley.org' });
+    });
+
+    it('404s a version that does not exist, 409s a stale base, 400s a bad body', async () => {
+      const { send } = setup();
+      expect((await send('POST', '/api/admin/restore', { version: 99, baseVersion: 1 })).status).toBe(404);
+      expect((await send('POST', '/api/admin/restore', { version: 1, baseVersion: 5 })).status).toBe(409);
+      expect((await send('POST', '/api/admin/restore', { version: 'x', baseVersion: 1 })).status).toBe(400);
+    });
+  });
+
+  describe('GET /api/admin/versions/:n', () => {
+    it('returns that version, and 404s one that is not there', async () => {
+      const { send } = setup();
+      const ok = await send('GET', '/api/admin/versions/1');
+      expect(ok.status).toBe(200);
+      expect(ok.json).toMatchObject({ version: 1, template: defaultTemplate });
+      expect((await send('GET', '/api/admin/versions/99')).status).toBe(404);
+      expect((await send('GET', '/api/admin/versions/abc')).status).toBe(404);
+    });
+  });
+
+  it('never writes an email address to the console', async () => {
+    const { send } = setup();
+    const seen: string[] = [];
+    const spies = (['log', 'info', 'warn', 'error'] as const).map((k) => vi.spyOn(console, k).mockImplementation((...a) => void seen.push(a.map(String).join(' '))));
+    await send('PUT', '/api/admin/draft', { template: tpl(), baseVersion: 1, revision: 0 });
+    await send('POST', '/api/admin/publish', { baseVersion: 1 });
+    await send('PUT', '/api/admin/draft', undefined, { raw: '{nope' });
+    spies.forEach((s) => s.mockRestore());
+    expect(seen.join('\n')).not.toContain('@');
   });
 });
