@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import type { StatusConfig } from './config';
+import { trimTrailingSlashes } from './trimTrailingSlashes';
 
 // Verifies the Cloudflare Access JWT (RS256 only, so a token can't pick a weaker algorithm) the edge adds to every request that passed Access. The
 // Worker checks it again itself, so a route that bypasses the Access app (a misconfigured
@@ -11,7 +12,7 @@ export async function verifyAccess(
   keys: JWTVerifyGetKey,
 ): Promise<{ email: string } | null> {
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
-  const teamDomain = access.teamDomain.replace(/\/+$/, '');
+  const teamDomain = trimTrailingSlashes(access.teamDomain);
   if (!token || !teamDomain || !access.aud) return null;
   try {
     // exp is required, not just checked when present: a token without one would never expire.
@@ -38,7 +39,7 @@ export function devBypassAllowed(request: Request, env: { ACCESS_DEV_BYPASS?: st
 const remoteKeys = new Map<string, JWTVerifyGetKey>();
 
 export function remoteKeysFor(teamDomain: string): JWTVerifyGetKey {
-  const base = teamDomain.replace(/\/+$/, '');
+  const base = trimTrailingSlashes(teamDomain);
   let keys = remoteKeys.get(base);
   if (!keys) {
     keys = createRemoteJWKSet(new URL(base + '/cdn-cgi/access/certs'));
