@@ -188,6 +188,35 @@ export interface ProfileLinksConfig {
 // The donor stewardship emails (src/stewardship; spec
 // 2026-11-29-stewardship-email-from-worker-design.md): the daily run sends each email due through
 // the EMAIL binding, records it in D1 (never twice), and sets a People status label as the state.
+export interface EmailResultsConfig {
+  boardId: number;
+  columns: {
+    stage: string; month: string; sent: string; bounced: string; spam: string; unsubscribed: string;
+    renewed: string; gave: string; giftTotal: string; registered: string; analytics: string; updated: string;
+  };
+  // Days after a send that renewals, gifts and registrations still count for it (1 to 90).
+  windowDays: number;
+  // Months back whose rows are recomputed on each run (1 to 24).
+  recomputeMonths: number;
+  // The Google Analytics report link per row; {campaign}, {start} and {end} are filled in. Null
+  // leaves the column blank (the sandbox, whose sends go to a sink).
+  gaUrlTemplate: string | null;
+  donations: {
+    boardId: number;
+    columns: { donor: string; date: string; amount: string; status: string; giftType: string; recurringGift: string };
+    // The Status label of a gift that has been paid.
+    receivedValue: string;
+    // Gift Type labels that are not a donor's own gift (tickets, matches, in-kind, sponsorships).
+    excludedGiftTypes: string[];
+  };
+  registrations: {
+    boardId: number;
+    columns: { person: string; attendance: string; role: string };
+    excludedAttendance: string[];
+    excludedRoles: string[];
+  };
+}
+
 export interface StewardshipConfig {
   // false stops the daily run (it logs stewardship-sending-off and does nothing else) while the
   // unsubscribe page stays mounted, so links in emails already delivered keep working. Turn the
@@ -273,6 +302,9 @@ export interface StewardshipConfig {
   timelineActivityId: string;
   // Where the Markdown copy files are on GitHub (a folder URL), for the staff page's links.
   copySourceUrl: string;
+  // The daily Member Email Results board (docs/superpowers/specs/2026-12-08-member-email-results-board-design.md).
+  // Absent or null leaves it off.
+  results: EmailResultsConfig | null;
 }
 
 export interface Env {

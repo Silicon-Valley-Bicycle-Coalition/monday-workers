@@ -1,4 +1,4 @@
-import type { Config, ConsentConfig, EmployerAnswersConfig, JourneyInterestsConfig, JourneyLogConfig, ProfileLinksConfig, RenewalDueConfig, StewardshipConfig, DonorColumnsConfig, HistoricalBoardConfig, MondayColumnsConfig, MailchimpMergeFieldsConfig, MailchimpTagsConfig } from './types';
+import type { Config, ConsentConfig, EmailResultsConfig, EmployerAnswersConfig, JourneyInterestsConfig, JourneyLogConfig, ProfileLinksConfig, RenewalDueConfig, StewardshipConfig, DonorColumnsConfig, HistoricalBoardConfig, MondayColumnsConfig, MailchimpMergeFieldsConfig, MailchimpTagsConfig } from './types';
 
 const REQUIRED_TOP_LEVEL = ['monday', 'mailchimp', 'lifetimeTierValue', 'activeStatusValue', 'dnsConfirmedValue', 'consent'] as const;
 
@@ -226,6 +226,72 @@ const STEWARDSHIP_LABELS = ['welcomeDayAfter', 'welcome3Weeks', 'renewal3Weeks',
 // About 6 subrequests a send (see StewardshipConfig.maxSendsPerRun), within Cloudflare's 1,000 an invocation.
 const MAX_STEWARDSHIP_SENDS_PER_RUN = 100;
 
+const RESULTS_COLUMNS = [
+  'stage', 'month', 'sent', 'bounced', 'spam', 'unsubscribed', 'renewed', 'gave', 'giftTotal', 'registered', 'analytics', 'updated',
+] as const;
+const RESULTS_DONATION_COLUMNS = ['donor', 'date', 'amount', 'status', 'giftType', 'recurringGift'] as const;
+const RESULTS_REGISTRATION_COLUMNS = ['person', 'attendance', 'role'] as const;
+
+function intInRange(value: unknown, min: number, max: number, path: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`config: "${path}" must be an integer from ${min} to ${max}`);
+  }
+  return value;
+}
+
+function labelList(value: unknown, path: string): string[] {
+  if (!Array.isArray(value) || value.some((v) => typeof v !== 'string' || v === '')) {
+    throw new Error(`config: "${path}" must be a list of non-empty labels`);
+  }
+  return value as string[];
+}
+
+function resultsConfig(value: unknown): EmailResultsConfig | null {
+  if (value === undefined || value === null) return null;
+  const obj = requireObject(value, 'stewardship.results');
+  if (typeof obj.boardId !== 'number') throw new Error('config: "stewardship.results.boardId" must be a number');
+  const columns = requireObject(obj.columns, 'stewardship.results.columns');
+  requireStringKeys(columns, RESULTS_COLUMNS, 'stewardship.results.columns');
+  const windowDays = intInRange(obj.windowDays, 1, 90, 'stewardship.results.windowDays');
+  const recomputeMonths = intInRange(obj.recomputeMonths, 1, 24, 'stewardship.results.recomputeMonths');
+  let gaUrlTemplate: string | null = null;
+  if (obj.gaUrlTemplate !== undefined && obj.gaUrlTemplate !== null) {
+    const t = obj.gaUrlTemplate;
+    if (typeof t !== 'string' || !t.startsWith('https://') || !['{campaign}', '{start}', '{end}'].every((p) => t.includes(p))) {
+      throw new Error('config: "stewardship.results.gaUrlTemplate" must be an https:// URL containing {campaign}, {start} and {end}, or null');
+    }
+    gaUrlTemplate = t;
+  }
+  const donations = requireObject(obj.donations, 'stewardship.results.donations');
+  if (typeof donations.boardId !== 'number') throw new Error('config: "stewardship.results.donations.boardId" must be a number');
+  const donationColumns = requireObject(donations.columns, 'stewardship.results.donations.columns');
+  requireStringKeys(donationColumns, RESULTS_DONATION_COLUMNS, 'stewardship.results.donations.columns');
+  requireStringKeys(donations, ['receivedValue'], 'stewardship.results.donations');
+  const registrations = requireObject(obj.registrations, 'stewardship.results.registrations');
+  if (typeof registrations.boardId !== 'number') throw new Error('config: "stewardship.results.registrations.boardId" must be a number');
+  const registrationColumns = requireObject(registrations.columns, 'stewardship.results.registrations.columns');
+  requireStringKeys(registrationColumns, RESULTS_REGISTRATION_COLUMNS, 'stewardship.results.registrations.columns');
+  return {
+    boardId: obj.boardId,
+    columns: columns as unknown as EmailResultsConfig['columns'],
+    windowDays,
+    recomputeMonths,
+    gaUrlTemplate,
+    donations: {
+      boardId: donations.boardId,
+      columns: donationColumns as unknown as EmailResultsConfig['donations']['columns'],
+      receivedValue: donations.receivedValue as string,
+      excludedGiftTypes: labelList(donations.excludedGiftTypes, 'stewardship.results.donations.excludedGiftTypes'),
+    },
+    registrations: {
+      boardId: registrations.boardId,
+      columns: registrationColumns as unknown as EmailResultsConfig['registrations']['columns'],
+      excludedAttendance: labelList(registrations.excludedAttendance, 'stewardship.results.registrations.excludedAttendance'),
+      excludedRoles: labelList(registrations.excludedRoles, 'stewardship.results.registrations.excludedRoles'),
+    },
+  };
+}
+
 // Optional: absent or null turns the stewardship emails and the unsubscribe page off. Once emails
 // have gone out, stop them with send: false instead, which keeps the page up.
 function stewardshipConfig(value: unknown): StewardshipConfig | null {
@@ -305,6 +371,7 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
     maxSendsPerRun: obj.maxSendsPerRun,
     timelineActivityId: obj.timelineActivityId as string,
     copySourceUrl: obj.copySourceUrl as string,
+    results: resultsConfig(obj.results),
   };
 }
 

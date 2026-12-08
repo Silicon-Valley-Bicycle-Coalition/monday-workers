@@ -260,3 +260,21 @@ describe('config split: the stewardship email sink', () => {
     if (prod !== null) expect(prod.email?.sandboxSink).toBeNull();
   });
 });
+
+describe('config split: the member email results board', () => {
+  type Results = { boardId: number; gaUrlTemplate: string | null; donations: { boardId: number }; registrations: { boardId: number } } | null;
+  const results = (config: unknown) => (config as { stewardship: { results?: Results } | null }).stewardship?.results ?? null;
+  const prod = results(production);
+  const sand = results(sandbox);
+
+  // Both are null until the setup script has built the boards (docs/runbooks/member-email-results.md).
+  it.skipIf(prod === null || sand === null)('production and sandbox read different boards', () => {
+    expect(prod!.boardId).not.toBe(sand!.boardId);
+    expect(prod!.donations.boardId).not.toBe(sand!.donations.boardId);
+    expect(prod!.registrations.boardId).not.toBe(sand!.registrations.boardId);
+  });
+
+  it('the sandbox links to no Google Analytics report', () => {
+    if (sand !== null) expect(sand.gaUrlTemplate).toBeNull();
+  });
+});
