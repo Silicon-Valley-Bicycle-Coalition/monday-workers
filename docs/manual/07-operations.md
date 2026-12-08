@@ -210,9 +210,9 @@ comment describing its usage. Load your Monday token first (`source .env.product
 | `check-donation-form.mjs` | Checks the staff "Enter a gift" form shows only the expected questions, each for the right Status (`--form <token>`) |
 | `smoke-donation-entry.mjs` | Creates, checks and deletes test gifts, and a pledge through to payment, on a **sandbox** Donations board |
 | `windfall-board.mjs`, `funding-leads-board.mjs`, `sponsor-outreach-setup.mjs`, `propose-partner-types.mjs` | One-off board builders, each with a runbook in `docs/runbooks/` |
-| `build-font-modules.mjs` | Regenerates the self-hosted fonts in `member-portal` and `svbc-calendars` |
+| `build-font-modules.mjs` | Regenerates the self-hosted fonts in `member-portal`, `svbc-calendars`, `status-page` and `email-signature` |
 | `check-bimi-svg.mjs` | Checks the BIMI inbox logo, the repo copy or the hosted URL ([runbook](../runbooks/bimi.md)) |
-| `build-email-signature.mjs` | Builds a staff member's Gmail signatures, full and reply, from a JSON file of their details ([runbook](../runbooks/email-signature.md)) |
+| `build-email-signature.mjs` | Builds a staff member's Gmail signatures from a JSON file of their details, the same HTML as the staff page at `signature.bikesiliconvalley.org` ([runbook](../runbooks/email-signature.md)) |
 | `manual-reference.mjs`, `check-manual.mjs`, `build-manual.mjs` | This manual |
 | `check-*.mjs` (other) | The CI checks in [chapter 6](06-ci-and-deploy.md#checksyml-steps). Run any of them locally. |
 

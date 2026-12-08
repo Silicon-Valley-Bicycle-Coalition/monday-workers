@@ -31,7 +31,7 @@ David picked A on 2026-12-08.
 
 ## Design
 
-**New directory `email-signature/`**, a static-assets-only Worker named `email-signature` at
+**New directory `email-signature/`**, a static-assets-only Worker named `svbc-email-signature` (directory `email-signature/`) at
 `signature.bikesiliconvalley.org` (custom domain), `workers_dev: false`, `preview_urls: false`,
 `not_found_handling: "none"`, modelled on `svbc-bike-lanes/wrangler.jsonc`. No build step: the
 assets directory `public/` is committed and served as is, so the standard deploy job (which

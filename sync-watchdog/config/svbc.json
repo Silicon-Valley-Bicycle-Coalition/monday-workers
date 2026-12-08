@@ -75,7 +75,12 @@
       "status.sandbox.bikesiliconvalley.org": "svbc-status-page-sandbox"
     },
     "routes": {},
-    "pending": {}
+    "pending": {
+      "signature.bikesiliconvalley.org": {
+        "script": "svbc-email-signature",
+        "reason": "email-signature (#317) deploys on merge; move to customDomains after the first deploy"
+      }
+    }
   },
   "donationForm": { "name": "enter-a-gift" }
 }

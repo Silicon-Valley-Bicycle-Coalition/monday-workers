@@ -2,7 +2,7 @@
 // The staff page that builds Gmail signatures (#317); README.md for the rest.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "email-signature",
+  "name": "svbc-email-signature",
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-12-08",
   // Staff-only behind Cloudflare Access (README "Access"). Access covers the custom domain only,
