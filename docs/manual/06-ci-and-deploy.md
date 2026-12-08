@@ -66,6 +66,7 @@ and forbids force-pushes.
 | `monday-backup` | **Automatically**, by Workers Builds on merges that touch `monday-backup/` | **Automatically**, by `deploy-sandbox` |
 | `svbc-bike-lanes` | **Automatically**, by its own workflow (`svbc-bike-lanes.yml`) | n/a |
 | `monday-auth`, `sync-watchdog` | **Automatically**, by `deploy-production` | **By hand**: `pnpm run deploy:sandbox` |
+| `email-signature` | **Automatically**, by `deploy-production` on merges that touch it | n/a (no sandbox: a static page with nothing to isolate) |
 | Every Worker with a `production` entry in `.github/workers.json` (`benevity-import`, `bp-feedback-notify`, `contact-roles`, `donation-rollups`, `eventbrite-sync`, `funraise-sync`, `impact-attribution`, `mailchimp-sync`, `member-map`, `member-portal` and its writer, `people-reclassification`, `report-digests`, `status-page`) | **Automatically**, by `deploy-production` on merges that touch it | **Automatically**, by `deploy-sandbox` |
 | `dtd-sync` | **By hand**: `pnpm run deploy` (no `production` entry until go-live) | **Automatically**, by `deploy-sandbox` |
 | `nearby-search` | **By hand**: `pnpm run deploy` (not deployed yet) | **Automatically**, by `deploy-sandbox` |
@@ -184,7 +185,7 @@ The token's Workers policy, as of 2026-11-30 (the `name` in each Worker's produc
 file):
 
 `svbc-benevity-import`, `svbc-bp-feedback-notify`, `svbc-contact-roles`,
-`svbc-donation-rollups`, `svbc-eventbrite-sync`, `svbc-funraise-sync`,
+`svbc-donation-rollups`, `svbc-email-signature` (add before merging #317, whose merge is its first deploy), `svbc-eventbrite-sync`, `svbc-funraise-sync`,
 `svbc-impact-attribution`, `svbc-mailchimp-sync`, `svbc-member-map`, `svbc-member-portal`,
 `svbc-member-portal-writer` (from `member-portal/wrangler.writer.jsonc`), `svbc-monday-auth`,
 `svbc-people-reclassification`, `svbc-report-digests`, `svbc-status-page`,
@@ -298,7 +299,7 @@ its specific steps (secrets, webhooks, one-time setup). Its chapter here summari
 **From a cloud session whose proxy injects the Cloudflare token** (a Claude Code cloud
 environment with a network secret for `api.cloudflare.com`, and `CLOUDFLARE_API_TOKEN` set to a
 placeholder), Workers without static assets deploy normally. A Worker with an `assets` block
-(`member-map`, `svbc-bike-lanes`) fails with `POST …/workers/assets/upload -> 401 Unauthorized`:
+(`member-map`, `svbc-bike-lanes`, `email-signature`) fails with `POST …/workers/assets/upload -> 401 Unauthorized`:
 wrangler sends that upload a short-lived upload token in the `Authorization` header, and the proxy
 replaces it with the API token. Deploy those from a machine where wrangler holds the token itself
 (seen 2026-11-30). The token is account-owned, so check it with

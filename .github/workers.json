@@ -141,6 +141,16 @@
   },
   { "dir": "zoom-phone-sync" },
   {
+    "dir": "email-signature",
+    "extraPaths": [
+      "scripts/build-email-signature.mjs",
+      "scripts/build-email-signature.test.mjs",
+      "scripts/build-font-modules.mjs",
+      "docs/email-branding/signature/**"
+    ],
+    "production": {}
+  },
+  {
     "dir": "status-page",
     "extraPaths": ["sync-watchdog/config/**", "scripts/build-font-modules.mjs"],
     "sandbox": {},

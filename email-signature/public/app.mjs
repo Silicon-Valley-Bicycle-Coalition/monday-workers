@@ -1,0 +1,199 @@
+// Wires the signature page to the DOM. The logic lives in page.mjs (tested in Node) and the
+// signatures come from signature.mjs, the renderer scripts/build-email-signature.mjs uses too.
+import { detailsFromForm, FIELDS, formMessages, loadSaved, plainText, STORAGE_KEY } from './page.mjs';
+import { renderSignatures, validateCampaign } from './signature.mjs';
+
+const form = document.getElementById('details');
+const fieldsBox = document.getElementById('fields');
+const copyButtons = [...document.querySelectorAll('[data-copy]')];
+const panes = { full: document.getElementById('preview-full'), reply: document.getElementById('preview-reply'), dark: document.getElementById('preview-dark') };
+const statuses = { full: document.getElementById('status-full'), reply: document.getElementById('status-reply') };
+
+// undefined while loading, null when no campaign is running, an object otherwise.
+let campaign;
+let campaignError = '';
+let signatures = null;
+const touched = new Set();
+
+const storage = {
+  read() {
+    try {
+      return localStorage.getItem(STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  },
+  write(values) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(values));
+    } catch {
+      // Private browsing or storage turned off: the page still works, it just won't remember.
+    }
+  },
+  clear() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // As above.
+    }
+  },
+};
+
+function buildFields(saved) {
+  for (const f of FIELDS) {
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+    const id = `field-${f.name}`;
+    const label = document.createElement('label');
+    label.htmlFor = id;
+    label.textContent = f.label;
+    if (!f.required) {
+      const optional = document.createElement('span');
+      optional.className = 'optional';
+      optional.textContent = ' (optional)';
+      label.append(optional);
+    }
+    const describedBy = [];
+    wrap.append(label);
+    if (f.hint) {
+      const hint = document.createElement('span');
+      hint.className = 'hint';
+      hint.id = `${id}-hint`;
+      hint.textContent = f.hint;
+      describedBy.push(hint.id);
+      wrap.append(hint);
+    }
+    const input = document.createElement('input');
+    Object.assign(input, { id, name: f.name, type: f.type, autocomplete: f.autocomplete, required: f.required, value: saved[f.name] ?? '' });
+    input.spellcheck = false;
+    if (f.inputmode) input.inputMode = f.inputmode;
+    const error = document.createElement('span');
+    error.className = 'error';
+    error.id = `${id}-error`;
+    describedBy.push(error.id);
+    input.setAttribute('aria-describedby', describedBy.join(' '));
+    input.addEventListener('blur', () => {
+      touched.add(f.name);
+      update();
+    });
+    wrap.append(input, error);
+    fieldsBox.append(wrap);
+    if (input.value) touched.add(f.name);
+  }
+}
+
+const formValues = () => Object.fromEntries(FIELDS.map(({ name }) => [name, form.elements[name].value]));
+
+function update() {
+  const values = formValues();
+  storage.write(values);
+  const details = detailsFromForm(values);
+  const messages = formMessages(details);
+
+  for (const { name } of FIELDS) {
+    const input = form.elements[name];
+    const shown = touched.has(name) ? messages[name] ?? '' : '';
+    document.getElementById(`${input.id}-error`).textContent = shown;
+    input.setAttribute('aria-invalid', shown ? 'true' : 'false');
+  }
+
+  signatures = null;
+  let waiting;
+  if (campaign === undefined) waiting = campaignError || 'Loading…';
+  else if (Object.keys(messages).length) waiting = 'Fill in the required details to see your signature.';
+  else signatures = renderSignatures(details, campaign);
+
+  for (const [which, pane] of Object.entries(panes)) {
+    if (signatures) {
+      pane.classList.remove('pane-empty');
+      pane.innerHTML = which === 'dark' ? signatures.full : signatures[which];
+    } else {
+      pane.classList.add('pane-empty');
+      pane.textContent = which === 'dark' ? '' : waiting;
+    }
+  }
+  for (const button of copyButtons) button.disabled = !signatures;
+}
+
+// The exact HTML and a text version, through the Clipboard API. Throws when the browser has no
+// ClipboardItem or refuses clipboard access (a permission setting, an embedded browser).
+async function writeClipboard(html) {
+  if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) throw new Error('no ClipboardItem');
+  await navigator.clipboard.write([
+    new ClipboardItem({
+      'text/html': new Blob([html], { type: 'text/html' }),
+      'text/plain': new Blob([plainText(html)], { type: 'text/plain' }),
+    }),
+  ]);
+}
+
+// The fallback: select the preview, as if drag-selected, and copy that selection. The browser puts
+// the rendered signature on the clipboard as HTML, so it still pastes formatted. Returns false
+// when even that is refused, leaving the signature selected for the person to copy.
+function selectAndCopy(pane) {
+  const range = document.createRange();
+  range.selectNodeContents(pane);
+  const selection = getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  try {
+    if (!document.execCommand('copy')) return false;
+  } catch {
+    return false;
+  }
+  selection.removeAllRanges();
+  return true;
+}
+
+function report(which, button, ok, text) {
+  const status = statuses[which];
+  status.className = `status ${ok ? 'ok' : 'fail'}`;
+  status.textContent = text;
+  if (!ok) return;
+  button.textContent = 'Copied';
+  setTimeout(() => {
+    button.textContent = 'Copy';
+    if (status.textContent === text) status.textContent = '';
+  }, 2500);
+}
+
+async function copy(which, button) {
+  const html = signatures?.[which];
+  if (!html) return;
+  try {
+    await writeClipboard(html);
+  } catch {
+    if (!selectAndCopy(panes[which])) {
+      report(which, button, false, 'Your browser blocked the Copy button. The signature is selected: press ⌘C (Mac) or Ctrl+C (Windows) to copy it.');
+      return;
+    }
+  }
+  report(which, button, true, 'Copied. Paste it into Gmail.');
+}
+
+async function loadCampaign() {
+  try {
+    const res = await fetch('campaign.json', { cache: 'no-cache' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const loaded = (await res.json()).campaign ?? null;
+    if (validateCampaign(loaded).length) throw new Error('invalid campaign');
+    campaign = loaded;
+  } catch {
+    campaignError = "Couldn't load the current campaign banner. Reload the page to try again.";
+  }
+  update();
+}
+
+buildFields(loadSaved(storage.read()));
+form.addEventListener('input', update);
+form.addEventListener('submit', (event) => event.preventDefault());
+for (const button of copyButtons) button.addEventListener('click', () => copy(button.dataset.copy, button));
+document.getElementById('forget').addEventListener('click', () => {
+  storage.clear();
+  touched.clear();
+  for (const { name } of FIELDS) form.elements[name].value = '';
+  update();
+  storage.clear();
+});
+update();
+loadCampaign();

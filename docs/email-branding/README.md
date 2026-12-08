@@ -14,8 +14,9 @@ Three versions of the same visual design, for three different sending paths:
   `scripts/build-stewardship-emails.mjs` from the Markdown copy in
   `mailchimp-sync/src/stewardship/copy/`. Runbook: `docs/runbooks/stewardship-emails.md`.
 - **Staff Gmail signatures** (a full one for new emails, a text-only one for replies) are built by
-  `scripts/build-email-signature.mjs` from a JSON file of one person's details; the example and
-  its preview are in [`signature/`](signature/). Runbook: `docs/runbooks/email-signature.md`.
+  staff on the page at `signature.bikesiliconvalley.org` ([`email-signature/`](../../email-signature/)),
+  or by `scripts/build-email-signature.mjs` from a JSON file of one person's details; the example
+  and its preview are in [`signature/`](signature/). Runbook: `docs/runbooks/email-signature.md`.
 
 ## Using the Monday.com template
 

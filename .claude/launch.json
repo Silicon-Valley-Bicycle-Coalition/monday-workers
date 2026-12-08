@@ -13,20 +13,38 @@
     {
       "name": "svbc-bike-lanes",
       "runtimeExecutable": "sh",
-      "runtimeArgs": ["-c", "cd svbc-bike-lanes && pnpm exec wrangler dev --port 8790"],
+      "runtimeArgs": [
+        "-c",
+        "cd svbc-bike-lanes && pnpm exec wrangler dev --port 8790"
+      ],
       "port": 8790
     },
     {
       "name": "status-page-local",
       "runtimeExecutable": "sh",
-      "runtimeArgs": ["-c", "cd status-page && pnpm exec wrangler dev --infer-origin-from-routes=false --port 8791"],
+      "runtimeArgs": [
+        "-c",
+        "cd status-page && pnpm exec wrangler dev --infer-origin-from-routes=false --port 8791"
+      ],
       "port": 8791
     },
     {
       "name": "mailchimp-sync-local",
       "runtimeExecutable": "sh",
-      "runtimeArgs": ["-c", "cd mailchimp-sync && pnpm exec wrangler dev --env sandbox --port 8792"],
+      "runtimeArgs": [
+        "-c",
+        "cd mailchimp-sync && pnpm exec wrangler dev --env sandbox --port 8792"
+      ],
       "port": 8792
+    },
+    {
+      "name": "email-signature",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd email-signature && pnpm exec wrangler dev --port 8793"
+      ],
+      "port": 8793
     }
   ]
 }
