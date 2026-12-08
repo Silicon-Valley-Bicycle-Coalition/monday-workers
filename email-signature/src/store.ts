@@ -123,6 +123,18 @@ export class TemplateStore {
       .all<ImageRow>();
     return results;
   }
+
+  async image(url: string): Promise<ImageRow | null> {
+    return this.db.prepare('SELECT key, url, kind, content_type AS contentType, width, height FROM images WHERE url = ?').bind(url).first<ImageRow>();
+  }
+
+  // Keyed by content hash, so a second add of the same key is the same image: left as it was.
+  async addImage(row: ImageRow & { bytes: number; uploadedBy: string; uploadedAt: string }): Promise<void> {
+    await this.db
+      .prepare('INSERT INTO images (key, url, kind, content_type, width, height, bytes, uploaded_by, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+      .bind(row.key, row.url, row.kind, row.contentType, row.width, row.height, row.bytes, row.uploadedBy, row.uploadedAt)
+      .run();
+  }
 }
 
 // Keeps only the keys a template defines, so a client can't park other data in the shared draft or

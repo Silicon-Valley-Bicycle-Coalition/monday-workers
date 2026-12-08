@@ -1,13 +1,16 @@
 import type { Context, Hono } from 'hono';
 import { fitsGmail, pacificDate, validateTemplate } from '../../public/signature.mjs';
 import type { Env, Variables } from '../index';
-import { lookupIn, templateImageProblems } from '../images';
-import { TemplateStore, changedOn, pickTemplate, revisionOf, type Template } from '../store';
+import type { SignatureConfig } from '../config';
+import { SERVED_KEY, displaySize, imageKey, imageSize, lookupIn, templateImageProblems } from '../images';
+import { TemplateStore, changedOn, pickTemplate, revisionOf, type ImageRow, type Template } from '../store';
 
 type App = Hono<{ Bindings: Env; Variables: Variables }>;
 type Ctx = Context<{ Bindings: Env; Variables: Variables }>;
 
 const MAX_BODY = 64 * 1024;
+const MAX_IMAGE = 1_048_576;
+const IMAGE_CACHE = 'public, max-age=31536000, immutable';
 const bad = (c: Ctx, status: 400 | 404 | 409 | 413 | 415 | 422, body: Record<string, unknown>) => c.json(body, status);
 
 // The body of a write: a JSON object, or the Response to send instead.
@@ -27,13 +30,38 @@ async function readBody(c: Ctx): Promise<Record<string, unknown> | Response> {
   return parsed as Record<string, unknown>;
 }
 
+// At most limit bytes of a body, or null as soon as it has more (nothing past limit + 1 is buffered).
+async function readLimited(body: ReadableStream<Uint8Array> | null, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!body) return new Uint8Array(0);
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const reader = body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const ch of chunks) {
+    out.set(ch, at);
+    at += ch.byteLength;
+  }
+  return out;
+}
+
 const isInt = (v: unknown, min: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min;
 
 // "Dec 9, 1:05 PM" in Pacific time, for the admin who lost a draft save.
 const when = (iso: string) =>
   new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 
-export function registerTemplateRoutes(app: App, deps: { now?: () => Date }): void {
+export function registerTemplateRoutes(app: App, deps: { now?: () => Date }, configFor: (env: Env) => SignatureConfig): void {
   const now = () => (deps.now ?? (() => new Date()))();
   const store = (c: Ctx) => new TemplateStore(c.env.DB);
 
@@ -137,5 +165,51 @@ export function registerTemplateRoutes(app: App, deps: { now?: () => Date }): vo
     const old = await s.version(body.version);
     if (!old) return bad(c, 404, { error: 'No such version.' });
     return publish(c, s, old.template, body.baseVersion, old.version);
+  });
+  const imageJson = (r: ImageRow) => ({ url: r.url, kind: r.kind, width: r.width, height: r.height, display: displaySize(r.width, r.height) });
+
+  app.get('/api/admin/images', async (c) => c.json((await store(c).images()).map(imageJson)));
+
+  // The raw image as the body. Never overwrites: the key is the content hash and R2 refuses a put
+  // on a key that exists. The bucket is shared with other images, so nothing here deletes.
+  app.post('/api/admin/images', async (c) => {
+    const kind = c.req.query('kind');
+    if (kind !== 'banner' && kind !== 'logo') return bad(c, 400, { error: '"kind" must be banner or logo.' });
+    const contentType = (c.req.header('Content-Type') ?? '').toLowerCase().split(';')[0]!.trim();
+    if (contentType !== 'image/png' && contentType !== 'image/jpeg') return bad(c, 415, { error: 'Upload a PNG or JPEG.' });
+    const tooLarge = () => bad(c, 413, { error: 'The image must be 1 MB or smaller.' });
+    const declared = c.req.header('Content-Length');
+    if (declared !== undefined && Number(declared) > MAX_IMAGE) return tooLarge();
+    const bytes = await readLimited(c.req.raw.body, MAX_IMAGE);
+    if (!bytes) return tooLarge();
+    const size = imageSize(bytes, contentType);
+    if (!size) return bad(c, 415, { error: 'That file is not a PNG or JPEG.' });
+    if (size.width <= size.height) return bad(c, 422, { error: 'The image must be wider than tall.' });
+
+    const hex = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const key = imageKey(kind, hex, contentType);
+    const url = configFor(c.env).imageBaseUrl + key;
+    const s = store(c);
+    const existing = await s.image(url);
+    if (existing) return c.json(imageJson(existing), 200);
+
+    // null means R2 already holds this key (an earlier upload that never reached D1): keep the object, record the row.
+    await c.env.IMAGES.put(key, bytes, { httpMetadata: { contentType, cacheControl: IMAGE_CACHE }, onlyIf: { etagDoesNotMatch: '*' } });
+    const row: ImageRow = { key, url, kind, contentType, width: size.width, height: size.height };
+    await s.addImage({ ...row, bytes: bytes.byteLength, uploadedBy: c.get('identity').email, uploadedAt: now().toISOString() });
+    return c.json(imageJson(row), 201);
+  });
+
+  // Sandbox only: production images are served from images.bikesiliconvalley.org.
+  app.get('/images/*', async (c) => {
+    if (!configFor(c.env).serveImages) return bad(c, 404, { error: 'not found' });
+    const key = c.req.path.slice('/images/'.length);
+    if (!SERVED_KEY.test(key)) return bad(c, 404, { error: 'not found' });
+    const obj = await c.env.IMAGES.get(key);
+    if (!obj) return bad(c, 404, { error: 'not found' });
+    const headers = new Headers();
+    obj.writeHttpMetadata(headers);
+    headers.set('Cache-Control', IMAGE_CACHE);
+    return new Response(obj.body, { headers });
   });
 }

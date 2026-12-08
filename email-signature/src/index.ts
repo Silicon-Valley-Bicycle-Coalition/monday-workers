@@ -119,7 +119,7 @@ export function createApp(deps: AppDeps = {}): Hono<{ Bindings: Env; Variables: 
   };
   for (const pattern of ['/admin', '/admin/*', '/api/admin/*']) app.use(pattern, requireAdmin);
 
-  registerTemplateRoutes(app, deps);
+  registerTemplateRoutes(app, deps, (env) => configFor(env));
   deps.routes?.(app);
 
   // Static assets, GET only (Hono answers HEAD from it). API paths with no route are a 404, not an asset lookup.

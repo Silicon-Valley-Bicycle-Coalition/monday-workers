@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { SignJWT, generateKeyPair, type JWTVerifyGetKey } from 'jose';
 import { createApp, isAdminPath, type Env } from './index';
 import { createD1 } from '../test/d1';
+import { createR2 } from '../test/r2';
+import { jpeg, png } from '../test/imageBytes';
 import defaultTemplate from '../config/template.default.json';
 
 const ISS = 'https://svbc.cloudflareaccess.com';
@@ -190,22 +192,26 @@ describe('template routes', () => {
   const tpl = (over: Record<string, unknown> = {}) => ({ ...structuredClone(defaultTemplate), ...over });
 
   // One database and clock per test; the app is rebuilt per request's env, like an isolate.
-  function setup(now: () => Date = () => NOW) {
-    const env = makeEnv({ DB: createD1() });
+  function setup(now: () => Date = () => NOW, over: Partial<Env> = {}) {
+    const r2 = createR2();
+    const env = makeEnv({ DB: createD1(), IMAGES: r2.bucket, ...over });
     const app = createApp({ keys, accessOverride: access, now });
-    const send = async (method: string, path: string, body?: unknown, opts: { as?: 'admin' | 'staff'; contentType?: string | null; raw?: string } = {}) => {
+    const send = async (method: string, path: string, body?: unknown, opts: { as?: 'admin' | 'staff'; contentType?: string | null; raw?: string; bytes?: Uint8Array; headers?: Record<string, string> } = {}) => {
       const tok = await (opts.as === 'staff' ? token('staff-aud') : token('admin-aud', 'pat@bikesiliconvalley.org'));
       const headers: Record<string, string> = { 'Cf-Access-Jwt-Assertion': tok };
       if (method !== 'GET') headers['Origin'] = ORIGIN;
       if (opts.contentType !== null && method !== 'GET') headers['Content-Type'] = opts.contentType ?? 'application/json';
+      Object.assign(headers, opts.headers);
       const init: RequestInit = { method, headers };
-      if (opts.raw !== undefined) init.body = opts.raw;
+      if (opts.bytes) init.body = opts.bytes as Uint8Array<ArrayBuffer>;
+      else if (opts.raw !== undefined) init.body = opts.raw;
       else if (body !== undefined && method !== 'GET') init.body = JSON.stringify(body);
       const res = await app.request(ORIGIN + path, init, env);
-      const text = await res.text();
-      return { res, status: res.status, json: (() => { try { return JSON.parse(text) as any; } catch { return null; } })(), text };
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const text = new TextDecoder().decode(bytes);
+      return { res, bytes, status: res.status, json: (() => { try { return JSON.parse(text) as any; } catch { return null; } })(), text };
     };
-    return { send, env };
+    return { send, env, r2 };
   }
 
   describe('GET /api/template', () => {
@@ -424,6 +430,197 @@ describe('template routes', () => {
       expect(ok.json).toMatchObject({ version: 1, template: defaultTemplate });
       expect((await send('GET', '/api/admin/versions/99')).status).toBe(404);
       expect((await send('GET', '/api/admin/versions/abc')).status).toBe(404);
+    });
+  });
+
+  describe('images', () => {
+    const IMMUTABLE = 'public, max-age=31536000, immutable';
+    // A wide PNG whose bytes differ per tail, so each is its own image.
+    const wide = (tail = 0, w = 600, h = 200) => {
+      const b = png(w, h);
+      const out = new Uint8Array(b.length + 1);
+      out.set(b);
+      out[b.length] = tail;
+      return out;
+    };
+    const upload = (send: ReturnType<typeof setup>['send'], bytes: Uint8Array, kind = 'banner', type = 'image/png', headers?: Record<string, string>) =>
+      send('POST', `/api/admin/images?kind=${kind}`, undefined, { bytes, contentType: type, headers });
+
+    it('lists the seeded images, each with its display size', async () => {
+      const { send } = setup();
+      const r = await send('GET', '/api/admin/images');
+      expect(r.status).toBe(200);
+      expect(r.json).toEqual(
+        expect.arrayContaining([
+          { url: defaultTemplate.logo.url, kind: 'logo', width: 316, height: 138, display: { width: 158, height: 69 } },
+          { url: defaultTemplate.campaign.bannerUrl, kind: 'banner', width: 812, height: 533, display: { width: 300, height: 197 } },
+        ]),
+      );
+    });
+
+    it('stores a new upload in R2 under its hash, never overwriting, and returns 201 with the display size', async () => {
+      const { send, r2 } = setup();
+      const r = await upload(send, wide());
+      expect(r.status).toBe(201);
+      expect(r.json).toMatchObject({ kind: 'banner', width: 600, height: 200, display: { width: 300, height: 100 } });
+      expect(r.json.url).toMatch(/^https:\/\/images\.bikesiliconvalley\.org\/email\/signature-banner-[0-9a-f]{16}\.png$/);
+      const key = r.json.url.replace('https://images.bikesiliconvalley.org/', '');
+      const hash = Buffer.from(await crypto.subtle.digest('SHA-256', wide())).toString('hex').slice(0, 16);
+      expect(key).toBe(`email/signature-banner-${hash}.png`);
+      expect(r2.puts).toHaveLength(1);
+      expect(r2.puts[0]?.options?.onlyIf).toEqual({ etagDoesNotMatch: '*' });
+      expect(r2.objects.get(key)?.httpMetadata).toEqual({ contentType: 'image/png', cacheControl: IMMUTABLE });
+      expect(r2.objects.get(key)?.bytes).toEqual(wide());
+      // It is now on the allow-list.
+      const list = (await send('GET', '/api/admin/images')).json;
+      expect(list[0].url).toBe(r.json.url);
+    });
+
+    it('stores a JPEG logo as .jpg', async () => {
+      const { send, r2 } = setup();
+      const r = await upload(send, jpeg(316, 138), 'logo', 'image/jpeg');
+      expect(r.status).toBe(201);
+      expect(r.json).toMatchObject({ kind: 'logo', display: { width: 158, height: 69 } });
+      expect(r.json.url).toMatch(/\/email\/signature-logo-[0-9a-f]{16}\.jpg$/);
+      expect([...r2.objects.values()][0]?.httpMetadata.contentType).toBe('image/jpeg');
+    });
+
+    it('returns the existing record with 200 for the same bytes, and does not put again', async () => {
+      const { send, r2 } = setup();
+      const a = await upload(send, wide());
+      const b = await upload(send, wide());
+      expect(b.status).toBe(200);
+      expect(b.json).toEqual(a.json);
+      expect(r2.puts).toHaveLength(1);
+    });
+
+    it('records the image when R2 already has the object but D1 does not, with 201', async () => {
+      const { send, r2 } = setup();
+      const a = await upload(send, wide());
+      const key = a.json.url.replace('https://images.bikesiliconvalley.org/', '');
+      const { send: send2, r2: r2b } = setup();
+      r2b.objects.set(key, { bytes: new Uint8Array([9]), httpMetadata: {} });
+      const b = await upload(send2, wide());
+      expect(b.status).toBe(201);
+      expect(b.json.url).toBe(a.json.url);
+      expect(r2b.puts).toHaveLength(1);
+      expect(r2b.objects.get(key)?.bytes).toEqual(new Uint8Array([9]));
+      expect(r2.puts).toHaveLength(1);
+    });
+
+    it('every R2 put carries onlyIf, and nothing is ever deleted', async () => {
+      const { send, r2 } = setup();
+      await upload(send, wide(1));
+      await upload(send, wide(2), 'logo');
+      await upload(send, wide(1));
+      expect(r2.puts.length).toBeGreaterThan(0);
+      for (const p of r2.puts) expect(p.options?.onlyIf).toEqual({ etagDoesNotMatch: '*' });
+      expect((r2.bucket as any).delete).toBeUndefined();
+    });
+
+    it('records who uploaded and when', async () => {
+      const { send, env } = setup();
+      const r = await upload(send, wide());
+      const row = await env.DB.prepare('SELECT uploaded_by AS by, uploaded_at AS at, bytes FROM images WHERE url = ?').bind(r.json.url).first<any>();
+      expect(row).toEqual({ by: 'pat@bikesiliconvalley.org', at: '2026-12-09T20:00:00.000Z', bytes: wide().length });
+    });
+
+    it('413s over 1 MiB by Content-Length, and by the bytes actually sent', async () => {
+      const { send, r2 } = setup();
+      const big = new Uint8Array(1_048_577);
+      big.set(png(600, 200));
+      expect((await upload(send, big, 'banner', 'image/png', { 'Content-Length': String(big.length) })).status).toBe(413);
+      expect((await upload(send, big)).status).toBe(413);
+      // Exactly the limit is fine.
+      const limit = new Uint8Array(1_048_576);
+      limit.set(png(600, 200));
+      expect((await upload(send, limit)).status).toBe(201);
+      expect(r2.puts).toHaveLength(1);
+    });
+
+    it('415s another type, and bytes that are not the declared type', async () => {
+      const { send, r2 } = setup();
+      expect((await upload(send, wide(), 'banner', 'image/gif')).status).toBe(415);
+      expect((await upload(send, wide(), 'banner', 'application/json')).status).toBe(415);
+      expect((await upload(send, new Uint8Array([1, 2, 3]))).status).toBe(415);
+      expect((await upload(send, jpeg(600, 200), 'banner', 'image/png')).status).toBe(415);
+      expect(r2.puts).toHaveLength(0);
+    });
+
+    it('422s an image that is not wider than tall', async () => {
+      const { send, r2 } = setup();
+      for (const bytes of [png(200, 600), png(300, 300)]) {
+        const r = await upload(send, bytes);
+        expect(r.status).toBe(422);
+        expect(r.json.error).toBe('The image must be wider than tall.');
+      }
+      expect(r2.puts).toHaveLength(0);
+    });
+
+    it('400s a missing or unknown kind', async () => {
+      const { send } = setup();
+      expect((await send('POST', '/api/admin/images', undefined, { bytes: wide(), contentType: 'image/png' })).status).toBe(400);
+      expect((await upload(send, wide(), 'avatar')).status).toBe(400);
+    });
+
+    it('403s a staff token', async () => {
+      const { send, r2 } = setup();
+      const r = await send('POST', '/api/admin/images?kind=banner', undefined, { as: 'staff', bytes: wide(), contentType: 'image/png' });
+      expect(r.status).toBe(403);
+      expect(r2.puts).toHaveLength(0);
+    });
+
+    it('lets a draft use an uploaded banner, and refuses a size that is not its display size', async () => {
+      const { send } = setup();
+      const up = await upload(send, wide());
+      const good = tpl({ campaign: { ...defaultTemplate.campaign, bannerUrl: up.json.url, bannerWidth: 300, bannerHeight: 100 } });
+      expect((await send('PUT', '/api/admin/draft', { template: good, baseVersion: 1, revision: 0 })).json.problems).toEqual([]);
+      expect((await send('POST', '/api/admin/publish', { baseVersion: 1 })).status).toBe(200);
+    });
+
+    it('lists a size problem for the seeded banner at 201 wide, and publish refuses it', async () => {
+      const { send } = setup();
+      const bad = tpl({ campaign: { ...defaultTemplate.campaign, bannerWidth: 201 } });
+      const r = await send('PUT', '/api/admin/draft', { template: bad, baseVersion: 1, revision: 0 });
+      expect(r.status).toBe(200);
+      expect(r.json.problems).toEqual(['"template.campaign" size must be 300 × 197, the image\'s display size']);
+      const p = await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      expect(p.status).toBe(422);
+      expect(p.json.problems).toEqual(r.json.problems);
+    });
+
+    describe('GET /images/<key>', () => {
+      const sandbox = () => setup(() => NOW, { ENVIRONMENT: 'sandbox' });
+
+      it('streams a sandbox upload with its stored type and immutable caching', async () => {
+        const { send, r2 } = sandbox();
+        const up = await upload(send, wide());
+        expect(up.json.url).toMatch(/^https:\/\/signature\.sandbox\.bikesiliconvalley\.org\/images\/email\/signature-banner-/);
+        const path = new URL(up.json.url).pathname;
+        const res = await send('GET', path, undefined, { as: 'staff' });
+        expect(res.status).toBe(200);
+        expect(res.res.headers.get('Content-Type')).toBe('image/png');
+        expect(res.res.headers.get('Cache-Control')).toBe(IMMUTABLE);
+        expect(res.bytes).toEqual(wide());
+        expect(r2.gets).toEqual([path.replace('/images/', '')]);
+      });
+
+      it('404s a key outside the signature image names, and a missing one', async () => {
+        const { send, r2 } = sandbox();
+        for (const p of ['/images/email/other.png', '/images/email/signature-banner-XYZ.png', '/images/email/signature-banner-0123456789abcdef.gif', '/images/email/signature-logo-0123456789abcdef.png']) {
+          expect((await send('GET', p, undefined, { as: 'staff' })).status, p).toBe(404);
+        }
+        expect(r2.gets).toEqual(['email/signature-logo-0123456789abcdef.png']);
+      });
+
+      it('404s in production, even for a stored key', async () => {
+        const { send, r2 } = setup();
+        const up = await upload(send, wide());
+        const key = up.json.url.replace('https://images.bikesiliconvalley.org/', '');
+        const r = await send('GET', '/images/' + key, undefined, { as: 'staff' });
+        expect(r.status).toBe(404);
+        expect(r2.gets).toEqual([]);
+      });
     });
   });
 
