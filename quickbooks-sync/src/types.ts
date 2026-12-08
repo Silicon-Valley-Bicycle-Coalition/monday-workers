@@ -105,7 +105,8 @@ export type QueueMessage = (
 export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'MONDAY_WEBHOOK_JWT_REQUIRED'> {
   SYNC_QUEUE: Queue<QueueMessage>;
   // Monday access: the monday-auth broker's SyncToken entrypoint (wrangler.jsonc services). The
-  // fixed MONDAY_API_TOKEN secret is only the fallback while the OAuth cutover is under way;
+  // OAuth cutover is done and no deployment sets MONDAY_API_TOKEN (deleted 2026-11-19); it is read
+  // only when the binding is missing, as under local `wrangler dev` with a token in .dev.vars.
   // tokenProviderFor (src/monday/graphql.ts) prefers the binding and throws if neither is set.
   MONDAY_AUTH?: MondayTokenSource;
   MONDAY_API_TOKEN?: string;

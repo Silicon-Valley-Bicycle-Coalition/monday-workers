@@ -13,7 +13,7 @@
   "preview_urls": false,
   "upload_source_maps": true,
   // Secrets (set with `wrangler secret put <NAME>`, never committed):
-  //   MONDAY_API_TOKEN          — fallback only while the OAuth cutover is under way: Monday access
+  //   MONDAY_API_TOKEN          — deleted 2026-11-19 after the OAuth cutover: Monday access
   //                               comes from the MONDAY_AUTH binding below (monday-auth broker)
   //   QB_CLIENT_ID              — QuickBooks OAuth2 app client id
   //   QB_CLIENT_SECRET          — QuickBooks OAuth2 app client secret

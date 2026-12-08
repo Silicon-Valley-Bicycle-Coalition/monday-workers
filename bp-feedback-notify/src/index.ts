@@ -21,7 +21,8 @@ export interface Env extends EnvironmentBindings {
   // Monday access — reads the organizer's address and event name off the item
   // (src/feedbackItem.ts), and writes the send status back when config.sendStatus is set
   // (src/sendStatus.ts). The monday-auth broker's SyncToken entrypoint (wrangler.jsonc services);
-  // the fixed MONDAY_API_TOKEN secret is only the fallback while the OAuth cutover is under way.
+  // the OAuth cutover is done and no deployment sets MONDAY_API_TOKEN (deleted 2026-11-19); it is
+  // read only when the binding is missing, as under local `wrangler dev` with a token in .dev.vars.
   // tokenProviderFor (src/mondayApi.ts) prefers the binding.
   MONDAY_AUTH?: MondayTokenSource;
   MONDAY_API_TOKEN?: string;
