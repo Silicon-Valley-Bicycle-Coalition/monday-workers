@@ -90,7 +90,7 @@ export function boardDescription(windowDays) {
     'Sent: emails sent that month. Bounced: did not arrive. Reported as spam: the recipient marked it as spam.',
     `Unsubscribed, Renewed, Gave a gift and Attended an event count people who did it within ${windowDays} days after the send.`,
     'Attended an event counts people who registered in that window and were checked in at the event.',
-    'Gave a gift counts one-time gifts received (renewal gifts included); Gift total is their dollars.',
+    'Gave a gift counts one-time gifts received (renewal gifts included), not grants, contracts, sponsorships, event tickets, in-kind, matching gifts, auctions or bequests; Gift total is their dollars.',
     "Google Analytics opens the website visits the email drove. People can count under more than one email, so don't add a column up across emails.",
   ].join('\n');
 }

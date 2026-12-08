@@ -65,7 +65,22 @@ Sandbox (`config/sandbox.json`, under `stewardship`):
     "columns": { "donor": "board_relation_mm8hhdk7", "date": "date_mm8hfsvm", "amount": "numeric_mm8hn1b2",
       "status": "color_mm8hshet", "giftType": "color_mm9arcwx", "recurringGift": "board_relation_mm8h60g2" },
     "receivedValue": "Received",
-    "excludedGiftTypes": ["Event Ticket", "Matching Donation", "In Kind Donation / Sponsorship", "Sponsorship"]
+    "excludedGiftTypes": [
+      "Event Ticket",
+      "Sponsorship",
+      "In Kind Donation / Sponsorship",
+      "Matching Donation",
+      "Grants",
+      "Contracts",
+      "Government Grant",
+      "Public Contract",
+      "Contract Income",
+      "Taxable Sales",
+      "Auction",
+      "Auction Taxable",
+      "Program Administration",
+      "Bequests"
+    ]
   },
   "registrations": {
     "boardId": 18437342649,
@@ -95,7 +110,22 @@ its own script output, after the production build in step 5:
     "columns": { "donor": "board_relation_mm8n97wj", "date": "date_mm8nty3x", "amount": "numeric_mm8nsb7t",
       "status": "color_mm8nspep", "giftType": "color_mm9afjhr", "recurringGift": "board_relation_mm8nn9n9" },
     "receivedValue": "Received",
-    "excludedGiftTypes": ["Event Ticket", "Matching Donation", "In Kind Donation / Sponsorship", "Sponsorship"]
+    "excludedGiftTypes": [
+      "Event Ticket",
+      "Sponsorship",
+      "In Kind Donation / Sponsorship",
+      "Matching Donation",
+      "Grants",
+      "Contracts",
+      "Government Grant",
+      "Public Contract",
+      "Contract Income",
+      "Taxable Sales",
+      "Auction",
+      "Auction Taxable",
+      "Program Administration",
+      "Bequests"
+    ]
   },
   "registrations": {
     "boardId": 18437909792,
@@ -108,14 +138,15 @@ its own script output, after the production build in step 5:
 
 The production `gaUrlTemplate` must stay an `https://` URL containing `{campaign}`, `{start}` and `{end}`.
 
-**Where the excluded labels come from (as of 2026-12).** `excludedGiftTypes` uses the Gift Type labels in
-`member-portal/config/svbc.json` and `donation-rollups/config/svbc.json` (Event Ticket, Matching Donation,
-In Kind Donation / Sponsorship, Sponsorship). `excludedAttendance` and `excludedRoles` use the only values
+**Where the excluded labels come from (as of 2026-12).** `excludedGiftTypes` is the same list as
+`member-portal`'s `letters.excludedGiftTypes` (identical in `config/svbc.json` and `config/sandbox.json`):
+"Gave a gift" counts gifts from members, so it leaves out event tickets, sponsorships, in-kind, matching
+gifts, grants and contracts, sales and auctions, program administration and bequests (David, 2026-12-08).
+`excludedAttendance` and `excludedRoles` use the only values
 `eventbrite-sync` writes (`src/mapping/attendee.ts`): attendance Registered, Attended, Canceled (one L) and
 No Show; role Participant and Volunteer. An entry that matches no label excludes nothing, so recheck
 against the boards if those Workers change. "Attended an event" counts people whose registration was made within the window and who were checked in:
-`eventbrite-sync` links the person to the registration only once Attendance is Attended. **Pending staff
-decision:** which Gift Types to exclude.
+`eventbrite-sync` links the person to the registration only once Attendance is Attended.
 
 ## 4. Deploy and check the sandbox
 
