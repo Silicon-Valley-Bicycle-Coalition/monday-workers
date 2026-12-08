@@ -1,16 +1,19 @@
 // Wires the signature page to the DOM. The logic lives in page.mjs (tested in Node) and the
 // signatures come from signature.mjs, the renderer scripts/build-email-signature.mjs uses too.
-import { detailsFromForm, FIELDS, formMessages, loadSaved, plainText, STORAGE_KEY } from './page.mjs';
-import { renderSignatures, validateTemplate } from './signature.mjs';
+import { changeNotice, COPIED_KEY, detailsFromForm, FIELDS, formMessages, loadSaved, plainText, STORAGE_KEY } from './page.mjs';
+import { pacificDate, renderSignatures, validateTemplate } from './signature.mjs';
 
 const form = document.getElementById('details');
 const fieldsBox = document.getElementById('fields');
 const copyButtons = [...document.querySelectorAll('[data-copy]')];
 const panes = { full: document.getElementById('preview-full'), reply: document.getElementById('preview-reply'), dark: document.getElementById('preview-dark') };
+const notice = document.getElementById('change-notice');
 const statuses = { full: document.getElementById('status-full'), reply: document.getElementById('status-reply') };
 
 // undefined while loading, the template (org lines, logo, campaign) once it has loaded.
 let template;
+// { revision, changedOn } of the loaded template.
+let current;
 let templateError = '';
 let signatures = null;
 const touched = new Set();
@@ -28,6 +31,20 @@ const storage = {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(values));
     } catch {
       // Private browsing or storage turned off: the page still works, it just won't remember.
+    }
+  },
+  readCopied() {
+    try {
+      return localStorage.getItem(COPIED_KEY);
+    } catch {
+      return null;
+    }
+  },
+  writeCopied(revision) {
+    try {
+      localStorage.setItem(COPIED_KEY, JSON.stringify({ revision }));
+    } catch {
+      // As above: no notice next time, which is the safe way to fail.
     }
   },
   clear() {
@@ -102,7 +119,7 @@ function update() {
   let waiting;
   if (template === undefined) waiting = templateError || 'Loading…';
   else if (Object.keys(messages).length) waiting = 'Fill in the required details to see your signature.';
-  else signatures = renderSignatures(details, template);
+  else signatures = renderSignatures(details, template, { today: pacificDate(new Date()) });
 
   for (const [which, pane] of Object.entries(panes)) {
     if (signatures) {
@@ -169,16 +186,27 @@ async function copy(which, button) {
       return;
     }
   }
+  // Only the new-email signature carries the banner, so only copying it brings the page up to date.
+  if (which === 'full' && current) {
+    storage.writeCopied(current.revision);
+    notice.hidden = true;
+  }
   report(which, button, true, 'Copied. Paste it into Gmail.');
 }
 
 async function loadTemplate() {
   try {
-    const res = await fetch('template.json', { cache: 'no-cache' });
+    const res = await fetch('api/template', { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const loaded = await res.json();
-    if (validateTemplate(loaded).length) throw new Error('invalid template');
-    template = loaded;
+    if (validateTemplate(loaded.template).length || typeof loaded.revision !== 'string' || typeof loaded.changedOn !== 'string') throw new Error('invalid template');
+    template = loaded.template;
+    current = { revision: loaded.revision, changedOn: loaded.changedOn };
+    const text = changeNotice(storage.readCopied(), current);
+    if (text) {
+      notice.textContent = text;
+      notice.hidden = false;
+    }
   } catch {
     templateError = "Couldn't load the signature template. Reload the page to try again.";
   }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const PUBLIC = new URL('../public/', import.meta.url);
@@ -41,4 +41,16 @@ test('the page has a Copy button for each signature and the Gmail steps', () => 
   assert.match(html, /data-copy="reply"/);
   assert.match(html, /Signature defaults/);
   assert.match(html, /Save Changes/);
+});
+
+test('the page reads the template from the API, not from a file beside it', () => {
+  assert.equal(existsSync(new URL('template.json', PUBLIC)), false);
+  for (const f of files.filter((f) => /\.(css|mjs|html)$/.test(f) && f !== 'signature.mjs')) {
+    assert.doesNotMatch(read(f), /campaign\.json|template\.json/, f);
+  }
+  assert.match(read('app.mjs'), /fetch\(\s*'api\/template'/);
+});
+
+test('the page has a status element for the template change notice', () => {
+  assert.match(read('index.html'), /<p\b[^>]*\bid="change-notice"[^>]*\brole="status"|<p\b[^>]*\brole="status"[^>]*\bid="change-notice"/);
 });

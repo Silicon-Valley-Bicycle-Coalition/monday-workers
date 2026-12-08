@@ -4,6 +4,31 @@
 import { LIMITS, validateDetails } from './signature.mjs';
 
 export const STORAGE_KEY = 'svbc-signature-details';
+export const COPIED_KEY = 'svbc-signature-copied';
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** 'YYYY-MM-DD' to 'December 8, 2026', read as plain numbers so no time zone can shift the day. */
+export function formatDate(iso) {
+  const [year, month, day] = String(iso).split('-').map(Number);
+  return `${MONTHS[month - 1]} ${day}, ${year}`;
+}
+
+/**
+ * The notice for a returning visitor whose last copied revision is not the current one. Null for a
+ * first visit, the same revision, or storage that can't be read: no notice beats a wrong one.
+ */
+export function changeNotice(storedRaw, current) {
+  if (storedRaw == null) return null;
+  let stored;
+  try {
+    stored = JSON.parse(storedRaw);
+  } catch {
+    return null;
+  }
+  if (!stored || typeof stored.revision !== 'string' || stored.revision === current.revision) return null;
+  return `The signature template changed on ${formatDate(current.changedOn)}. Copy your new-email signature again and paste it over the old one in Gmail.`;
+}
 
 export const FIELDS = [
   { name: 'name', maxlength: LIMITS.name, label: 'Name', required: true, type: 'text', autocomplete: 'name' },

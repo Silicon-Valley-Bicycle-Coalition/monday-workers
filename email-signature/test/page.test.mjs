@@ -2,14 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { readTemplate, renderSignatures as cliRender } from '../../scripts/build-email-signature.mjs';
-import { detailsFromForm, FIELDS, formMessages, loadSaved, plainText } from '../public/page.mjs';
+import { changeNotice, COPIED_KEY, detailsFromForm, FIELDS, formMessages, formatDate, loadSaved, plainText } from '../public/page.mjs';
 import { LIMITS, renderSignatures } from '../public/signature.mjs';
 
 const EXAMPLE_DIR = new URL('../../docs/email-branding/signature/', import.meta.url);
 const example = JSON.parse(readFileSync(new URL('example.json', EXAMPLE_DIR), 'utf8'));
 const read = (name) => readFileSync(new URL(name, EXAMPLE_DIR), 'utf8').replace(/\n$/, '');
-// The page's interim template file, as the browser fetches it (Task 5 swaps it for the API).
-const template = JSON.parse(readFileSync(new URL('../public/template.json', import.meta.url), 'utf8'));
+const template = readTemplate();
 const TODAY = '2026-12-08';
 
 // What a form submits: every field, as strings, blank when left empty.
@@ -22,7 +21,6 @@ test('the form has the fields the issue asks for, in order', () => {
 });
 
 test('the page renders the same HTML as the CLI', () => {
-  assert.deepEqual(template, readTemplate());
   const people = [example, valid, { ...valid, name: "Nguyễn <O'Brien> & \"Co\"", pronouns: 'she/her', meetingUrl: 'https://cal.example/sam?a=1&b=2' }];
   for (const person of people) {
     assert.deepEqual(renderSignatures(detailsFromForm(asForm(person)), template, { today: TODAY }), cliRender(person, readTemplate(), { today: TODAY }));
@@ -67,4 +65,20 @@ test('the plain-text copy reads as text', () => {
   const text = plainText(renderSignatures(example, template, { today: TODAY }).reply);
   assert.ok(text.startsWith(`${example.name} (${example.pronouns}) · ${example.title}`));
   assert.doesNotMatch(text, /</);
+});
+
+test('the change notice appears only for a returning visitor whose copied revision is out of date', () => {
+  const current = { revision: '2', changedOn: '2026-12-08' };
+  assert.equal(COPIED_KEY, 'svbc-signature-copied');
+  assert.equal(changeNotice(null, current), null);
+  assert.equal(changeNotice('{"revision":"1"}', current), 'The signature template changed on December 8, 2026. Copy your new-email signature again and paste it over the old one in Gmail.');
+  assert.equal(changeNotice('{"revision":"2"}', current), null);
+  assert.equal(changeNotice('garbage', current), null);
+  assert.equal(changeNotice('{"revision":7}', current), null);
+  assert.equal(changeNotice('null', current), null);
+});
+
+test('formatDate is the same in every time zone', () => {
+  assert.equal(formatDate('2026-12-08'), 'December 8, 2026');
+  assert.equal(formatDate('2027-01-01'), 'January 1, 2027');
 });
