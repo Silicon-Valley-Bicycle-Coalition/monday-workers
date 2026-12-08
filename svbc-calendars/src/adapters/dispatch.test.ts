@@ -43,6 +43,41 @@ describe('createFetchSourceEvents', () => {
     vi.unstubAllGlobals();
   });
 
+  it("passes a legistar source its client's token from the LEGISTAR_TOKENS map", async () => {
+    const source: LegistarSourceConfig = { id: 'san-jose', name: 'San Jose', committeeName: 'BPAC', adapter: 'legistar', client: 'sanjose', bodyId: 230 };
+    const fetchMock = vi.fn(async (_url: string | URL) => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await createFetchSourceEvents('eb-token', '{"sanjose":"sj-token","bart":"bart-token"}')(source, new Date('2026-01-01T00:00:00Z'));
+
+    expect(String(fetchMock.mock.calls[0]![0])).toMatch(/&token=sj-token$/);
+  });
+
+  it('fetches a legistar client missing from LEGISTAR_TOKENS without a token', async () => {
+    const source: LegistarSourceConfig = { id: 'cupertino', name: 'Cupertino', committeeName: 'BPC', adapter: 'legistar', client: 'cupertino', bodyId: 170 };
+    const fetchMock = vi.fn(async (_url: string | URL) => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await createFetchSourceEvents('eb-token', '{"sanjose":"sj-token"}')(source, new Date('2026-01-01T00:00:00Z'));
+
+    expect(String(fetchMock.mock.calls[0]![0])).not.toContain('token=');
+  });
+
+  it.each([
+    ['not JSON', '{nope'],
+    ['an array', '["sj-token"]'],
+    ['a non-string token', '{"sanjose":42}'],
+  ])('fails legistar sources, without echoing the secret, when LEGISTAR_TOKENS is %s', async (_label, raw) => {
+    const source: LegistarSourceConfig = { id: 'san-jose', name: 'San Jose', committeeName: 'BPAC', adapter: 'legistar', client: 'sanjose', bodyId: 230 };
+    const fetchMock = vi.fn(async () => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const error = await createFetchSourceEvents('eb-token', raw)(source, new Date()).catch((e: Error) => e);
+
+    expect((error as Error).message).toBe('legistar: LEGISTAR_TOKENS must be a JSON object of client name to token string');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   // GL#73: a hung source must fail like any other fetch error, so the .ics route can serve its KV
   // fallback and the daily cron can move on to the next source.
   const everyAdapter: SourceConfig[] = [

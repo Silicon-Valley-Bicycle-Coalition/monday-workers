@@ -2,3 +2,5 @@
 # This file is loaded by `wrangler dev` and should NEVER be committed.
 EVENTBRITE_TOKEN=your-private-token-here
 SLACK_WEBHOOK_URL=https://hooks.slack.com/services/your/webhook/here
+# Optional: Legistar Web API tokens for clients that require one (JSON, client name -> token).
+# LEGISTAR_TOKENS={"sanjose":"your-token-here"}

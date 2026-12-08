@@ -83,6 +83,11 @@ export interface Env {
   CF_WEB_ANALYTICS_TOKEN?: string;
   /** Eventbrite private OAuth token (set via `wrangler secret put`). */
   EVENTBRITE_TOKEN: string;
+  /**
+   * Optional Legistar Web API tokens, a JSON object of client name to token, e.g.
+   * `{"sanjose":"..."}` (set via `wrangler secret put`). A client missing from it is fetched without one.
+   */
+  LEGISTAR_TOKENS?: string;
   /** Slack incoming-webhook URL for source-failure alerts (set via `wrangler secret put`). */
   SLACK_WEBHOOK_URL: string;
   /** Last-known-good ICS + per-source failure-streak status. */

@@ -3,6 +3,12 @@ import { zonedTimeToUtc } from '../util/zonedTime';
 import { toValidUrl } from '../util/toValidUrl';
 import { SOURCE_FETCH_TIMEOUT_MS } from '../util/fetchTimeout';
 
+/**
+ * Names this Worker to Legistar's edge. Requests with no User-Agent are an easy target for a bot
+ * filter, and an honest one with a contact URL is what Granicus can reach us through.
+ */
+export const LEGISTAR_USER_AGENT = 'svbc-calendars/1.0 (+https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers)';
+
 interface LegistarEventRecord {
   EventId: number;
   EventDate: string; // e.g. "2026-01-29T00:00:00", naive Pacific-local
@@ -39,12 +45,22 @@ function parseEventDate(eventDate: string, eventId: number): { year: number; mon
   return { year: Number(yearStr), month: Number(monthStr), day: Number(dayStr) };
 }
 
-export async function fetchLegistarEvents(source: LegistarSourceConfig, now: Date): Promise<NormalizedEvent[]> {
+/**
+ * `token` is the client's Legistar Web API token, for the clients that require one. It goes in the
+ * URL, the only place Legistar reads it, so the URL must never be logged or put in an error.
+ */
+export async function fetchLegistarEvents(source: LegistarSourceConfig, now: Date, token?: string): Promise<NormalizedEvent[]> {
   const isoDate = now.toISOString().slice(0, 10);
   const filter = `EventBodyId eq ${source.bodyId} and EventDate ge datetime'${isoDate}'`;
-  const url = `https://webapi.legistar.com/v1/${source.client}/events?${encodeURIComponent('$filter')}=${encodeURIComponent(filter)}`;
+  let url = `https://webapi.legistar.com/v1/${source.client}/events?${encodeURIComponent('$filter')}=${encodeURIComponent(filter)}`;
+  if (token) {
+    url += `&token=${encodeURIComponent(token)}`;
+  }
 
-  const response = await fetch(url, { signal: AbortSignal.timeout(SOURCE_FETCH_TIMEOUT_MS) });
+  const response = await fetch(url, {
+    headers: { 'User-Agent': LEGISTAR_USER_AGENT, Accept: 'application/json' },
+    signal: AbortSignal.timeout(SOURCE_FETCH_TIMEOUT_MS),
+  });
   if (!response.ok) {
     throw new Error(`legistar: ${source.client} events fetch failed: ${response.status} ${response.statusText}`);
   }

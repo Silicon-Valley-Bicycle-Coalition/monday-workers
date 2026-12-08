@@ -90,6 +90,21 @@ pnpm exec wrangler secret put SLACK_WEBHOOK_URL
 
 Paste a Slack incoming-webhook URL. Used to alert when a calendar source's failure streak first reaches 3.
 
+### 5. (Optional) Set Legistar tokens as a secret
+
+Some Legistar clients require a Web API token, sent as a `token` URL parameter; without one the API
+answers 403. Tokens are issued per client by that city's or agency's clerk (or Granicus). Store them
+all in one secret, a JSON object of client name (the `client` in `config/sources.json`) to token:
+
+```sh
+pnpm exec wrangler secret put LEGISTAR_TOKENS   # e.g. {"sanjose":"…","cupertino":"…"}
+```
+
+A client missing from the object is fetched without a token, so tokens can be added one client at a
+time. If the secret isn't valid JSON of that shape, every Legistar source fails (and alerts) rather
+than quietly fetching without its token. Every Legistar request also sends a `User-Agent` naming
+this Worker and the repo (`LEGISTAR_USER_AGENT` in `src/adapters/legistar.ts`).
+
 ## Deploy
 
 **Deployed and live** on both custom domains (checked 2026-09-30: both secrets set, both domains
@@ -128,6 +143,7 @@ set the var. Left empty, the Worker emits no beacon of its own.
 ```sh
 pnpm exec wrangler secret put EVENTBRITE_TOKEN
 pnpm exec wrangler secret put SLACK_WEBHOOK_URL
+pnpm exec wrangler secret put LEGISTAR_TOKENS   # optional, see Setup step 5
 ```
 
 See "Setup" above for where each value comes from.
