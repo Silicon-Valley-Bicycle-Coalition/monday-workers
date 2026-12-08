@@ -178,6 +178,13 @@ test('a template needs https links, alt text, a pixel size and at most 3 socials
   assert.throws(() => renderSignatures(minimal, bad), /"template.logo.alt" is required/);
 });
 
+test('an impossible endsOn date is a message, not an exception', () => {
+  for (const endsOn of ['2026-13-45', '2026-02-30']) {
+    assert.deepEqual(validateTemplate(without(TEMPLATE, { endsOn })), ['"template.campaign.endsOn" must be a date like 2026-12-31, or null']);
+  }
+  assert.deepEqual(validateTemplate(without(TEMPLATE, { endsOn: '2028-02-29' })), []);
+});
+
 test('a template that overflows Gmail at the longest details is reported, and refused at render', () => {
   const huge = { ...TEMPLATE, orgName: 'O'.repeat(12000) };
   assert.equal(fitsGmail(huge, TODAY).length, 2);

@@ -61,7 +61,13 @@ export function validateDetails(d) {
 }
 
 const text = (v) => typeof v === 'string' && v.trim() !== '';
-const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+const isDate = (v) => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  // An impossible month or day is an invalid Date (toISOString would throw); a real-looking one
+  // like 02-30 rolls over, so it must round-trip.
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+};
 
 /**
  * Problems with a template, as `"template.<path>" ...` messages; empty when it can be rendered.
