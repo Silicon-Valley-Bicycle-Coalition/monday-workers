@@ -136,7 +136,7 @@ From the 2027 sponsor packet and 2025 postcard:
 
 ### Email signature and social
 
-- **Signature:** two columns, logo left (about 158 × 61px), text right: Name | pronouns (bold) · title (bold) · email · phone with extension · `bikesiliconvalley.org | @bikesiliconvalley | Schedule a meeting`. A 600 × 200 promo banner row underneath, shown at 300 × 100 or larger, and one text call to action. Text `svbc-ink`, not Gmail blue. Date the campaign and replace it when it ends.
+- **Signature:** two columns, logo left (about 158 × 61px), text right: Name | pronouns (bold) · title (bold) · email · phone with extension · `bikesiliconvalley.org | @bikesiliconvalley | Schedule a meeting`. A promo banner row underneath (600 × 200 shown at 300 × 100, or the campaign's own shape at 2× the size shown) and one text call to action. "Silicon Valley Bicycle Coalition" as text under the title, so the name survives blocked images; alt text on every image; the logo on a white plate for dark mode. A second, text-only signature for replies and forwards. Text `svbc-ink`, not Gmail blue. Date the campaign and replace it when it ends. Built by `scripts/build-email-signature.mjs` with images hosted at `images.bikesiliconvalley.org` (`docs/runbooks/email-signature.md`).
 - **Sizes:** social square 1080 × 1080 (`social-square`); story 1080 × 1920; Eventbrite banner 2160 × 1080; email or campaign header 1500 × 696; signature banner 600 × 200.
 - **Social devices** (Bike Parking templates): a full gold multiply over a volunteer photo; a gold headline pill with a dotted black outline; partner logos in corner-bracket frames; footer "PROVIDED BY / SILICON VALLEY BICYCLE COALITION / BIKESILICONVALLEY.ORG".
 

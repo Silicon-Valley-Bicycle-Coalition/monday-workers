@@ -212,6 +212,7 @@ comment describing its usage. Load your Monday token first (`source .env.product
 | `windfall-board.mjs`, `funding-leads-board.mjs`, `sponsor-outreach-setup.mjs`, `propose-partner-types.mjs` | One-off board builders, each with a runbook in `docs/runbooks/` |
 | `build-font-modules.mjs` | Regenerates the self-hosted fonts in `member-portal` and `svbc-calendars` |
 | `check-bimi-svg.mjs` | Checks the BIMI inbox logo, the repo copy or the hosted URL ([runbook](../runbooks/bimi.md)) |
+| `build-email-signature.mjs` | Builds a staff member's Gmail signatures, full and reply, from a JSON file of their details ([runbook](../runbooks/email-signature.md)) |
 | `manual-reference.mjs`, `check-manual.mjs`, `build-manual.mjs` | This manual |
 | `check-*.mjs` (other) | The CI checks in [chapter 6](06-ci-and-deploy.md#checksyml-steps). Run any of them locally. |
 
