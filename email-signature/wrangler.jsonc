@@ -1,0 +1,17 @@
+// Static-assets-only Worker: no script, Cloudflare serves public/ as committed (no build step).
+// The staff page that builds Gmail signatures (#317); README.md for the rest.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "email-signature",
+  "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
+  "compatibility_date": "2026-12-08",
+  // Staff-only behind Cloudflare Access (README "Access"). Access covers the custom domain only,
+  // so the page must not also answer on *.workers.dev or per-version preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "signature.bikesiliconvalley.org", "custom_domain": true }],
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "none"
+  }
+}

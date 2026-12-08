@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Your SVBC email signature</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="masthead">
+  <img src="https://images.bikesiliconvalley.org/email/signature-logo-28ad5fb8d8d72247.png" width="110" height="48" alt="Silicon Valley Bicycle Coalition">
+  <span class="masthead-label">Staff tools</span>
+</header>
+
+<main>
+  <h1>Your SVBC email signature</h1>
+  <p class="lead">Fill in your details, copy both signatures, and paste them into Gmail. Nothing you type leaves this browser.</p>
+
+  <div class="layout">
+    <form id="details" class="card" novalidate>
+      <h2>Your details</h2>
+      <div id="fields"></div>
+      <p class="note">Saved in this browser so you can come back when the campaign banner changes.
+        <button type="button" id="forget" class="link-button">Forget my details</button></p>
+    </form>
+
+    <div class="previews">
+      <section class="card" aria-labelledby="full-heading">
+        <div class="card-head">
+          <h2 id="full-heading">New emails</h2>
+          <button type="button" class="copy" data-copy="full" disabled>Copy</button>
+        </div>
+        <div class="pane" id="preview-full"></div>
+        <p class="status" id="status-full" role="status"></p>
+      </section>
+
+      <section class="card" aria-labelledby="reply-heading">
+        <div class="card-head">
+          <h2 id="reply-heading">Replies and forwards</h2>
+          <button type="button" class="copy" data-copy="reply" disabled>Copy</button>
+        </div>
+        <div class="pane" id="preview-reply"></div>
+        <p class="status" id="status-reply" role="status"></p>
+      </section>
+
+      <section class="card" aria-labelledby="dark-heading">
+        <h2 id="dark-heading">Dark mode check</h2>
+        <p class="note">How the logo looks on a dark background. Mail apps recolour the text themselves.</p>
+        <div class="pane pane-dark" id="preview-dark"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="card steps" aria-labelledby="gmail-heading">
+    <h2 id="gmail-heading">Add them to Gmail</h2>
+    <ol>
+      <li>In Gmail, open <b>Settings</b> (the gear) › <b>See all settings</b> › <b>General</b>, and scroll to <b>Signature</b>.</li>
+      <li>Click <b>Create new</b> and name it, for example "SVBC". Click <b>Copy</b> under <b>New emails</b> above, then paste into the box beside it.</li>
+      <li>Do the same with <b>Replies and forwards</b>, named for example "SVBC Reply".</li>
+      <li>Under <b>Signature defaults</b>, pick your address. Set <b>For new emails use</b> to the first and <b>On reply/forward use</b> to the second. Each sending address (like info@) has its own defaults.</li>
+      <li>Scroll to the bottom and click <b>Save Changes</b>.</li>
+      <li>Send yourself a test email and check the logo shows and the links work.</li>
+    </ol>
+    <p class="note">When the campaign banner changes, come back here, copy <b>New emails</b> again, and replace your first signature's content in Gmail (click in its box, select all, paste).</p>
+  </section>
+</main>
+
+<noscript><p class="card">This page needs JavaScript to build your signature.</p></noscript>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>
