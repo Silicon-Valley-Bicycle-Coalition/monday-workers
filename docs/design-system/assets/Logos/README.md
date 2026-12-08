@@ -7,6 +7,7 @@ Both the black-and-gold and the grey-and-gold logo are allowed on light grounds;
 - **svbc-logo.png** — the letterhead colourway, 1200px wide, transparent, for tools that won't take SVG (Word, Google Docs, slides).
 - **svbc-wordmark.svg** — white lettering and gold bicycle bubble on transparent, cropped to its artwork (`viewBox="27 99 235 90"`). Dark grounds only (`svbc-chrome`, `svbc-black`, the member card); the website header and every Worker surface use it today. Size by CSS height with `width:auto`.
 - **svbc-wordmark-email.png** — the dark-ground wordmark rasterized at 470×180 (2× the email header's 235px), transparent, for email.
+- **svbc-logo-signature.png** — `svbc-logo-black.svg` rendered 300px wide on a white plate with 8px of padding (316 × 138), for email signatures: the plate keeps the black box visible in dark mode. Shown at 158 × 69. Hosted at `images.bikesiliconvalley.org/email/signature-logo-<hash>.png`; see `docs/runbooks/email-signature.md`.
 - **svbc-icon.png** — 180×180 square bicycle icon, the portal favicon.
 - **svbc-bimi.svg** — the BIMI inbox logo: the speech bubble and bicycle cut verbatim from `svbc-logo-black.svg`, on a white square, in SVG Tiny PS. Hosted for mail providers in R2; check with `node scripts/check-bimi-svg.mjs` and see `docs/runbooks/bimi.md` before changing it.
 
