@@ -43,42 +43,75 @@ It prints a JSON block of the board id and column ids. Then, by hand:
 
 ## 3. Paste the `results` block
 
-Put the block into `stewardship.results` in `config/sandbox.json`, with the rest of the keys:
+Both configs currently hold `"results": null`. Replace that value in `config/sandbox.json` with the block
+below. The script prints `{ "boardId": ..., "columns": { ... } }`: copy its `boardId` and its whole
+`columns` object over the `0` and empty-string placeholders; everything else is fixed text.
 
-```jsonc
+Sandbox (`config/sandbox.json`, under `stewardship`):
+
+```json
 "results": {
-  "boardId": <from the script>,
-  "columns": { /* from the script: stage, month, sent, bounced, spam, unsubscribed, renewed, gave, giftTotal, registered, analytics, updated */ },
+  "boardId": 0,
+  "columns": { "stage": "", "month": "", "sent": "", "bounced": "", "spam": "", "unsubscribed": "",
+    "renewed": "", "gave": "", "giftTotal": "", "registered": "", "analytics": "", "updated": "" },
   "windowDays": 30,
   "recomputeMonths": 6,
-  "gaUrlTemplate": null,            // sandbox sends go to a sink, so no Google Analytics link
-  "donations": { ... },             // already in the config's current shape; leave
-  "registrations": { ... }
+  "gaUrlTemplate": null,
+  "donations": {
+    "boardId": 18437342657,
+    "columns": { "donor": "board_relation_mm8hhdk7", "date": "date_mm8hfsvm", "amount": "numeric_mm8hn1b2",
+      "status": "color_mm8hshet", "giftType": "color_mm9arcwx", "recurringGift": "board_relation_mm8h60g2" },
+    "receivedValue": "Received",
+    "excludedGiftTypes": ["Event Ticket", "Matching Donation", "In-Kind", "Sponsorship"]
+  },
+  "registrations": {
+    "boardId": 18437342649,
+    "columns": { "person": "board_relation_mm8hntry", "attendance": "color_mm8hbkcq", "role": "color_mm8h1vf4" },
+    "excludedAttendance": ["Refunded", "Cancelled"],
+    "excludedRoles": ["Staff", "Volunteer"]
+  }
 }
 ```
 
-Production (`config/svbc.json`) takes the production ids, `windowDays` 30, `recomputeMonths` 6, and:
+(`boardId: 0` and the empty column ids are the placeholders to overwrite from the script's output. The
+sandbox `gaUrlTemplate` stays `null`: sandbox sends go to a sink.)
 
-- `donations`: board `18437909794`; columns donor `board_relation_mm8n97wj`, date `date_mm8nty3x`, amount
-  `numeric_mm8nsb7t`, status `color_mm8nspep`, giftType `color_mm9afjhr`, recurringGift
-  `board_relation_mm8nn9n9`; `receivedValue` `"Received"`.
-- `registrations`: board `18437909792`; columns person `board_relation_mm8nbcw7`, attendance
-  `color_mm8nkvhy`, role `color_mm8n69m6`.
-- `gaUrlTemplate`, which must stay an `https://` URL with `{campaign}`, `{start}` and `{end}`:
+Production (`config/svbc.json`, through a pull request) is the same shape with the production board and
+its own script output, after the production build in step 5:
 
+```json
+"results": {
+  "boardId": 0,
+  "columns": { "stage": "", "month": "", "sent": "", "bounced": "", "spam": "", "unsubscribed": "",
+    "renewed": "", "gave": "", "giftTotal": "", "registered": "", "analytics": "", "updated": "" },
+  "windowDays": 30,
+  "recomputeMonths": 6,
+  "gaUrlTemplate": "https://analytics.google.com/analytics/web/#/a28826003p317791713/reports/explorer?params=_u..nav%3Dmaui%26_u.date00%3D{start}%26_u.date01%3D{end}%26_r.explorerCard..seldim%3D%5B%22sessionCampaignName%22%5D%26_r.explorerCard..filterTerm%3D{campaign}&r=lifecycle-traffic-acquisition-v2",
+  "donations": {
+    "boardId": 18437909794,
+    "columns": { "donor": "board_relation_mm8n97wj", "date": "date_mm8nty3x", "amount": "numeric_mm8nsb7t",
+      "status": "color_mm8nspep", "giftType": "color_mm9afjhr", "recurringGift": "board_relation_mm8nn9n9" },
+    "receivedValue": "Received",
+    "excludedGiftTypes": ["Event Ticket", "Matching Donation", "In-Kind", "Sponsorship"]
+  },
+  "registrations": {
+    "boardId": 18437909792,
+    "columns": { "person": "board_relation_mm8nbcw7", "attendance": "color_mm8nkvhy", "role": "color_mm8n69m6" },
+    "excludedAttendance": ["Refunded", "Cancelled"],
+    "excludedRoles": ["Staff", "Volunteer"]
+  }
+}
 ```
-https://analytics.google.com/analytics/web/#/a28826003p317791713/reports/explorer?params=_u..nav%3Dmaui%26_u.date00%3D{start}%26_u.date01%3D{end}%26_r.explorerCard..seldim%3D%5B%22sessionCampaignName%22%5D%26_r.explorerCard..filterTerm%3D{campaign}&r=lifecycle-traffic-acquisition-v2
-```
 
-Sandbox ids for Donations (`18437342657`) and Registrations (`18437342649`) are already in the
-sandbox config.
+The production `gaUrlTemplate` must stay an `https://` URL containing `{campaign}`, `{start}` and `{end}`.
 
-**Confirm the excluded labels against each board's real labels** before deploying. The config lists
-`excludedGiftTypes` (Event Ticket, Matching Donation, In-Kind, Sponsorship), `excludedAttendance`
-(refunded, cancelled) and `excludedRoles` (staff, volunteer). A label that doesn't exist on the board
-excludes nothing, so read the Gift Type, Attendance and Role columns' labels in the UI (or with
-`get_column_type_info`) on the sandbox and production boards and make the config's spelling match
-exactly. Exclusions are by label text.
+**Confirm the excluded labels before pasting.** `excludedGiftTypes` is the plan's list, but
+`excludedAttendance` and `excludedRoles` above are **placeholders, not read from the boards**. In Monday,
+open each board's Gift Type, Attendance and Role column settings (or `get_column_type_info`) and make
+every entry match a real label exactly (an entry that matches no label excludes nothing). Replace
+"Refunded"/"Cancelled" with the board's refunded and cancelled attendance labels and
+"Staff"/"Volunteer" with its non-attendee roles. Do this for the sandbox and the production board
+separately; their labels can differ.
 
 ## 4. Deploy and check the sandbox
 
@@ -89,8 +122,17 @@ pnpm run deploy:sandbox
 node ../scripts/flags.mjs mailchimp-sync writes on --env sandbox    # if it is not already on
 ```
 
-Run the daily cron by hand (the Cloudflare dashboard's Worker > Triggers > Cron, or
-`wrangler dev --env sandbox --test-scheduled` and `curl "http://localhost:8787/__scheduled?cron=0+15+*+*+*"`).
+Sandbox crons are off (`"crons": []`), so fire the daily cron by hand, against the **remote** sandbox D1
+and KV (without `--remote`, `wrangler dev` uses empty local copies and nothing below would match):
+
+```sh
+pnpm exec wrangler dev --remote --env sandbox --test-scheduled
+curl 'http://localhost:8787/__scheduled?cron=0+15+*+*+*'
+```
+
+This runs the **whole** daily cron in the sandbox, not just the results step: the stewardship run goes
+first (its sends go to the sink address) and then the board. Needs `mailchimp-sync:writes on` in
+`sandbox-FLAGS` to write.
 Then, on the board, check:
 
 - Groups are named like "December 2026" and the **newest month is on top**.
@@ -107,14 +149,19 @@ Then, on the board, check:
 
 ## 5. Production (workspace 18201685)
 
-Same steps with the production token and `--workspace 18201685`, then:
+Same steps with the production token and `--workspace 18201685`. Order matters: the write switch is read
+by the deployed build, so set it **before** deploying, or the Worker defaults to `off`.
 
 ```sh
 node scripts/email-results-board.mjs --workspace 18201685 --apply
-# paste the block into config/svbc.json (through a pull request), with the donations, registrations and gaUrlTemplate from step 3
-pnpm run deploy                    # from a commit on origin/main only
-node ../scripts/flags.mjs mailchimp-sync writes on                       # before deploying, if not already on
+# paste the block into config/svbc.json through a pull request (step 3), merge it
+node ../scripts/flags.mjs mailchimp-sync writes on        # first, if it is not already on
+pnpm run deploy                                           # from a commit on origin/main only
 ```
+
+With the switch `off` (or missing) the daily run computes the board and logs `email-results-would-write`
+without writing; under `hold` or `unknown` it skips the results step entirely, with no catch-up needed
+since the next `on` run recomputes the last six months.
 
 Sends started 2026-12-01 in production, so the first row is December 2026.
 
