@@ -3,6 +3,7 @@ import { fetchLegistarEvents } from './legistar';
 import { fetchCivicPlusEvents } from './civicplus';
 import { fetchCaltrainBatacEvents } from './caltrainBatac';
 import { fetchEventbriteEvents } from './eventbrite';
+import { fetchGoogleCalendarEvents } from './googleCalendar';
 
 export type FetchSourceEvents = (source: SourceConfig, now: Date) => Promise<NormalizedEvent[]>;
 
@@ -44,6 +45,8 @@ export function createFetchSourceEvents(eventbriteToken: string, legistarTokens?
         return fetchCaltrainBatacEvents(source);
       case 'eventbrite':
         return fetchEventbriteEvents(source, eventbriteToken);
+      case 'googleCalendar':
+        return fetchGoogleCalendarEvents(source, now);
     }
   };
 }

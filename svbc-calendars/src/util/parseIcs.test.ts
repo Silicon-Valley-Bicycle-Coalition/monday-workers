@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseIcsEvents } from './parseIcs';
+import { GOOGLE_TEAM_FIXTURE } from './googleTeamFixture.test-data';
 
 // Shaped like the real CivicPlus (Campbell/Saratoga) feed output: a VTIMEZONE block,
 // TZID-qualified DTSTART/DTEND.
@@ -79,5 +80,63 @@ describe('parseIcsEvents', () => {
 
   it('returns an empty array for a calendar with no VEVENTs', () => {
     expect(parseIcsEvents('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR')).toEqual([]);
+  });
+});
+
+describe('parseIcsEvents with an expansion window', () => {
+  const window = { start: new Date('2026-12-01T00:00:00Z'), end: new Date('2027-04-30T00:00:00Z') };
+
+  it('expands a monthly series, honouring EXDATE, a moved override and a cancelled override', () => {
+    const events = parseIcsEvents(GOOGLE_TEAM_FIXTURE, window);
+    expect(events).toEqual([
+      {
+        uid: 'king-tides@google.com',
+        summary: 'King Tides Ride',
+        startUtc: '2026-11-15T17:00:00.000Z',
+        endUtc: '2026-11-15T20:00:00.000Z',
+        location: 'Alviso Marina County Park',
+        url: null,
+      },
+      {
+        uid: 'sj-team-monthly@google.com/2026-12-10T02:30:00.000Z',
+        summary: 'San Jose Local Team meeting',
+        startUtc: '2026-12-10T02:30:00.000Z',
+        endUtc: '2026-12-10T04:00:00.000Z',
+        location: 'Online',
+        url: null,
+      },
+      // 2027-01-13 is an EXDATE.
+      {
+        uid: 'sj-team-monthly@google.com/2027-02-11T02:30:00.000Z',
+        summary: 'San Jose Local Team meeting (moved)',
+        startUtc: '2027-02-12T03:00:00.000Z',
+        endUtc: '2027-02-12T04:30:00.000Z',
+        location: 'Japantown',
+        url: null,
+      },
+      // 2027-03-10's override is CANCELLED.
+      {
+        uid: 'sj-team-monthly@google.com/2027-04-15T01:30:00.000Z',
+        summary: 'San Jose Local Team meeting',
+        startUtc: '2027-04-15T01:30:00.000Z', // PDT now: 18:30 local is 01:30Z, not 02:30Z
+        endUtc: '2027-04-15T03:00:00.000Z',
+        location: 'Online',
+        url: null,
+      },
+    ]);
+  });
+
+  it('drops occurrences before the window but keeps single events whatever their date', () => {
+    const events = parseIcsEvents(GOOGLE_TEAM_FIXTURE, { start: new Date('2027-04-01T00:00:00Z'), end: new Date('2027-06-01T00:00:00Z') });
+    expect(events.map((e) => e.startUtc)).toEqual(['2026-11-15T17:00:00.000Z', '2027-04-15T01:30:00.000Z', '2027-05-13T01:30:00.000Z']);
+  });
+
+  it('without a window, still returns each VEVENT as written', () => {
+    expect(parseIcsEvents(GOOGLE_TEAM_FIXTURE).map((e) => e.uid)).toEqual([
+      'sj-team-monthly@google.com',
+      'sj-team-monthly@google.com',
+      'sj-team-monthly@google.com',
+      'king-tides@google.com',
+    ]);
   });
 });

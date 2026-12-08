@@ -22,9 +22,15 @@ describe('validateConfig', () => {
     });
   });
 
+  it('accepts a googleCalendar source and requires its calendarId', () => {
+    const source = { id: 'sj-team', name: 'San Jose Local Team', committeeName: 'San Jose Local Team', adapter: 'googleCalendar', calendarId: 'abc@group.calendar.google.com' };
+    expect(validateConfig({ sources: [source] }).sources[0]).toEqual(source);
+    expect(() => validateConfig({ sources: [{ ...source, calendarId: '' }] })).toThrow('config: sources[0].calendarId must be a non-empty string');
+  });
+
   it('rejects an unknown adapter name', () => {
     expect(() => validateConfig({ sources: [{ id: 'x', name: 'X', committeeName: 'X', adapter: 'bogus' }] })).toThrow(
-      'config: sources[0].adapter must be one of legistar, civicplus, caltrainBatac, eventbrite'
+      'config: sources[0].adapter must be one of legistar, civicplus, caltrainBatac, eventbrite, googleCalendar'
     );
   });
 

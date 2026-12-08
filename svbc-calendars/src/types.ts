@@ -58,7 +58,22 @@ export interface EventbriteSourceConfig {
   organizerId: string;
 }
 
-export type SourceConfig = LegistarSourceConfig | CivicPlusSourceConfig | CaltrainBatacSourceConfig | EventbriteSourceConfig;
+/** A Local Team's Google Calendar (GH#313); listed under "Local Team Calendars", not committees. */
+export interface GoogleCalendarSourceConfig {
+  id: string;
+  name: string;
+  committeeName: string;
+  adapter: 'googleCalendar';
+  /** The calendar's id from its Google Calendar settings, e.g. `abc123@group.calendar.google.com`. */
+  calendarId: string;
+}
+
+export type SourceConfig =
+  | LegistarSourceConfig
+  | CivicPlusSourceConfig
+  | CaltrainBatacSourceConfig
+  | EventbriteSourceConfig
+  | GoogleCalendarSourceConfig;
 
 export interface CalendarsConfig {
   sources: SourceConfig[];
