@@ -8,6 +8,7 @@ export interface ListingRow {
 
 export interface Listing {
   committees: ListingRow[];
+  teams: ListingRow[];
   events: ListingRow[];
 }
 
@@ -18,7 +19,8 @@ export function buildListing(config: CalendarsConfig, baseUrl: string): Listing 
     href: `${baseUrl}/calendars/${source.id}.ics`,
   });
   return {
-    committees: config.sources.filter((s) => s.adapter !== 'eventbrite').map(toRow),
+    committees: config.sources.filter((s) => s.adapter !== 'eventbrite' && s.adapter !== 'googleCalendar').map(toRow),
+    teams: config.sources.filter((s) => s.adapter === 'googleCalendar').map(toRow),
     events: config.sources.filter((s) => s.adapter === 'eventbrite').map(toRow),
   };
 }
@@ -52,7 +54,7 @@ ${analyticsScript}
 <p>Subscribe to just the calendars you care about. Copy a link below into Google/Apple Calendar, a web page, an email, or a social post.</p>
 <h2>Committee Meetings</h2>
 <ul>${rowsHtml(listing.committees)}</ul>
-<h2>SVBC Events</h2>
+${listing.teams.length > 0 ? `<h2>Local Team Calendars</h2>\n<ul>${rowsHtml(listing.teams)}</ul>\n` : ''}<h2>SVBC Events</h2>
 <ul>${rowsHtml(listing.events)}</ul>
 </body>
 </html>`;

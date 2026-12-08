@@ -17,18 +17,18 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "@turf/boolean-point-in-polygon": "^7.4.0",
-    "@turf/buffer": "^7.4.0",
-    "@turf/helpers": "^7.4.0",
+    "@turf/boolean-point-in-polygon": "^7.5.1",
+    "@turf/buffer": "^7.5.1",
+    "@turf/helpers": "^7.5.1",
     "hono": "^4.13.23"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.10.0",
-    "@cloudflare/workers-types": "^5.20261128.1",
+    "@cloudflare/vitest-plugin": "^1.10.3",
+    "@cloudflare/workers-types": "^5.20261202.1",
     "@types/geojson": "^7946.0.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.169.0"
+    "wrangler": "^4.171.0"
   },
   "packageManager": "pnpm@12.25.1"
 }

@@ -5,6 +5,11 @@ export interface NormalizedEvent {
   committeeName: string;
   startUtc: string; // ISO 8601, UTC
   endUtc: string | null;
+  /**
+   * An all-day event: startUtc and endUtc are calendar dates at UTC midnight (end exclusive), and
+   * ics.ts writes them as DATE values. Set only when true.
+   */
+  allDay?: boolean;
   location: string | null;
   url: string | null;
   description?: string | null;
@@ -70,7 +75,23 @@ export interface EventbriteSourceConfig {
   organizerId: string;
 }
 
-export type SourceConfig = LegistarSourceConfig | CivicPlusSourceConfig | CaltrainBatacSourceConfig | Iqm2SourceConfig | EventbriteSourceConfig;
+/** A Local Team's Google Calendar (GH#313); listed under "Local Team Calendars", not committees. */
+export interface GoogleCalendarSourceConfig {
+  id: string;
+  name: string;
+  committeeName: string;
+  adapter: 'googleCalendar';
+  /** The calendar's id from its Google Calendar settings, e.g. `abc123@group.calendar.google.com`. */
+  calendarId: string;
+}
+
+export type SourceConfig =
+  | LegistarSourceConfig
+  | CivicPlusSourceConfig
+  | CaltrainBatacSourceConfig
+  | Iqm2SourceConfig
+  | EventbriteSourceConfig
+  | GoogleCalendarSourceConfig;
 
 export interface CalendarsConfig {
   sources: SourceConfig[];

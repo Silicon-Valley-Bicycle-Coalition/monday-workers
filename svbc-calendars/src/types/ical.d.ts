@@ -17,6 +17,11 @@ declare module 'ical.js' {
   }
 
   export class Time {
+    year: number;
+    month: number;
+    day: number;
+    /** True for a DATE value (an all-day event), false for a DATE-TIME. */
+    isDate: boolean;
     toJSDate(): Date;
   }
 
@@ -27,10 +32,22 @@ declare module 'ical.js' {
 
   export class Event {
     constructor(component: Component);
+    component: Component;
     uid: string;
     summary: string;
     startDate: Time;
     endDate: Time | null;
+    recurrenceId: Time;
+    isRecurring(): boolean;
+    isRecurrenceException(): boolean;
+    relateException(obj: Component | Event): void;
+    iterator(startTime?: Time): RecurExpansion;
+    getOccurrenceDetails(occurrence: Time): { recurrenceId: Time; item: Event; startDate: Time; endDate: Time };
+  }
+
+  /** Yields each occurrence's original start in turn, EXDATEs already removed; null once done. */
+  export class RecurExpansion {
+    next(): Time | null;
   }
 
   export const TimezoneService: {
