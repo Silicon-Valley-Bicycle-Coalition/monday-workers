@@ -14,9 +14,9 @@ routes, 24h for the calendar routes — with a KV last-known-good fallback per s
 
 - `src/index.ts` — router: CORS, `withCache` (the shared cache-aside wrapper), dispatches every route.
 - `src/eventsApi.ts` + `src/widget.ts` — the Eventbrite events JSON API and embeddable widget, unchanged behavior from the original events-widget.
-- `src/adapters/*` — one file per source platform (Legistar, CivicPlus, Caltrain BATAC, Eventbrite), dispatched via `src/adapters/dispatch.ts`.
+- `src/adapters/*` — one file per source platform (Legistar, CivicPlus, Caltrain BATAC, Eventbrite, Google Calendar), dispatched via `src/adapters/dispatch.ts`.
 - `src/calendarSource.ts` + `src/calendarStore.ts` — live-fetch-or-KV-fallback orchestration, and the KV read/write layer, for calendar sources.
-- `src/ics.ts` — ICS building.
+- `src/ics.ts` — ICS building. `src/util/parseIcs.ts` parses an upstream feed; given a window, it expands recurring series (EXDATE and RECURRENCE-ID overrides applied), which only the Google Calendar adapter asks for.
 - `src/listing.ts` — the staff-facing listing page of every subscribe link.
 - `src/metrics.ts` — per-route, per-source metrics recorded to Workers Analytics Engine.
 - `config/sources.json` — the 9 source definitions (id, adapter, platform-specific config).

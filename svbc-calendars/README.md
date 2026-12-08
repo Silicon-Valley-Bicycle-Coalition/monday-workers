@@ -39,6 +39,23 @@ manually checking a handful of different city, transit-agency, and Eventbrite pa
 | Campbell, Saratoga (PEBTAC) | CivicPlus Agenda Center `iCalendar.aspx` | `campbell`, `saratoga` |
 | Caltrain BATAC | `caltrain.com` BATAC page, embedded `data:text/calendar` links | `caltrain-batac` |
 | SVBC Public Events, SVBC Volunteer Opportunities | Eventbrite Organizer Events API | `eventbrite-public-events`, `eventbrite-volunteer-opportunities` |
+| Local Team calendars (none configured yet) | Google Calendar public iCal feed | one per team |
+
+### Local Team Google Calendars
+
+A `googleCalendar` source serves a Local Team's own Google Calendar: team and sub-team meetings,
+rides, and outside events the volunteers add by hand. It reads the calendar's public feed,
+`https://calendar.google.com/calendar/ical/<calendarId>/public/basic.ics`, and lists it under
+"Local Team Calendars" on the listing page, apart from the committees. Recurring events are
+expanded from 31 days back to 183 days ahead, with excluded dates (EXDATE), moved meetings and
+cancelled meetings (RECURRENCE-ID overrides) applied. A one-off event is kept whatever its date,
+as the other sources keep theirs. All-day events stay all-day: they're written as dates
+(`VALUE=DATE`), not as midnight UTC, which a Pacific calendar would show at 4 pm the day before.
+
+To add one, put `{ "id", "name", "committeeName", "adapter": "googleCalendar", "calendarId" }`
+in `config/sources.json`, with the id from the calendar's **Settings → Integrate calendar**. The
+calendar must first be made public (**Settings → Access permissions → Make available to
+public**). A calendar that isn't public answers 404, and the source fails and alerts like any other.
 
 ## How it works
 
