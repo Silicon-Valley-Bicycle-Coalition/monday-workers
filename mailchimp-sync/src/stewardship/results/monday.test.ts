@@ -55,6 +55,12 @@ describe('readGifts', () => {
     ]);
     expect(calls).toHaveLength(2);
     expect(calls[0]!.variables.boardId).toBe(200);
+    expect(calls[0]!.query).toContain('query_params: $params');
+    expect(calls[0]!.variables.params).toEqual({ rules: [
+      { column_id: 'date', operator: 'greater_than_or_equals', compare_value: ['EXACT', '2026-11-01'] },
+      { column_id: 'date', operator: 'lower_than_or_equal', compare_value: ['EXACT', '2026-11-30'] },
+    ] });
+    expect(calls[1]!.query).not.toContain('query_params');
     expect(calls[1]!.variables.cursor).toBe('c1');
     expect(calls[1]!.query).toContain('next_items_page');
   });

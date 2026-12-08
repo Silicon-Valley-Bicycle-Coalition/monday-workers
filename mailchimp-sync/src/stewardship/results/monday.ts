@@ -1,8 +1,10 @@
 // Monday reads and writes for the member email results board: the gifts and event registrations the
 // numbers join to, the board's own items and groups, and the row writes. Reads page with items_page /
-// next_items_page and filter in code, not server-side: the date and creation-time filters were not
-// confirmed against the live boards, and a wrong server filter would silently under-count. The only
-// ids read are People item ids and the amounts, dates and labels; no email address or name is read.
+// next_items_page. Gifts are filtered server-side on the Date column (the same rules report-digests
+// runs on this board, so years of imported gifts aren't paged every run) and again in code, so an
+// over-wide filter is harmless. Registrations are filtered in code only: a `__creation_log__` filter
+// is less proven in this repo and that board is small. The only ids read are People item ids and the
+// amounts, dates and labels; no email address or name is read.
 import type { EmailResultsConfig } from '../../types';
 import type { StewardshipRequest } from '../run';
 import type { Gift, Registration, ResultRow } from './compute';
@@ -33,10 +35,10 @@ function parseAmount(raw: string): number {
 
 export function createEmailResultsMonday(request: StewardshipRequest): EmailResultsMonday {
   // Every item of a board, one page of PAGE at a time.
-  async function readItems<I>(boardId: number, columnIds: string[], itemFields: string): Promise<I[]> {
+  async function readItems<I>(boardId: number, columnIds: string[], itemFields: string, params: Record<string, unknown> | null = null): Promise<I[]> {
     const first = await request<{ boards: { items_page: ItemsPage<I> }[] }>(
-      `query ($boardId: ID!, $columnIds: [String!]) { boards(ids: [$boardId]) { items_page(limit: ${PAGE}) { cursor items { ${itemFields} } } } }`,
-      { boardId, columnIds },
+      `query ($boardId: ID!, $columnIds: [String!], $params: ItemsQuery) { boards(ids: [$boardId]) { items_page(limit: ${PAGE}, query_params: $params) { cursor items { ${itemFields} } } } }`,
+      { boardId, columnIds, params },
     );
     const firstPage = first.boards?.[0]?.items_page;
     if (firstPage === undefined) throw new Error(`email results: board ${boardId} is not readable`);
@@ -59,7 +61,12 @@ export function createEmailResultsMonday(request: StewardshipRequest): EmailResu
     async readGifts(cfg, fromDate, toDate) {
       const c = cfg.donations.columns;
       const columnIds = [c.donor, c.date, c.amount, c.status, c.giftType, c.recurringGift];
-      const items = await readItems<RawItem>(cfg.donations.boardId, columnIds, `id ${valueFields}`);
+      const items = await readItems<RawItem>(cfg.donations.boardId, columnIds, `id ${valueFields}`, {
+        rules: [
+          { column_id: c.date, operator: 'greater_than_or_equals', compare_value: ['EXACT', fromDate] },
+          { column_id: c.date, operator: 'lower_than_or_equal', compare_value: ['EXACT', toDate] },
+        ],
+      });
       const gifts: Gift[] = [];
       for (const item of items) {
         const byId = new Map(item.column_values.map((v) => [v.id, v]));
