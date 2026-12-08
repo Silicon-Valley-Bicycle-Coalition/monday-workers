@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const PUBLIC = new URL('../public/', import.meta.url);
@@ -41,4 +41,47 @@ test('the page has a Copy button for each signature and the Gmail steps', () => 
   assert.match(html, /data-copy="reply"/);
   assert.match(html, /Signature defaults/);
   assert.match(html, /Save Changes/);
+});
+
+test('the page reads the template from the API, not from a file beside it', () => {
+  assert.equal(existsSync(new URL('template.json', PUBLIC)), false);
+  for (const f of files.filter((f) => /\.(css|mjs|html)$/.test(f) && f !== 'signature.mjs')) {
+    assert.doesNotMatch(read(f), /campaign\.json|template\.json/, f);
+  }
+  assert.match(read('app.mjs'), /fetch\(\s*'api\/template'/);
+});
+
+test('the page has a status element for the template change notice', () => {
+  assert.match(read('index.html'), /<p\b[^>]*\bid="change-notice"[^>]*\brole="status"|<p\b[^>]*\brole="status"[^>]*\bid="change-notice"/);
+});
+
+// The admin Access app covers only /admin and /api/admin, so the admin page must never load a
+// staff path: every address resolves under /admin/ (or /api/admin/ for the API), or is the image host.
+test('the admin page loads only /admin/ and /api/admin/ paths and the hosted images', () => {
+  const adminFiles = ['admin/index.html', ...files.filter((f) => /^admin\/[^/]+\.(css|mjs)$/.test(f))];
+  assert.ok(adminFiles.includes('admin/admin.mjs') && adminFiles.includes('admin/admin.css'), adminFiles.join(', '));
+  for (const file of adminFiles) {
+    const text = read(file);
+    assert.doesNotMatch(text, /fonts\.(googleapis|gstatic)\.com/, file);
+    // Loads, plus every string that names the API (calls go through a helper, not a literal fetch).
+    const addresses = [...loads(file, text), ...all(text, /['"`]((?:\.\.\/|\/)?api\/[^'"`]*)/g)];
+    if (file === 'admin/admin.mjs') assert.ok(addresses.some((a) => a.includes('api/admin/state')), 'admin.mjs calls the API');
+    for (const address of addresses) {
+      if (address.startsWith(IMAGES)) continue;
+      assert.ok(!/^[a-z]+:|^\/\//i.test(address), `${file} loads ${address}`);
+      const path = new URL(address, `https://signature.example/${file}`).pathname;
+      assert.ok(path.startsWith('/admin/') || path.startsWith('/api/admin/'), `${file} loads ${address} (${path})`);
+    }
+  }
+});
+
+test('the admin page is in English, has one heading 1, the shared styles and fonts, and no inline script', () => {
+  const html = read('admin/index.html');
+  assert.match(html, /<html lang="en">/);
+  assert.equal(html.match(/<h1\b/g)?.length, 1);
+  assert.match(html, /<link rel="stylesheet" href="fonts\/fonts\.css">/);
+  assert.match(html, /<link rel="stylesheet" href="style\.css">/);
+  assert.match(html, /<link rel="stylesheet" href="admin\.css">/);
+  assert.equal(html.match(/<script\b/g)?.length, 1);
+  assert.match(html, /<script type="module" src="admin\.mjs"><\/script>/);
 });

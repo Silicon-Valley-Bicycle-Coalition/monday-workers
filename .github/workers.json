@@ -148,6 +148,7 @@
       "scripts/build-font-modules.mjs",
       "docs/email-branding/signature/**"
     ],
+    "sandbox": {},
     "production": {}
   },
   {

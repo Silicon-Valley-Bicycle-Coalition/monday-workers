@@ -91,3 +91,5 @@ button { font: inherit; cursor: pointer; }
 .steps { margin-top: 20px; }
 .steps ol { padding-left: 1.3em; margin: 0; }
 .steps li { margin-bottom: 6px; max-width: 60em; }
+
+.notice { background: var(--gold-tint); border: 2px solid var(--gold); border-radius: 8px; font-weight: 700; margin: 0 0 24px; padding: 12px 16px; }

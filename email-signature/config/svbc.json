@@ -1,0 +1,10 @@
+{
+  "access": {
+    "teamDomain": "https://bikesiliconvalley.cloudflareaccess.com",
+    "staffAud": "",
+    "adminAud": "",
+    "allowedEmailDomain": "bikesiliconvalley.org"
+  },
+  "imageBaseUrl": "https://images.bikesiliconvalley.org/",
+  "serveImages": false
+}

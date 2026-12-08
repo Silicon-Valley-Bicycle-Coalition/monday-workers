@@ -4,10 +4,11 @@
 // not from a pasted Google Doc, so they don't break when someone's copy of a Doc goes away.
 //
 // Staff normally use the page at signature.bikesiliconvalley.org instead (email-signature/). Both
-// render with email-signature/public/signature.mjs and take the campaign from campaign.json beside
-// it, so they produce the same HTML.
+// render with email-signature/public/signature.mjs from a template (org lines, logo, campaign), so
+// they produce the same HTML. The CLI's template is email-signature/config/template.default.json
+// unless --template <file> names another, such as one copied from the admin page.
 //
-//   node scripts/build-email-signature.mjs <details.json> [--out <dir>]
+//   node scripts/build-email-signature.mjs <details.json> [--out <dir>] [--template <file>]
 //
 // Writes full.html, reply.html and preview.html to --out (default: beside the details file). Open
 // preview.html in a browser, copy each box and paste it into Gmail › Settings › Signature.
@@ -20,14 +21,13 @@ import { fileURLToPath } from 'node:url';
 
 import { renderSignatures } from '../email-signature/public/signature.mjs';
 
-export { escapeHtml, GMAIL_SIGNATURE_LIMIT, INSTAGRAM_URL, LOGO_URL, ORG_NAME, ORG_URL, renderSignatures, validateCampaign, validateDetails } from '../email-signature/public/signature.mjs';
+export { campaignActive, escapeHtml, fitsGmail, GMAIL_SIGNATURE_LIMIT, LIMITS, LONGEST_DETAILS, pacificDate, renderSignatures, validateDetails, validateTemplate } from '../email-signature/public/signature.mjs';
 
-const CAMPAIGN_PATH = fileURLToPath(new URL('../email-signature/public/campaign.json', import.meta.url));
+export const DEFAULT_TEMPLATE_PATH = fileURLToPath(new URL('../email-signature/config/template.default.json', import.meta.url));
 
-// The current campaign (or null), as the staff page sees it.
-export function readCampaign(path = CAMPAIGN_PATH) {
-  const { campaign } = JSON.parse(readFileSync(path, 'utf8'));
-  return campaign ?? null;
+// The template to render with: the default, or a file such as one copied from the admin page.
+export function readTemplate(path = DEFAULT_TEMPLATE_PATH) {
+  return JSON.parse(readFileSync(path, 'utf8'));
 }
 
 // A page to open in a browser and copy each signature from; the dark panel checks the logo.
@@ -44,8 +44,8 @@ export function renderPreview({ full, reply }) {
 `;
 }
 
-export function writeSignatures(details, outDir, campaign = readCampaign()) {
-  const signatures = renderSignatures(details, campaign);
+export function writeSignatures(details, outDir, template = readTemplate(), options) {
+  const signatures = renderSignatures(details, template, options);
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, 'full.html'), `${signatures.full}\n`);
   writeFileSync(join(outDir, 'reply.html'), `${signatures.reply}\n`);
@@ -57,14 +57,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const outIndex = args.indexOf('--out');
   const outArg = outIndex >= 0 ? args.splice(outIndex, 2)[1] : undefined;
-  if (args.length !== 1 || (outIndex >= 0 && !outArg)) {
-    console.error('Usage: node scripts/build-email-signature.mjs <details.json> [--out <dir>]');
+  const templateIndex = args.indexOf('--template');
+  const templateArg = templateIndex >= 0 ? args.splice(templateIndex, 2)[1] : undefined;
+  if (args.length !== 1 || (outIndex >= 0 && !outArg) || (templateIndex >= 0 && !templateArg)) {
+    console.error('Usage: node scripts/build-email-signature.mjs <details.json> [--out <dir>] [--template <file>]');
     process.exit(2);
   }
   const detailsPath = resolve(args[0]);
   const outDir = resolve(outArg ?? dirname(detailsPath));
   try {
-    const { full, reply } = writeSignatures(JSON.parse(readFileSync(detailsPath, 'utf8')), outDir);
+    const { full, reply } = writeSignatures(JSON.parse(readFileSync(detailsPath, 'utf8')), outDir, readTemplate(templateArg ? resolve(templateArg) : undefined));
     console.log(`Wrote full.html (${full.length} chars), reply.html (${reply.length} chars) and preview.html to ${outDir}`);
   } catch (err) {
     console.error(err.message);

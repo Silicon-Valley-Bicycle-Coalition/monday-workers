@@ -79,6 +79,10 @@
       "signature.bikesiliconvalley.org": {
         "script": "svbc-email-signature",
         "reason": "email-signature (#317) deploys on merge; move to customDomains after the first deploy"
+      },
+      "signature.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-email-signature-sandbox",
+        "reason": "email-signature (#317) sandbox deploys on merge; move to customDomains after the first deploy"
       }
     }
   },

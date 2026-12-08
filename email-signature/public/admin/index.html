@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Signature template · SVBC admin</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<header class="masthead">
+  <img src="https://images.bikesiliconvalley.org/email/signature-logo-28ad5fb8d8d72247.png" width="110" height="48" alt="Silicon Valley Bicycle Coalition">
+  <span class="masthead-label">Staff tools · Admin</span>
+</header>
+
+<main>
+  <h1>Signature template</h1>
+  <p class="lead">Change the campaign banner and the organization lines every staff signature shares. Save a draft, check the preview, then publish. Staff see a notice to copy their signature again.</p>
+
+  <p class="notice" id="load-error" role="alert" hidden></p>
+
+  <div class="layout admin-layout">
+    <form id="template-form" class="card" novalidate>
+      <fieldset>
+        <legend>Campaign banner</legend>
+        <div class="field check">
+          <input type="checkbox" id="campaignEnabled" name="campaignEnabled">
+          <label for="campaignEnabled">Show the campaign banner</label>
+        </div>
+        <div class="field">
+          <label for="campaignUrl">Campaign link</label>
+          <span class="hint" id="campaignUrl-hint">Where the banner and call to action go. Starts with https://</span>
+          <input type="url" id="campaignUrl" name="campaignUrl" aria-describedby="campaignUrl-hint" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="bannerUrl">Banner image</label>
+          <span class="hint" id="bannerUrl-hint">A PNG or JPEG, wider than tall, 1 MB at most. Shown at most 300 pixels wide.</span>
+          <select id="bannerUrl" name="bannerUrl" data-kind="banner" aria-describedby="bannerUrl-hint"></select>
+          <div class="picker-row">
+            <img class="thumb" id="bannerUrl-thumb" alt="" hidden>
+            <label class="upload">Upload a banner<input type="file" accept="image/png,image/jpeg" data-upload="banner"></label>
+          </div>
+          <span class="upload-status" id="banner-upload-status" role="status"></span>
+        </div>
+        <div class="field">
+          <label for="bannerAlt">Banner alt text</label>
+          <span class="hint" id="bannerAlt-hint">What the banner says, for people who can't see it.</span>
+          <input type="text" id="bannerAlt" name="bannerAlt" aria-describedby="bannerAlt-hint">
+        </div>
+        <div class="field">
+          <label for="cta">Call to action</label>
+          <span class="hint" id="cta-hint">The linked line under the banner.</span>
+          <input type="text" id="cta" name="cta" aria-describedby="cta-hint">
+        </div>
+        <div class="field">
+          <label for="endsOn">End date <span class="optional">(optional)</span></label>
+          <span class="hint" id="endsOn-hint">The banner stops showing after this day, Pacific time.</span>
+          <input type="date" id="endsOn" name="endsOn" aria-describedby="endsOn-hint">
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Organization lines</legend>
+        <div class="field">
+          <label for="orgName">Organization name</label>
+          <input type="text" id="orgName" name="orgName">
+        </div>
+        <div class="field-pair">
+          <div class="field">
+            <label for="websiteLabel">Website label</label>
+            <input type="text" id="websiteLabel" name="websiteLabel" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="websiteUrl">Website link</label>
+            <input type="url" id="websiteUrl" name="websiteUrl" spellcheck="false">
+          </div>
+        </div>
+        <div id="socials"></div>
+        <div class="field">
+          <label for="logoUrl">Logo image</label>
+          <span class="hint" id="logoUrl-hint">A PNG or JPEG, wider than tall, 1 MB at most.</span>
+          <select id="logoUrl" name="logoUrl" data-kind="logo" aria-describedby="logoUrl-hint"></select>
+          <div class="picker-row">
+            <img class="thumb" id="logoUrl-thumb" alt="" hidden>
+            <label class="upload">Upload a logo<input type="file" accept="image/png,image/jpeg" data-upload="logo"></label>
+          </div>
+          <span class="upload-status" id="logo-upload-status" role="status"></span>
+        </div>
+        <div class="field">
+          <label for="logoAlt">Logo alt text</label>
+          <input type="text" id="logoAlt" name="logoAlt">
+        </div>
+      </fieldset>
+
+      <div class="actions">
+        <button type="submit" class="secondary" id="save">Save draft</button>
+        <button type="button" class="copy" id="publish" disabled>Publish</button>
+      </div>
+      <p class="status" id="save-status" role="status"></p>
+      <p class="note" id="draft-note"></p>
+    </form>
+
+    <div class="previews">
+      <section class="card" aria-labelledby="problems-heading" id="problems-card" hidden>
+        <h2 id="problems-heading">Fix these before publishing</h2>
+        <ul class="problems" id="problems"></ul>
+      </section>
+
+      <section class="card" aria-labelledby="full-heading">
+        <h2 id="full-heading">New emails</h2>
+        <p class="note">The draft with sample details.</p>
+        <div class="pane" id="preview-full"></div>
+      </section>
+
+      <section class="card" aria-labelledby="reply-heading">
+        <h2 id="reply-heading">Replies and forwards</h2>
+        <div class="pane" id="preview-reply"></div>
+      </section>
+
+      <section class="card" aria-labelledby="dark-heading">
+        <h2 id="dark-heading">Dark mode check</h2>
+        <div class="pane pane-dark" id="preview-dark"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="card history" aria-labelledby="history-heading">
+    <h2 id="history-heading">Published versions</h2>
+    <table>
+      <thead><tr><th scope="col">Version</th><th scope="col">Published</th><th scope="col">By</th><th scope="col">Note</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+      <tbody id="history"></tbody>
+    </table>
+    <p class="status" id="history-status" role="status"></p>
+  </section>
+
+  <section class="card viewer" aria-labelledby="viewer-heading" id="viewer" hidden>
+    <div class="card-head">
+      <h2 id="viewer-heading"></h2>
+      <div class="actions">
+        <button type="button" class="secondary" id="viewer-download">Download JSON</button>
+        <button type="button" class="link-button" id="viewer-close">Close</button>
+      </div>
+    </div>
+    <div class="pane" id="viewer-full"></div>
+  </section>
+</main>
+
+<noscript><p class="card">This page needs JavaScript.</p></noscript>
+<script type="module" src="admin.mjs"></script>
+</body>
+</html>

@@ -42,7 +42,7 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "cd email-signature && pnpm exec wrangler dev --port 8793"
+        "cd email-signature && pnpm exec wrangler d1 migrations apply svbc-email-signature --local && pnpm exec wrangler dev --port 8793 --infer-origin-from-routes=false"
       ],
       "port": 8793
     }

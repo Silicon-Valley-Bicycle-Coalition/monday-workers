@@ -66,7 +66,7 @@ and forbids force-pushes.
 | `monday-backup` | **Automatically**, by Workers Builds on merges that touch `monday-backup/` | **Automatically**, by `deploy-sandbox` |
 | `svbc-bike-lanes` | **Automatically**, by its own workflow (`svbc-bike-lanes.yml`) | n/a |
 | `monday-auth`, `sync-watchdog` | **Automatically**, by `deploy-production` | **By hand**: `pnpm run deploy:sandbox` |
-| `email-signature` | **Automatically**, by `deploy-production` on merges that touch it | n/a (no sandbox: a static page with nothing to isolate) |
+| `email-signature` | **Automatically**, by `deploy-production` on merges that touch it (held while its D1 has unapplied migrations) | **Automatically**, by `deploy-sandbox` |
 | Every Worker with a `production` entry in `.github/workers.json` (`benevity-import`, `bp-feedback-notify`, `contact-roles`, `donation-rollups`, `eventbrite-sync`, `funraise-sync`, `impact-attribution`, `mailchimp-sync`, `member-map`, `member-portal` and its writer, `people-reclassification`, `report-digests`, `status-page`) | **Automatically**, by `deploy-production` on merges that touch it | **Automatically**, by `deploy-sandbox` |
 | `dtd-sync` | **By hand**: `pnpm run deploy` (no `production` entry until go-live) | **Automatically**, by `deploy-sandbox` |
 | `nearby-search` | **By hand**: `pnpm run deploy` (not deployed yet) | **Automatically**, by `deploy-sandbox` |
@@ -90,7 +90,7 @@ Scripts: Edit* token could overwrite production. The sandbox token is an **accou
 
 | Policy | Permission | Why |
 |---|---|---|
-| Workers → Specified Workers | **Individual Workers Editor** on each `svbc-<worker>-sandbox` Worker in the `deploy-sandbox` roster (16 Workers) | Uploads the script. Bindings (D1, KV, queues, services) need no permission of their own. |
+| Workers → Specified Workers | **Individual Workers Editor** on each `svbc-<worker>-sandbox` Worker in the `deploy-sandbox` roster (17 Workers, `svbc-email-signature-sandbox` among them) | Uploads the script. Bindings (D1, KV, queues, services) need no permission of their own. |
 | Entire account | **Queues: Write** | `wrangler deploy` updates queue consumers. There is no per-queue scope, so this reaches production queues too. |
 | Zone `bikesiliconvalley.org` | **Workers Routes: Write** | `wrangler deploy` re-checks the sandbox custom domains. This reaches production routes too. |
 
@@ -179,13 +179,16 @@ Environments → `production`, deployment branches limited to `main`
 ([GitHub docs](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-deployments/managing-environments-for-deployment)).
 Never make it a repository secret. To make every production deploy wait for a person, add
 required reviewers to that environment; the workflow needs no change. Adding a Worker to
-`deploy-production` means adding it to this token too.
+`deploy-production` means adding it to this token too. The token's Workers list offers only
+Workers that already exist, so for a Worker never deployed, first create a placeholder of the
+same name (dashboard: Workers & Pages › Create › Hello World, named as in its `wrangler.jsonc`),
+add it to the token, then merge: the first deploy replaces the placeholder's code and settings.
 
 The token's Workers policy, as of 2026-11-30 (the `name` in each Worker's production Wrangler
 file):
 
 `svbc-benevity-import`, `svbc-bp-feedback-notify`, `svbc-contact-roles`,
-`svbc-donation-rollups`, `svbc-email-signature` (add before merging #317, whose merge is its first deploy), `svbc-eventbrite-sync`, `svbc-funraise-sync`,
+`svbc-donation-rollups`, `svbc-email-signature` (a dashboard placeholder until its first deploy; the sandbox token needs the same placeholder for `svbc-email-signature-sandbox`), `svbc-eventbrite-sync`, `svbc-funraise-sync`,
 `svbc-impact-attribution`, `svbc-mailchimp-sync`, `svbc-member-map`, `svbc-member-portal`,
 `svbc-member-portal-writer` (from `member-portal/wrangler.writer.jsonc`), `svbc-monday-auth`,
 `svbc-people-reclassification`, `svbc-report-digests`, `svbc-status-page`,
