@@ -97,6 +97,13 @@ export const MARKED_COLUMNS = {
       'DTD data from'],
     history: [],
   },
+  // mailchimp-sync's daily results board (docs/runbooks/member-email-results.md). Bounce rate and
+  // Unsubscribe rate are Monday formulas, so nothing writes them and they carry no marker.
+  'Member Email Results': {
+    locked: ['Email', 'Month', 'Sent', 'Bounced', 'Reported as spam', 'Unsubscribed', 'Renewed', 'Gave a gift',
+      'Event registrations', 'Gift total', 'Google Analytics', 'Updated'],
+    history: [],
+  },
   'Recurring Gifts': {
     locked: ['Funraise ID', 'Installment Amount', 'Annualized Value', 'Frequency', 'Status',
       'Next Payment', 'Designation', 'Company Match', 'Match Employer'],

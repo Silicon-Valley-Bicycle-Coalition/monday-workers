@@ -1,0 +1,154 @@
+# Member Email Results board
+
+A Monday board, one row per member email per month, filled once a day by `mailchimp-sync`: sent,
+bounced, spam reports, unsubscribed, renewed, gave a gift, event registrations, gift total, and a
+Google Analytics link. Design: `docs/superpowers/specs/2026-12-08-member-email-results-board-design.md`.
+Worker side: `mailchimp-sync/README.md`, "Member email results". Code: `mailchimp-sync/src/stewardship/results/`.
+
+The Worker creates the month groups and the items. The setup script creates only the board, its
+columns, the two formula columns and the description. Everything here is an operator step after the
+code merges; none of it is part of the pull request.
+
+Tools, from `mailchimp-sync/`: `node scripts/email-results-board.mjs --workspace <id> [--board <id>] [--apply]`
+(dry run until `--apply`; token `MONDAY_API_TOKEN` from the shell, never committed; it refuses `--apply`
+without `--workspace` and refuses a `--board` that is in another workspace).
+
+## 1. Migration first
+
+`0015_create_email_results_items.sql` makes the table that maps a (stage, month) row to its board item.
+Apply it to both D1s **before** deploying the build that reads it:
+
+```sh
+cd mailchimp-sync
+pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
+pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync --remote
+```
+
+## 2. Build the sandbox board (CRM Sandbox v4, workspace 18210301)
+
+```sh
+export MONDAY_API_TOKEN=...      # the Sandbox Integration token, from the operator keychain
+node scripts/email-results-board.mjs --workspace 18210301            # dry run: lists the columns
+node scripts/email-results-board.mjs --workspace 18210301 --apply
+```
+
+It prints a JSON block of the board id and column ids. Then, by hand:
+
+- **Check the formula columns exist** (Bounce rate, Unsubscribe rate). The script tries `create_column`
+  with a formula and, if Monday refuses, says which to add by hand. Add them in the UI if missing:
+  `ROUND({Bounced}/{Sent}*100,1)` and `ROUND({Unsubscribed}/{Sent}*100,1)`.
+- Delete the sample item and "Group Title" group Monday adds to a new board (the Worker makes its own groups).
+- Re-running with `--board <id>` is safe: it adds only what is missing, and reports a column whose
+  title matches but whose type is wrong instead of duplicating it.
+
+## 3. Paste the `results` block
+
+Put the block into `stewardship.results` in `config/sandbox.json`, with the rest of the keys:
+
+```jsonc
+"results": {
+  "boardId": <from the script>,
+  "columns": { /* from the script: stage, month, sent, bounced, spam, unsubscribed, renewed, gave, giftTotal, registered, analytics, updated */ },
+  "windowDays": 30,
+  "recomputeMonths": 6,
+  "gaUrlTemplate": null,            // sandbox sends go to a sink, so no Google Analytics link
+  "donations": { ... },             // already in the config's current shape; leave
+  "registrations": { ... }
+}
+```
+
+Production (`config/svbc.json`) takes the production ids, `windowDays` 30, `recomputeMonths` 6, and:
+
+- `donations`: board `18437909794`; columns donor `board_relation_mm8n97wj`, date `date_mm8nty3x`, amount
+  `numeric_mm8nsb7t`, status `color_mm8nspep`, giftType `color_mm9afjhr`, recurringGift
+  `board_relation_mm8nn9n9`; `receivedValue` `"Received"`.
+- `registrations`: board `18437909792`; columns person `board_relation_mm8nbcw7`, attendance
+  `color_mm8nkvhy`, role `color_mm8n69m6`.
+- `gaUrlTemplate`, which must stay an `https://` URL with `{campaign}`, `{start}` and `{end}`:
+
+```
+https://analytics.google.com/analytics/web/#/a28826003p317791713/reports/explorer?params=_u..nav%3Dmaui%26_u.date00%3D{start}%26_u.date01%3D{end}%26_r.explorerCard..seldim%3D%5B%22sessionCampaignName%22%5D%26_r.explorerCard..filterTerm%3D{campaign}&r=lifecycle-traffic-acquisition-v2
+```
+
+Sandbox ids for Donations (`18437342657`) and Registrations (`18437342649`) are already in the
+sandbox config.
+
+**Confirm the excluded labels against each board's real labels** before deploying. The config lists
+`excludedGiftTypes` (Event Ticket, Matching Donation, In-Kind, Sponsorship), `excludedAttendance`
+(refunded, cancelled) and `excludedRoles` (staff, volunteer). A label that doesn't exist on the board
+excludes nothing, so read the Gift Type, Attendance and Role columns' labels in the UI (or with
+`get_column_type_info`) on the sandbox and production boards and make the config's spelling match
+exactly. Exclusions are by label text.
+
+## 4. Deploy and check the sandbox
+
+```sh
+cd mailchimp-sync
+pnpm run typecheck && pnpm test
+pnpm run deploy:sandbox
+node ../scripts/flags.mjs mailchimp-sync writes on --env sandbox    # if it is not already on
+```
+
+Run the daily cron by hand (the Cloudflare dashboard's Worker > Triggers > Cron, or
+`wrangler dev --env sandbox --test-scheduled` and `curl "http://localhost:8787/__scheduled?cron=0+15+*+*+*"`).
+Then, on the board, check:
+
+- Groups are named like "December 2026" and the **newest month is on top**.
+- When a new month first appears it is placed **above** the old top group (check by running after a
+  month boundary, or by deleting the newest group and its D1 mapping rows and re-running).
+- The Google Analytics link is **blank in the sandbox** (`gaUrlTemplate` null). Check the set and
+  cleared cases against a unit run or the production board: set when the template is non-null,
+  cleared when it goes back to null.
+- **The numbers match D1.** For one row, query the ledger and compare, for example:
+  `pnpm exec wrangler d1 execute svbc-mailchimp-sync-sandbox --env sandbox --remote --command "SELECT stage, substr(sent_at,1,7) AS month, COUNT(DISTINCT item_id) FROM stewardship_sends WHERE state IN ('sent','written') GROUP BY 1,2"`
+  Sent should equal that count (months are SVBC time, so a send near midnight on the 1st can land in the
+  other month; compare away from a boundary).
+- Under `writes off` the run logs `email-results-would-write` and writes nothing; under `hold` it skips.
+
+## 5. Production (workspace 18201685)
+
+Same steps with the production token and `--workspace 18201685`, then:
+
+```sh
+node scripts/email-results-board.mjs --workspace 18201685 --apply
+# paste the block into config/svbc.json (through a pull request), with the donations, registrations and gaUrlTemplate from step 3
+pnpm run deploy                    # from a commit on origin/main only
+node ../scripts/flags.mjs mailchimp-sync writes on                       # before deploying, if not already on
+```
+
+Sends started 2026-12-01 in production, so the first row is December 2026.
+
+## 6. Mark the columns read-only
+
+```sh
+node scripts/mark-read-only-columns.mjs            # dry run, then --apply
+```
+
+`MARKED_COLUMNS['Member Email Results']` marks every Worker-written column 🔒 (the two rate formulas are
+Monday's and stay unmarked). Do this after the Worker's first run on the board; the Worker matches
+columns by id, so the rename doesn't affect it.
+
+## 7. Guard
+
+`mailchimp-sync/config/split.test.ts` fails if the sandbox and production configs share a board id.
+Once both configs have a filled `results`, check its board-id test **runs**, not skipped:
+`pnpm test -- config/split.test.ts` should show it passing.
+
+## Duplicate rows
+
+The Worker finds an item by the D1 table `email_results_items (stage, month, item_id)`, not by name. A
+crash between creating an item and writing that mapping can leave a second row for the same email and
+month. Spot it by two items with the same Email and Month in one group. List the mapped ids:
+
+```sh
+pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT stage, month, item_id FROM email_results_items ORDER BY month DESC"
+```
+
+Delete the copy whose id is **not** in that list. The Worker never sees an unmapped row, and the next
+run rewrites the mapped one. (A staff-deleted mapped item is simply recreated and remapped.)
+
+## Notes
+
+- Counts are per email and not exclusive: a person can count under two emails, so never add a column up
+  across emails. The board's description says so.
+- No address or name is on the board, in D1 or in the logs.

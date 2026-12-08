@@ -59,6 +59,7 @@
   },
   {
     "dir": "mailchimp-sync",
+    "extraPaths": ["scripts/lib/**"],
     "sandbox": {},
     "production": {}
   },

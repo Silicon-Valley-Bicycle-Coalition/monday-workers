@@ -18,6 +18,8 @@ at `https://images.bikesiliconvalley.org/email/` (the R2 bucket `svbc-email-imag
 end in a hash of the file and are cached for a year, so a new photo gets a new name. They are 1120 px wide (2x the email) and cut from the originals Felicia sent on 2026-11-30. Each email
 has one photo, chosen for people seen close up rather than from behind (Clarrissa's review, 2026-11-30).
 
+How the emails are doing (sent, bounced, unsubscribed, renewed, gifts, events) is on the Member Email Results board: `docs/runbooks/member-email-results.md`.
+
 ## Why the Worker sends
 
 monday Sequences wrote a bare `From: membership@bikesiliconvalley.org` with no display name, and
