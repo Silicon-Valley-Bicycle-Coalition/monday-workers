@@ -11,7 +11,9 @@ Staff make their own two Gmail signatures at **<https://signature.bikesiliconval
 
 `scripts/build-email-signature.mjs` builds the same signatures from a JSON file of one person's
 details. The page and the script share one renderer (`email-signature/public/signature.mjs`) and
-one campaign file (`email-signature/public/campaign.json`), so they produce the same HTML.
+one template shape (the published template lives in the Worker's D1; the script reads
+`email-signature/config/template.default.json`, or `--template <file>`), so the same details and
+template produce the same HTML.
 
 It follows the signature spec in `docs/design-system/README.md` ("Email signature and social").
 The shared Google Doc in Box (Multimedia › SVBC graphics › Email Signature, "SVBC Email Signature
@@ -60,37 +62,53 @@ copies the selected preview instead, or leaves it selected for ⌘C or Ctrl+C.
 
 1. Copy `docs/email-branding/signature/example.json` **outside the repo** (it's public) and fill
    it in. `name`, `title`, `email` and `phone` are required; `pronouns`, `ext` and `meetingUrl`
-   are optional. The campaign comes from `campaign.json`, not this file (a `campaign` here is
+   are optional. The campaign comes from the template, not this file (a `campaign` here is
    refused).
 2. `node scripts/build-email-signature.mjs <their.json>` writes `full.html`, `reply.html` and
    `preview.html` beside it (or `--out <dir>`). It refuses missing fields, non-https links and a
-   signature over Gmail's 10,000 characters.
+   signature over Gmail's 10,000 characters. It uses `config/template.default.json`; to build with
+   the live template, download it from the admin page (**View**, then **Download JSON**) and pass
+   `--template <file>`. The script can't fetch it itself, since that would need an Access service
+   token.
 3. Open `preview.html` in a browser, drag-select each box, copy, and paste as above. The dark
    panel is only for checking the logo; mail apps recolour text in dark mode themselves.
 
 ## Change the campaign
 
-When a campaign starts or ends, the banner and its line change for everyone:
+Admins do this at **<https://signature.bikesiliconvalley.org/admin/>**, with no code change or
+deploy. The admins are the policy of the Access application **SVBC Email Signature Admin** (Zero
+Trust dashboard › Access › Applications): add or remove a person or a Google group there. The list
+isn't in the repo.
 
-1. Get the banner from Box (Multimedia › SVBC graphics › Email Signature). Wider than tall, 2× or
-   more the size it will be shown at.
-2. Upload it under a hashed name (needs `wrangler login` on the SVBC account; run from any Worker
-   directory with dependencies installed):
-
-   ```sh
-   H=$(shasum -a 256 banner.png | cut -c1-16)
-   CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 pnpm exec wrangler r2 object put \
-     "svbc-email-images/email/signature-donate-<campaign>-$H.png" --remote --file banner.png \
-     --content-type image/png --cache-control "public, max-age=31536000, immutable"
-   ```
-
-   Check it with `curl -sI` on the `images.bikesiliconvalley.org` address.
-3. Update `email-signature/public/campaign.json` (url, bannerUrl, bannerWidth and bannerHeight in
-   the banner's proportions, bannerAlt saying what the banner says, cta), or set
-   `{ "campaign": null }` when no campaign is running. Rebuild the committed example with
-   `node scripts/build-email-signature.mjs docs/email-branding/signature/example.json` so it and
-   its test stay in step, and open a PR. Merging deploys the page.
-4. Tell staff: open the page, **Copy** under **New emails**, and replace the content of their full
-   signature in Gmail (click in its box, select all, paste), then **Save Changes**. Defaults and
-   the reply signature don't change.
+1. Get the banner from Box (Multimedia › SVBC graphics › Email Signature). A PNG or JPEG, wider
+   than tall, under 1 MB, 2× or more the size it will be shown at.
+2. On the admin page, upload it (**Banner** › Upload), pick it, and fill in the link, the alt text
+   (what the banner says), the call to action and, if the campaign has an end, its last day.
+   Banners are named by the hash of their bytes and are never overwritten or deleted, so an
+   earlier banner keeps working in mail already sent. Set the campaign off for no banner.
+3. **Save draft**, check the preview (both signatures, plus the dark-background check), fix any
+   problems listed, then **Publish**. Publishing is refused if another admin published since you
+   loaded, or if the signature would pass Gmail's 10,000 characters.
+4. Tell staff: open the page, and follow the notice ("The signature template changed on …"):
+   **Copy** under **New emails**, replace the content of their full signature in Gmail (click in
+   its box, select all, paste), then **Save Changes**. Defaults and the reply signature don't
+   change.
 5. Update the Box Doc template to match: banner, Donate link and the dated header.
+
+**Restore:** in the history table, **Restore** on an earlier version publishes a copy of it as a
+new version (the old ones are never edited); staff get the same notice.
+
+**Fallback, if the admin page is down:** upload the banner to R2 by hand under a hashed name (needs
+`wrangler login` on the SVBC account; run from any Worker directory with dependencies installed):
+
+```sh
+H=$(shasum -a 256 banner.png | cut -c1-16)
+CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 pnpm exec wrangler r2 object put \
+  "svbc-email-images/email/signature-banner-$H.png" --remote --file banner.png \
+  --content-type image/png --cache-control "public, max-age=31536000, immutable"
+```
+
+Check it with `curl -sI` on the `images.bikesiliconvalley.org` address. A banner put there by hand
+has no `images` row in D1, so the admin page won't offer it until a row is added; prefer fixing the
+admin page. A template that fails to publish never reaches staff: the page keeps serving the last
+published version.
