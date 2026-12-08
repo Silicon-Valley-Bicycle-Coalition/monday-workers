@@ -18,7 +18,7 @@
   // The stewardship emails' copy (src/stewardship/copy/*.md) is imported as text.
   "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
   // Secrets (set with `wrangler secret put <NAME>`, never committed):
-  //   MONDAY_API_TOKEN         — fallback only while the OAuth cutover is under way: Monday access
+  //   MONDAY_API_TOKEN         — deleted 2026-11-19 after the OAuth cutover: Monday access
   //                              comes from the MONDAY_AUTH binding below (monday-auth broker)
   //   MAILCHIMP_API_KEY        — Mailchimp Marketing API key
   //   MONDAY_WEBHOOK_SECRET    — shared secret for the Monday webhook; the route fails closed
