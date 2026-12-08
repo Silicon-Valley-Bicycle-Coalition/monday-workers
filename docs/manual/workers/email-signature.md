@@ -65,8 +65,10 @@ None. It writes only its own D1 and R2, and only when an admin saves, publishes 
 - **A banner image deleted from R2:** signatures already in Gmail show a broken image. The Worker
   never deletes one; don't delete an old banner by hand (the
   [runbook](../../runbooks/email-signature.md) explains why).
-- **Two admins edit at once:** a save or publish from a stale view is refused with a 409; the
-  second admin reloads to see the first's change.
+- **Two admins edit at once:** a save or publish from a stale view is refused with a 409 (a
+  publish names the draft revision the admin previewed, so a draft saved since is never published
+  unseen); the second admin reloads to see the first's change. Restore is the exception: it
+  publishes an old version and discards whatever draft there is, as its confirm dialog says.
 - **A migration not applied to D1:** `deploy-production` holds the deploy until it is
   (`scripts/ci-pending-migrations.mjs`); the Worker's routes fail until then.
 - **The deploy token doesn't list a Worker:** its job fails with "No access to the specified

@@ -122,7 +122,7 @@ export function registerTemplateRoutes(app: App, deps: { now?: () => Date }, con
       return bad(c, 409, { error: `Version ${version} was published at ${when(publishedAt)}. Reload to see it.`, version });
     }
     if (!saved.ok) {
-      return bad(c, 409, { error: `Another admin saved the draft at ${when(saved.conflict.updatedAt)}. Reload to see it.`, updatedAt: saved.conflict.updatedAt });
+      return draftConflict(c, saved.conflict.updatedAt);
     }
     return c.json({ revision: saved.revision, problems });
   });
@@ -144,16 +144,30 @@ export function registerTemplateRoutes(app: App, deps: { now?: () => Date }, con
     return c.json({ version: r.version });
   }
 
+  const draftConflict = (c: Ctx, updatedAt: string) =>
+    bad(c, 409, { error: `Another admin saved the draft at ${when(updatedAt)}. Reload to see it.`, updatedAt });
+
+  // Publishes the draft the admin previewed: `revision` names it, and the store only publishes that
+  // revision, so a draft saved since is never published unseen.
   app.post('/api/admin/publish', async (c) => {
     const body = await readBody(c);
     if (body instanceof Response) return body;
     if (!isInt(body.baseVersion, 1)) return bad(c, 400, { error: '"baseVersion" must be a version number.' });
+    if (!isInt(body.revision, 1)) return bad(c, 400, { error: '"revision" must be a draft revision number.' });
+    const baseVersion = body.baseVersion;
+    const revision = body.revision;
     const s = store(c);
     const cur = await s.current();
-    if (cur.version !== body.baseVersion) return bad(c, 409, { error: 'Another version was published since you loaded this. Reload to see it.', version: cur.version });
+    if (cur.version !== baseVersion) return bad(c, 409, { error: 'Another version was published since you loaded this. Reload to see it.', version: cur.version });
     const draft = await s.draft();
     if (!draft) return bad(c, 400, { error: 'There is no draft to publish.' });
-    return publish(c, s, draft.template, body.baseVersion);
+    if (draft.revision !== revision) return draftConflict(c, draft.updatedAt);
+    const problems = await publishProblems(s, draft.template);
+    if (problems.length) return bad(c, 422, { problems });
+    const r = await s.publishDraft({ baseVersion, revision, by: c.get('identity').email, at: now().toISOString() });
+    if (r.ok) return c.json({ version: r.version });
+    if ('draftConflict' in r) return draftConflict(c, r.draftConflict.updatedAt);
+    return bad(c, 409, { error: 'Another version was published since you loaded this. Reload to see it.', version: r.conflict.version });
   });
 
   app.post('/api/admin/restore', async (c) => {

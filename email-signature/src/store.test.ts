@@ -117,6 +117,42 @@ describe('draft', () => {
   });
 });
 
+describe('publishDraft', () => {
+  const by = 'a@x.org';
+  it('publishes the draft at the revision named and clears it', async () => {
+    const store = new TemplateStore(createD1());
+    await store.saveDraft(tpl({ orgName: 'Drafted' }), { baseVersion: 1, revision: 0, by, at: '2026-12-09T10:00:00Z' });
+    expect(await store.publishDraft({ baseVersion: 1, revision: 1, by: 'p@x.org', at: '2026-12-09T11:00:00Z' })).toEqual({ ok: true, version: 2 });
+    expect(await store.draft()).toBeNull();
+    const cur = await store.current();
+    expect((cur.template as { orgName: string }).orgName).toBe('Drafted');
+    expect((await store.history())[0]).toMatchObject({ version: 2, publishedBy: 'p@x.org', restoredFrom: null });
+  });
+
+  it('inserts nothing and deletes nothing when the draft moved to another revision', async () => {
+    const store = new TemplateStore(createD1());
+    await store.saveDraft(tpl({ orgName: 'A' }), { baseVersion: 1, revision: 0, by, at: '2026-12-09T10:00:00Z' });
+    await store.saveDraft(tpl({ orgName: 'B' }), { baseVersion: 1, revision: 1, by, at: '2026-12-09T10:05:00Z' });
+    const r = await store.publishDraft({ baseVersion: 1, revision: 1, by, at: '2026-12-09T11:00:00Z' });
+    expect(r).toEqual({ ok: false, draftConflict: { updatedAt: '2026-12-09T10:05:00Z' } });
+    expect((await store.current()).version).toBe(1);
+    expect(await store.draft()).toMatchObject({ revision: 2, template: { orgName: 'B' } });
+  });
+
+  it('refuses when there is no draft at all', async () => {
+    const store = new TemplateStore(createD1());
+    expect(await store.publishDraft({ baseVersion: 1, revision: 1, by, at: '2026-12-09T11:00:00Z' })).toMatchObject({ ok: false });
+    expect((await store.current()).version).toBe(1);
+  });
+
+  it('a racing publish of the same base still loses on the version key', async () => {
+    const store = new TemplateStore(createD1());
+    await store.saveDraft(tpl(), { baseVersion: 1, revision: 0, by, at: '2026-12-09T10:00:00Z' });
+    await store.publish(tpl({ orgName: 'Other' }), { baseVersion: 1, by: 'b', at: '2026-12-09T10:30:00Z' });
+    expect(await store.publishDraft({ baseVersion: 1, revision: 1, by, at: '2026-12-09T11:00:00Z' })).toEqual({ ok: false, conflict: { version: 2 } });
+  });
+});
+
 describe('saveDraft against a newer version', () => {
   it('refuses a stale baseVersion, writing nothing, and accepts the current one', async () => {
     const store = new TemplateStore(createD1());
@@ -143,6 +179,11 @@ describe('revisionOf and changedOn', () => {
     expect(revisionOf(cur('2026-12-31'), '2026-12-31')).toBe('2');
     expect(revisionOf(cur('2026-12-31'), '2027-01-01')).toBe('2-ended');
     expect(revisionOf({ ...cur(null), template: tpl({ campaign: null }) }, '2027-01-01')).toBe('2');
+  });
+  it('a disabled campaign with a past endsOn is not ended: plain revision and the publish date', () => {
+    const off = { ...cur('2026-12-05'), template: tpl({ campaign: { ...defaultTemplate.campaign, enabled: false, endsOn: '2026-12-05' } }) };
+    expect(revisionOf(off, '2027-01-01')).toBe('2');
+    expect(changedOn(off, '2027-01-01')).toBe('2026-12-09');
   });
   it('changedOn is the publish date (Pacific), or the day after endsOn once ended', () => {
     expect(changedOn(cur('2026-12-31'), '2026-12-31')).toBe('2026-12-09');

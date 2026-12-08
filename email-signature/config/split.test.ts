@@ -32,6 +32,12 @@ describe('config split', () => {
     expect(() => validateConfig({ ...production, access: { ...production.access, teamDomain: 'https://evil.example' } })).toThrow();
     expect(() => validateConfig({ ...production, access: { ...production.access, adminAud: 5 } })).toThrow();
   });
+
+  it('refuses one audience for both the staff and admin Access apps, but allows both empty', () => {
+    expect(() => validateConfig({ ...production, access: { ...production.access, staffAud: 'abc', adminAud: 'abc' } })).toThrow(/staffAud and access.adminAud must differ/);
+    expect(() => validateConfig({ ...production, access: { ...production.access, staffAud: '', adminAud: '' } })).not.toThrow();
+    expect(() => validateConfig({ ...production, access: { ...production.access, staffAud: 'abc', adminAud: 'def' } })).not.toThrow();
+  });
 });
 
 describe('wrangler.jsonc env.sandbox', () => {

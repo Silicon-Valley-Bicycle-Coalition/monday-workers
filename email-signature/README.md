@@ -80,9 +80,10 @@ this directory deploy the sandbox (`deploy-sandbox`), then production (`deploy-p
 4. **Apply `migrations/0001_template.sql` to both D1s before merging**
    (`pnpm exec wrangler d1 migrations apply <name> --remote`, and with `--env sandbox` for the
    sandbox), or the production deploy is held.
-5. **Create two Access applications per environment**, each covering both hostnames' paths as
-   below, and put both `aud` tags in `config/svbc.json` and `config/sandbox.json`. Until then every
-   request is 403, because an empty `aud` matches nothing.
+5. **Create the two Access applications** (staff and admin, two in total, not per environment),
+   each covering both hostnames' paths as in "Access" below, and put their `aud` tags (`staffAud`,
+   `adminAud`) in `config/svbc.json` and `config/sandbox.json`. Until then every request is 403,
+   because an empty `aud` matches nothing. The two must differ.
 6. After the first deploys, move `signature.bikesiliconvalley.org` and
    `signature.sandbox.bikesiliconvalley.org` from `domains.pending` to `domains.customDomains` in
    `sync-watchdog/config/svbc.json`; `sync-watchdog` alerts on any Custom Domain it doesn't expect.

@@ -46,8 +46,12 @@ export function validateConfig(raw: unknown): SignatureConfig {
   const imageBaseUrl = str(root, 'imageBaseUrl', 'config');
   if (!imageBaseUrl.startsWith('https://') || !imageBaseUrl.endsWith('/')) throw new Error('config: imageBaseUrl must start with https:// and end with /');
   if (typeof root.serveImages !== 'boolean') throw new Error('config: serveImages must be true or false');
+  const staffAud = aud(access, 'staffAud');
+  const adminAud = aud(access, 'adminAud');
+  // One audience for both would let a staff token pass the admin check.
+  if (staffAud !== '' && staffAud === adminAud) throw new Error('config: access.staffAud and access.adminAud must differ');
   return {
-    access: { teamDomain, staffAud: aud(access, 'staffAud'), adminAud: aud(access, 'adminAud'), allowedEmailDomain },
+    access: { teamDomain, staffAud, adminAud, allowedEmailDomain },
     imageBaseUrl,
     serveImages: root.serveImages,
   };

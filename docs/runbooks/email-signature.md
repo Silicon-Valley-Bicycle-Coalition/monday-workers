@@ -37,7 +37,7 @@ version it was sent with. Don't delete an old banner after a campaign ends.
   hosted name matches this file's hash.
 - **Campaign banners:** the current one is the year-end "DONATE TODAY! #ENDOFYEAR" banner
   (Box: Email Signature › `EOY Lights SignatureLogo.png`, 812 × 533), hosted as
-  `signature-donate-eoy-2026-4b569359358487ba.png` and shown at 200 × 131.
+  `signature-donate-eoy-2026-4b569359358487ba.png` and shown at 300 × 197.
 
 ## Make someone's signature
 
@@ -82,13 +82,14 @@ isn't in the repo.
 
 1. Get the banner from Box (Multimedia › SVBC graphics › Email Signature). A PNG or JPEG, wider
    than tall, under 1 MB, 2× or more the size it will be shown at.
-2. On the admin page, upload it (**Banner** › Upload), pick it, and fill in the link, the alt text
-   (what the banner says), the call to action and, if the campaign has an end, its last day.
-   Banners are named by the hash of their bytes and are never overwritten or deleted, so an
-   earlier banner keeps working in mail already sent. Set the campaign off for no banner.
+2. On the admin page, **Upload a banner**, pick it under **Banner image**, and fill in the
+   **Campaign link**, the **Banner alt text** (what the banner says), the **Call to action** and,
+   if the campaign has an end, its **End date** (the last day it shows). Banners are named by the
+   hash of their bytes and are never overwritten or deleted, so an earlier banner keeps working in
+   mail already sent. Untick **Show the campaign banner** for no banner.
 3. **Save draft**, check the preview (both signatures, plus the dark-background check), fix any
-   problems listed, then **Publish**. Publishing is refused if another admin published since you
-   loaded, or if the signature would pass Gmail's 10,000 characters.
+   problems listed, then **Publish**. Publishing is refused if another admin published, or saved the draft,
+   since you loaded (reload to see their change), or if the signature would pass Gmail's 10,000 characters.
 4. Tell staff: open the page, and follow the notice ("The signature template changed on …"):
    **Copy** under **New emails**, replace the content of their full signature in Gmail (click in
    its box, select all, paste), then **Save Changes**. Defaults and the reply signature don't

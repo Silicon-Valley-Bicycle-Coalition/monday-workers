@@ -284,7 +284,7 @@ async function save() {
 async function publish() {
   const status = $('save-status');
   if (dirty && !(await save())) return;
-  const r = await api('POST', '/api/admin/publish', { baseVersion: state.baseVersion });
+  const r = await api('POST', '/api/admin/publish', { baseVersion: state.baseVersion, revision: state.revision });
   if (r.status === 422 && Array.isArray(r.body?.problems)) {
     serverProblems = r.body.problems;
     setStatus(status, false, 'Not published. Fix the problems listed.');

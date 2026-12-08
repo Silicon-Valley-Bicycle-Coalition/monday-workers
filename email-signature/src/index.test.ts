@@ -233,7 +233,7 @@ describe('template routes', () => {
       let now = NOW;
       const { send } = setup(() => now);
       await send('PUT', '/api/admin/draft', { template: tpl({ campaign: { ...defaultTemplate.campaign, endsOn: '2026-12-31' } }), baseVersion: 1, revision: 0 });
-      expect((await send('POST', '/api/admin/publish', { baseVersion: 1 })).status).toBe(200);
+      expect((await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 })).status).toBe(200);
       expect((await send('GET', '/api/template', undefined, { as: 'staff' })).json).toMatchObject({ version: 2, revision: '2', changedOn: '2026-12-09' });
       now = new Date('2027-01-05T20:00:00Z');
       expect((await send('GET', '/api/template', undefined, { as: 'staff' })).json).toMatchObject({ revision: '2-ended', changedOn: '2027-01-01' });
@@ -307,7 +307,7 @@ describe('template routes', () => {
       expect(r.status).toBe(200);
       expect(r.json).toEqual({ revision: 1, problems: ['"template.campaign.bannerUrl" must be an uploaded image'] });
       expect((await send('GET', '/api/admin/state')).json.template.campaign.bannerUrl).toContain('nope.png');
-      const p = await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      const p = await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 });
       expect(p.status).toBe(422);
       expect(p.json.problems).toEqual(['"template.campaign.bannerUrl" must be an uploaded image']);
       expect((await send('GET', '/api/admin/state')).json.current.version).toBe(1);
@@ -317,7 +317,7 @@ describe('template routes', () => {
       const { send } = setup();
       // A loaded at v1 with no draft; B saves and publishes v2; A then saves.
       await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'B' }), baseVersion: 1, revision: 0 });
-      await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 });
       const r = await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'A' }), baseVersion: 1, revision: 0 });
       expect(r.status).toBe(409);
       expect(r.json.error).toMatch(/^Version 2 was published at .+\. Reload to see it\.$/);
@@ -353,7 +353,7 @@ describe('template routes', () => {
       const { send } = setup();
       await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Two' }), baseVersion: 1, revision: 0 });
       // A body that names a publisher is ignored: the token decides.
-      const r = await send('POST', '/api/admin/publish', { baseVersion: 1, publishedBy: 'someone@else.org' });
+      const r = await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1, publishedBy: 'someone@else.org' });
       expect(r.status).toBe(200);
       expect(r.json).toEqual({ version: 2 });
       const state = (await send('GET', '/api/admin/state')).json;
@@ -366,7 +366,7 @@ describe('template routes', () => {
     it('422s with the problems when the draft is invalid', async () => {
       const { send } = setup();
       await send('PUT', '/api/admin/draft', { template: tpl({ orgName: '' }), baseVersion: 1, revision: 0 });
-      const r = await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      const r = await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 });
       expect(r.status).toBe(422);
       expect(r.json.problems).toEqual(['"template.orgName" is required']);
       expect((await send('GET', '/api/admin/state')).json.current.version).toBe(1);
@@ -376,7 +376,7 @@ describe('template routes', () => {
       const { send } = setup();
       const longCta = 'Donate to help us reach our end-of-year goals! '.repeat(200).trim();
       await send('PUT', '/api/admin/draft', { template: tpl({ campaign: { ...defaultTemplate.campaign, cta: longCta } }), baseVersion: 1, revision: 0 });
-      const r = await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      const r = await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 });
       expect(r.status).toBe(422);
       expect(r.json.problems.length).toBeGreaterThan(0);
       expect((await send('GET', '/api/admin/state')).json.current.version).toBe(1);
@@ -385,17 +385,41 @@ describe('template routes', () => {
     it('409s when another version was published since baseVersion', async () => {
       const { send } = setup();
       await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Two' }), baseVersion: 1, revision: 0 });
-      await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 });
       expect((await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Three' }), baseVersion: 1, revision: 0 })).status).toBe(409);
-      const r = await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      const r = await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 });
       expect(r.status).toBe(409);
       expect(r.json).toMatchObject({ version: 2 });
       expect((await send('GET', '/api/admin/state')).json.current.version).toBe(2);
     });
 
+    it('409s a publish of a draft another admin saved after this one loaded, keeping their draft and publishing nothing', async () => {
+      const { send } = setup();
+      // A loads at revision 1; B then saves revision 2; A publishes what A previewed.
+      await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'A' }), baseVersion: 1, revision: 0 });
+      await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'B' }), baseVersion: 1, revision: 1 });
+      const r = await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 });
+      expect(r.status).toBe(409);
+      expect(r.json.error).toMatch(/^Another admin saved the draft at .+\. Reload to see it\.$/);
+      const state = (await send('GET', '/api/admin/state')).json;
+      expect(state.current.version).toBe(1);
+      expect(state.template.orgName).toBe('B');
+      expect(state.hasDraft).toBe(true);
+      expect((await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 2 })).status).toBe(200);
+    });
+
+    it('400s a missing or invalid revision', async () => {
+      const { send } = setup();
+      await send('PUT', '/api/admin/draft', { template: tpl(), baseVersion: 1, revision: 0 });
+      for (const revision of [undefined, 0, -1, 1.5, '1']) {
+        expect((await send('POST', '/api/admin/publish', { baseVersion: 1, revision })).status, String(revision)).toBe(400);
+      }
+      expect((await send('GET', '/api/admin/state')).json.hasDraft).toBe(true);
+    });
+
     it('400s when there is no draft, or the body has no baseVersion', async () => {
       const { send } = setup();
-      expect((await send('POST', '/api/admin/publish', { baseVersion: 1 })).status).toBe(400);
+      expect((await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 })).status).toBe(400);
       expect((await send('POST', '/api/admin/publish', {})).status).toBe(400);
     });
 
@@ -409,7 +433,7 @@ describe('template routes', () => {
     it('publishes a copy of an old version as the next one, recording where it came from', async () => {
       const { send } = setup();
       await send('PUT', '/api/admin/draft', { template: tpl({ orgName: 'Two' }), baseVersion: 1, revision: 0 });
-      await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 });
       const r = await send('POST', '/api/admin/restore', { version: 1, baseVersion: 2 });
       expect(r.status).toBe(200);
       expect(r.json).toEqual({ version: 3 });
@@ -579,7 +603,7 @@ describe('template routes', () => {
       const up = await upload(send, wide());
       const good = tpl({ campaign: { ...defaultTemplate.campaign, bannerUrl: up.json.url, bannerWidth: 300, bannerHeight: 100 } });
       expect((await send('PUT', '/api/admin/draft', { template: good, baseVersion: 1, revision: 0 })).json.problems).toEqual([]);
-      expect((await send('POST', '/api/admin/publish', { baseVersion: 1 })).status).toBe(200);
+      expect((await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 })).status).toBe(200);
     });
 
     it('lists a size problem for the seeded banner at 201 wide, and publish refuses it', async () => {
@@ -588,7 +612,7 @@ describe('template routes', () => {
       const r = await send('PUT', '/api/admin/draft', { template: bad, baseVersion: 1, revision: 0 });
       expect(r.status).toBe(200);
       expect(r.json.problems).toEqual(['"template.campaign" size must be 300 × 197, the image\'s display size']);
-      const p = await send('POST', '/api/admin/publish', { baseVersion: 1 });
+      const p = await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 });
       expect(p.status).toBe(422);
       expect(p.json.problems).toEqual(r.json.problems);
     });
@@ -633,7 +657,7 @@ describe('template routes', () => {
     const seen: string[] = [];
     const spies = (['log', 'info', 'warn', 'error'] as const).map((k) => vi.spyOn(console, k).mockImplementation((...a) => void seen.push(a.map(String).join(' '))));
     await send('PUT', '/api/admin/draft', { template: tpl(), baseVersion: 1, revision: 0 });
-    await send('POST', '/api/admin/publish', { baseVersion: 1 });
+    await send('POST', '/api/admin/publish', { baseVersion: 1, revision: 1 });
     await send('PUT', '/api/admin/draft', undefined, { raw: '{nope' });
     spies.forEach((s) => s.mockRestore());
     expect(seen.join('\n')).not.toContain('@');

@@ -3,7 +3,7 @@ import { pacificDate } from '../public/signature.mjs';
 // The template's versions (append-only), the one shared draft and the images a template may use.
 // Plain SQL over the D1 binding; the migration is migrations/0001_template.sql.
 
-export type Template = { campaign?: { endsOn?: string | null } | null } & Record<string, unknown>;
+export type Template = { campaign?: { enabled?: boolean; endsOn?: string | null } | null } & Record<string, unknown>;
 
 export interface Current {
   version: number;
@@ -38,6 +38,8 @@ export type SaveResult =
   | { ok: false; conflict: { updatedAt: string } }
   | { ok: false; staleBase: { version: number; publishedAt: string } };
 export type PublishResult = { ok: true; version: number } | { ok: false; conflict: { version: number } };
+// draftConflict: the draft is not at the revision the admin previewed (saved over, or gone).
+export type PublishDraftResult = PublishResult | { ok: false; draftConflict: { updatedAt: string } };
 
 export class TemplateStore {
   constructor(private db: D1Database) {}
@@ -117,6 +119,34 @@ export class TemplateStore {
     return { ok: true, version: next };
   }
 
+  // Publishes the draft as it stood at `revision`, the one the admin previewed. Both statements are
+  // conditional on that revision in the same batch: a save that lands after the route read the draft
+  // makes the INSERT select nothing and the DELETE match nothing, so it is neither published nor lost.
+  async publishDraft(o: { baseVersion: number; revision: number; by: string; at: string }): Promise<PublishDraftResult> {
+    const before = await this.current();
+    if (before.version !== o.baseVersion) return { ok: false, conflict: { version: before.version } };
+    const next = o.baseVersion + 1;
+    let changes: number;
+    try {
+      const [insert] = await this.db.batch([
+        this.db
+          .prepare('INSERT INTO template_versions (version, template, published_by, published_at, restored_from) SELECT ?, template, ?, ?, NULL FROM template_draft WHERE id = 1 AND revision = ?')
+          .bind(next, o.by, o.at, o.revision),
+        this.db.prepare('DELETE FROM template_draft WHERE id = 1 AND revision = ?').bind(o.revision),
+      ]);
+      changes = insert!.meta.changes;
+    } catch (err) {
+      const now = await this.current();
+      if (now.version !== o.baseVersion) return { ok: false, conflict: { version: now.version } };
+      throw err;
+    }
+    if (changes === 0) {
+      const d = await this.draft();
+      return { ok: false, draftConflict: { updatedAt: d?.updatedAt ?? o.at } };
+    }
+    return { ok: true, version: next };
+  }
+
   async images(): Promise<ImageRow[]> {
     const { results } = await this.db
       .prepare('SELECT key, url, kind, content_type AS contentType, width, height FROM images ORDER BY uploaded_at DESC, key')
@@ -155,9 +185,10 @@ export function pickTemplate(t: Record<string, unknown>): Record<string, unknown
   return out;
 }
 
+// A disabled campaign is not in the signature, so its endsOn passing changes nothing.
 const hasEnded = (t: Template, today: string): boolean => {
   const endsOn = t.campaign?.endsOn;
-  return typeof endsOn === 'string' && today > endsOn;
+  return t.campaign?.enabled === true && typeof endsOn === 'string' && today > endsOn;
 };
 
 // What the staff page compares to know its copy is stale: the version, plus "-ended" once the
