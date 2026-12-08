@@ -185,7 +185,7 @@ The token's Workers policy, as of 2026-11-30 (the `name` in each Worker's produc
 file):
 
 `svbc-benevity-import`, `svbc-bp-feedback-notify`, `svbc-contact-roles`,
-`svbc-donation-rollups`, `svbc-email-signature` (to add when #317 merges), `svbc-eventbrite-sync`, `svbc-funraise-sync`,
+`svbc-donation-rollups`, `svbc-email-signature` (add before merging #317, whose merge is its first deploy), `svbc-eventbrite-sync`, `svbc-funraise-sync`,
 `svbc-impact-attribution`, `svbc-mailchimp-sync`, `svbc-member-map`, `svbc-member-portal`,
 `svbc-member-portal-writer` (from `member-portal/wrangler.writer.jsonc`), `svbc-monday-auth`,
 `svbc-people-reclassification`, `svbc-report-digests`, `svbc-status-page`,

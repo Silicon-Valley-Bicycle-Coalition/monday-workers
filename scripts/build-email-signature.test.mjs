@@ -6,7 +6,18 @@ import { LOGO_URL, ORG_NAME, readCampaign, renderPreview, renderSignatures, vali
 
 const EXAMPLE_DIR = new URL('../docs/email-branding/signature/', import.meta.url);
 const example = JSON.parse(readFileSync(new URL('example.json', EXAMPLE_DIR), 'utf8'));
+// The live campaign (campaign.json): an object, or null when none is running. Only the committed
+// example and the file's own validity depend on it, so ending a campaign doesn't break these tests.
 const campaign = readCampaign();
+// A fixed campaign for the banner tests.
+const BANNER = {
+  url: 'https://bikesiliconvalley.org/yearend',
+  bannerUrl: 'https://images.bikesiliconvalley.org/email/signature-donate-eoy-2026-4b569359358487ba.png',
+  bannerWidth: 200,
+  bannerHeight: 131,
+  bannerAlt: "Donate today: support SVBC's end-of-year campaign",
+  cta: 'Donate to help us reach our end-of-year goals!',
+};
 const read = (name) => readFileSync(new URL(name, EXAMPLE_DIR), 'utf8');
 const minimal = { name: 'Sam Rider', title: 'Volunteer', email: 'sam@bikesiliconvalley.org', phone: '408 555 0100' };
 const messages = (problems) => problems.map((p) => p.message);
@@ -30,24 +41,24 @@ test('the hosted logo name carries the hash of the committed logo', () => {
 });
 
 test('the full signature has the org name in text, a tap-to-call link and alt text on every image', () => {
-  const { full } = renderSignatures(example, campaign);
+  const { full } = renderSignatures(example, BANNER);
   assert.ok(full.includes(`<br>${ORG_NAME}<br>`));
   assert.ok(full.includes('href="tel:+14082877259,200"'));
   assert.ok(full.includes('408-287-7259 ext.&nbsp;200'));
   assert.ok(full.includes('>Instagram @bikesiliconvalley</a>'));
   for (const img of full.match(/<img [^>]*>/g)) assert.match(img, / alt="[^"]+"/);
-  assert.ok(full.includes(`width="${campaign.bannerWidth}" height="${campaign.bannerHeight}"`));
+  assert.ok(full.includes('width="200" height="131"'));
 });
 
 test('the reply signature has no images and no campaign', () => {
-  const { reply } = renderSignatures(example, campaign);
+  const { reply } = renderSignatures(example, BANNER);
   assert.ok(!reply.includes('<img'));
-  assert.ok(!reply.includes(campaign.url));
+  assert.ok(!reply.includes(BANNER.url));
   assert.ok(reply.includes(ORG_NAME));
 });
 
 test('optional parts are left out when not given', () => {
-  const { full, reply } = renderSignatures(minimal, campaign);
+  const { full, reply } = renderSignatures(minimal, BANNER);
   assert.ok(!full.includes('Schedule a meeting'));
   assert.ok(!full.includes('ext.'));
   assert.ok(full.includes('href="tel:+14085550100"'));
@@ -55,8 +66,11 @@ test('optional parts are left out when not given', () => {
 });
 
 test('with no campaign running there is no banner', () => {
-  const { full } = renderSignatures(minimal, null);
-  assert.equal(full.match(/<img /g).length, 1, 'logo only, no banner');
+  for (const details of [minimal, example]) {
+    const { full } = renderSignatures(details, null);
+    assert.equal(full.match(/<img /g).length, 1, 'logo only, no banner');
+    assert.ok(!full.includes(BANNER.cta));
+  }
 });
 
 test('a meeting link is added when given', () => {
@@ -90,11 +104,12 @@ test('a campaign in the details file is refused: it comes from campaign.json', (
 
 test('the committed campaign is valid, and none is valid too', () => {
   assert.deepEqual(validateCampaign(campaign), []);
+  assert.deepEqual(validateCampaign(BANNER), []);
   assert.deepEqual(validateCampaign(null), []);
 });
 
 test('a campaign needs https links, alt text and a pixel size', () => {
-  const bad = { ...campaign, url: 'http://bikesiliconvalley.org/yearend', bannerUrl: 'http://x', bannerAlt: '', bannerWidth: 1000 };
+  const bad = { ...BANNER, url: 'http://bikesiliconvalley.org/yearend', bannerUrl: 'http://x', bannerAlt: '', bannerWidth: 1000 };
   assert.deepEqual(validateCampaign(bad), [
     '"campaign.bannerAlt" is required',
     '"campaign.url" must be an https URL',
