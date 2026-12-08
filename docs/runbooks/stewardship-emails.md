@@ -42,12 +42,12 @@ a link that stops member emails without touching the newsletter.
 - [x] Catch-up (migration `0012`, `catchUpFrom`, preview): PR 177, merged 2026-12-01; `0012` applied in
       production and deployed (version `ba09efd8`, 03:42 UTC). First catch-up run 15:00 UTC 2026-12-01
       (preview: 81 emails, one run).
-- [ ] Lapsed email (PR 2): merge by **2026-12-24**, so the earliest November lapses (Member Until +
-      `lapsedMaxDaysAfter`) still go. Copy approved by David
-      (2026-12-01); it shares welcome 1's group-ride photo. The `Lapsed: 1 week after` label is on the
+- [x] Lapsed email: PR 178, merged 2026-12-01 03:49 UTC, sending in production from the 15:00 UTC
+      run that day (107 in that first catch-up run, 142 by 2026-12-08, all `written`). Copy approved by
+      David (2026-12-01); it shares welcome 1's group-ride photo. The `Lapsed: 1 week after` label is on the
       🔒 Stewardship Email column of People and People (Historical) at label id 11, in the sandbox and
       production (added 2026-12-01). Without the label the run sends no lapsed email
-      (`stewardship-label-missing`). Re-run the preview before merging.
+      (`stewardship-label-missing`).
 - [x] Sequences retired (step 12): the five stewardship Sequences and `TEST: HTML renewal (do not
       use)` deleted 2026-11-30, all already inactive with no one enrolled. The two Smart Cycling
       Sequences on another board are unrelated and stay.
