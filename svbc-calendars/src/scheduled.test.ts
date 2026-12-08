@@ -32,7 +32,7 @@ describe('scheduled', () => {
           // CivicPlus returns ICS text
           return new Response(minimalIcs, { status: 200 });
         }
-        if (String(url).includes('iqm2.com')) {
+        if (new URL(url).hostname.endsWith('.iqm2.com')) {
           // iQM2 returns its HTML meeting list; an empty page is a failure by design
           return new Response(VTA_CALENDAR_LIST_FIXTURE, { status: 200 });
         }
