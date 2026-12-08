@@ -80,4 +80,6 @@ An empty `a=` says there is no certificate. Check it with `dig +short TXT defaul
 
 ## Not BIMI, but nearby
 
-SPF still lists `include:_spf.salesforce.com`. Salesforce no longer sends for us, so it can come out.
+SPF is `v=spf1 include:_spf.google.com -all`. The `include:_spf.salesforce.com` entry was removed on
+2026-12-08, because Salesforce no longer sends for us. A new service that sends as
+`bikesiliconvalley.org` must be added to this record first, or `-all` makes receivers reject its mail.
