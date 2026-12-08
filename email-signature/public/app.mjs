@@ -1,7 +1,7 @@
 // Wires the signature page to the DOM. The logic lives in page.mjs (tested in Node) and the
 // signatures come from signature.mjs, the renderer scripts/build-email-signature.mjs uses too.
 import { detailsFromForm, FIELDS, formMessages, loadSaved, plainText, STORAGE_KEY } from './page.mjs';
-import { renderSignatures, validateCampaign } from './signature.mjs';
+import { renderSignatures, validateTemplate } from './signature.mjs';
 
 const form = document.getElementById('details');
 const fieldsBox = document.getElementById('fields');
@@ -9,9 +9,9 @@ const copyButtons = [...document.querySelectorAll('[data-copy]')];
 const panes = { full: document.getElementById('preview-full'), reply: document.getElementById('preview-reply'), dark: document.getElementById('preview-dark') };
 const statuses = { full: document.getElementById('status-full'), reply: document.getElementById('status-reply') };
 
-// undefined while loading, null when no campaign is running, an object otherwise.
-let campaign;
-let campaignError = '';
+// undefined while loading, the template (org lines, logo, campaign) once it has loaded.
+let template;
+let templateError = '';
 let signatures = null;
 const touched = new Set();
 
@@ -67,6 +67,7 @@ function buildFields(saved) {
     Object.assign(input, { id, name: f.name, type: f.type, autocomplete: f.autocomplete, required: f.required, value: saved[f.name] ?? '' });
     input.spellcheck = false;
     if (f.inputmode) input.inputMode = f.inputmode;
+    if (f.maxlength) input.maxLength = f.maxlength;
     const error = document.createElement('span');
     error.className = 'error';
     error.id = `${id}-error`;
@@ -99,9 +100,9 @@ function update() {
 
   signatures = null;
   let waiting;
-  if (campaign === undefined) waiting = campaignError || 'Loading…';
+  if (template === undefined) waiting = templateError || 'Loading…';
   else if (Object.keys(messages).length) waiting = 'Fill in the required details to see your signature.';
-  else signatures = renderSignatures(details, campaign);
+  else signatures = renderSignatures(details, template);
 
   for (const [which, pane] of Object.entries(panes)) {
     if (signatures) {
@@ -171,15 +172,15 @@ async function copy(which, button) {
   report(which, button, true, 'Copied. Paste it into Gmail.');
 }
 
-async function loadCampaign() {
+async function loadTemplate() {
   try {
-    const res = await fetch('campaign.json', { cache: 'no-cache' });
+    const res = await fetch('template.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const loaded = (await res.json()).campaign ?? null;
-    if (validateCampaign(loaded).length) throw new Error('invalid campaign');
-    campaign = loaded;
+    const loaded = await res.json();
+    if (validateTemplate(loaded).length) throw new Error('invalid template');
+    template = loaded;
   } catch {
-    campaignError = "Couldn't load the current campaign banner. Reload the page to try again.";
+    templateError = "Couldn't load the signature template. Reload the page to try again.";
   }
   update();
 }
@@ -196,4 +197,4 @@ document.getElementById('forget').addEventListener('click', () => {
   storage.clear();
 });
 update();
-loadCampaign();
+loadTemplate();

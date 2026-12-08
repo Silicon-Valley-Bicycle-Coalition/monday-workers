@@ -1,18 +1,18 @@
 // The signature page's logic, kept apart from the DOM (app.mjs) so Node can test it: the form's
 // fields, form values to the details signature.mjs renders, a message per field, the plain-text
 // clipboard copy, and reading back what the browser saved.
-import { validateDetails } from './signature.mjs';
+import { LIMITS, validateDetails } from './signature.mjs';
 
 export const STORAGE_KEY = 'svbc-signature-details';
 
 export const FIELDS = [
-  { name: 'name', label: 'Name', required: true, type: 'text', autocomplete: 'name' },
-  { name: 'pronouns', label: 'Pronouns', required: false, type: 'text', autocomplete: 'off', hint: 'Like they/them' },
-  { name: 'title', label: 'Job title', required: true, type: 'text', autocomplete: 'organization-title' },
-  { name: 'email', label: 'Email', required: true, type: 'email', autocomplete: 'email', hint: 'The address you send from' },
+  { name: 'name', maxlength: LIMITS.name, label: 'Name', required: true, type: 'text', autocomplete: 'name' },
+  { name: 'pronouns', maxlength: LIMITS.pronouns, label: 'Pronouns', required: false, type: 'text', autocomplete: 'off', hint: 'Like they/them' },
+  { name: 'title', maxlength: LIMITS.title, label: 'Job title', required: true, type: 'text', autocomplete: 'organization-title' },
+  { name: 'email', maxlength: LIMITS.email, label: 'Email', required: true, type: 'email', autocomplete: 'email', hint: 'The address you send from' },
   { name: 'phone', label: 'Phone', required: true, type: 'tel', autocomplete: 'tel-national', hint: 'Your Zoom number, or the main line 408-287-7259' },
   { name: 'ext', label: 'Extension', required: false, type: 'text', autocomplete: 'off', inputmode: 'numeric', hint: 'Digits only, like 200' },
-  { name: 'meetingUrl', label: 'Meeting link', required: false, type: 'url', autocomplete: 'url', hint: 'A booking page, starting with https://' },
+  { name: 'meetingUrl', maxlength: LIMITS.meetingUrl, label: 'Meeting link', required: false, type: 'url', autocomplete: 'url', hint: 'A booking page, starting with https://' },
 ];
 
 const NAMES = new Set(FIELDS.map((f) => f.name));

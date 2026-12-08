@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { readCampaign, renderSignatures as cliRender } from '../../scripts/build-email-signature.mjs';
+import { readTemplate, renderSignatures as cliRender } from '../../scripts/build-email-signature.mjs';
 import { detailsFromForm, FIELDS, formMessages, loadSaved, plainText } from '../public/page.mjs';
-import { renderSignatures } from '../public/signature.mjs';
+import { LIMITS, renderSignatures } from '../public/signature.mjs';
 
 const EXAMPLE_DIR = new URL('../../docs/email-branding/signature/', import.meta.url);
 const example = JSON.parse(readFileSync(new URL('example.json', EXAMPLE_DIR), 'utf8'));
 const read = (name) => readFileSync(new URL(name, EXAMPLE_DIR), 'utf8').replace(/\n$/, '');
-// The page's own campaign file, as the browser fetches it.
-const campaign = JSON.parse(readFileSync(new URL('../public/campaign.json', import.meta.url), 'utf8')).campaign;
+// The page's interim template file, as the browser fetches it (Task 5 swaps it for the API).
+const template = JSON.parse(readFileSync(new URL('../public/template.json', import.meta.url), 'utf8'));
+const TODAY = '2026-12-08';
 
 // What a form submits: every field, as strings, blank when left empty.
 const asForm = (details) => Object.fromEntries(FIELDS.map(({ name }) => [name, details[name] === undefined ? '' : String(details[name])]));
@@ -21,14 +22,19 @@ test('the form has the fields the issue asks for, in order', () => {
 });
 
 test('the page renders the same HTML as the CLI', () => {
-  assert.deepEqual(campaign, readCampaign());
+  assert.deepEqual(template, readTemplate());
   const people = [example, valid, { ...valid, name: "Nguyễn <O'Brien> & \"Co\"", pronouns: 'she/her', meetingUrl: 'https://cal.example/sam?a=1&b=2' }];
   for (const person of people) {
-    assert.deepEqual(renderSignatures(detailsFromForm(asForm(person)), campaign), cliRender(person, readCampaign()));
+    assert.deepEqual(renderSignatures(detailsFromForm(asForm(person)), template, { today: TODAY }), cliRender(person, readTemplate(), { today: TODAY }));
   }
-  const page = renderSignatures(detailsFromForm(asForm(example)), campaign);
+  const page = renderSignatures(detailsFromForm(asForm(example)), template, { today: TODAY });
   assert.equal(page.full, read('full.html'));
   assert.equal(page.reply, read('reply.html'));
+});
+
+test('the form\'s maxlength values are the renderer\'s limits', () => {
+  for (const [name, max] of Object.entries(LIMITS)) assert.equal(FIELDS.find((f) => f.name === name).maxlength, max, name);
+  assert.deepEqual(FIELDS.filter((f) => f.maxlength).map((f) => f.name).sort(), Object.keys(LIMITS).sort());
 });
 
 test('blank optional fields are left out, and every field is trimmed', () => {
@@ -58,7 +64,7 @@ test('the plain-text copy reads as text', () => {
   // Tags are dropped whole, even nested or broken ones, before entities are decoded once.
   assert.equal(plainText('a<b<i>>c'), 'ac');
   assert.equal(plainText('<scr<script>ipt>x'), 'x');
-  const text = plainText(renderSignatures(example, campaign).reply);
+  const text = plainText(renderSignatures(example, template, { today: TODAY }).reply);
   assert.ok(text.startsWith(`${example.name} (${example.pronouns}) · ${example.title}`));
   assert.doesNotMatch(text, /</);
 });
