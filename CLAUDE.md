@@ -65,11 +65,12 @@ one, don't edit the primary `monday-workers` checkout. Claude Code sessions use 
 tool (worktrees land under `.claude/worktrees/`); by hand:
 
 ```sh
-git worktree add ../monday-workers-<short-topic> -b feat/<topic>
+git fetch origin
+git worktree add ../monday-workers-<short-topic> -b feat/<topic> origin/main
 ```
 
 Before starting, `git worktree list` to see what's already checked out. Work in the worktree,
-commit there, and open the MR from that branch. Once the MR merges to `main`, remove the worktree
+commit there, and open the pull request from that branch. Once it merges to `main`, remove the worktree
 and delete the local branch — see the parent workspace `CLAUDE.md`'s "Worktree cleanup" section
 for the exact commands, including the check for irreplaceable gitignored files.
 
@@ -77,7 +78,7 @@ for the exact commands, including the check for irreplaceable gitignored files.
 one.** Two real collisions are behind this. On 2026-08-25 a session dispatched review fixes to
 sub-sessions that shared its `cwd`: one agent's interface change broke another's passing tests
 mid-task, and one commit absorbed another session's uncommitted edit. On 2026-09-20/21 two
-separate sessions committed feature branches in the primary checkout, and an MR merged to `main`
+separate sessions committed feature branches in the primary checkout, and a merge request merged to `main`
 with the other session's unrelated commit attached.
 
 - **Default:** do the fixes yourself, one at a time, in the one worktree you have — commit after
@@ -320,6 +321,15 @@ issues and merge requests) with history rewritten to drop personal data, so comm
 from GitLab's. Work goes through pull requests: a ruleset on `main` requires a PR and the `ci-ok`
 and `checks` status checks. `GL#NN` / `GL!NN` in tracked files are GitLab issue and MR numbers;
 bare `#NN` / `!NN` in commit messages before 2026-11-17 are GitLab numbers too, not GitHub's.
+
+**Branch from `origin/main`, never from GitLab history.** Because of the rewrite, GitHub's `main`
+and GitLab's share no commits: a branch cut from GitLab history fails `gh pr create` ("no history
+in common with main") and can't be rebased across, only cherry-picked. In a clone, `origin` should
+be GitHub; a clone from before the move may still have GitLab as `origin` (rename it, e.g. to
+`gitlab`, and add GitHub as `origin`). Worktrees made before the move are on GitLab history, so
+check `git merge-base HEAD origin/main` prints a commit before building on one. Deploy only from
+a commit on `origin/main`: on 2026-11-20 a production deploy from GitLab's `main` shipped stale
+config and had to be rolled back.
 
 **PR descriptions: short opener, details folded.** Open with one to three plain sentences a
 reviewer can read in seconds: what the PR changes, why, and whether it needs a careful look
