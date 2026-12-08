@@ -6,6 +6,12 @@ function toDateArray(isoUtc: string): DateArray {
   return [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), date.getUTCHours(), date.getUTCMinutes()];
 }
 
+/** A three-part array, which the ics package writes as `VALUE=DATE` with no time or zone. */
+function toDateOnlyArray(isoUtc: string): DateArray {
+  const date = new Date(isoUtc);
+  return [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()];
+}
+
 // `EventAttributes` types `end`/`duration` as a required discriminated union, but the `ics`
 // package's runtime validator allows neither being present — only having *both* is rejected.
 // `Partial<EventAttributes>` doesn't distribute cleanly over that union, so this narrows the
@@ -21,12 +27,18 @@ export function buildCalendar(events: NormalizedEvent[], calName: string): strin
     const attrs: EventAttributesBuilder = {
       uid: `${event.sourceId}:${event.externalId}@calendars.bikesiliconvalley.org`,
       title: event.title,
-      start: toDateArray(event.startUtc),
-      startInputType: 'utc',
-      startOutputType: 'utc',
+      start: event.allDay ? toDateOnlyArray(event.startUtc) : toDateArray(event.startUtc),
       calName,
     };
-    if (event.endUtc) {
+    if (event.allDay) {
+      if (event.endUtc) {
+        attrs.end = toDateOnlyArray(event.endUtc);
+      }
+    } else {
+      attrs.startInputType = 'utc';
+      attrs.startOutputType = 'utc';
+    }
+    if (event.endUtc && !event.allDay) {
       attrs.end = toDateArray(event.endUtc);
       attrs.endInputType = 'utc';
       attrs.endOutputType = 'utc';

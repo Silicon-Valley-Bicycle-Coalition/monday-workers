@@ -17,6 +17,11 @@ declare module 'ical.js' {
   }
 
   export class Time {
+    year: number;
+    month: number;
+    day: number;
+    /** True for a DATE value (an all-day event), false for a DATE-TIME. */
+    isDate: boolean;
     toJSDate(): Date;
   }
 

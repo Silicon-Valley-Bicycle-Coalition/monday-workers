@@ -29,6 +29,7 @@ export async function fetchCaltrainBatacEvents(source: CaltrainBatacSourceConfig
         committeeName: source.committeeName,
         startUtc: parsed.startUtc,
         endUtc: parsed.endUtc === parsed.startUtc ? null : parsed.endUtc,
+        ...(parsed.allDay ? { allDay: true } : {}),
         location: parsed.location,
         url: source.pageUrl,
       });

@@ -49,7 +49,8 @@ rides, and outside events the volunteers add by hand. It reads the calendar's pu
 "Local Team Calendars" on the listing page, apart from the committees. Recurring events are
 expanded from 31 days back to 183 days ahead, with excluded dates (EXDATE), moved meetings and
 cancelled meetings (RECURRENCE-ID overrides) applied. A one-off event is kept whatever its date,
-as the other sources keep theirs.
+as the other sources keep theirs. All-day events stay all-day: they're written as dates
+(`VALUE=DATE`), not as midnight UTC, which a Pacific calendar would show at 4 pm the day before.
 
 To add one, put `{ "id", "name", "committeeName", "adapter": "googleCalendar", "calendarId" }`
 in `config/sources.json`, with the id from the calendar's **Settings → Integrate calendar**. The

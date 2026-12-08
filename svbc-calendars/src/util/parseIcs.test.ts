@@ -58,6 +58,7 @@ describe('parseIcsEvents', () => {
         summary: 'Bicycle and Pedestrian Advisory Committee Meeting',
         startUtc: '2026-11-20T01:00:00.000Z',
         endUtc: '2026-11-20T02:00:00.000Z',
+        allDay: false,
         location: 'Council Chamber, 70 N First St, Campbell, CA 95008',
         url: 'https://www.campbellca.gov/calendar.aspx?EID=1234',
       },
@@ -72,6 +73,7 @@ describe('parseIcsEvents', () => {
         summary: 'JPB Bicycle and Active Transportation Advisory Committee (BATAC)',
         startUtc: '2026-09-18T00:45:00.000Z',
         endUtc: '2026-09-18T00:45:00.000Z',
+        allDay: false,
         location: null,
         url: null,
       },
@@ -94,6 +96,7 @@ describe('parseIcsEvents with an expansion window', () => {
         summary: 'King Tides Ride',
         startUtc: '2026-11-15T17:00:00.000Z',
         endUtc: '2026-11-15T20:00:00.000Z',
+        allDay: false,
         location: 'Alviso Marina County Park',
         url: null,
       },
@@ -102,6 +105,7 @@ describe('parseIcsEvents with an expansion window', () => {
         summary: 'San Jose Local Team meeting',
         startUtc: '2026-12-10T02:30:00.000Z',
         endUtc: '2026-12-10T04:00:00.000Z',
+        allDay: false,
         location: 'Online',
         url: null,
       },
@@ -111,6 +115,7 @@ describe('parseIcsEvents with an expansion window', () => {
         summary: 'San Jose Local Team meeting (moved)',
         startUtc: '2027-02-12T03:00:00.000Z',
         endUtc: '2027-02-12T04:30:00.000Z',
+        allDay: false,
         location: 'Japantown',
         url: null,
       },
@@ -120,6 +125,7 @@ describe('parseIcsEvents with an expansion window', () => {
         summary: 'San Jose Local Team meeting',
         startUtc: '2027-04-15T01:30:00.000Z', // PDT now: 18:30 local is 01:30Z, not 02:30Z
         endUtc: '2027-04-15T03:00:00.000Z',
+        allDay: false,
         location: 'Online',
         url: null,
       },
@@ -138,5 +144,55 @@ describe('parseIcsEvents with an expansion window', () => {
       'sj-team-monthly@google.com',
       'king-tides@google.com',
     ]);
+  });
+});
+
+// Google writes an all-day event as VALUE=DATE with an exclusive DTEND (the day after).
+const ALL_DAY_FIXTURE = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Google Inc//Google Calendar 70.9054//EN
+BEGIN:VEVENT
+DTSTART;VALUE=DATE:20270417
+DTEND;VALUE=DATE:20270419
+DTSTAMP:20261201T000000Z
+UID:ebike-summit@google.com
+SUMMARY:E-Bike Summit
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;VALUE=DATE:20261201
+DTEND;VALUE=DATE:20261202
+RRULE:FREQ=MONTHLY;BYMONTHDAY=1
+DTSTAMP:20261201T000000Z
+UID:newsletter-deadline@google.com
+SUMMARY:Newsletter deadline
+END:VEVENT
+END:VCALENDAR`;
+
+describe('parseIcsEvents with all-day events', () => {
+  it('keeps the calendar date of a DATE event instead of converting it through a time zone', () => {
+    expect(parseIcsEvents(ALL_DAY_FIXTURE)[0]).toEqual({
+      uid: 'ebike-summit@google.com',
+      summary: 'E-Bike Summit',
+      startUtc: '2027-04-17T00:00:00.000Z',
+      endUtc: '2027-04-19T00:00:00.000Z',
+      allDay: true,
+      location: null,
+      url: null,
+    });
+  });
+
+  it('expands an all-day series and keys each occurrence by its date', () => {
+    const events = parseIcsEvents(ALL_DAY_FIXTURE, { start: new Date('2026-12-15T00:00:00Z'), end: new Date('2027-03-15T00:00:00Z') });
+    expect(events.filter((e) => e.summary === 'Newsletter deadline')).toEqual(
+      ['2027-01-01', '2027-02-01', '2027-03-01'].map((day) => ({
+        uid: `newsletter-deadline@google.com/${day}T00:00:00.000Z`,
+        summary: 'Newsletter deadline',
+        startUtc: `${day}T00:00:00.000Z`,
+        endUtc: `${day.slice(0, 8)}02T00:00:00.000Z`,
+        allDay: true,
+        location: null,
+        url: null,
+      }))
+    );
   });
 });

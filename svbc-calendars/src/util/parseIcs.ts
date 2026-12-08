@@ -3,8 +3,13 @@ import ICAL from 'ical.js';
 export interface ParsedIcsEvent {
   uid: string;
   summary: string;
+  /**
+   * ISO 8601 UTC. For an all-day event (DATE, not DATE-TIME) this is the calendar date at UTC
+   * midnight, and endUtc the exclusive end date the same way: a date has no time zone to convert.
+   */
   startUtc: string;
   endUtc: string | null;
+  allDay: boolean;
   location: string | null;
   url: string | null;
 }
@@ -28,6 +33,17 @@ function registerTimezones(component: ICAL.Component): void {
   }
 }
 
+/**
+ * A DATE-TIME converts to its instant. A DATE is read from its fields, not through toJSDate(),
+ * which would place it at midnight in the runtime's own zone (UTC on Workers, local in Node).
+ */
+function toIso(time: ICAL.Time): string {
+  if (time.isDate) {
+    return new Date(Date.UTC(time.year, time.month - 1, time.day)).toISOString();
+  }
+  return time.toJSDate().toISOString();
+}
+
 function stringProperty(component: ICAL.Component, name: string): string | null {
   return (component.getFirstPropertyValue(name) as string | null) ?? null;
 }
@@ -41,8 +57,9 @@ function toParsed(vevent: ICAL.Component, uid: string, start: ICAL.Time, end: IC
   return {
     uid,
     summary: event.summary,
-    startUtc: start.toJSDate().toISOString(),
-    endUtc: end ? end.toJSDate().toISOString() : null,
+    startUtc: toIso(start),
+    endUtc: end ? toIso(end) : null,
+    allDay: start.isDate,
     location: stringProperty(vevent, 'location'),
     url: stringProperty(vevent, 'url'),
   };
@@ -67,15 +84,15 @@ function expandSeries(master: ICAL.Component, overrides: ICAL.Component[], windo
 
   for (let i = 0; i < MAX_OCCURRENCES_PER_SERIES; i++) {
     const next = iterator.next();
-    if (!next || next.toJSDate().getTime() > windowEnd) {
+    if (!next || Date.parse(toIso(next)) > windowEnd) {
       break;
     }
     const details = event.getOccurrenceDetails(next);
-    const start = details.startDate.toJSDate().getTime();
+    const start = Date.parse(toIso(details.startDate));
     if (start < windowStart || start > windowEnd || isCancelled(details.item.component)) {
       continue;
     }
-    const occurrenceUid = `${event.uid}/${details.recurrenceId.toJSDate().toISOString()}`;
+    const occurrenceUid = `${event.uid}/${toIso(details.recurrenceId)}`;
     results.push(toParsed(details.item.component, occurrenceUid, details.startDate, details.endDate));
   }
   return results;
@@ -137,7 +154,7 @@ export function parseIcsEvents(icsText: string, window?: ExpansionWindow): Parse
     for (const vevent of overrides) {
       if (!isCancelled(vevent)) {
         const event = new ICAL.Event(vevent);
-        results.push(toParsed(vevent, `${uid}/${event.recurrenceId.toJSDate().toISOString()}`, event.startDate, event.endDate));
+        results.push(toParsed(vevent, `${uid}/${toIso(event.recurrenceId)}`, event.startDate, event.endDate));
       }
     }
   }

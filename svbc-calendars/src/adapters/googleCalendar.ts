@@ -37,6 +37,7 @@ export async function fetchGoogleCalendarEvents(source: GoogleCalendarSourceConf
     committeeName: source.committeeName,
     startUtc: parsed.startUtc,
     endUtc: parsed.endUtc,
+    ...(parsed.allDay ? { allDay: true } : {}),
     location: parsed.location,
     url: toValidUrl(parsed.url),
   }));

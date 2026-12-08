@@ -5,6 +5,11 @@ export interface NormalizedEvent {
   committeeName: string;
   startUtc: string; // ISO 8601, UTC
   endUtc: string | null;
+  /**
+   * An all-day event: startUtc and endUtc are calendar dates at UTC midnight (end exclusive), and
+   * ics.ts writes them as DATE values. Set only when true.
+   */
+  allDay?: boolean;
   location: string | null;
   url: string | null;
   description?: string | null;
