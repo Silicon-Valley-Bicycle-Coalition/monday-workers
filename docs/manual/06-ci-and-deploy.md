@@ -179,13 +179,16 @@ Environments → `production`, deployment branches limited to `main`
 ([GitHub docs](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-deployments/managing-environments-for-deployment)).
 Never make it a repository secret. To make every production deploy wait for a person, add
 required reviewers to that environment; the workflow needs no change. Adding a Worker to
-`deploy-production` means adding it to this token too.
+`deploy-production` means adding it to this token too. The token's Workers list offers only
+Workers that already exist, so for a Worker never deployed, first create a placeholder of the
+same name (dashboard: Workers & Pages › Create › Hello World, named as in its `wrangler.jsonc`),
+add it to the token, then merge: the first deploy replaces the placeholder's code and settings.
 
 The token's Workers policy, as of 2026-11-30 (the `name` in each Worker's production Wrangler
 file):
 
 `svbc-benevity-import`, `svbc-bp-feedback-notify`, `svbc-contact-roles`,
-`svbc-donation-rollups`, `svbc-email-signature` (add before merging #317, whose merge is its first deploy), `svbc-eventbrite-sync`, `svbc-funraise-sync`,
+`svbc-donation-rollups`, `svbc-email-signature` (a dashboard placeholder until #317 merges), `svbc-eventbrite-sync`, `svbc-funraise-sync`,
 `svbc-impact-attribution`, `svbc-mailchimp-sync`, `svbc-member-map`, `svbc-member-portal`,
 `svbc-member-portal-writer` (from `member-portal/wrangler.writer.jsonc`), `svbc-monday-auth`,
 `svbc-people-reclassification`, `svbc-report-digests`, `svbc-status-page`,

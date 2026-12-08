@@ -43,7 +43,10 @@ PR. Merging deploys it; staff then re-copy their full signature.
 
 `deploy-production` in `.github/workflows/workers.yml` deploys it on merges that touch it (its
 `production` entry in `.github/workers.json`). The `production` environment's token must list
-`svbc-email-signature` (docs/manual/06-ci-and-deploy.md, "The production deploy token"). By hand:
+`svbc-email-signature` (docs/manual/06-ci-and-deploy.md, "The production deploy token"). The
+token's Workers list only offers Workers that exist, so before the first merge a placeholder of
+that name was created in the dashboard (Workers & Pages › Create › Hello World) and added to the
+token; the first deploy replaced it. By hand:
 `pnpm run deploy`. There is no sandbox environment: the page sends nothing anywhere, so there is
 nothing to isolate.
 
