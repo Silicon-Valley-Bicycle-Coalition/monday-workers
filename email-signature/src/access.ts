@@ -10,7 +10,7 @@ export async function verifyAccess(
   keys: JWTVerifyGetKey,
 ): Promise<{ email: string } | null> {
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
-  const teamDomain = access.teamDomain.replace(/\/+$/, '');
+  const teamDomain = trimTrailingSlashes(access.teamDomain);
   if (!token || !teamDomain || !access.aud) return null;
   try {
     // exp is required, not just checked when present: a token without one would never expire.
@@ -21,6 +21,14 @@ export async function verifyAccess(
   } catch {
     return null;
   }
+}
+
+// Drops trailing slashes from the configured team domain. A loop, not /\/+$/: that regex
+// backtracks quadratically on a long run of slashes followed by another character (CodeQL).
+export function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return value.slice(0, end);
 }
 
 // `wrangler dev` has no Access in front of it. The bypass needs ACCESS_DEV_BYPASS set to exactly
@@ -37,7 +45,7 @@ export function devBypassAllowed(request: Request, env: { ACCESS_DEV_BYPASS?: st
 const remoteKeys = new Map<string, JWTVerifyGetKey>();
 
 export function remoteKeysFor(teamDomain: string): JWTVerifyGetKey {
-  const base = teamDomain.replace(/\/+$/, '');
+  const base = trimTrailingSlashes(teamDomain);
   let keys = remoteKeys.get(base);
   if (!keys) {
     keys = createRemoteJWKSet(new URL(base + '/cdn-cgi/access/certs'));

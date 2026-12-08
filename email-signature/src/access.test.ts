@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SignJWT, generateKeyPair } from 'jose';
-import { devBypassAllowed, verifyAccess } from './access';
+import { devBypassAllowed, trimTrailingSlashes, verifyAccess } from './access';
 
 const access = { teamDomain: 'https://svbc.cloudflareaccess.com', aud: 'aud123', allowedEmailDomain: 'bikesiliconvalley.org' };
 const { publicKey, privateKey } = await generateKeyPair('RS256');
@@ -64,6 +64,21 @@ describe('verifyAccess', () => {
   it('accepts a teamDomain configured with a trailing slash', async () => {
     const t = await tok({ email: 'pat@bikesiliconvalley.org' });
     expect(await verifyAccess(req(t), { ...access, teamDomain: 'https://svbc.cloudflareaccess.com/' }, keys)).toEqual({ email: 'pat@bikesiliconvalley.org' });
+  });
+});
+
+describe('trimTrailingSlashes', () => {
+  it('drops every trailing slash and nothing else', () => {
+    expect(trimTrailingSlashes('https://t.cloudflareaccess.com///')).toBe('https://t.cloudflareaccess.com');
+    expect(trimTrailingSlashes('https://t.cloudflareaccess.com')).toBe('https://t.cloudflareaccess.com');
+    expect(trimTrailingSlashes('///')).toBe('');
+  });
+
+  it('stays linear on a long run of slashes followed by another character', () => {
+    const input = '/'.repeat(100_000) + 'x';
+    const started = performance.now();
+    expect(trimTrailingSlashes(input)).toBe(input);
+    expect(performance.now() - started).toBeLessThan(50);
   });
 });
 
