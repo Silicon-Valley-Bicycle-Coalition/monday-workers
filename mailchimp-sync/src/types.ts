@@ -185,9 +185,6 @@ export interface ProfileLinksConfig {
   preferences: { column: string; pageUrl: string } | null;
 }
 
-// The donor stewardship emails (src/stewardship; spec
-// 2026-11-29-stewardship-email-from-worker-design.md): the daily run sends each email due through
-// the EMAIL binding, records it in D1 (never twice), and sets a People status label as the state.
 export interface EmailResultsConfig {
   boardId: number;
   columns: {
@@ -217,6 +214,9 @@ export interface EmailResultsConfig {
   };
 }
 
+// The donor stewardship emails (src/stewardship; spec
+// 2026-11-29-stewardship-email-from-worker-design.md): the daily run sends each email due through
+// the EMAIL binding, records it in D1 (never twice), and sets a People status label as the state.
 export interface StewardshipConfig {
   // false stops the daily run (it logs stewardship-sending-off and does nothing else) while the
   // unsubscribe page stays mounted, so links in emails already delivered keep working. Turn the
@@ -296,7 +296,9 @@ export interface StewardshipConfig {
   // first); the rest wait for tomorrow (inside catchUpDays). Label clears don't count. Each
   // send costs about 6 subrequests (3 D1 statements, the send, the label, the timeline entry), and
   // the daily cron shares its invocation, and Cloudflare's 1,000-subrequest limit, with
-  // renewal-due and the campaign reconcile.
+  // renewal-due, the campaign reconcile and the email results step (a few paged reads of
+  // Donations, Registrations and the results board, plus up to about 6 stages x recomputeMonths
+  // writes).
   maxSendsPerRun: number;
   // The Monday custom activity each send's timeline entry is created as.
   timelineActivityId: string;

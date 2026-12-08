@@ -21,8 +21,8 @@ export const COLUMN_SPECS = [
   { key: 'giftTotal', title: 'Gift total', type: 'numbers', settings: { unit: { symbol: '$' } } },
   { key: 'analytics', title: 'Google Analytics', type: 'link' },
   { key: 'updated', title: 'Updated', type: 'date' },
-  { title: 'Bounce rate', type: 'formula', formula: 'ROUND({Bounced}/{Sent}*100,1)' },
-  { title: 'Unsubscribe rate', type: 'formula', formula: 'ROUND({Unsubscribed}/{Sent}*100,1)' },
+  { title: 'Bounce rate', type: 'formula', formula: 'IF({Sent}>0,ROUND({Bounced}/{Sent}*100,1),"")' },
+  { title: 'Unsubscribe rate', type: 'formula', formula: 'IF({Sent}>0,ROUND({Unsubscribed}/{Sent}*100,1),"")' },
 ];
 
 /**

@@ -34,8 +34,8 @@ describe('planBoard', () => {
     const plan = planBoard([], { labels: LABELS });
     const f = plan.create.filter((c) => c.type === 'formula');
     expect(f.map((c) => c.title)).toEqual(['Bounce rate', 'Unsubscribe rate']);
-    expect(f[0].formula).toMatch(/ROUND\(\{Bounced\}\/\{Sent\}\*100,1\)/);
-    expect(f[1].formula).toMatch(/ROUND\(\{Unsubscribed\}\/\{Sent\}\*100,1\)/);
+    expect(f[0].formula).toMatch(/IF\(\{Sent\}>0,ROUND\(\{Bounced\}\/\{Sent\}\*100,1\),\"\"\)/);
+    expect(f[1].formula).toMatch(/IF\(\{Sent\}>0,ROUND\(\{Unsubscribed\}\/\{Sent\}\*100,1\),\"\"\)/);
   });
 
   it('refuses an empty label list', () => {

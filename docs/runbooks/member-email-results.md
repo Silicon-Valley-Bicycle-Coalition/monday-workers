@@ -16,7 +16,10 @@ without `--workspace` and refuses a `--board` that is in another workspace).
 ## 1. Migration first
 
 `0015_create_email_results_items.sql` makes the table that maps a (stage, month) row to its board item.
-Apply it to both D1s **before** deploying the build that reads it:
+Apply it to both D1s **before** merging the pull request: once it is on `main`, CI's production deploy
+job fails at `scripts/ci-pending-migrations.mjs` while production D1 has an unapplied migration, which
+holds every `mailchimp-sync` production deploy. The new table is harmless to the code that is running
+now. (If the PR merged first, apply 0015 and re-run the failed deploy job.)
 
 ```sh
 cd mailchimp-sync
@@ -36,7 +39,7 @@ It prints a JSON block of the board id and column ids. Then, by hand:
 
 - **Check the formula columns exist** (Bounce rate, Unsubscribe rate). The script tries `create_column`
   with a formula and, if Monday refuses, says which to add by hand. Add them in the UI if missing:
-  `ROUND({Bounced}/{Sent}*100,1)` and `ROUND({Unsubscribed}/{Sent}*100,1)`.
+  `IF({Sent}>0,ROUND({Bounced}/{Sent}*100,1),"")` and `IF({Sent}>0,ROUND({Unsubscribed}/{Sent}*100,1),"")`.
 - Delete the sample item and "Group Title" group Monday adds to a new board (the Worker makes its own groups).
 - Re-running with `--board <id>` is safe: it adds only what is missing, and reports a column whose
   title matches but whose type is wrong instead of duplicating it.
@@ -62,13 +65,13 @@ Sandbox (`config/sandbox.json`, under `stewardship`):
     "columns": { "donor": "board_relation_mm8hhdk7", "date": "date_mm8hfsvm", "amount": "numeric_mm8hn1b2",
       "status": "color_mm8hshet", "giftType": "color_mm9arcwx", "recurringGift": "board_relation_mm8h60g2" },
     "receivedValue": "Received",
-    "excludedGiftTypes": ["Event Ticket", "Matching Donation", "In-Kind", "Sponsorship"]
+    "excludedGiftTypes": ["Event Ticket", "Matching Donation", "In Kind Donation / Sponsorship", "Sponsorship"]
   },
   "registrations": {
     "boardId": 18437342649,
     "columns": { "person": "board_relation_mm8hntry", "attendance": "color_mm8hbkcq", "role": "color_mm8h1vf4" },
-    "excludedAttendance": ["Refunded", "Cancelled"],
-    "excludedRoles": ["Staff", "Volunteer"]
+    "excludedAttendance": ["Canceled"],
+    "excludedRoles": ["Volunteer"]
   }
 }
 ```
@@ -92,26 +95,25 @@ its own script output, after the production build in step 5:
     "columns": { "donor": "board_relation_mm8n97wj", "date": "date_mm8nty3x", "amount": "numeric_mm8nsb7t",
       "status": "color_mm8nspep", "giftType": "color_mm9afjhr", "recurringGift": "board_relation_mm8nn9n9" },
     "receivedValue": "Received",
-    "excludedGiftTypes": ["Event Ticket", "Matching Donation", "In-Kind", "Sponsorship"]
+    "excludedGiftTypes": ["Event Ticket", "Matching Donation", "In Kind Donation / Sponsorship", "Sponsorship"]
   },
   "registrations": {
     "boardId": 18437909792,
     "columns": { "person": "board_relation_mm8nbcw7", "attendance": "color_mm8nkvhy", "role": "color_mm8n69m6" },
-    "excludedAttendance": ["Refunded", "Cancelled"],
-    "excludedRoles": ["Staff", "Volunteer"]
+    "excludedAttendance": ["Canceled"],
+    "excludedRoles": ["Volunteer"]
   }
 }
 ```
 
 The production `gaUrlTemplate` must stay an `https://` URL containing `{campaign}`, `{start}` and `{end}`.
 
-**Confirm the excluded labels before pasting.** `excludedGiftTypes` is the plan's list, but
-`excludedAttendance` and `excludedRoles` above are **placeholders, not read from the boards**. In Monday,
-open each board's Gift Type, Attendance and Role column settings (or `get_column_type_info`) and make
-every entry match a real label exactly (an entry that matches no label excludes nothing). Replace
-"Refunded"/"Cancelled" with the board's refunded and cancelled attendance labels and
-"Staff"/"Volunteer" with its non-attendee roles. Do this for the sandbox and the production board
-separately; their labels can differ.
+**Where the excluded labels come from (as of 2026-12).** `excludedGiftTypes` uses the Gift Type labels in
+`member-portal/config/svbc.json` and `donation-rollups/config/svbc.json` (Event Ticket, Matching Donation,
+In Kind Donation / Sponsorship, Sponsorship). `excludedAttendance` and `excludedRoles` use the only values
+`eventbrite-sync` writes (`src/mapping/attendee.ts`): attendance Registered, Attended, Canceled (one L) and
+No Show; role Participant and Volunteer. An entry that matches no label excludes nothing, so recheck
+against the boards if those Workers change. **Pending staff decision:** which Gift Types to exclude, and what the "Event registrations" column should count.
 
 ## 4. Deploy and check the sandbox
 
@@ -138,9 +140,9 @@ Then, on the board, check:
 - Groups are named like "December 2026" and the **newest month is on top**.
 - When a new month first appears it is placed **above** the old top group (check by running after a
   month boundary, or by deleting the newest group and its D1 mapping rows and re-running).
-- The Google Analytics link is **blank in the sandbox** (`gaUrlTemplate` null). Check the set and
-  cleared cases against a unit run or the production board: set when the template is non-null,
-  cleared when it goes back to null.
+- The Google Analytics link is **blank in the sandbox** (`gaUrlTemplate` null). The set case (non-null
+  template) can only be seen on the production board; the unit tests cover the Worker's set and clear
+  logic, but a manual run cannot show a link being set and then cleared in the sandbox.
 - **The numbers match D1.** For one row, query the ledger and compare, for example:
   `pnpm exec wrangler d1 execute svbc-mailchimp-sync-sandbox --env sandbox --remote --command "SELECT stage, substr(sent_at,1,7) AS month, COUNT(DISTINCT item_id) FROM stewardship_sends WHERE state IN ('sent','written') GROUP BY 1,2"`
   Sent should equal that count (months are SVBC time, so a send near midnight on the 1st can land in the
@@ -152,12 +154,17 @@ Then, on the board, check:
 Same steps with the production token and `--workspace 18201685`. Order matters: the write switch is read
 by the deployed build, so set it **before** deploying, or the Worker defaults to `off`.
 
+Run from `mailchimp-sync/`:
+
 ```sh
 node scripts/email-results-board.mjs --workspace 18201685 --apply
-# paste the block into config/svbc.json through a pull request (step 3), merge it
-node ../scripts/flags.mjs mailchimp-sync writes on        # first, if it is not already on
-pnpm run deploy                                           # from a commit on origin/main only
+# 1. write the flag first, so the build that merges reads `on` (skip if it already is):
+node ../scripts/flags.mjs mailchimp-sync writes on
+# 2. paste the block into config/svbc.json through a pull request (step 3) and merge it
 ```
+
+Merging runs the CI production deploy from `main` (`.github/workers.json` lists `mailchimp-sync` with a
+`production` entry); don't run `pnpm run deploy` by hand.
 
 With the switch `off` (or missing) the daily run computes the board and logs `email-results-would-write`
 without writing; under `hold` or `unknown` it skips the results step entirely, with no catch-up needed
@@ -167,9 +174,15 @@ Sends started 2026-12-01 in production, so the first row is December 2026.
 
 ## 6. Mark the columns read-only
 
+From `mailchimp-sync/`, with the matching environment's `MONDAY_API_TOKEN`; dry run first, then add `--apply`:
+
 ```sh
-node scripts/mark-read-only-columns.mjs            # dry run, then --apply
+node ../scripts/mark-read-only-columns.mjs --workspace 18210301    # sandbox
+node ../scripts/mark-read-only-columns.mjs --workspace 18201685    # production
 ```
+
+No `--suffix`: the setup script names the board plain "Member Email Results" in both workspaces, and
+`--suffix " (Sandbox)"` is only for workspaces whose boards carry that suffix.
 
 `MARKED_COLUMNS['Member Email Results']` marks every Worker-written column 🔒 (the two rate formulas are
 Monday's and stay unmarked). Do this after the Worker's first run on the board; the Worker matches
