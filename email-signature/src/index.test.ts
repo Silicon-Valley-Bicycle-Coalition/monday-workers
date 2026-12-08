@@ -183,6 +183,10 @@ describe('security headers', () => {
       expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
       expect(res.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
       expect(res.headers.get('Content-Security-Policy')).toContain('https://images.bikesiliconvalley.org');
+      const csp = res.headers.get('Content-Security-Policy') ?? '';
+      expect(csp).toContain("style-src 'self' 'unsafe-inline'");
+      expect(csp).toContain("default-src 'self'");
+      expect(csp).not.toMatch(/script-src/);
     }
   });
 });

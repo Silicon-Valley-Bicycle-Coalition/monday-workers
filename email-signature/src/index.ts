@@ -32,9 +32,11 @@ export interface AppDeps {
 export type Variables = { identity: { email: string; admin: boolean } };
 
 // The page's scripts, styles and fonts are its own; images come from the production image host
-// (the sandbox serves its own at /images/).
+// (the sandbox serves its own at /images/). style-src allows inline style attributes because the
+// signature previews are the email HTML, which is all inline styles; script-src stays 'self'.
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
   "img-src 'self' https://images.bikesiliconvalley.org",
   "connect-src 'self'",
   "frame-ancestors 'none'",
