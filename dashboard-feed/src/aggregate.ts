@@ -71,7 +71,7 @@ export function givingRows(items: Item[], config: FeedConfig, months: string[]):
     const monthGifts = gifts.filter((g) => g.month === month);
     const groups = new Map<string, Gift[]>([[ALL, monthGifts]]);
     for (const g of monthGifts) groups.set(g.stream, [...(groups.get(g.stream) ?? []), g]);
-    const blank = blankedDollars(groups, config.minCellGifts);
+    const blank = blankedDollars(groups, config.minCellGifts, config.dominantShare);
     for (const [breakdown, group] of groups) {
       const donors = new Set(group.flatMap((g) => (g.donor === null ? [] : [g.donor])));
       const dollars = cents(group.reduce((sum, g) => sum + g.amount, 0));
@@ -87,19 +87,39 @@ export function givingRows(items: Item[], config: FeedConfig, months: string[]):
   return rows;
 }
 
-// Which of a month's dollar cells to publish blank. A cell from fewer than `min` gifts is blank
-// (primary suppression). If that leaves exactly one stream blank while All shows, All minus the
-// other streams would give it back, so the smallest other stream is blanked too (complementary
-// suppression). With two or more streams blank, only their combined total can be derived.
-export function blankedDollars(groups: Map<string, Gift[]>, min: number): Set<string> {
+// Which of a month's dollar cells to publish blank.
+//
+// Primary: a cell from fewer than `min` gifts, or where one gift is more than `dominantShare` of
+// the total (the total would show roughly what that gift was), is blank. That applies to All too.
+//
+// Complementary: while All shows, All minus the shown streams gives the blank streams' combined
+// total. That combined total must not itself give away one hidden stream, so while one blank
+// stream is more than `dominantShare` of the blank streams' sum, the smallest shown stream at
+// least as large as it is blanked too; with none that large, every stream's dollars are blanked.
+export function blankedDollars(groups: Map<string, Gift[]>, min: number, dominantShare: number): Set<string> {
+  const total = (k: string) => groups.get(k)!.reduce((sum, g) => sum + g.amount, 0);
   const blank = new Set<string>();
-  for (const [breakdown, group] of groups) if (group.length < min) blank.add(breakdown);
-  if (blank.has(ALL)) return blank; // every stream is smaller than All, so all are blank already
+  for (const [breakdown, group] of groups) {
+    const sum = group.reduce((acc, g) => acc + g.amount, 0);
+    const largest = group.reduce((acc, g) => Math.max(acc, g.amount), 0);
+    if (group.length < min || (sum > 0 && largest > dominantShare * sum)) blank.add(breakdown);
+  }
+  if (blank.has(ALL)) return blank;
   const streams = [...groups.keys()].filter((k) => k !== ALL);
-  if (streams.filter((s) => blank.has(s)).length === 1) {
-    const total = (s: string) => groups.get(s)!.reduce((sum, g) => sum + g.amount, 0);
-    const shown = streams.filter((s) => !blank.has(s)).sort((a, b) => total(a) - total(b) || (a < b ? -1 : 1));
-    if (shown[0] !== undefined) blank.add(shown[0]);
+  for (;;) {
+    const hidden = streams.filter((s) => blank.has(s));
+    if (hidden.length === 0) break;
+    const hiddenSum = hidden.reduce((sum, s) => sum + total(s), 0);
+    const hiddenMax = Math.max(...hidden.map(total));
+    if (hidden.length >= 2 && hiddenMax <= dominantShare * hiddenSum) break;
+    const cover = streams
+      .filter((s) => !blank.has(s) && total(s) >= hiddenMax)
+      .sort((a, b) => total(a) - total(b) || (a < b ? -1 : 1))[0];
+    if (cover === undefined) {
+      for (const s of streams) blank.add(s);
+      break;
+    }
+    blank.add(cover);
   }
   return blank;
 }

@@ -4,6 +4,7 @@
   },
   "months": 25,
   "minCellGifts": 3,
+  "dominantShare": 0.8,
   "donations": {
     "boardId": 18437342657,
     "receivedLabel": "Received",

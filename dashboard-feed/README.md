@@ -58,10 +58,12 @@ all-staff. It holds counts and sums only: no names, emails, item ids or single g
 column's text (the donor's name) is dropped in `src/monday/client.ts` before anything else sees it.
 
 A `dollars` or `gift_dollars` cell built from fewer than `minCellGifts` (3) gifts is published
-blank (its count still shows), so a month with one large grant doesn't show that grant's amount.
-If that leaves exactly one stream blank beside a shown `All`, the smallest other stream is blanked
-too (`blankedDollars`), so subtracting the shown streams from `All` gives only a combined total,
-never one blank cell.
+blank (its count still shows), and so is one where a single gift is more than `dominantShare`
+(80%) of the total, `All` included: either would show roughly what one gift was. While `All` shows,
+`All` minus the shown streams gives the blank streams' combined total, so `blankedDollars` keeps
+blanking until no one blank stream is more than 80% of that total. Each extra stream it blanks is
+the smallest shown stream at least as large as the biggest blank one. If none is that large, every
+stream's dollars are blank. A property test checks this rule over 500 generated months.
 
 Labels from Monday that start with `=`, `+`, `-` or `@` are prefixed with `'` so the Sheet shows
 them as text instead of running them as formulas.

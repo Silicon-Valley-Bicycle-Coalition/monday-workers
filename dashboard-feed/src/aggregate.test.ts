@@ -57,7 +57,8 @@ describe('givingRows', () => {
 
   it('counts received gifts, dollars, distinct donors and donors new to SVBC', () => {
     expect(value(rows, '2026-11', 'gifts')).toBe(4);
-    expect(value(rows, '2026-11', 'dollars')).toBe(5175.25);
+    // 97% of November is one $5,000 grant, so All's dollars would show it: blank.
+    expect(value(rows, '2026-11', 'dollars')).toBeNull();
     expect(value(rows, '2026-11', 'donors')).toBe(3);
     expect(value(rows, '2026-11', 'new_donors')).toBe(2); // d2 and org1; d1 gave in 2025
   });
@@ -66,9 +67,8 @@ describe('givingRows', () => {
     expect(value(rows, '2026-11', 'gifts', 'Individual Giving')).toBe(3);
     expect(value(rows, '2026-11', 'gifts', 'Grants & Contracts')).toBe(1);
     expect(value(rows, '2026-11', 'dollars', 'Grants & Contracts')).toBeNull();
-    // The only other stream is blanked too, or All minus it would give the grant back.
-    expect(value(rows, '2026-11', 'dollars', 'Individual Giving')).toBeNull();
-    expect(value(rows, '2026-11', 'dollars')).toBe(5175.25);
+    // All is blank, so Individual Giving can show: nothing is left to subtract it from.
+    expect(value(rows, '2026-11', 'dollars', 'Individual Giving')).toBe(175.25);
     expect(rows.some((r) => r.metric === 'new_donors' && r.breakdown !== ALL)).toBe(false);
   });
 
@@ -80,31 +80,52 @@ describe('givingRows', () => {
 });
 
 describe('blankedDollars', () => {
-  const g = (n: number, amount: number) => Array.from({ length: n }, () => ({ month: '2026-11', amount, donor: null, stream: '' }));
-  const groups = (streams: Record<string, ReturnType<typeof g>>) => new Map([[ALL, Object.values(streams).flat()], ...Object.entries(streams)]);
+  type Gifts = { month: string; amount: number; donor: null; stream: string }[];
+  const g = (n: number, amount: number): Gifts => Array.from({ length: n }, () => ({ month: '2026-11', amount, donor: null, stream: '' }));
+  const groups = (streams: Record<string, Gifts>) => new Map<string, Gifts>([[ALL, Object.values(streams).flat()], ...Object.entries(streams)]);
+  const blanked = (streams: Record<string, Gifts>) => [...blankedDollars(groups(streams), 3, 0.8)].sort();
 
-  it('blanks the smallest other stream when one stream is under the threshold', () => {
-    const blank = blankedDollars(groups({ Big: g(10, 100), Small: g(4, 50), Grant: g(1, 5000) }), 3);
-    expect([...blank].sort()).toEqual(['Grant', 'Small']);
+  it('covers a hidden stream with a shown one at least as large, not merely the smallest', () => {
+    // Small ($200) would leave Grant + Small = $700, which gives the $500 grant away.
+    expect(blanked({ Big: g(10, 100), Small: g(4, 50), Grant: g(1, 500) })).toEqual(['Big', 'Grant']);
   });
 
-  it('adds nothing when two streams are already blank, or none are', () => {
-    expect([...blankedDollars(groups({ Big: g(10, 100), A: g(1, 5), B: g(2, 9) }), 3)].sort()).toEqual(['A', 'B']);
-    expect(blankedDollars(groups({ Big: g(10, 100), Mid: g(5, 20) }), 3).size).toBe(0);
+  it('blanks every stream when no shown stream is large enough to cover', () => {
+    expect(blanked({ Big: g(10, 10), Grant: g(2, 300) })).toEqual(['Big', 'Grant']);
+  });
+
+  it('blanks a cell one gift dominates, even with enough gifts', () => {
+    const lumpy = [...g(1, 1000), ...g(4, 10)];
+    // Lumpy is $1,040, so A ($1,000) is too small to cover it and B ($1,200) is used.
+    expect(blanked({ Lumpy: lumpy, A: g(10, 100), B: g(10, 120) })).toEqual(['B', 'Lumpy']);
+  });
+
+  it('adds nothing when no cell is under a rule', () => {
+    expect(blanked({ Big: g(10, 100), Mid: g(5, 20) })).toEqual([]);
   });
 
   it('blanks everything when All itself is under the threshold', () => {
-    expect([...blankedDollars(groups({ A: g(1, 5), B: g(1, 9) }), 3)].sort()).toEqual(['A', ALL, 'B'].sort());
+    expect(blanked({ A: g(1, 5), B: g(1, 9) })).toEqual(['A', ALL, 'B'].sort());
   });
 
-  it('never leaves exactly one stream blank beside a shown All, so no blank can be solved for', () => {
-    for (let seed = 0; seed < 200; seed++) {
-      const streams: Record<string, ReturnType<typeof g>> = {};
-      for (let s = 0; s < 1 + (seed % 5); s++) streams[`S${s}`] = g(1 + ((seed * 7 + s * 13) % 6), 10 + s);
+  it('never leaves a hidden total that one hidden stream dominates beside a shown All', () => {
+    for (let seed = 1; seed <= 500; seed++) {
+      let x = seed;
+      const rand = (n: number) => ((x = (x * 1103515245 + 12345) % 2147483648), x % n);
+      const streams: Record<string, Gifts> = {};
+      const count = 1 + rand(6);
+      for (let i = 0; i < count; i++) {
+        const gifts: Gifts = [];
+        for (let j = 0, n = 1 + rand(8); j < n; j++) gifts.push(...g(1, 5 + rand(i === 0 ? 20_000 : 500)));
+        streams[`S${i}`] = gifts;
+      }
       const map = groups(streams);
-      const blank = blankedDollars(map, 3);
+      const blank = blankedDollars(map, 3, 0.8);
       if (blank.has(ALL)) continue;
-      expect([...blank].filter((k) => k !== ALL).length).not.toBe(1);
+      const hidden = [...blank].map((k) => map.get(k)!.reduce((sum, gift) => sum + gift.amount, 0));
+      if (hidden.length === 0) continue;
+      expect(hidden.length, `seed ${seed}`).toBeGreaterThanOrEqual(2);
+      expect(Math.max(...hidden), `seed ${seed}`).toBeLessThanOrEqual(0.8 * hidden.reduce((a, b) => a + b, 0));
     }
   });
 });

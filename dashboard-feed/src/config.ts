@@ -12,6 +12,8 @@ export interface FeedConfig {
   // A dollar cell built from fewer gifts than this is published blank (its count still shows),
   // so the all-staff dashboard can't be read back to one person's gift.
   minCellGifts: number;
+  // A dollar cell where one gift is more than this share of the total is blank too.
+  dominantShare: number;
   donations: {
     boardId: number;
     receivedLabel: string;
@@ -53,6 +55,12 @@ function int(o: Json, key: string, path: string, min: number, max = Number.MAX_S
   return v;
 }
 
+function share(o: Json, key: string): number {
+  const v = o[key];
+  if (typeof v !== 'number' || !(v >= 0.5 && v < 1)) throw new Error(`config: ${key} must be a number from 0.5 up to (not including) 1`);
+  return v;
+}
+
 function columns<K extends string>(raw: unknown, path: string, keys: readonly K[]): Record<K, string> {
   const o = obj(raw, path);
   return Object.fromEntries(keys.map((k) => [k, columnId(o, k, path)])) as Record<K, string>;
@@ -73,6 +81,7 @@ export function validateConfig(raw: unknown): FeedConfig {
     monday: { apiUrl },
     months: int(root, 'months', 'config', 1, 120),
     minCellGifts: int(root, 'minCellGifts', 'config', 1, 100),
+    dominantShare: share(root, 'dominantShare'),
     donations: {
       boardId: int(donations, 'boardId', 'donations', 1),
       receivedLabel: str(donations, 'receivedLabel', 'donations'),
