@@ -186,7 +186,68 @@
     "timelineActivityId": "daf5d009-326a-4abd-be29-eaeec741430c",
     "copySourceUrl": "https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/blob/main/mailchimp-sync/src/stewardship/copy",
     "maxSendsPerRun": 100,
-    "results": null
+    "results": {
+      "boardId": 18443348357,
+      "columns": {
+        "stage": "color_mm9whgc8",
+        "month": "date_mm9wakss",
+        "sent": "numeric_mm9w1vq2",
+        "bounced": "numeric_mm9wexn0",
+        "spam": "numeric_mm9w1wf8",
+        "unsubscribed": "numeric_mm9w9582",
+        "renewed": "numeric_mm9wzg0a",
+        "gave": "numeric_mm9ws6kp",
+        "giftTotal": "numeric_mm9wagnw",
+        "registered": "numeric_mm9wm06j",
+        "analytics": "link_mm9wgtak",
+        "updated": "date_mm9w7y9z"
+      },
+      "windowDays": 30,
+      "recomputeMonths": 6,
+      "gaUrlTemplate": "https://analytics.google.com/analytics/web/#/a28826003p317791713/reports/explorer?params=_u..nav%3Dmaui%26_u.date00%3D{start}%26_u.date01%3D{end}%26_r.explorerCard..seldim%3D%5B%22sessionCampaignName%22%5D%26_r.explorerCard..filterTerm%3D{campaign}&r=lifecycle-traffic-acquisition-v2",
+      "donations": {
+        "boardId": 18437909794,
+        "columns": {
+          "donor": "board_relation_mm8n97wj",
+          "date": "date_mm8nty3x",
+          "amount": "numeric_mm8nsb7t",
+          "status": "color_mm8nspep",
+          "giftType": "color_mm9afjhr",
+          "recurringGift": "board_relation_mm8nn9n9"
+        },
+        "receivedValue": "Received",
+        "excludedGiftTypes": [
+          "Event Ticket",
+          "Sponsorship",
+          "In Kind Donation / Sponsorship",
+          "Matching Donation",
+          "Grants",
+          "Contracts",
+          "Government Grant",
+          "Public Contract",
+          "Contract Income",
+          "Taxable Sales",
+          "Auction",
+          "Auction Taxable",
+          "Program Administration",
+          "Bequests"
+        ]
+      },
+      "registrations": {
+        "boardId": 18437909792,
+        "columns": {
+          "person": "board_relation_mm8nbcw7",
+          "attendance": "color_mm8nkvhy",
+          "role": "color_mm8n69m6"
+        },
+        "excludedAttendance": [
+          "Canceled"
+        ],
+        "excludedRoles": [
+          "Volunteer"
+        ]
+      }
+    }
   },
   "employerAnswers": {
     "mergeField": "EMPLOYER",
