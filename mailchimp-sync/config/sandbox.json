@@ -18,7 +18,7 @@
       "mailchimpCampaigns": "board_relation_mm90f8q8",
       "doNotSolicit": "boolean_mm8h1x0b",
       "dnsReasonStatus": "color_mm8j203g",
-      "nearby": null,
+      "nearby": "dropdown_mm9c8mna",
       "hasActiveRecurringGift": "boolean_mm8hzx4e",
       "lastGiftAmount": "numeric_mm8j2c4e"
     },
@@ -37,7 +37,7 @@
         "totalGiven": "numeric_mm8hc2f5",
         "doNotSolicit": "boolean_mm8h56b4",
         "dnsReasonStatus": "color_mm8j9ez7",
-        "nearby": null,
+        "nearby": "dropdown_mm9c22m",
         "hasActiveRecurringGift": "boolean_mm8hry6e",
         "lastGiftAmount": "numeric_mm8jyxtc"
       }
