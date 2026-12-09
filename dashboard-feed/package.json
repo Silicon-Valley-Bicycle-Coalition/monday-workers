@@ -1,0 +1,24 @@
+{
+  "name": "dashboard-feed",
+  "version": "0.1.0",
+  "description": "Monthly giving, event and member-email totals from Monday, served as a CSV for the staff Data Studio dashboard.",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "wrangler dev --test-scheduled",
+    "dev:sandbox": "wrangler dev --env sandbox --test-scheduled",
+    "deploy": "wrangler deploy",
+    "deploy:sandbox": "wrangler deploy --env sandbox",
+    "typecheck": "wrangler types --include-runtime=false && tsc --noEmit"
+  },
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261202.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
+  },
+  "packageManager": "pnpm@12.25.1"
+}

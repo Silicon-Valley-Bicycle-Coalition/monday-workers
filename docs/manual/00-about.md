@@ -24,7 +24,11 @@ called a **Worker**, has its own directory. This manual covers:
 
 The following are out of scope: how staff use Monday day to day (see the staff UAT scripts in
 [`docs/uat/`](../uat/README.md)), SVBC's public website (Squarespace), email marketing content,
-and general office IT.
+and general office IT. Website analytics (Google Analytics 4, Search Console and the staff Data
+Studio dashboard) are covered by the staff **Google Analytics Protocol** Box Note in the
+Information Technology folder; this manual covers only the parts that touch the Workers or the
+Cloudflare zone: [`dashboard-feed`](workers/dashboard-feed.md), which feeds that dashboard
+Monday numbers, and the zone's bot rules ([chapter 3](03-accounts-and-access.md#cloudflare)).
 
 ## How to read it
 

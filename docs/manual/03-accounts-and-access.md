@@ -63,9 +63,18 @@ Things to know:
   Access is its only gate.
 - **WAF / Super Bot Fight Mode.** The zone challenges non-browser clients. Calendar apps polling
   `.ics` feeds and vendors posting webhooks to a custom domain would be blocked, so a WAF custom
-  rule skips SBFM for those paths. **Any new custom-domain route that serves non-browser clients
-  must be added to that rule** (see [`svbc-calendars/README.md`](../../svbc-calendars/README.md),
-  Deploy step 7). Routes on `*.workers.dev` aren't affected.
+  rule ("Skip SBFM for feeds, calendar Worker routes, the portal webhook and one-click
+  unsubscribe") skips SBFM for those paths. **Any new custom-domain route that serves non-browser
+  clients must be added to that rule** (see [`svbc-calendars/README.md`](../../svbc-calendars/README.md),
+  Deploy step 7). `dashboard-feed`'s CSV route needs it before the Google Sheet can pull
+  ([its chapter](workers/dashboard-feed.md#trigger-and-data-flow)). Routes on `*.workers.dev`
+  aren't affected.
+- **Other WAF custom rules on the zone:** one blocks requests Cloudflare's WAF scores as attacks
+  (since 2026-09-25); one, added 2026-12-08, challenges requests to the main site
+  (`bikesiliconvalley.org`, `www.`) from hosting and cloud networks (a list of ASNs), to keep bot
+  traffic out of Google Analytics. It names only the main site's hosts and lets verified bots,
+  the Squarespace RSS/iCal feeds, `robots.txt` and `sitemap.xml` through, so no Worker route is
+  affected. Its owner and reasons are in the Box "Google Analytics Protocol", section 10.
 - **Billing alert:** Manage account → Notifications → "Billing Budget Alert", $10 a month.
 - **Email sending** (`send_email` bindings) from `member-portal`, `bp-feedback-notify` and
   `report-digests` uses Cloudflare Email Routing on the zone. Sandbox bindings may send only to
@@ -125,6 +134,7 @@ Rules:
 | Zoom | `zoom-phone-sync` (not deployed) | `ZOOM_WEBHOOK_SECRET` (the S2S app's webhook secret token) | Zoom App Marketplace → Develop → the Server-to-Server OAuth app → Feature → Event Subscriptions | Its own S2S app on the same Zoom account, limited to one test line by `zoom.includeUsers` |
 | Benevity | `benevity-import` | `BENEVITY_WEBHOOK_SECRET` (URL secret for the Monday webhook) | No API. Staff download the report from the Benevity Causes portal and upload it to Monday. | n/a |
 | Google Workspace | `monday-backup` | `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, `BACKUP_ENCRYPTION_KEY` | Google Cloud console → IAM → Service accounts → Keys. The account is a **Contributor** member of the backup Shared Drive. | Separate Drive folder (not yet configured) |
+| Google Sheets (Apps Script) | `dashboard-feed` (the Sheet pulls; the Worker calls nothing) | `FEED_TOKEN`, the same value as the Worker secret, in the Sheet's Apps Script **Script Properties** | You generate it (`openssl rand -base64 32`); keep it in the IT keychain | The sandbox Worker has its own `FEED_TOKEN`; no Sheet pulls it |
 | Slack | `monday-auth`, `monday-backup`, `mailchimp-sync`, `svbc-calendars`, `sync-watchdog`; Workers Issues | `SLACK_WEBHOOK_URL` (an incoming webhook into the private staff channel) | api.slack.com/apps → the app → Incoming Webhooks (app collaborators only). Which app owns each URL is recorded in the private appendix | Mostly unset; sandbox Workers don't alert |
 | Intuit QuickBooks | `quickbooks-sync` (postponed) | `QB_CLIENT_ID`, `QB_CLIENT_SECRET`, `QB_WEBHOOK_VERIFIER_TOKEN`, `QB_TOKEN_ENCRYPTION_KEY` | Intuit Developer portal | Intuit sandbox company |
 | Box | Nobody in code | — | — | — |

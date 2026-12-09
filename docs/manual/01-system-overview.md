@@ -48,6 +48,7 @@ of a dedicated integration user. No Worker holds a Monday token of its own.
 | [`bp-feedback-notify`](workers/bp-feedback-notify.md) | Serve | Monday webhook | Emails an event organizer a feedback request after a bike-parking event |
 | [`report-digests`](workers/report-digests.md) | Serve | Hourly cron | Scheduled email digests of Monday board views for staff |
 | [`member-map`](workers/member-map.md) | Serve | HTTP (staff), weekly cron | Staff-only map of members and membership gaps |
+| [`dashboard-feed`](workers/dashboard-feed.md) | Serve | Daily cron, HTTP (token) | Monthly giving, event and member-email totals for the staff Data Studio dashboard. **Not deployed** |
 | [`nearby-search`](workers/nearby-search.md) | Serve | HTTP (staff), hourly cron | Staff-only search for contacts near an address or road |
 | [`monday-backup`](workers/monday-backup.md) | Safety net | Daily cron, Workflow | Encrypted snapshot of every Monday board and doc to Google Drive |
 | [`sync-watchdog`](workers/sync-watchdog.md) | Safety net | Hourly cron | Slack alert when a cron stops, a write switch is wrong or a queue backs up |
@@ -81,7 +82,7 @@ Two more items in the repository aren't on that list:
 | Mailchimp | Newsletter audience, membership journeys | Both ways |
 | Double the Donation | Employer matching-gift lookups | Both ways (API) |
 | Benevity | Workplace-giving disbursement reports | Staff upload a file to Monday |
-| Google Workspace (Shared Drive) | Backup destination | Outbound |
+| Google Workspace (Shared Drive; Sheets and Data Studio) | Backup destination; a Google Sheet pulls `dashboard-feed`'s CSV for the staff Data Studio dashboard | Outbound (the Sheet pulls) |
 | Slack | Private staff alert channel | Outbound |
 | Census Geocoder, OpenStreetMap | Geocoding and map tiles for the staff maps | Outbound, no account |
 | Intuit QuickBooks Online | Accounting sync (postponed) | Not in use |
