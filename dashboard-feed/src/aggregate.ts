@@ -39,7 +39,7 @@ const labelOr = (text: string | null, fallback: string) => (text === null || tex
 
 // ── Giving ────────────────────────────────────────────────────────────────────────────────────
 
-interface Gift { month: string; amount: number; donor: string | null; stream: string }
+export interface Gift { month: string; amount: number; donor: string | null; stream: string }
 
 export function givingRows(items: Item[], config: FeedConfig, months: string[]): Row[] {
   const c = config.donations.columns;
@@ -71,11 +71,12 @@ export function givingRows(items: Item[], config: FeedConfig, months: string[]):
     const monthGifts = gifts.filter((g) => g.month === month);
     const groups = new Map<string, Gift[]>([[ALL, monthGifts]]);
     for (const g of monthGifts) groups.set(g.stream, [...(groups.get(g.stream) ?? []), g]);
+    const blank = blankedDollars(groups, config.minCellGifts);
     for (const [breakdown, group] of groups) {
       const donors = new Set(group.flatMap((g) => (g.donor === null ? [] : [g.donor])));
       const dollars = cents(group.reduce((sum, g) => sum + g.amount, 0));
       rows.push({ month, section: 'giving', metric: 'gifts', breakdown, value: group.length });
-      rows.push({ month, section: 'giving', metric: 'dollars', breakdown, value: group.length >= config.minCellGifts ? dollars : null });
+      rows.push({ month, section: 'giving', metric: 'dollars', breakdown, value: blank.has(breakdown) ? null : dollars });
       rows.push({ month, section: 'giving', metric: 'donors', breakdown, value: donors.size });
       if (breakdown === ALL) {
         const newDonors = [...donors].filter((d) => firstMonth.get(d) === month).length;
@@ -84,6 +85,23 @@ export function givingRows(items: Item[], config: FeedConfig, months: string[]):
     }
   }
   return rows;
+}
+
+// Which of a month's dollar cells to publish blank. A cell from fewer than `min` gifts is blank
+// (primary suppression). If that leaves exactly one stream blank while All shows, All minus the
+// other streams would give it back, so the smallest other stream is blanked too (complementary
+// suppression). With two or more streams blank, only their combined total can be derived.
+export function blankedDollars(groups: Map<string, Gift[]>, min: number): Set<string> {
+  const blank = new Set<string>();
+  for (const [breakdown, group] of groups) if (group.length < min) blank.add(breakdown);
+  if (blank.has(ALL)) return blank; // every stream is smaller than All, so all are blank already
+  const streams = [...groups.keys()].filter((k) => k !== ALL);
+  if (streams.filter((s) => blank.has(s)).length === 1) {
+    const total = (s: string) => groups.get(s)!.reduce((sum, g) => sum + g.amount, 0);
+    const shown = streams.filter((s) => !blank.has(s)).sort((a, b) => total(a) - total(b) || (a < b ? -1 : 1));
+    if (shown[0] !== undefined) blank.add(shown[0]);
+  }
+  return blank;
 }
 
 // ── Events ────────────────────────────────────────────────────────────────────────────────────

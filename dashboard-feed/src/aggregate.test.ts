@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import sandbox from '../config/sandbox.json';
-import { ALL, CSV_HEADER, emailRows, eventRows, givingRows, monthWindow, parseNumber, toCsv, type Row } from './aggregate';
+import { ALL, blankedDollars, CSV_HEADER, emailRows, eventRows, givingRows, monthWindow, parseNumber, toCsv, type Row } from './aggregate';
 import { validateConfig } from './config';
 import type { Cell, Item } from './monday/client';
 
@@ -64,9 +64,11 @@ describe('givingRows', () => {
 
   it('breaks down by funding stream and blanks dollars built from too few gifts', () => {
     expect(value(rows, '2026-11', 'gifts', 'Individual Giving')).toBe(3);
-    expect(value(rows, '2026-11', 'dollars', 'Individual Giving')).toBe(175.25);
     expect(value(rows, '2026-11', 'gifts', 'Grants & Contracts')).toBe(1);
     expect(value(rows, '2026-11', 'dollars', 'Grants & Contracts')).toBeNull();
+    // The only other stream is blanked too, or All minus it would give the grant back.
+    expect(value(rows, '2026-11', 'dollars', 'Individual Giving')).toBeNull();
+    expect(value(rows, '2026-11', 'dollars')).toBe(5175.25);
     expect(rows.some((r) => r.metric === 'new_donors' && r.breakdown !== ALL)).toBe(false);
   });
 
@@ -74,6 +76,36 @@ describe('givingRows', () => {
     expect(value(rows, '2026-10', 'gifts')).toBe(0);
     expect(value(rows, '2026-10', 'dollars')).toBeNull();
     expect(value(rows, '2026-10', 'donors')).toBe(0);
+  });
+});
+
+describe('blankedDollars', () => {
+  const g = (n: number, amount: number) => Array.from({ length: n }, () => ({ month: '2026-11', amount, donor: null, stream: '' }));
+  const groups = (streams: Record<string, ReturnType<typeof g>>) => new Map([[ALL, Object.values(streams).flat()], ...Object.entries(streams)]);
+
+  it('blanks the smallest other stream when one stream is under the threshold', () => {
+    const blank = blankedDollars(groups({ Big: g(10, 100), Small: g(4, 50), Grant: g(1, 5000) }), 3);
+    expect([...blank].sort()).toEqual(['Grant', 'Small']);
+  });
+
+  it('adds nothing when two streams are already blank, or none are', () => {
+    expect([...blankedDollars(groups({ Big: g(10, 100), A: g(1, 5), B: g(2, 9) }), 3)].sort()).toEqual(['A', 'B']);
+    expect(blankedDollars(groups({ Big: g(10, 100), Mid: g(5, 20) }), 3).size).toBe(0);
+  });
+
+  it('blanks everything when All itself is under the threshold', () => {
+    expect([...blankedDollars(groups({ A: g(1, 5), B: g(1, 9) }), 3)].sort()).toEqual(['A', ALL, 'B'].sort());
+  });
+
+  it('never leaves exactly one stream blank beside a shown All, so no blank can be solved for', () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const streams: Record<string, ReturnType<typeof g>> = {};
+      for (let s = 0; s < 1 + (seed % 5); s++) streams[`S${s}`] = g(1 + ((seed * 7 + s * 13) % 6), 10 + s);
+      const map = groups(streams);
+      const blank = blankedDollars(map, 3);
+      if (blank.has(ALL)) continue;
+      expect([...blank].filter((k) => k !== ALL).length).not.toBe(1);
+    }
   });
 });
 
