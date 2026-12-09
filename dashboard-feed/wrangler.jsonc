@@ -1,0 +1,52 @@
+{
+  "name": "svbc-dashboard-feed",
+  "main": "src/index.ts",
+  "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
+  "compatibility_date": "2026-08-01",
+  "preview_urls": false,
+  "upload_source_maps": true,
+  // One route, token-protected in the Worker (the Google Sheet's Apps Script can't pass Access).
+  "workers_dev": false,
+  "routes": [{ "pattern": "dashboard-feed.bikesiliconvalley.org", "custom_domain": true }],
+  // The latest CSV, written whole by the cron. Operator creates it (README "Provisioning").
+  "kv_namespaces": [{ "binding": "FEED", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }],
+  // Traffic/cost guardrails — see the root README "Reliability: traffic and cost limits".
+  "ratelimits": [{ "name": "REQUEST_RATE_LIMITER", "namespace_id": "2111", "simple": { "limit": 30, "period": 60 } }],
+  // A run reads four whole boards (Donations, Events, Event Registrations, Member Email Results).
+  "limits": { "cpu_ms": 60000 },
+  // Daily at 13:30 UTC (05:30/06:30 Pacific), after the overnight syncs and before the Sheet's
+  // morning pull. sync-watchdog reads numbers only, so no names here.
+  "triggers": {
+    "crons": ["30 13 * * *"]
+  },
+  "observability": {
+    "enabled": true,
+    "issues": { "enabled": true }
+  },
+  // Monday access: the monday-auth broker's Read-only app (ReadOnlyToken entrypoint).
+  "services": [{ "binding": "MONDAY_AUTH", "service": "svbc-monday-auth", "entrypoint": "ReadOnlyToken" }],
+  // ── Sandbox environment ───────────────────────────────────────────────────────────────────
+  // `wrangler deploy --env sandbox` deploys svbc-dashboard-feed-sandbox against the CRM Sandbox
+  // boards (config/sandbox.json, selected by the ENVIRONMENT var). Inbound data only. Design:
+  // docs/superpowers/specs/2026-09-18-sandbox-environment-design.md.
+  "env": {
+    "sandbox": {
+      "preview_urls": false,
+      "vars": { "ENVIRONMENT": "sandbox" },
+      "workers_dev": false,
+      "routes": [{ "pattern": "dashboard-feed.sandbox.bikesiliconvalley.org", "custom_domain": true }],
+      "kv_namespaces": [{ "binding": "FEED", "id": "REPLACE_WITH_SANDBOX_KV_NAMESPACE_ID" }],
+      "ratelimits": [{ "name": "REQUEST_RATE_LIMITER", "namespace_id": "2112", "simple": { "limit": 30, "period": 60 } }],
+      "limits": { "cpu_ms": 60000 },
+      "triggers": {
+        "crons": [] /* Sandbox crons disabled to save cost; run with `pnpm run dev:sandbox` and /__scheduled. */
+      },
+      "observability": {
+        "enabled": true,
+        "issues": { "enabled": true }
+      },
+      // The sandbox broker, consented as Sandbox Integration.
+      "services": [{ "binding": "MONDAY_AUTH", "service": "svbc-monday-auth-sandbox", "entrypoint": "ReadOnlyToken" }]
+    }
+  }
+}

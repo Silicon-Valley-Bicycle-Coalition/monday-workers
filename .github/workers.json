@@ -157,5 +157,8 @@
     "extraPaths": ["sync-watchdog/config/**", "scripts/build-font-modules.mjs"],
     "sandbox": {},
     "production": {}
+  },
+  {
+    "dir": "dashboard-feed"
   }
 ]

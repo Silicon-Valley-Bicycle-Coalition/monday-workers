@@ -1,0 +1,49 @@
+{
+  "monday": {
+    "apiUrl": "https://api.monday.com/v2"
+  },
+  "months": 25,
+  "minCellGifts": 3,
+  "donations": {
+    "boardId": 18437342657,
+    "receivedLabel": "Received",
+    "columns": {
+      "donor": "board_relation_mm8hhdk7",
+      "amount": "numeric_mm8hn1b2",
+      "date": "date_mm8hfsvm",
+      "status": "color_mm8hshet",
+      "fundingStream": "color_mm8jx65t"
+    }
+  },
+  "events": {
+    "boardId": 18437342639,
+    "columns": {
+      "date": "date_mm8hmx37",
+      "program": "color_mm8h5tvb"
+    }
+  },
+  "registrations": {
+    "boardId": 18437342649,
+    "attendedLabel": "Attended",
+    "canceledLabel": "Canceled",
+    "columns": {
+      "attendance": "color_mm8hbkcq",
+      "event": "board_relation_mm8hn2w"
+    }
+  },
+  "emailResults": {
+    "boardId": 18443347123,
+    "columns": {
+      "stage": "color_mm9v8hbg",
+      "month": "date_mm9vy41b",
+      "sent": "numeric_mm9vnhrh",
+      "bounced": "numeric_mm9vfnpv",
+      "spam": "numeric_mm9vc60r",
+      "unsubscribed": "numeric_mm9v23kw",
+      "renewed": "numeric_mm9vrysj",
+      "gave": "numeric_mm9wczd8",
+      "giftTotal": "numeric_mm9wah65",
+      "registered": "numeric_mm9whgf7"
+    }
+  }
+}
