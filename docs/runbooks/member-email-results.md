@@ -177,9 +177,12 @@ Then, on the board, check:
   template) can only be seen on the production board; the unit tests cover the Worker's set and clear
   logic, but a manual run cannot show a link being set and then cleared in the sandbox.
 - **The numbers match D1.** For one row, query the ledger and compare, for example:
-  `pnpm exec wrangler d1 execute svbc-mailchimp-sync-sandbox --env sandbox --remote --command "SELECT stage, substr(sent_at,1,7) AS month, COUNT(DISTINCT item_id) FROM stewardship_sends WHERE state IN ('sent','written') GROUP BY 1,2"`
-  Sent should equal that count (months are SVBC time, so a send near midnight on the 1st can land in the
-  other month; compare away from a boundary).
+  `pnpm exec wrangler d1 execute svbc-mailchimp-sync-sandbox --env sandbox --remote --command "SELECT stage, substr(datetime(sent_at,'-8 hours'),1,7) AS month, COUNT(DISTINCT item_id) FROM stewardship_sends WHERE state IN ('sent','written') GROUP BY 1,2"`
+  Sent should equal that count. `sent_at` is UTC and the board's months are SVBC time, so the query
+  shifts by 8 hours (Pacific standard time; use `-7 hours` for sends between March and November's
+  clock changes). Grouping on the raw UTC date moves every send made after 4 pm Pacific on the last
+  day of a month into the next one: the first sandbox run (2026-12-08) looked wrong that way until
+  shifted, and then all nine rows matched.
 - Under `writes off` the run logs `email-results-would-write` and writes nothing; under `hold` it skips.
 
 ## 5. Production (workspace 18201685)

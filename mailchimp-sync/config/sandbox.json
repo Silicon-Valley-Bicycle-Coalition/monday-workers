@@ -193,7 +193,68 @@
     "maxSendsPerRun": 100,
     "timelineActivityId": "daf5d009-326a-4abd-be29-eaeec741430c",
     "copySourceUrl": "https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/blob/main/mailchimp-sync/src/stewardship/copy",
-    "results": null
+    "results": {
+      "boardId": 18443347123,
+      "columns": {
+        "stage": "color_mm9v8hbg",
+        "month": "date_mm9vy41b",
+        "sent": "numeric_mm9vnhrh",
+        "bounced": "numeric_mm9vfnpv",
+        "spam": "numeric_mm9vc60r",
+        "unsubscribed": "numeric_mm9v23kw",
+        "renewed": "numeric_mm9vrysj",
+        "gave": "numeric_mm9wczd8",
+        "giftTotal": "numeric_mm9wah65",
+        "registered": "numeric_mm9whgf7",
+        "analytics": "link_mm9waz1v",
+        "updated": "date_mm9wac3j"
+      },
+      "windowDays": 30,
+      "recomputeMonths": 6,
+      "gaUrlTemplate": null,
+      "donations": {
+        "boardId": 18437342657,
+        "columns": {
+          "donor": "board_relation_mm8hhdk7",
+          "date": "date_mm8hfsvm",
+          "amount": "numeric_mm8hn1b2",
+          "status": "color_mm8hshet",
+          "giftType": "color_mm9arcwx",
+          "recurringGift": "board_relation_mm8h60g2"
+        },
+        "receivedValue": "Received",
+        "excludedGiftTypes": [
+          "Event Ticket",
+          "Sponsorship",
+          "In Kind Donation / Sponsorship",
+          "Matching Donation",
+          "Grants",
+          "Contracts",
+          "Government Grant",
+          "Public Contract",
+          "Contract Income",
+          "Taxable Sales",
+          "Auction",
+          "Auction Taxable",
+          "Program Administration",
+          "Bequests"
+        ]
+      },
+      "registrations": {
+        "boardId": 18437342649,
+        "columns": {
+          "person": "board_relation_mm8hntry",
+          "attendance": "color_mm8hbkcq",
+          "role": "color_mm8h1vf4"
+        },
+        "excludedAttendance": [
+          "Canceled"
+        ],
+        "excludedRoles": [
+          "Volunteer"
+        ]
+      }
+    }
   },
   "employerAnswers": {
     "mergeField": "EMPLOYER",
