@@ -82,7 +82,7 @@ Two more items in the repository aren't on that list:
 | Mailchimp | Newsletter audience, membership journeys | Both ways |
 | Double the Donation | Employer matching-gift lookups | Both ways (API) |
 | Benevity | Workplace-giving disbursement reports | Staff upload a file to Monday |
-| Google Workspace (Shared Drive) | Backup destination | Outbound |
+| Google Workspace (Shared Drive; Sheets and Data Studio) | Backup destination; a Google Sheet pulls `dashboard-feed`'s CSV for the staff Data Studio dashboard | Outbound (the Sheet pulls) |
 | Slack | Private staff alert channel | Outbound |
 | Census Geocoder, OpenStreetMap | Geocoding and map tiles for the staff maps | Outbound, no account |
 | Intuit QuickBooks Online | Accounting sync (postponed) | Not in use |

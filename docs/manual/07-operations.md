@@ -223,6 +223,7 @@ comment describing its usage. Load your Monday token first (`source .env.product
 | Every Monday | Check the watchdog heartbeat arrived in Slack | If it didn't, check `svbc-sync-watchdog` |
 | Monthly | Skim open Workers Issues in the dashboard | Resolve fixed ones so recurrences alert again |
 | Monthly | `node scripts/flags.mjs status --env production` | Every row as expected, no `MISMATCH` or `?` |
+| Monthly, once deployed | Check `https://dashboard-feed.bikesiliconvalley.org/health` shows a `generatedAt` from today, and the Sheet's `feed_info` tab a `pulled_at` from today | [`dashboard-feed`](workers/dashboard-feed.md#failure-modes) |
 | Quarterly | Check a backup run on the Shared Drive is complete and recent | `monday-backup` chapter |
 | At least every two quarters | **Bump the Monday API version** | Change `MONDAY_API_VERSION` in the canonical `monday-backup/src/monday/graphql.ts`, copy it to every Worker (the `monday-graphql-copies` list), and update the literal in `salesforce-import` and `bp-feedback-notify`. Run every Worker's tests, deploy, and confirm with `{ version { value kind } }` that it's still served as itself. |
 | When staff join or leave | Review Cloudflare members, GitHub org, Monday admins and private-board subscribers. Rotate secrets the leaver could read. | [Chapter 3](03-accounts-and-access.md) |

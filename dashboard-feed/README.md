@@ -111,6 +111,20 @@ share a board, or the Wrangler environments share a KV namespace, rate-limit nam
    `http://localhost:8787/__scheduled` (needs a `MONDAY_API_TOKEN` in `.dev.vars` that can read
    the sandbox boards, since `wrangler dev` has no monday-auth binding). Check
    `https://dashboard-feed.bikesiliconvalley.org/health` shows a `generatedAt`.
+5. Exempt the routes from Super Bot Fight Mode. The zone challenges non-browser clients, and
+   Google Apps Script is one, so without this the Sheet's pull gets a `403` challenge page. Add
+   this clause, with `or`, to the zone's WAF custom rule "Skip SBFM for feeds, calendar Worker
+   routes, the portal webhook and one-click unsubscribe" (**Security → Security rules**; the same
+   rule as `svbc-calendars` README, Deploy step 7):
+
+   ```text
+   (http.host in {"dashboard-feed.bikesiliconvalley.org" "dashboard-feed.sandbox.bikesiliconvalley.org"}
+    and http.request.uri.path in {"/v1/monthly.csv" "/health"} and http.request.method eq "GET")
+   ```
+
+   Both routes stay rate-limited, and the CSV still needs the token. Check with
+   `curl -s -o /dev/null -w '%{http_code}\n' https://dashboard-feed.bikesiliconvalley.org/health`
+   (expect `200`, not `403`).
 
 ## Google Sheet
 

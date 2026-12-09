@@ -16,7 +16,7 @@ It totals giving, event and member-email numbers by month, as counts and sums on
 | `GET /v1/monthly.csv` with `Authorization: Bearer <FEED_TOKEN>` | Serves the CSV, `X-Generated-At` header, `Cache-Control: private, no-store`. 401 without the token, 503 before the first run. |
 | `GET /health` | `{ ok, generatedAt }`, no data, no token |
 
-Every request is rate limited first (30 per minute per client). A run reads every board before it writes, so a failed run leaves yesterday's CSV in place. The Sheet's Apps Script ([`apps-script/Code.gs`](../../../dashboard-feed/apps-script/Code.gs)) pulls at 08:00 Pacific into its `feed` tab and keeps its last good data if a pull fails.
+Every request is rate limited first (30 per minute per client). The zone's Super Bot Fight Mode challenges non-browser clients such as Apps Script, so `GET /v1/monthly.csv` and `GET /health` on both hostnames must be in the WAF skip rule ([chapter 3](../03-accounts-and-access.md#cloudflare); clause in the [README](../../../dashboard-feed/README.md#provisioning)). A run reads every board before it writes, so a failed run leaves yesterday's CSV in place. The Sheet's Apps Script ([`apps-script/Code.gs`](../../../dashboard-feed/apps-script/Code.gs)) pulls at 08:00 Pacific into its `feed` tab and keeps its last good data if a pull fails.
 
 ## Monday boards and columns
 
@@ -47,6 +47,7 @@ No write switch. The Worker never writes to Monday. Its only write is its own KV
 
 | Symptom | Cause | What to do |
 |---|---|---|
+| Sheet's Apps Script emails "dashboard-feed answered HTTP 403" | Super Bot Fight Mode challenged Apps Script: the route isn't in the WAF skip rule | Add the clause ([README](../../../dashboard-feed/README.md#provisioning), step 5) |
 | Sheet's Apps Script emails "dashboard-feed answered HTTP 401" | `FEED_TOKEN` rotated or unset, or the Script Property is wrong | Set the same value in both places |
 | "HTTP 503" | No run has completed in this environment yet | Wait for the 13:30 UTC cron, or run it locally (README "Provisioning") |
 | `generatedAt` on `/health` is more than a day old, `dashboard-feed: refresh failed: <error name>` in logs | Monday read failed (auth, outage, board missing) or the run hit its CPU limit | Read the error name. For Monday auth errors, see the `monday-auth` chapter. The next cron retries. |
