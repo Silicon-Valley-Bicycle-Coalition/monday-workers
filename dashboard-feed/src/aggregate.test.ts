@@ -90,8 +90,8 @@ describe('blankedDollars', () => {
     expect(blanked({ Big: g(10, 100), Small: g(4, 50), Grant: g(1, 500) })).toEqual(['Big', 'Grant']);
   });
 
-  it('blanks every stream when no shown stream is large enough to cover', () => {
-    expect(blanked({ Big: g(10, 10), Grant: g(2, 300) })).toEqual(['Big', 'Grant']);
+  it('blanks every dollar cell, All included, when no shown stream is large enough to cover', () => {
+    expect(blanked({ Big: g(10, 10), Grant: g(2, 300) })).toEqual([ALL, 'Big', 'Grant'].sort());
   });
 
   it('blanks a cell one gift dominates, even with enough gifts', () => {
@@ -104,12 +104,17 @@ describe('blankedDollars', () => {
     expect(blanked({ Big: g(10, 100), Mid: g(5, 20) })).toEqual([]);
   });
 
+  it('keeps covering while the hidden streams hold fewer than min gifts between them', () => {
+    // A and B pass the share rule ($500 + $400) but are two gifts: one donor could subtract theirs.
+    expect(blanked({ Big: g(10, 100), A: g(1, 500), B: g(1, 400) })).toEqual(['A', 'B', 'Big']);
+  });
+
   it('blanks everything when All itself is under the threshold', () => {
     expect(blanked({ A: g(1, 5), B: g(1, 9) })).toEqual(['A', ALL, 'B'].sort());
   });
 
-  it('never leaves a hidden total that one hidden stream dominates beside a shown All', () => {
-    for (let seed = 1; seed <= 500; seed++) {
+  it('never leaves a hidden total that one stream dominates or few gifts make, beside a shown All', () => {
+    for (let seed = 1; seed <= 2000; seed++) {
       let x = seed;
       const rand = (n: number) => ((x = (x * 1103515245 + 12345) % 2147483648), x % n);
       const streams: Record<string, Gifts> = {};
@@ -126,6 +131,7 @@ describe('blankedDollars', () => {
       if (hidden.length === 0) continue;
       expect(hidden.length, `seed ${seed}`).toBeGreaterThanOrEqual(2);
       expect(Math.max(...hidden), `seed ${seed}`).toBeLessThanOrEqual(0.8 * hidden.reduce((a, b) => a + b, 0));
+      expect([...blank].reduce((n, k) => n + map.get(k)!.length, 0), `seed ${seed}`).toBeGreaterThanOrEqual(3);
     }
   });
 });

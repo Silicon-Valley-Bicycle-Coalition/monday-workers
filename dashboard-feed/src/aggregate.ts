@@ -93,9 +93,10 @@ export function givingRows(items: Item[], config: FeedConfig, months: string[]):
 // the total (the total would show roughly what that gift was), is blank. That applies to All too.
 //
 // Complementary: while All shows, All minus the shown streams gives the blank streams' combined
-// total. That combined total must not itself give away one hidden stream, so while one blank
-// stream is more than `dominantShare` of the blank streams' sum, the smallest shown stream at
-// least as large as it is blanked too; with none that large, every stream's dollars are blanked.
+// total. That combined total must not itself give away a hidden stream or a few gifts, so while
+// one blank stream is more than `dominantShare` of the blank streams' sum, or they hold fewer than
+// `min` gifts between them, the smallest shown stream at
+// least as large as it is blanked too; with none that large, every dollar cell, All included, is blank.
 export function blankedDollars(groups: Map<string, Gift[]>, min: number, dominantShare: number): Set<string> {
   const total = (k: string) => groups.get(k)!.reduce((sum, g) => sum + g.amount, 0);
   const blank = new Set<string>();
@@ -111,12 +112,16 @@ export function blankedDollars(groups: Map<string, Gift[]>, min: number, dominan
     if (hidden.length === 0) break;
     const hiddenSum = hidden.reduce((sum, s) => sum + total(s), 0);
     const hiddenMax = Math.max(...hidden.map(total));
-    if (hidden.length >= 2 && hiddenMax <= dominantShare * hiddenSum) break;
+    const hiddenGifts = hidden.reduce((n, s) => n + groups.get(s)!.length, 0);
+    if (hidden.length >= 2 && hiddenMax <= dominantShare * hiddenSum && hiddenGifts >= min) break;
     const cover = streams
       .filter((s) => !blank.has(s) && total(s) >= hiddenMax)
       .sort((a, b) => total(a) - total(b) || (a < b ? -1 : 1))[0];
     if (cover === undefined) {
+      // Nothing large enough to hide behind: blank every stream and All too, since with every
+      // stream blank All alone is their combined total.
       for (const s of streams) blank.add(s);
+      blank.add(ALL);
       break;
     }
     blank.add(cover);
