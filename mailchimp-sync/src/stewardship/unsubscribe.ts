@@ -19,6 +19,7 @@ import type { WriteMode } from '../flags';
 import type { UnsubscribeSource } from '../db/stewardshipUnsubscribes';
 import { STEWARDSHIP_STAGES, type StageKey } from './emails';
 import { turnOff } from './memberEmails';
+import { withoutTrailingSlashes } from './trimSlashes';
 
 export const UNSUBSCRIBE_PATH = '/stewardship/unsubscribe';
 
@@ -60,7 +61,7 @@ export async function verifyUnsubscribeToken(secret: string, token: string): Pro
 // `stage` names the email the link is in (its slug goes in `e`), for the record only.
 export function unsubscribeUrl(baseUrl: string, token: string, stage?: StageKey): string {
   const slug = stage === undefined ? undefined : STEWARDSHIP_STAGES.find((s) => s.key === stage)?.slug;
-  return `${baseUrl.replace(/\/+$/, '')}${UNSUBSCRIBE_PATH}?t=${encodeURIComponent(token)}${slug === undefined ? '' : `&e=${slug}`}`;
+  return `${withoutTrailingSlashes(baseUrl)}${UNSUBSCRIBE_PATH}?t=${encodeURIComponent(token)}${slug === undefined ? '' : `&e=${slug}`}`;
 }
 
 // The footer link when the portal's email settings are on (config stewardship.email.preferencesBaseUrl):
@@ -68,7 +69,7 @@ export function unsubscribeUrl(baseUrl: string, token: string, stage?: StageKey)
 // email settings only. The emails are English, hence lang=en.
 export function emailSettingsUrl(baseUrl: string, token: string, stage?: StageKey): string {
   const slug = stage === undefined ? undefined : STEWARDSHIP_STAGES.find((s) => s.key === stage)?.slug;
-  return `${baseUrl.replace(/\/+$/, '')}/email-settings?lang=en&t=${encodeURIComponent(token)}${slug === undefined ? '' : `&e=${slug}`}`;
+  return `${withoutTrailingSlashes(baseUrl)}/email-settings?lang=en&t=${encodeURIComponent(token)}${slug === undefined ? '' : `&e=${slug}`}`;
 }
 
 // The stage a link's `e` names; null for none or anything unknown.

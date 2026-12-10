@@ -91,7 +91,7 @@ export function createOsmClient(cfg: Config['osm'], cache?: Cache): OsmClient {
 
   return {
     async nominatim(query) {
-      const url = `${cfg.nominatimUrl.replace(/\/+$/, '')}/search?${query}`;
+      const url = `${withoutTrailingSlashes(cfg.nominatimUrl)}/search?${query}`;
       const hit = await cached<NominatimHit[]>(url);
       if (hit) return hit;
       // An error object (`{"error": …}`) in place of the hit list is a failure, never cached.
@@ -140,4 +140,11 @@ export function createOsmClient(cfg: Config['osm'], cache?: Cache): OsmClient {
       throw failure!;
     },
   };
+}
+
+// A loop, not /\/+$/: that regex backtracks polynomially on a long run of slashes (CodeQL).
+function withoutTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') end -= 1;
+  return value.slice(0, end);
 }

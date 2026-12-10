@@ -64,7 +64,7 @@ export function parseRestoreArgs(argv: string[], today: Date): RestoreArgs {
     i++;
   }
   if (positional.length !== 1) throw new Error(`expected exactly one snapshot directory\n\n${USAGE}`);
-  const snapshotDir = positional[0]!.replace(/\/+$/, '');
+  const snapshotDir = withoutTrailingSlashes(positional[0]!);
   const workspace = flags.get('workspace');
   if (typeof workspace !== 'string' || !/^\d+$/.test(workspace)) throw new Error(`--workspace <numeric id> is required\n\n${USAGE}`);
 
@@ -108,4 +108,11 @@ export function checkTarget(snapshot: Snapshot, args: RestoreArgs): void {
   const knownDocs = new Set(snapshot.docs.map((d) => d.doc.id));
   const unknownDocs = (args.docIds ?? []).filter((id) => !knownDocs.has(id));
   if (unknownDocs.length > 0) throw new Error(`--docs: not in this snapshot: ${unknownDocs.join(', ')}`);
+}
+
+// A loop, not /\/+$/: that regex backtracks polynomially on a long run of slashes (CodeQL).
+function withoutTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') end -= 1;
+  return value.slice(0, end);
 }
