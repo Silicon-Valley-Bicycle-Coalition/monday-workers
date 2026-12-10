@@ -17,7 +17,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MondayGraphQL } from '../src/monday/graphql.ts';
 import { readArg } from './backfill-orders-lib.mjs';
-import { planRenames } from './date-event-names-lib.mjs';
+import { failureLine, planRenames } from './date-event-names-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const token = process.env.MONDAY_API_TOKEN;
@@ -79,7 +79,7 @@ for (const { itemId, name } of plan.slice(0, limit)) {
     done++;
   } catch (err) {
     failed.push(itemId);
-    log(`item ${itemId} failed: ${err instanceof Error ? err.message : String(err)}`);
+    log(failureLine(itemId, err));
   }
   if ((done + failed.length) % 100 === 0) log(`renamed ${done}, failed ${failed.length}`);
   await sleep(pauseMs);

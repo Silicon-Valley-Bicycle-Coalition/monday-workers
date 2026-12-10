@@ -1,3 +1,12 @@
+// The log line for a failed rename: the item id and the error's kind only. Never `err.message`:
+// Monday's rejection of a mutation can echo the values sent, and here that is the item name.
+export function failureLine(itemId, err) {
+  const parts = [err?.name ?? 'Error'];
+  if (err?.code !== undefined) parts.push(`code ${err.code}`);
+  if (err?.httpStatus !== undefined) parts.push(`http ${err.httpStatus}`);
+  return `item ${itemId} failed: ${parts.join(', ')}`;
+}
+
 // Pure planning for date-event-names.mjs: which Events items need the day put in front of their name.
 import { datedName } from '../src/mapping/event.ts';
 
