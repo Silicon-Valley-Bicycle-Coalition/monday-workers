@@ -29,7 +29,8 @@ touch the production folder. The two configs must not share a folder id (`config
    or `SVBC Benevity import (sandbox)`.
 2. **Configuration** › App Access Level **App Access Only**. Application Scopes: **Read all files and
    folders stored in Box** and **Write all files and folders stored in Box**, plus **Manage webhooks**.
-   Save.
+   Untick **Manage signature requests**, which a new app has on by default. Save. (Sandbox app
+   `SVBC Benevity import (sandbox)`, app 2962821, was created this way on 2026-12-10.)
 3. **Authorization** › **Review and Submit**; an Admin Console admin approves it (Admin Console ›
    Integrations › Platform Apps Manager, or Apps › Custom Apps). Re-submit and re-approve after any
    scope change.
