@@ -127,8 +127,16 @@ PII):
   can bundle several disbursements into one download. The parser splits on repeated `Donations
   Report` lines and treats each block independently (its own header validation, its own
   total-sum check against its own trailer).
-* The header row's 23 columns are read **by name**, so column order doesn't matter; this Worker
-  uses:
+* **A report resaved from a spreadsheet is accepted too** (seen 2026-12-10, a report opened in
+  Numbers and exported back to CSV). The parser ignores a byte-order mark and lines that are only
+  commas, takes the `#---` separator quoted or not, drops the trailing empty fields a spreadsheet
+  adds to preamble lines, reads a `Donation Date` written as `M/D/YYYY` (a two-digit year is
+  refused, not guessed), and reads amounts with thousands separators (`1,498.40`) or the
+  accounting zero (` -   `). The original download is still the safer file to upload: a
+  spreadsheet can also rewrite a Transaction ID that looks like a number, which no parser can undo.
+* The header row's columns are read **by name**, so column order doesn't matter. The 2026-09-15
+  export had 23; the 2026-11 one had 20 (no Activity, Project Remote ID or Fee Comment, which are
+  optional here). This Worker uses:
 
 | Benevity column | Used for |
 |---|---|
