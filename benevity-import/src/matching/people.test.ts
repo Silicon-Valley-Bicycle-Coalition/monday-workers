@@ -36,6 +36,7 @@ function fakeMondayClient(overrides: Partial<MondayClient> = {}): MondayClient {
     fetchAsset: vi.fn(),
     fetchItemAssets: vi.fn(),
     fetchItemStatus: vi.fn(),
+    addFileToColumn: vi.fn(),
     ...overrides,
   };
 }

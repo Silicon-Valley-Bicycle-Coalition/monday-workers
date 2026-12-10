@@ -104,6 +104,7 @@ function fakeDeps(overrides: Partial<IngestDeps> = {}): IngestDeps {
     fetchAsset: vi.fn().mockResolvedValue({ id: 'a1', name: 'report.csv', publicUrl: 'https://files.monday.com/a1' }),
     fetchItemAssets: vi.fn(),
     fetchItemStatus: vi.fn(),
+    addFileToColumn: vi.fn(),
   };
   return {
     mondayClient,

@@ -92,6 +92,7 @@ function fakeDeps(overrides: Partial<AppDeps> = {}): AppDeps {
     fetchAsset: vi.fn().mockResolvedValue({ id: 'a1', name: 'report.csv', publicUrl: 'https://files.monday.com/a1' }),
     fetchItemAssets: vi.fn().mockResolvedValue({ boardId: '777', assetIds: ['a1', 'a2'] }),
     fetchItemStatus: vi.fn(),
+    addFileToColumn: vi.fn(),
   };
   return {
     mondayClient,

@@ -86,6 +86,7 @@ describe('benevity-import integration', () => {
       fetchItemAssets: vi.fn().mockResolvedValue({ boardId: '777', assetIds: ['a1', 'a2'] }),
       // Staff have set the worklist item to Retry (the label each retry() delivery below claims).
       fetchItemStatus: vi.fn().mockResolvedValue({ boardId: '777', label: 'Retry' }),
+      addFileToColumn: vi.fn(),
     };
   });
 

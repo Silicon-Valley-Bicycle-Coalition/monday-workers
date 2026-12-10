@@ -27,6 +27,7 @@ export function dryRunMondayClient(client: MondayClient, ctx: SkipContext): Mond
     },
     changeColumnValues: undefined,
     archiveItem: undefined,
+    addFileToColumn: () => ({ assetId: 'dry-run' }),
   }, ctx);
 }
 

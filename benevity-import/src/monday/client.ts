@@ -1,4 +1,11 @@
-import { MondayGraphQL, type MondayGraphQLOptions, type TokenProvider } from './graphql';
+import {
+  AmbiguousWriteError,
+  MONDAY_API_VERSION,
+  MondayApiError,
+  MondayGraphQL,
+  type MondayGraphQLOptions,
+  type TokenProvider,
+} from './graphql';
 
 export interface MondayItem {
   id: string;
@@ -38,7 +45,14 @@ export interface MondayClient {
   // the item doesn't exist. Lets the retry webhook confirm the item really is a worklist item at
   // Retry before replaying it, rather than trusting the payload's label and item id.
   fetchItemStatus(itemId: string, columnId: string): Promise<{ boardId: string; label: string | null } | null>;
+  // Uploads bytes into one of an item's file columns and returns the new asset's id. Not
+  // idempotent: on a 5xx or timeout it throws AmbiguousWriteError, so the caller re-checks
+  // fetchItemAssets before trying again.
+  addFileToColumn(itemId: string, columnId: string, fileName: string, bytes: Uint8Array): Promise<{ assetId: string }>;
 }
+
+// Monday's file upload is a separate multipart endpoint, not part of the GraphQL transport.
+const FILE_UPLOAD_TIMEOUT_MS = 30_000;
 
 // API-Version comes from the transport's single pin (MONDAY_API_VERSION in graphql.ts, GL#39).
 // Queue-consumer tuning (GL#35): a few quick in-process retries ride out a Monday blip or the
@@ -51,11 +65,81 @@ const DEFAULT_OPTIONS: MondayGraphQLOptions = { maxAttempts: 3, requestTimeoutMs
 
 export class HttpMondayClient implements MondayClient {
   private readonly transport: MondayGraphQL;
+  private readonly apiUrl: string;
+  private readonly tokenFor: TokenProvider;
+  private readonly apiVersion: string;
+  private readonly fetchFn: typeof fetch;
 
   // A fixed token, or the MONDAY_AUTH broker's provider (tokenProviderFor) — passed through to
   // MondayGraphQL, which re-asks a provider once on a 401.
   constructor(apiUrl: string, apiToken: string | TokenProvider, options: MondayGraphQLOptions = {}) {
     this.transport = new MondayGraphQL(apiUrl, apiToken, { ...DEFAULT_OPTIONS, ...options });
+    this.apiUrl = apiUrl;
+    this.tokenFor = typeof apiToken === 'function' ? apiToken : async () => apiToken;
+    this.apiVersion = options.apiVersion ?? MONDAY_API_VERSION;
+    // Looked up per call: a stored native fetch invoked as a method throws "Illegal invocation".
+    this.fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
+  }
+
+  async addFileToColumn(
+    itemId: string,
+    columnId: string,
+    fileName: string,
+    bytes: Uint8Array
+  ): Promise<{ assetId: string }> {
+    const form = new FormData();
+    form.set(
+      'query',
+      'mutation ($itemId: ID!, $columnId: String!, $file: File!) { add_file_to_column (item_id: $itemId, column_id: $columnId, file: $file) { id } }'
+    );
+    form.set('variables', JSON.stringify({ itemId, columnId }));
+    form.set('variables[file]', new Blob([new Uint8Array(bytes)], { type: 'text/csv' }), fileName);
+
+    let response: Response;
+    try {
+      // No Content-Type: fetch sets the multipart boundary itself.
+      response = await this.fetchFn(`${this.apiUrl}/file`, {
+        method: 'POST',
+        headers: { Authorization: await this.tokenFor(), 'API-Version': this.apiVersion },
+        body: form,
+        signal: AbortSignal.timeout(FILE_UPLOAD_TIMEOUT_MS),
+      });
+    } catch (err) {
+      const timedOut = err instanceof Error && err.name === 'TimeoutError';
+      throw new AmbiguousWriteError(
+        `monday file upload: ${timedOut ? `timed out after ${FILE_UPLOAD_TIMEOUT_MS}ms` : `network error: ${String(err)}`}`
+      );
+    }
+
+    if (!response.ok) {
+      const details = { httpStatus: response.status };
+      if (response.status >= 500) throw new AmbiguousWriteError(`monday file upload: HTTP ${response.status}`, details);
+      const retryAfter = Number(response.headers?.get('Retry-After'));
+      throw new MondayApiError(`monday file upload: HTTP ${response.status}`, {
+        ...details,
+        ...(response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: retryAfter } : {}),
+      });
+    }
+
+    let json: { data?: { add_file_to_column?: { id?: string | number } }; errors?: { message: string }[] };
+    try {
+      json = (await response.json()) as typeof json;
+    } catch (err) {
+      // Monday answered 2xx, so the upload probably landed.
+      throw new AmbiguousWriteError(`monday file upload: unreadable response body: ${String(err)}`, {
+        httpStatus: response.status,
+      });
+    }
+    if (json.errors && json.errors.length > 0) {
+      throw new MondayApiError(`monday file upload: ${json.errors.map((e) => e.message).join('; ')}`, {
+        httpStatus: response.status,
+      });
+    }
+    const id = json.data?.add_file_to_column?.id;
+    if (id === undefined) {
+      throw new AmbiguousWriteError('monday file upload: response contained no asset id', { httpStatus: response.status });
+    }
+    return { assetId: String(id) };
   }
 
   async findItemsByColumnValue(boardId: number, columnId: string, value: string): Promise<MondayItem[]> {
