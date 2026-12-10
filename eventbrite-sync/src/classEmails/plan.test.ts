@@ -15,7 +15,7 @@ function entry(id: string, attendance: string, over: Partial<RosterEntry> = {}):
 }
 
 function row(id: string, status: ClassEmailRow['status'], kind: ClassEmailRow['kind'] = 'reminder'): ClassEmailRow {
-  return { eventId: 'e1', kind, registrationId: id, status, claimedAt: '2026-11-09T00:00:00.000Z', resolvedAt: status === 'claimed' ? null : '2026-11-09T00:01:00.000Z' };
+  return { eventId: 'e1', kind, registrationId: id, status, claimedAt: '2026-11-09T00:00:00.000Z', resolvedAt: status === 'claimed' ? null : '2026-11-09T00:01:00.000Z', round: 0 };
 }
 
 const ids = (p: { recipients: { registrationId: string }[] }) => p.recipients.map((r) => r.registrationId);

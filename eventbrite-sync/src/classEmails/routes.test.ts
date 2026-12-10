@@ -47,7 +47,7 @@ function vol(id: string, over: Record<string, string> = {}): MondayItemColumns {
 const volunteerEvent = () => mondayItem('900', 'Summit volunteers', { [evc.programColumn]: 'Volunteering' });
 
 function row(kind: ClassEmailRow['kind'], registrationId: string, status: ClassEmailRow['status'] = 'claimed', eventId = 'e1'): ClassEmailRow {
-  return { eventId, kind, registrationId, status, claimedAt: '2026-11-10T11:00:00.000Z', resolvedAt: null };
+  return { eventId, kind, registrationId, status, claimedAt: '2026-11-10T11:00:00.000Z', resolvedAt: null, round: 0 };
 }
 
 interface Options {

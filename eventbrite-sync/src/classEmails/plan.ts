@@ -48,6 +48,7 @@ const ELIGIBLE_ATTENDANCE: Record<ClassEmailKind, string[]> = {
   reminder: ['Registered'],
   'thank-you': ['Attended'],
   'missed-you': ['Registered', 'No Show'],
+  update: ['Registered'],
 };
 
 const normalize = (email: string): string => email.trim().toLowerCase();

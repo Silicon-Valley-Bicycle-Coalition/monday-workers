@@ -2,7 +2,7 @@
 // queue consumer (which writes the timeline entries). Free text only: nothing here logs.
 import type { ClassEmailKind } from '../db/classEmails';
 
-export const KIND_LABEL: Record<ClassEmailKind, string> = { reminder: 'Reminder', 'thank-you': 'Thank-you', 'missed-you': 'Missed-you' };
+export const KIND_LABEL: Record<ClassEmailKind, string> = { reminder: 'Reminder', 'thank-you': 'Thank-you', 'missed-you': 'Missed-you', update: 'Event update' };
 
 export const MAX_TEXT = 200;
 
