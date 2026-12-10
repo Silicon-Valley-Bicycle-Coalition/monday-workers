@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planKind, type ClassFacts, type RosterEntry } from './plan';
+import { latestUpdate, planKind, type ClassFacts, type RosterEntry } from './plan';
 import type { ClassEmailRow } from '../db/classEmails';
 
 const STARTS = '2026-11-10T18:00:00.000Z';
@@ -14,8 +14,8 @@ function entry(id: string, attendance: string, over: Partial<RosterEntry> = {}):
   return { registrationId: id, attendance, role: 'Participant', email: `${id}@x.org`, firstName: `F${id}`, name: `F${id} L`, ...over };
 }
 
-function row(id: string, status: ClassEmailRow['status'], kind: ClassEmailRow['kind'] = 'reminder'): ClassEmailRow {
-  return { eventId: 'e1', kind, registrationId: id, status, claimedAt: '2026-11-09T00:00:00.000Z', resolvedAt: status === 'claimed' ? null : '2026-11-09T00:01:00.000Z', round: 0 };
+function row(id: string, status: ClassEmailRow['status'], kind: ClassEmailRow['kind'] = 'reminder', round = 0): ClassEmailRow {
+  return { eventId: 'e1', kind, registrationId: id, status, claimedAt: '2026-11-09T00:00:00.000Z', resolvedAt: status === 'claimed' ? null : '2026-11-09T00:01:00.000Z', round };
 }
 
 const ids = (p: { recipients: { registrationId: string }[] }) => p.recipients.map((r) => r.registrationId);
@@ -275,5 +275,66 @@ describe('planKind', () => {
     const roster = [entry('a', 'Registered', { firstName: '' })];
     const plan = planKind('reminder', facts, roster, [], BEFORE);
     expect(plan.recipients).toEqual([{ registrationId: 'a', email: 'a@x.org', firstName: '', name: 'Fa L' }]);
+  });
+});
+
+describe('planKind update', () => {
+  it('update goes to Registered people whose reminder was sent', () => {
+    const roster = [entry('a', 'Registered'), entry('b', 'Registered')];
+    const plan = planKind('update', facts, roster, [row('a', 'sent')], BEFORE, 1);
+    expect(plan.refusal).toBeNull();
+    expect(ids(plan)).toEqual(['a']);
+  });
+
+  it('update skips a reminded registration no longer Registered', () => {
+    const roster = [entry('a', 'Canceled'), entry('b', 'Attended')];
+    expect(ids(planKind('update', facts, roster, [row('a', 'sent'), row('b', 'sent')], BEFORE, 1))).toEqual([]);
+  });
+
+  it('update reaches a shared address once', () => {
+    const roster = [entry('a', 'Registered', { email: 'Same@x.org' }), entry('b', 'Registered', { email: ' same@x.org ' })];
+    expect(ids(planKind('update', facts, roster, [row('a', 'sent')], BEFORE, 1))).toEqual(['a']);
+  });
+
+  it('a shared address reminded on its second registration still gets the update once', () => {
+    const roster = [entry('a', 'Registered', { email: 'same@x.org' }), entry('b', 'Registered', { email: 'same@x.org' })];
+    expect(ids(planKind('update', facts, roster, [row('b', 'sent')], BEFORE, 1))).toEqual(['a']);
+  });
+
+  it('update skips reminders that are only claimed or failed', () => {
+    const roster = [entry('a', 'Registered'), entry('b', 'Registered')];
+    expect(ids(planKind('update', facts, roster, [row('a', 'claimed'), row('b', 'failed')], BEFORE, 1))).toEqual([]);
+  });
+
+  it('update skips people outside the audience', () => {
+    const roster = [entry('v', 'Registered', { role: 'Volunteer' })];
+    expect(ids(planKind('update', facts, roster, [row('v', 'sent')], BEFORE, 1))).toEqual([]);
+  });
+
+  it('update rounds are independent', () => {
+    const roster = [entry('a', 'Registered')];
+    const ledger = [row('a', 'sent'), row('a', 'sent', 'update', 1)];
+    expect(ids(planKind('update', facts, roster, ledger, BEFORE, 2))).toEqual(['a']);
+    expect(planKind('update', facts, roster, ledger, BEFORE, 1)).toMatchObject({ recipients: [], sent: 1 });
+    expect(planKind('update', facts, roster, ledger, BEFORE, 2).sent).toBe(0);
+  });
+
+  it('update rows do not count as reminders', () => {
+    const roster = [entry('a', 'Registered')];
+    expect(ids(planKind('reminder', facts, roster, [row('a', 'sent', 'update', 1)], BEFORE))).toEqual(['a']);
+  });
+
+  it('update allowed after start, refused at end', () => {
+    const roster = [entry('a', 'Registered')];
+    const ledger = [row('a', 'sent')];
+    expect(planKind('update', facts, roster, ledger, DURING, 1).refusal).toBeNull();
+    expect(planKind('update', facts, roster, ledger, new Date(ENDS), 1)).toMatchObject({ refusal: 'This event has ended, so an update can no longer be sent.', recipients: [] });
+    expect(planKind('update', { ...facts, endsAt: null }, roster, ledger, BEFORE, 1).refusal).toBe('This event has no end time, so an update cannot be sent.');
+    expect(planKind('update', { ...facts, eventbriteStatus: 'canceled' }, roster, ledger, BEFORE, 1).refusal).toBe('This event is canceled on Eventbrite, so no emails can be sent.');
+  });
+
+  it('latestUpdate is the highest update round, 0 for none', () => {
+    expect(latestUpdate([row('a', 'sent')])).toBe(0);
+    expect(latestUpdate([row('a', 'sent', 'update', 1), row('b', 'failed', 'update', 3)])).toBe(3);
   });
 });

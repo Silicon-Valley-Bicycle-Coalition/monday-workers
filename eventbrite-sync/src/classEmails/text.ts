@@ -4,6 +4,9 @@ import type { ClassEmailKind } from '../db/classEmails';
 
 export const KIND_LABEL: Record<ClassEmailKind, string> = { reminder: 'Reminder', 'thank-you': 'Thank-you', 'missed-you': 'Missed-you', update: 'Event update' };
 
+// The kind as staff read it, numbered for an event update ("Event update 2").
+export const kindLabel = (kind: ClassEmailKind, round: number): string => (kind === 'update' ? `${KIND_LABEL.update} ${round}` : KIND_LABEL[kind]);
+
 export const MAX_TEXT = 200;
 
 // create_timeline_item's limit on title and summary.
