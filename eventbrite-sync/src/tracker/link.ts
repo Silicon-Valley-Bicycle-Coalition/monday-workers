@@ -4,18 +4,20 @@ import type { TrackerEvent, TrackerRow } from './types';
 
 // Fills a tracker row's blank CRM Event with its Eventbrite event, so staff don't have to link
 // rows by hand for the totals to arrive. A wrong link would put another class's numbers on a
-// funder's row, so a row is linked only when exactly one event is a clear match; anything less is
-// left blank and warned about.
+// funder's row, so a row is linked only when exactly one event that day holds every word of its
+// name (and its part number, if both have one); anything else is left blank, with a warning when
+// more than one event or row is in play.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Events are made in Eventbrite a few weeks ahead; rows further out are looked at once they're near.
 export const LINK_AHEAD_DAYS = 60;
 
 // Words too common in class and event names to tell one from another, and the funders that sit in
-// row names but rarely in Eventbrite titles.
+// row names but rarely in Eventbrite titles. Not 'biking': it is what tells Biking Basics from
+// E-Bike Basics.
 const COMMON = new Set([
   'a', 'an', 'and', 'at', 'for', 'in', 'of', 'on', 'the', 'to', 'with',
-  'bike', 'bikes', 'biking', 'bicycle', 'class', 'classes', 'online', 'virtual', 'person', 'part',
+  'bike', 'bikes', 'bicycle', 'class', 'classes', 'online', 'virtual', 'person', 'part',
   'vta', 'smc', 'srp', 'smcta', 'tbd', 'new', 'date',
 ]);
 
@@ -63,6 +65,12 @@ export function numbers(name: string): Set<string> {
 
 // "Part 1" and "Part 2" share every word, so a row and an event that both carry numbers must share
 // one. A number on only one side, like an event's year, says nothing either way.
+// An event matches only when its name holds every word of the row's: one shared word like "ride"
+// or "basics" is too weak to put a funder's numbers on it.
+function hasEvery(rowWords: Set<string>, eventWords: Set<string>): boolean {
+  return [...rowWords].every((w) => eventWords.has(w));
+}
+
 function numbersAgree(rowNumbers: Set<string>, eventName: string): boolean {
   const eventNumbers = numbers(eventName);
   if (rowNumbers.size === 0 || eventNumbers.size === 0) return true;
@@ -89,20 +97,17 @@ export function planLinks(input: LinkInput): LinkPlan {
     if (!wantsLink(row, input)) continue;
     const rowWords = words(row.name);
     const rowNumbers = numbers(row.name);
-    const scored = (input.candidatesByDate.get(row.date) ?? [])
+    if (rowWords.size === 0) continue;
+    const matches = (input.candidatesByDate.get(row.date) ?? [])
       .filter((e) => e.active && e.eventbriteId !== '' && e.date === row.date && !CANCELED.has(e.status))
       .filter((e) => !input.volunteerPrograms.includes(e.program) && !taken.has(e.itemId))
-      .filter((e) => numbersAgree(rowNumbers, e.name))
-      .map((e) => ({ event: e, score: [...words(e.name)].filter((w) => rowWords.has(w)).length }))
-      .filter(({ score }) => score > 0);
-    if (scored.length === 0) continue;
-    const best = Math.max(...scored.map(({ score }) => score));
-    const top = scored.filter(({ score }) => score === best);
-    if (top.length > 1) {
-      plan.warnings.push(`row ${row.itemId}: ${top.length} events on ${row.date} match its name equally (${top.map(({ event }) => event.itemId).join(', ')}); link it by hand`);
+      .filter((e) => hasEvery(rowWords, words(e.name)) && numbersAgree(rowNumbers, e.name));
+    if (matches.length === 0) continue;
+    if (matches.length > 1) {
+      plan.warnings.push(`row ${row.itemId}: ${matches.length} events on ${row.date} match its name equally (${matches.map((e) => e.itemId).join(', ')}); link it by hand`);
       continue;
     }
-    const eventItemId = top[0]!.event.itemId;
+    const eventItemId = matches[0]!.itemId;
     claims.set(eventItemId, [...(claims.get(eventItemId) ?? []), row.itemId]);
   }
 
