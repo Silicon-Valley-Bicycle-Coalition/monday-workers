@@ -613,10 +613,10 @@ Monday client included. Responses carry names and addresses and are `Cache-Contr
 
 | Route | Does |
 |---|---|
-| `GET /class-emails/:eventId` | `{ event, fields, writesOn, kinds, latestUpdate, updates }`: `fields` holds the values the page can fill into a draft (`Class Day`, `Class Date`, `Start Time`, `End Time`, `Arrival Time` (5 minutes before the start), `Spanish Day`, `Spanish Date`, `Spanish Time`, `Spanish Arrival Time`, `Class Location`, and `Event Day`, `Event Date`, `Event Location` with the same values as their Class names), each null if unknown; for `reminder`, `thank-you`, `missed-you` and `update` (planned as the next update, number `latestUpdate + 1`), the refusal (if any), the recipients, how many were sent, how many are checked in (`checkedIn`), and the earlier recipients not yet resolved (`unresolved`, each with `status` `claimed` or `failed`). `latestUpdate` is the number of the event's latest update (0 for none) and `updates` lists each one so far as `{ number, sent, unresolved }`, and the latest one also has `recipients`: who finishing it would still reach. 404 when the event has no ledger row or Monday item, or the Events item is archived or deleted. Works under any write mode. |
-| `POST .../claim` `{ kind, update?, registrationIds?, extras? }` | Re-plans from live Monday data, records the recipients in the ledger, and returns `{ refusal, recipients, extras }` with only those this call newly claimed. A second call returns none. `registrationIds`, when present, limits the claim to the people the sender left checked: anyone else stays unclaimed and can get the email later, and someone who registered after the page loaded is left out. `extras` (at most 20 `{ email, firstName? }`) are people added by hand, such as the host: returned unless the email is refused, minus repeats and any address a registration in this claim has, swapped for the sandbox address in the sandbox, and never written to D1, so the at-most-once ledger doesn't cover them. `update` (a whole number from 1) is required for kind `update` and refused for the others; it must be the latest update (to finish it) or the next one (to start it), else 400. 404 as for GET, including an archived or deleted Events item. 503 unless the write switch is `on`. |
-| `POST .../result` `{ kind, update?, sender, subject, results: [{ registrationId, status, error? }], extras?: [{ email, status, error? }] }` | Marks claimed rows `sent` or `failed`; ids not claimed for this event and kind are ignored. `extras` reports the people added by hand: the update names them (`Also sent to, added by hand:`, and a `Failed, added by hand:` line each), and they get no timeline entry or follow-up. This works under any write mode, because the emails have already gone. Only under `on`, one update on the Events item follows: kind, subject, sender, count, a `Failed:` line per failure and an `Unconfirmed:` line per recipient still claimed (an update is posted for those even when this call recorded nothing new). Then one `class-email` message per sent person goes to the write queue ([GL#96](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/96)), so the work is retried and is not cut off after the response: a timeline entry (when `timelineActivityId` is set), then for a missed-you Attendance to No Show if the row is still Registered (read fresh), and for a thank-you the People link when the Attendee link is blank (a reminder or an event update has only the timeline entry). A step that exhausts its retries is only logged by the dead-letter consumer (it has no ledger row); if the messages cannot be queued at all, the Events item gets an update saying so. |
-| `POST .../release` `{ kind, update?, sender, registrationIds }` | Frees `failed` rows at any time, and `claimed` rows once they are at least 10 minutes old (never `sent`), so they can be claimed again. Returns `{ ok: true, released, tooRecent }`. Posts an update naming the sender and counting what was released, or nothing if nothing was. 503 unless `on`. |
+| `GET /class-emails/:eventId` | `{ event, fields, writesOn, shifts, kinds, latestUpdate, updates }`: `shifts` is `[]` unless the event is a volunteer event, where it has one entry per Shift (ticket type): `shift`, `label` (`(no ticket type)` for a blank Shift), `recipients` (not Canceled, with an address), `blankRows` (not Canceled, missing a Start Time or End Time), `startTime` and `endTime` (when the counted rows agree, else null) and `conflict` (the differing `8:00 AM–12:00 PM` pairs when they don't, else null). With `?shift=<value>` (volunteer events only) `fields`, `kinds` and each of `updates` are for that Shift alone, with its times in place of the listing's. `fields` holds the values the page can fill into a draft (`Class Day`, `Class Date`, `Start Time`, `End Time`, `Arrival Time` (5 minutes before the start), `Spanish Day`, `Spanish Date`, `Spanish Time`, `Spanish Arrival Time`, `Class Location`, and `Event Day`, `Event Date`, `Event Location` with the same values as their Class names), each null if unknown; for `reminder`, `thank-you`, `missed-you` and `update` (planned as the next update, number `latestUpdate + 1`), the refusal (if any), the recipients, how many were sent, how many are checked in (`checkedIn`), and the earlier recipients not yet resolved (`unresolved`, each with `status` `claimed` or `failed`). `latestUpdate` is the number of the event's latest update (0 for none) and `updates` lists each one so far as `{ number, sent, unresolved }`, and the latest one also has `recipients`: who finishing it would still reach. 404 when the event has no ledger row or Monday item, or the Events item is archived or deleted. Works under any write mode. |
+| `POST .../claim` `{ kind, update?, shift?, registrationIds?, extras? }` | Re-plans from live Monday data, records the recipients in the ledger, and returns `{ refusal, recipients, extras }` with only those this call newly claimed. A second call returns none. `registrationIds`, when present, limits the claim to the people the sender left checked: anyone else stays unclaimed and can get the email later, and someone who registered after the page loaded is left out. `extras` (at most 20 `{ email, firstName? }`) are people added by hand, such as the host: returned unless the email is refused, minus repeats and any address a registration in this claim has, swapped for the sandbox address in the sandbox, and never written to D1, so the at-most-once ledger doesn't cover them. `update` (a whole number from 1) is required for kind `update` and refused for the others; it must be the latest update (to finish it) or the next one (to start it), else 400. 404 as for GET, including an archived or deleted Events item. 503 unless the write switch is `on`. |
+| `POST .../result` `{ kind, update?, shift?, sender, subject, results: [{ registrationId, status, error? }], extras?: [{ email, status, error? }] }` | Marks claimed rows `sent` or `failed`; ids not claimed for this event and kind are ignored. `extras` reports the people added by hand: the update names them (`Also sent to, added by hand:`, and a `Failed, added by hand:` line each), and they get no timeline entry or follow-up. This works under any write mode, because the emails have already gone. Only under `on`, one update on the Events item follows: kind, subject, sender, count, a `Failed:` line per failure and an `Unconfirmed:` line per recipient still claimed (an update is posted for those even when this call recorded nothing new). Then one `class-email` message per sent person goes to the write queue ([GL#96](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/96)), so the work is retried and is not cut off after the response: a timeline entry (when `timelineActivityId` is set), then for a missed-you Attendance to No Show if the row is still Registered (read fresh), and for a thank-you the People link when the Attendee link is blank (a reminder or an event update has only the timeline entry). A step that exhausts its retries is only logged by the dead-letter consumer (it has no ledger row); if the messages cannot be queued at all, the Events item gets an update saying so. |
+| `POST .../release` `{ kind, update?, shift?, sender, registrationIds }` | Frees `failed` rows at any time, and `claimed` rows once they are at least 10 minutes old (never `sent`), so they can be claimed again. Returns `{ ok: true, released, tooRecent }`. Posts an update naming the sender and counting what was released, or nothing if nothing was. 503 unless `on`. |
 
 * **Who gets each email:** the event's audience with an Attendee Email. For an event whose Events
   item's Program is one of `attendeeSync.volunteerPrograms`, the audience is its Volunteers-board
@@ -632,6 +632,18 @@ Monday client included. Responses carry names and addresses and are `Cache-Contr
   `live`, `started`, `ended` or `completed` may send; anything else, including `draft`, `canceled`,
   `deleted` and no status, is refused for every kind. One email per address per kind, first
   registration wins; a missed-you skips an address that attended on another eligible registration.
+* **Per Shift (volunteer events).** `shift` is optional on GET (query string), `claim`, `result` and
+  `release`; design: [`docs/superpowers/specs/2026-12-10-volunteer-shift-emails-design.md`](../docs/superpowers/specs/2026-12-10-volunteer-shift-emails-design.md). Absent, nothing changes. Present, the audience is only rows whose
+  Shift matches exactly (`""` is the rows with no ticket type), and one address gets one email per
+  kind per Shift, so someone with two roles is emailed for each; the ledger stays keyed by
+  registration. `Start Time`, `End Time`, `Arrival Time` and the Spanish time fields come from the
+  Shift's rows when every counted row agrees (not Canceled, with both Start Time and End Time),
+  else from the listing. Rows that are blank or half set never cause a conflict; `blankRows` says how many there are.
+  Two or more different pairs are a conflict, and `claim` for that Shift returns a refusal naming it.
+  A Shift with times is judged on them: a reminder is refused once the Shift has started, a thank-you
+  and a missed-you until it has ended, and "nobody checked in" counts only that Shift's rows. A Shift
+  without times uses the listing's. A missed-you still skips an address that attended on any
+  registration of the event. The Events-item update names the Shift.
 * **At most once.** A recipient is recorded (claimed) before the page may send to them, and a
   claimed recipient is never handed out again. Event updates are numbered (Update 1, Update 2, …
   for a change of location or weather plan after the reminder): each reaches each person at most
@@ -659,7 +671,10 @@ Monday client included. Responses carry names and addresses and are `Cache-Contr
   route returns, and every address in an update, is that one address. Planning still runs on the
   real addresses, so the one-address rule behaves as in production.
 * Bodies are validated by hand: an unknown `kind`, a non-array `results`, a non-string or
-  non-address `sender`, or more than 500 `results` or `registrationIds` is a 400.
+  non-address `sender`, or more than 500 `results` or `registrationIds` is a 400. So is a `shift` that
+  isn't a string (`"shift" must be a string.`), on an event that isn't a volunteer event (`"shift"
+  applies only to volunteer events.`) or that no row on the event has (`"shift" matches nobody on
+  this event.`).
 * Cost of a result is one Monday read and at most one write per sent registration (plus a People
   lookup for each unlinked thank-you), so a 26-person thank-you is about 80 subrequests and little CPU;
   `wrangler.jsonc`'s 100 ms limit should hold, but a timed run in the sandbox is still to do.
@@ -678,7 +693,9 @@ listing's own Events item on create and is never written again), **Eventbrite Li
 **Eventbrite Attendee ID**, **Attendee Name**, **Attendee Email**, **Shift** (the
 attendee's `ticket_class_name`, e.g. "Shift 2"; `ticketTypeColumn`, optional: the placeholder
 writes nothing), **Phone Number** (same rules as Attendee Phone on Event Registrations; `attendeePhoneColumn`,
-optional too), **Shift Time** (`shiftTimeColumn`, optional too; see below), **Hours** (`hoursColumn`, the board's existing
+optional too), **Shift Time** (`shiftTimeColumn`, optional too; see below), **Start Time** and **End Time**
+(`startTimeColumn`, `endTimeColumn`, Hour columns staff set; both optional, a placeholder writes and reads nothing; see
+below), **Hours** (`hoursColumn`, the board's existing
 Hours, optional too; see below), plus the existing Job, Date, Status, Historical and Volunteer (People) link.
 Status maps Registered to RSVP, Attended to Completed and Canceled (canceled or refunded in
 Eventbrite) to Canceled; staff No-Show, Prospect and Confirmed are kept. A canceled row is kept,
@@ -725,15 +742,27 @@ same name and date, which the by-event views show as one section, so this is wha
 fills older rows. The setup script doesn't edit an existing view: add the column by hand. Design:
 [`docs/superpowers/specs/2026-11-24-volunteer-shift-time-design.md`](../docs/superpowers/specs/2026-11-24-volunteer-shift-time-design.md).
 
+**Start Time and End Time** are the coordinator's times for one Shift (ticket type) of a listing, a time of day on
+the listing's Pacific date. Staff set them, in Upcoming by event filtered by Eventbrite Listing and Shift, by
+selecting the rows and batch-editing; they carry no read-only marker and the sync never writes over them.
+A new sign-up copies them from the other rows of its listing and Shift when those rows (not Canceled, with both times)
+all agree; otherwise they stay blank. The listing's own time is never written into them, so a time there
+was always set by staff or copied from staff's. A blank or half-set row on an earlier sign-up stays so; a per-Shift send
+still uses the Shift's agreed times for it. Design: [`docs/superpowers/specs/2026-12-10-volunteer-shift-emails-design.md`](../docs/superpowers/specs/2026-12-10-volunteer-shift-emails-design.md).
+
 **Hours** ([#182](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/182)) is filled once, when a
-sign-up becomes Completed and its Hours is blank: the whole event's scheduled length, since Eventbrite records check-ins
-but not check-outs. The event is every volunteer listing with the same name and Pacific date (each shift is its own
+sign-up becomes Completed and its Hours is blank. A row with both Start Time and End Time (the coordinator's times for its
+role) gets End − Start, with an End at or before Start read as crossing midnight, capped at `volunteerHoursCapPerDay`.
+Otherwise it gets the whole event's scheduled length, since Eventbrite records check-ins but not check-outs. The
+whole-event rule's event is every volunteer listing with the same name and Pacific date (each shift is its own
 listing), earliest start to latest end, so a volunteer on one shift is credited the whole event. The sync finds those
 listings by their Events items' Date and confirms each against Eventbrite: same bare name and date (`src/consumer/eventHours.ts`).
 At most `attendeeSync.volunteerHoursCapPerDay` (8) hours for each Pacific day the event spans; a listing with no end
-gets none (`src/mapping/volunteerHours.ts`). Monday is the record: the sync never overwrites Hours already there, a
-staff correction or a 0 included, so Hours carries no read-only marker. Two tickets for one event are credited twice.
-`scripts/backfill-volunteer-hours.mjs` fills past Completed sign-ups the same way (`MONDAY_API_TOKEN` and
+gets none (`src/mapping/volunteerHours.ts`, `src/mapping/rowShift.ts`). Monday is the record: the sync never overwrites Hours already there, a
+staff correction or a 0 included, so Hours carries no read-only marker. Two tickets for one event are credited twice under the whole-event rule; on rows with times each ticket is credited its own shift's
+length, so two roles at different hours add up and two on the same hours still count twice. Hours already written isn't recomputed, so a time
+corrected after completion needs Hours corrected by hand.
+`scripts/backfill-volunteer-hours.mjs` fills past Completed sign-ups by the same rules (`MONDAY_API_TOKEN` and
 `EVENTBRITE_PRIVATE_TOKEN`; dry run by default, `--apply`, `--env sandbox`, `--limit`, `--pause-ms`), re-reading each
 item's Hours just before writing. Hours feeds the member portal's volunteer totals and organizations' year-end
 statements, so both rise after it runs.
@@ -741,6 +770,11 @@ statements, so both rise after it runs.
 **Completed by event** is production's first tab, the same layout for past events: Completed with an Event,
 newest first. It was Completed hours until 2026-11-24, changed by hand on that board only; the setup script
 doesn't make it, and `salesforce-import`'s configure spec still names the old view.
+
+**Rollout of per-shift times and emails** (operator steps; sandbox first, nothing here sends email):
+
+1. Sandbox v4: `node scripts/setup-volunteers-board.mjs --env sandbox` creates Start Time and End Time (the new Upcoming by event gets them and Eventbrite Listing). Put the ids in `config/sandbox.json`, open the PR, label it `deploy-sandbox`, sign up test attendees on two ticket types of one listing, set times, send a reminder per Shift to the sandbox recipient, complete one, and check Hours.
+2. Production after the go-ahead: create the two columns, set the config ids, merge (CI deploys), add Eventbrite Listing, Start Time and End Time to Upcoming by event, Completed by event and Recent events by hand, then push the Apps Script page (its README's deploy steps, in `monday-migration`).
 
 Cutover order, rollback and open gaps:
 [`docs/runbooks/volunteers-board-cutover.md`](../docs/runbooks/volunteers-board-cutover.md).
