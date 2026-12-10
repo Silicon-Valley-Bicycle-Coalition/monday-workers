@@ -20,13 +20,14 @@ describe('config split', () => {
 
   it('production enables only the rules whose organization link exists on the live board', () => {
     // Live check 2026-11-11: BP Request Form has no organization link (text columns only), Grants &
-    // Contracts' `Funder (Organization)` points at the Grant Providers board, and Bike Education and
-    // Leads have none yet. Each is switched on once its Organization link exists. Since staff split
+    // Contracts' `Funder (Organization)` points at the Grant Providers board, and Bike Education has
+    // none yet. (Leads, the Monday CRM template board, was dropped from the config on 2026-12-10
+    // when that template workspace was retired.) Each is switched on once its Organization link exists. Since staff split
     // the opportunity boards on 2026-11-19, Sponsorships holds past cycles and has no Contacts
     // column; the current year's prospecting board carries the rule.
     const state = (on: boolean) => production.boards.filter((b) => b.enabled === on).map((b) => b.name);
     expect(state(true)).toEqual(['2027 PROSPECTING - Sponsorships', 'Donations']);
-    expect(state(false)).toEqual(['Sponsorships', 'Grants & Contracts', 'BP Request Form', 'Bike Education Lifecycle Tracker', 'Leads']);
+    expect(state(false)).toEqual(['Sponsorships', 'Grants & Contracts', 'BP Request Form', 'Bike Education Lifecycle Tracker']);
   });
 
   it('the sandbox has only the boards that exist in CRM Sandbox v4, all enabled', () => {
@@ -43,9 +44,9 @@ describe('config split', () => {
     expect(production.boards.find((b) => b.name === '2027 PROSPECTING - Sponsorships')?.orgColumn).toBe('Sponsor (Organization)');
   });
 
-  it('BP Request Form, Bike Education and Leads are production-only', () => {
+  it('BP Request Form and Bike Education are production-only', () => {
     const sandboxNames = new Set(sandbox.boards.map((b) => b.name));
-    for (const name of ['BP Request Form', 'Bike Education Lifecycle Tracker', 'Leads']) {
+    for (const name of ['BP Request Form', 'Bike Education Lifecycle Tracker']) {
       expect(sandboxNames.has(name), name).toBe(false);
       expect(production.boards.some((b) => b.name === name), name).toBe(true);
     }

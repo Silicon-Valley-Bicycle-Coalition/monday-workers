@@ -25,7 +25,7 @@ describe('D1ClassEmailStore', () => {
   it('a claim records claimed status and the claim time, with no resolution', async () => {
     await store.claim('e1', 'missed-you', ['r1'], T0);
     expect(await store.listByEvent('e1')).toEqual([
-      { eventId: 'e1', kind: 'missed-you', registrationId: 'r1', status: 'claimed', claimedAt: T0, resolvedAt: null },
+      { eventId: 'e1', kind: 'missed-you', registrationId: 'r1', status: 'claimed', claimedAt: T0, resolvedAt: null, round: 0 },
     ]);
   });
 
@@ -109,5 +109,27 @@ describe('D1ClassEmailStore', () => {
       store.claim('e1', 'reminder', ['r2', 'r3', 'r4'], T0),
     ]);
     expect([...a, ...b].sort()).toEqual(['r1', 'r2', 'r3', 'r4']);
+  });
+
+  it('claim in different update rounds claims the same registration twice', async () => {
+    expect(await store.claim('e1', 'update', ['r1'], T0, 1)).toEqual(['r1']);
+    expect(await store.claim('e1', 'update', ['r1'], T1, 2)).toEqual(['r1']);
+    expect(await store.claim('e1', 'update', ['r1'], T2, 2)).toEqual([]);
+  });
+
+  it('resolve and release touch only their round', async () => {
+    await store.claim('e1', 'update', ['r1'], T0, 1);
+    await store.claim('e1', 'update', ['r1'], T0, 2);
+    await store.resolve('e1', 'update', 'r1', 'sent', T1, 1);
+    await store.resolveMany('e1', 'update', [{ registrationId: 'r1', status: 'failed' }], T1, 2);
+    expect(await store.release('e1', 'update', ['r1'], T2, 2)).toEqual(['r1']);
+    expect((await store.listByEvent('e1')).map((r) => [r.round, r.status])).toEqual([[1, 'sent']]);
+  });
+
+  it('rows default to round 0 and other kinds ignore update rounds', async () => {
+    await store.claim('e1', 'reminder', ['r1'], T0);
+    expect((await store.listByEvent('e1'))[0]!.round).toBe(0);
+    expect(await store.claim('e1', 'reminder', ['r1'], T1)).toEqual([]);
+    expect(await store.claim('e1', 'update', ['r1'], T1, 1)).toEqual(['r1']);
   });
 });

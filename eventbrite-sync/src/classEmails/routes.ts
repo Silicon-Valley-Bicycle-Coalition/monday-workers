@@ -15,9 +15,9 @@ import { sendInBatches, type BatchSender } from '../util/sendBatch';
 import { secretsMatch } from '../webhook/route';
 import { audienceSource } from './audienceSource';
 import { classFields } from './fields';
-import { planKind, type AudienceRole, type ClassFacts, type KindPlan, type Recipient, type RosterEntry } from './plan';
+import { latestUpdate, planKind, type AudienceRole, type ClassFacts, type KindPlan, type Recipient, type RosterEntry } from './plan';
 import { loadRoster, sandboxRecipients } from './roster';
-import { KIND_LABEL, escapeHtml, oneLine } from './text';
+import { escapeHtml, kindLabel, oneLine } from './text';
 
 export const CLASS_EMAIL_SECRET_HEADER = 'X-Class-Email-Secret';
 
@@ -40,7 +40,7 @@ export interface ClassEmailRouteDeps {
   now?: () => Date;
 }
 
-const KINDS: ClassEmailKind[] = ['reminder', 'thank-you', 'missed-you'];
+const KINDS: ClassEmailKind[] = ['reminder', 'thank-you', 'missed-you', 'update'];
 const MAX_ENTRIES = 500;
 // People a sender adds by hand (the event's host, a co-instructor): few, and typed one at a time.
 export const MAX_EXTRAS = 20;
@@ -60,11 +60,23 @@ function bodyObject(body: unknown): Record<string, unknown> {
 }
 
 function kindOf(body: Record<string, unknown>): ClassEmailKind {
-  if (!isKind(body.kind)) throw new BadRequest('"kind" must be reminder, thank-you or missed-you.');
+  if (!isKind(body.kind)) throw new BadRequest('"kind" must be reminder, thank-you, missed-you or update.');
   return body.kind;
 }
 
 const isAddress = (value: unknown): value is string => typeof value === 'string' && value.length <= 254 && ADDRESS_PATTERN.test(value);
+
+// The event update's number for kind `update`, which must carry one; 0 for every other kind, which
+// must not.
+function roundOf(body: Record<string, unknown>, kind: ClassEmailKind): number {
+  const { update } = body;
+  if (kind !== 'update') {
+    if (update !== undefined) throw new BadRequest('"update" is only for kind update.');
+    return 0;
+  }
+  if (typeof update !== 'number' || !Number.isSafeInteger(update) || update < 1) throw new BadRequest('"update" must be a whole number from 1 up.');
+  return update;
+}
 
 function senderOf(body: Record<string, unknown>): string {
   const { sender } = body;
@@ -95,9 +107,10 @@ function entriesOf(value: unknown, name: string): Record<string, unknown>[] {
   });
 }
 
-function parseClaim(raw: unknown): { kind: ClassEmailKind; registrationIds: string[] | null; extras: ExtraRecipient[] } {
+function parseClaim(raw: unknown): { kind: ClassEmailKind; round: number; registrationIds: string[] | null; extras: ExtraRecipient[] } {
   const body = bodyObject(raw);
   const kind = kindOf(body);
+  const round = roundOf(body, kind);
   // Absent: everyone the plan allows (what the page sent before it had checkboxes).
   const registrationIds = body.registrationIds === undefined ? null : idsOf(body.registrationIds, 'registrationIds');
   const extras = entriesOf(body.extras, 'extras').map(({ email, firstName }): ExtraRecipient => {
@@ -106,7 +119,7 @@ function parseClaim(raw: unknown): { kind: ClassEmailKind; registrationIds: stri
     if (firstName !== undefined && typeof firstName !== 'string') throw new BadRequest('An extra "firstName" must be a string.');
     return { email: address, firstName: (firstName ?? '').trim().slice(0, 100) };
   });
-  return { kind, registrationIds, extras };
+  return { kind, round, registrationIds, extras };
 }
 
 interface SendResult {
@@ -121,9 +134,10 @@ interface ExtraResult {
   error: string;
 }
 
-function parseResult(raw: unknown): { kind: ClassEmailKind; sender: string; subject: string; results: SendResult[]; extras: ExtraResult[] } {
+function parseResult(raw: unknown): { kind: ClassEmailKind; round: number; sender: string; subject: string; results: SendResult[]; extras: ExtraResult[] } {
   const body = bodyObject(raw);
   const kind = kindOf(body);
+  const round = roundOf(body, kind);
   const sender = senderOf(body);
   if (typeof body.subject !== 'string') throw new BadRequest('"subject" must be a string.');
   if (!Array.isArray(body.results)) throw new BadRequest('"results" must be an array.');
@@ -142,14 +156,15 @@ function parseResult(raw: unknown): { kind: ClassEmailKind; sender: string; subj
     if (error !== undefined && typeof error !== 'string') throw new BadRequest('An extra "error" must be a string.');
     return { email, status, error: error ?? '' };
   });
-  return { kind, sender, subject: body.subject, results, extras };
+  return { kind, round, sender, subject: body.subject, results, extras };
 }
 
-function parseRelease(raw: unknown): { kind: ClassEmailKind; sender: string; registrationIds: string[] } {
+function parseRelease(raw: unknown): { kind: ClassEmailKind; round: number; sender: string; registrationIds: string[] } {
   const body = bodyObject(raw);
   const kind = kindOf(body);
+  const round = roundOf(body, kind);
   const sender = senderOf(body);
-  return { kind, sender, registrationIds: idsOf(body.registrationIds, 'registrationIds') };
+  return { kind, round, sender, registrationIds: idsOf(body.registrationIds, 'registrationIds') };
 }
 
 // Monday errors can echo what was sent, so only the class of the failure is ever logged.
@@ -221,14 +236,19 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
     };
   }
 
-  // Plans one kind against live roster and ledger, then swaps in the sandbox address (never before:
-  // the one-address rule needs the real ones).
-  function planAll(kinds: ClassEmailKind[], event: EventRow, item: MondayItemColumns, roster: RosterEntry[], ledger: ClassEmailRow[], at: Date): Record<string, KindPlan> {
+  // Plans one kind (and round) against live roster and ledger, then swaps in the sandbox address
+  // (never before: the one-address rule needs the real ones).
+  function planShown(kind: ClassEmailKind, round: number, event: EventRow, item: MondayItemColumns, roster: RosterEntry[], ledger: ClassEmailRow[], at: Date): KindPlan {
+    const plan = planKind(kind, factsOf(event, item), roster, ledger, at, round);
+    return { ...plan, recipients: sandboxRecipients(plan.recipients, config), unresolved: sandboxRecipients(plan.unresolved, config) };
+  }
+
+  // Every kind, with `update` planned as the next update; the event's earlier updates are listed
+  // separately (GET's `updates`).
+  function planAll(event: EventRow, item: MondayItemColumns, roster: RosterEntry[], ledger: ClassEmailRow[], at: Date): Record<string, KindPlan> {
+    const next = latestUpdate(ledger) + 1;
     const out: Record<string, KindPlan> = {};
-    for (const kind of kinds) {
-      const plan = planKind(kind, factsOf(event, item), roster, ledger, at);
-      out[kind] = { ...plan, recipients: sandboxRecipients(plan.recipients, config), unresolved: sandboxRecipients(plan.unresolved, config) };
-    }
+    for (const kind of KINDS) out[kind] = planShown(kind, kind === 'update' ? next : 0, event, item, roster, ledger, at);
     return out;
   }
 
@@ -249,16 +269,24 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
       deps.writeMode(),
     ]);
 
+    const at = now();
+    const latest = latestUpdate(ledger);
+    const updates = Array.from({ length: latest }, (_, i) => {
+      const { sent, unresolved } = planShown('update', i + 1, event, item, roster, ledger, at);
+      return { number: i + 1, sent, unresolved };
+    });
     return json(c, {
       event: { name: item.name, startsAt: event.startsAt, endsAt: event.endsAt, status: event.eventbriteStatus },
       fields: classFields(event, item.columns[ev.venueColumn] ?? '', item.columns[ev.addressColumn] ?? ''),
       writesOn: mode === 'on',
-      kinds: planAll(KINDS, event, item, roster, ledger, now()),
+      kinds: planAll(event, item, roster, ledger, at),
+      latestUpdate: latest,
+      updates,
     });
   }));
 
   app.post('/class-emails/:eventId/claim', handle('claim', async (c) => {
-    const { kind, registrationIds, extras } = parseClaim(await readJson(c));
+    const { kind, round, registrationIds, extras } = parseClaim(await readJson(c));
     if ((await deps.writeMode()) !== 'on') return writesRefusal(c);
     if (!configured()) return unconfigured(c);
     const eventId = idOf(c);
@@ -276,14 +304,22 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
       loadRoster(eventId, { attendeeStore: deps.attendeeStore, mondayClient: client, config }, audience),
       store.listByEvent(eventId),
     ]);
-    const plan = planKind(kind, factsOf(event, item), roster, ledger, at);
+    if (kind === 'update') {
+      // Finish the latest update or start the next one; an older one stays closed. Two tabs starting
+      // the same next update each get a share of the people, never the same person.
+      const latest = latestUpdate(ledger);
+      if (round !== latest && round !== latest + 1) {
+        return fail(c, 400, latest === 0 ? 'Only update 1 can be sent now.' : `Only update ${latest} or ${latest + 1} can be sent now.`);
+      }
+    }
+    const plan = planKind(kind, factsOf(event, item), roster, ledger, at, round);
     if (plan.refusal !== null) return json(c, { refusal: plan.refusal, recipients: [], extras: [] });
 
     // Only the people the sender left checked; anyone unchecked stays unclaimed, free for a later send.
     // Someone who registered after the page loaded is not on its list, so is not sent to either.
     const chosen = registrationIds === null ? plan.recipients : plan.recipients.filter((r) => registrationIds.includes(r.registrationId));
     // Only what this call newly claimed goes back; a concurrent claim keeps its own.
-    const claimed = new Set(chosen.length === 0 ? [] : await store.claim(eventId, kind, chosen.map((r) => r.registrationId), at.toISOString()));
+    const claimed = new Set(chosen.length === 0 ? [] : await store.claim(eventId, kind, chosen.map((r) => r.registrationId), at.toISOString(), round));
     const granted: Recipient[] = chosen.filter((r) => claimed.has(r.registrationId));
 
     // Added by hand, so the at-most-once ledger doesn't cover them: each address once, and not one
@@ -296,7 +332,7 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
       taken.add(address);
       added.push(extra);
     }
-    console.log(`eventbrite-sync class emails: claimed ${granted.length} of ${plan.recipients.length} ${kind} (${chosen.length} chosen, ${added.length} added) for event "${eventId}"`);
+    console.log(`eventbrite-sync class emails: claimed ${granted.length} of ${plan.recipients.length} ${kind}${round > 0 ? ` ${round}` : ''} (${chosen.length} chosen, ${added.length} added) for event "${eventId}"`);
     return json(c, { refusal: null, recipients: sandboxRecipients(granted, config), extras: sandboxExtras(added) });
   }));
 
@@ -307,7 +343,7 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
   };
 
   app.post('/class-emails/:eventId/result', handle('result', async (c) => {
-    const { kind, sender, subject, results, extras } = parseResult(await readJson(c));
+    const { kind, round, sender, subject, results, extras } = parseResult(await readJson(c));
     if (!configured()) return unconfigured(c);
     const eventId = idOf(c);
     const event = await findEvent(eventId);
@@ -315,23 +351,24 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
 
     // Only a registration this event and kind has claimed, and not yet resolved, can be recorded.
     const ledger = await store.listByEvent(eventId);
-    const claimedIds = new Set(ledger.filter((r) => r.kind === kind && r.status === 'claimed').map((r) => r.registrationId));
+    const mine = ledger.filter((r) => r.kind === kind && r.round === round);
+    const claimedIds = new Set(mine.filter((r) => r.status === 'claimed').map((r) => r.registrationId));
     const acted = new Map<string, SendResult>();
     for (const r of results) if (claimedIds.has(r.registrationId) && !acted.has(r.registrationId)) acted.set(r.registrationId, r);
 
     // Ledger first: whatever Monday does next cannot lose what was sent.
     const resolvedAt = now().toISOString();
-    await store.resolveMany(eventId, kind, [...acted.values()].map((r) => ({ registrationId: r.registrationId, status: r.status })), resolvedAt);
+    await store.resolveMany(eventId, kind, [...acted.values()].map((r) => ({ registrationId: r.registrationId, status: r.status })), resolvedAt, round);
 
     const sentIds = [...acted.values()].filter((r) => r.status === 'sent').map((r) => r.registrationId);
     const failed = [...acted.values()].filter((r) => r.status === 'failed');
-    const unresolved = ledger.filter((r) => r.kind === kind && (acted.get(r.registrationId)?.status ?? r.status) !== 'sent').length;
+    const unresolved = mine.filter((r) => (acted.get(r.registrationId)?.status ?? r.status) !== 'sent').length;
     const extrasSent = extras.filter((e) => e.status === 'sent').length;
-    console.log(`eventbrite-sync class emails: result for event "${eventId}" ${kind}: ${sentIds.length} sent, ${failed.length} failed, ${results.length - acted.size} ignored, ${extrasSent} of ${extras.length} added sent`);
+    console.log(`eventbrite-sync class emails: result for event "${eventId}" ${kind}${round > 0 ? ` ${round}` : ''}: ${sentIds.length} sent, ${failed.length} failed, ${results.length - acted.size} ignored, ${extrasSent} of ${extras.length} added sent`);
 
     // Still `claimed` after this call: handed out, never confirmed. The update names them so staff
     // check Sent mail; the page shows them too (GET's `unresolved`).
-    const unconfirmed = ledger.filter((r) => r.kind === kind && !acted.has(r.registrationId) && r.status === 'claimed').map((r) => r.registrationId);
+    const unconfirmed = mine.filter((r) => !acted.has(r.registrationId) && r.status === 'claimed').map((r) => r.registrationId);
 
     const answer = { ok: true, sent: sentIds.length, failed: failed.length, unresolved, ...(extras.length > 0 ? { extrasSent, extrasFailed: extras.length - extrasSent } : {}) };
 
@@ -366,15 +403,15 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
           }
         })());
         // The update first: it is the record of the send, and nothing after it can cost it.
-        await postResultUpdate(client, event.mondayItemId, eventId, kind, sender, subject, sentIds.length, failed, unconfirmed, extras, audienceOnce);
-        await enqueueFollowUps(client, event.mondayItemId, eventId, kind, sender, subject, sentIds, audienceOnce);
+        await postResultUpdate(client, event.mondayItemId, eventId, kind, round, sender, subject, sentIds.length, failed, unconfirmed, extras, audienceOnce);
+        await enqueueFollowUps(client, event.mondayItemId, eventId, kind, round, sender, subject, sentIds, audienceOnce);
       }
     }
     return json(c, answer);
   }));
 
   app.post('/class-emails/:eventId/release', handle('release', async (c) => {
-    const { kind, sender, registrationIds } = parseRelease(await readJson(c));
+    const { kind, round, sender, registrationIds } = parseRelease(await readJson(c));
     if ((await deps.writeMode()) !== 'on') return writesRefusal(c);
     if (!configured()) return unconfigured(c);
     const eventId = idOf(c);
@@ -384,14 +421,14 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
     // A `sent` row is never released; ids with no row are ignored. A `failed` row goes at any time,
     // since its send has finished; a `claimed` row only once it is too old to be still running.
     const claimedBefore = new Date(now().getTime() - RELEASE_MIN_CLAIM_AGE_MS).toISOString();
-    const wanted = (await store.listByEvent(eventId)).filter((r) => r.kind === kind && r.status !== 'sent' && registrationIds.includes(r.registrationId));
-    const released = (await store.release(eventId, kind, wanted.map((r) => r.registrationId), claimedBefore)).length;
+    const wanted = (await store.listByEvent(eventId)).filter((r) => r.kind === kind && r.round === round && r.status !== 'sent' && registrationIds.includes(r.registrationId));
+    const released = (await store.release(eventId, kind, wanted.map((r) => r.registrationId), claimedBefore, round)).length;
     const tooRecent = wanted.filter((r) => r.status === 'claimed' && r.claimedAt > claimedBefore).length;
-    console.log(`eventbrite-sync class emails: released ${released} ${kind} for event "${eventId}", ${tooRecent} too recent`);
+    console.log(`eventbrite-sync class emails: released ${released} ${kind}${round > 0 ? ` ${round}` : ''} for event "${eventId}", ${tooRecent} too recent`);
 
     if (released > 0) {
       const people = released === 1 ? 'person' : 'people';
-      await postUpdate(event.mondayItemId, eventId, `Event email: ${KIND_LABEL[kind]}. ${escapeHtml(sender)} released ${released} ${people} who ${released === 1 ? 'was' : 'were'} not confirmed sent, so they can be emailed again.`);
+      await postUpdate(event.mondayItemId, eventId, `Event email: ${kindLabel(kind, round)}. ${escapeHtml(sender)} released ${released} ${people} who ${released === 1 ? 'was' : 'were'} not confirmed sent, so they can be emailed again.`);
     }
     return json(c, { ok: true, released, tooRecent });
   }));
@@ -409,10 +446,11 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
   // for background work (GL#96). The email has gone: a failure to enqueue is reported on the Events
   // item, since nothing would otherwise do the work. Never rejects.
   async function enqueueFollowUps(
-    client: MondayClient, itemId: string, eventId: string, kind: ClassEmailKind, sender: string, subject: string, sentIds: string[], audienceOnce: () => Promise<AudienceRole | null>
+    client: MondayClient, itemId: string, eventId: string, kind: ClassEmailKind, round: number, sender: string, subject: string, sentIds: string[], audienceOnce: () => Promise<AudienceRole | null>
   ): Promise<void> {
     const logsTimeline = config.attendeeSync.classEmails.timelineActivityId !== null;
-    if (sentIds.length === 0 || (!logsTimeline && kind === 'reminder')) return;
+    // A reminder or an event update has no follow-up, so without timeline entries there is nothing to queue.
+    if (sentIds.length === 0 || (!logsTimeline && (kind === 'reminder' || kind === 'update'))) return;
     const audience = await audienceOnce();
     let hasBoard = false;
     try {
@@ -424,7 +462,7 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
       console.error(`eventbrite-sync class emails: timeline and follow-ups skipped after result for event "${eventId}": no board to read`);
       return;
     }
-    const base = { kind: 'class-email' as const, eventId, emailKind: kind, audience };
+    const base = { kind: 'class-email' as const, eventId, emailKind: kind, audience, ...(kind === 'update' ? { update: round } : {}) };
     const sentAt = now().toISOString();
     const messages: WriteQueueMessage[] = sentIds.map((registrationId): WriteQueueMessage =>
       logsTimeline ? { ...base, step: 'timeline' as const, registrationId, sender, subject, sentAt } : { ...base, step: 'follow-up' as const, registrationId }
@@ -433,16 +471,16 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
       await sendInBatches(deps.queue, messages);
     } catch (err) {
       console.error(`eventbrite-sync class emails: could not queue ${messages.length} follow-ups for event "${eventId}" ${kind}: ${errorKind(err)}`);
-      await postUpdate(itemId, eventId, `Event email: ${KIND_LABEL[kind]}. Sent, but the timeline entries and follow-up writes could not be queued for ${messages.length} ${messages.length === 1 ? 'person' : 'people'}. Add them by hand.`, client);
+      await postUpdate(itemId, eventId, `Event email: ${kindLabel(kind, round)}. Sent, but the timeline entries and follow-up writes could not be queued for ${messages.length} ${messages.length === 1 ? 'person' : 'people'}. Add them by hand.`, client);
     }
   }
 
   async function postResultUpdate(
-    client: MondayClient, itemId: string, eventId: string, kind: ClassEmailKind, sender: string, subject: string, sent: number, failed: SendResult[], unconfirmed: string[], extras: ExtraResult[], audienceOnce: () => Promise<AudienceRole | null>
+    client: MondayClient, itemId: string, eventId: string, kind: ClassEmailKind, round: number, sender: string, subject: string, sent: number, failed: SendResult[], unconfirmed: string[], extras: ExtraResult[], audienceOnce: () => Promise<AudienceRole | null>
   ): Promise<void> {
     // A Monday update body is HTML: the subject, sender and failure text come from the page and the
     // addresses from Monday, so each is escaped before it goes in.
-    const lines = [`Event email: ${KIND_LABEL[kind]}, "${escapeHtml(oneLine(subject))}". Sent by ${escapeHtml(sender)} to ${sent} ${sent === 1 ? 'person' : 'people'}.`];
+    const lines = [`Event email: ${kindLabel(kind, round)}, "${escapeHtml(oneLine(subject))}". Sent by ${escapeHtml(sender)} to ${sent} ${sent === 1 ? 'person' : 'people'}.`];
     if (failed.length > 0 || unconfirmed.length > 0) {
       // Addresses come from Monday now, not from the page; in the sandbox they are the replaced one.
       let addresses = new Map<string, string>();

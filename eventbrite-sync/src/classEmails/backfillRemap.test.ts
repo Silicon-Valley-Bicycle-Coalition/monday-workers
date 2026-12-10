@@ -121,6 +121,20 @@ describe('remap of a duplicate attendee onto one item', () => {
     ]);
   });
 
+  it('merges event update rows round by round', async () => {
+    await seed([]);
+    // 100 and 102 are one attendee's two registrations, both moving to 200. Update 1 reached the
+    // attendee only as 100 (102's claim failed); update 2 reached them only as 102.
+    for (const [id, round, status] of [['100', 1, 'sent'], ['100', 2, 'failed'], ['102', 1, 'failed'], ['102', 2, 'sent']] as const) {
+      await env.DB.prepare(
+        "INSERT INTO class_email_recipients (event_id, kind, round, registration_item_id, status, claimed_at, resolved_at) VALUES ('e1', 'update', ?1, ?2, ?3, ?4, ?4)"
+      ).bind(round, id, status, `${status}-${id}-${round}`).run();
+    }
+    await exec(remapSql(dupMoves));
+    const after = (await new D1ClassEmailStore(env.DB).listByEvent('e1')).map((r) => [r.round, r.registrationId, r.status, r.claimedAt]).sort();
+    expect(after).toEqual([[1, '200', 'sent', 'sent-100-1'], [2, '200', 'sent', 'sent-102-2']]);
+  });
+
   it('is idempotent: running the same SQL twice changes nothing more', async () => {
     await seed([['thank-you', '100', 'failed'], ['thank-you', '102', 'sent'], ['reminder', '100', 'sent']]);
     await exec(remapSql(dupMoves));

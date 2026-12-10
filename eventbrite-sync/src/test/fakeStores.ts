@@ -28,33 +28,33 @@ export function fakeAttendeeStore(overrides: Partial<AttendeeStore> = {}): Atten
 // claimed, resolve never changes a `sent` row, release frees failed rows and old enough claims.
 export function fakeClassEmailStore(seed: ClassEmailRow[] = []): ClassEmailStore & { rows: ClassEmailRow[] } {
   const rows: ClassEmailRow[] = [...seed];
-  const find = (eventId: string, kind: ClassEmailKind, id: string) => rows.findIndex((r) => r.eventId === eventId && r.kind === kind && r.registrationId === id);
+  const find = (eventId: string, kind: ClassEmailKind, id: string, round: number) => rows.findIndex((r) => r.eventId === eventId && r.kind === kind && r.round === round && r.registrationId === id);
   return {
     rows,
     listByEvent: async (eventId) => rows.filter((r) => r.eventId === eventId).map((r) => ({ ...r })),
-    claim: async (eventId, kind, ids, claimedAt) => {
+    claim: async (eventId, kind, ids, claimedAt, round = 0) => {
       const claimed: string[] = [];
       for (const id of ids) {
-        if (find(eventId, kind, id) !== -1) continue;
-        rows.push({ eventId, kind, registrationId: id, status: 'claimed', claimedAt, resolvedAt: null });
+        if (find(eventId, kind, id, round) !== -1) continue;
+        rows.push({ eventId, kind, registrationId: id, status: 'claimed', claimedAt, resolvedAt: null, round });
         claimed.push(id);
       }
       return claimed;
     },
-    resolve: async (eventId, kind, id, status, resolvedAt) => {
-      const i = find(eventId, kind, id);
+    resolve: async (eventId, kind, id, status, resolvedAt, round = 0) => {
+      const i = find(eventId, kind, id, round);
       if (i !== -1 && rows[i]!.status !== 'sent') rows[i] = { ...rows[i]!, status, resolvedAt };
     },
-    resolveMany: async (eventId, kind, outcomes, resolvedAt) => {
+    resolveMany: async (eventId, kind, outcomes, resolvedAt, round = 0) => {
       for (const { registrationId, status } of outcomes) {
-        const i = find(eventId, kind, registrationId);
+        const i = find(eventId, kind, registrationId, round);
         if (i !== -1 && rows[i]!.status !== 'sent') rows[i] = { ...rows[i]!, status, resolvedAt };
       }
     },
-    release: async (eventId, kind, ids, claimedBefore) => {
+    release: async (eventId, kind, ids, claimedBefore, round = 0) => {
       const released: string[] = [];
       for (const id of ids) {
-        const i = find(eventId, kind, id);
+        const i = find(eventId, kind, id, round);
         if (i === -1) continue;
         const r = rows[i]!;
         if (r.status === 'failed' || (r.status === 'claimed' && r.claimedAt <= claimedBefore)) {
