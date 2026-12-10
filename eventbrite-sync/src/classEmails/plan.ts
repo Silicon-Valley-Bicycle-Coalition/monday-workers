@@ -82,25 +82,27 @@ function statusRefusal(status: string | null): string | null {
 function refusalFor(kind: ClassEmailKind, facts: ClassFacts, roster: RosterEntry[], now: Date): string | null {
   const refused = statusRefusal(facts.eventbriteStatus);
   if (refused !== null) return refused;
+  // A per-Shift send is timed by the Shift (its times, else the listing's) and counts its own check-ins.
+  const what = facts.shift === undefined ? 'event' : 'shift';
   if (kind === 'update') {
     // Unlike the reminder, an update can still go out once the event has started ("we've moved
     // under the shelter"), until it ends.
     const endsAt = facts.endsAt === null ? NaN : Date.parse(facts.endsAt);
     if (Number.isNaN(endsAt)) return 'This event has no end time, so an update cannot be sent.';
-    if (now.getTime() >= endsAt) return 'This event has ended, so an update can no longer be sent.';
+    if (now.getTime() >= endsAt) return `This ${what} has ended, so an update can no longer be sent.`;
     return null;
   }
   if (kind === 'reminder') {
     const startsAt = facts.startsAt === null ? NaN : Date.parse(facts.startsAt);
     if (Number.isNaN(startsAt)) return 'This event has no start time, so the reminder cannot be sent.';
-    if (now.getTime() >= startsAt) return 'This event has already started, so the reminder can no longer be sent.';
+    if (now.getTime() >= startsAt) return `This ${what} has already started, so the reminder can no longer be sent.`;
     return null;
   }
   const endsAt = facts.endsAt === null ? NaN : Date.parse(facts.endsAt);
   if (Number.isNaN(endsAt)) return 'This event has no end time, so this email cannot be sent.';
-  if (now.getTime() < endsAt) return 'This event has not ended yet, so this email cannot be sent.';
+  if (now.getTime() < endsAt) return `This ${what} has not ended yet, so this email cannot be sent.`;
   if (!roster.some(isCheckedIn(facts.audienceRole ?? 'Participant'))) {
-    return 'Nobody has been checked in for this event, so this email cannot be sent.';
+    return `Nobody has been checked in for this ${what}, so this email cannot be sent.`;
   }
   return null;
 }
