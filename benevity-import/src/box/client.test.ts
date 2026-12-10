@@ -63,11 +63,11 @@ describe('HttpBoxClient', () => {
     expect((s.apiCalls()[0]!.init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
   });
 
-  it('getFile returns parentId and versionId from parent.id and file_version.id', async () => {
-    const s = stub(() => json({ id: '1', name: 'a.csv', parent: { id: '100' }, file_version: { id: 'v9' }, size: 42 }));
+  it('getFile returns parentId, versionId and etag from parent.id, file_version.id and etag', async () => {
+    const s = stub(() => json({ id: '1', name: 'a.csv', parent: { id: '100' }, file_version: { id: 'v9' }, size: 42, etag: '3' }));
     const info = await new HttpBoxClient(cfg, creds, s.fetchImpl).getFile('1');
-    expect(info).toEqual({ id: '1', name: 'a.csv', parentId: '100', versionId: 'v9', size: 42 });
-    expect(s.apiCalls()[0]!.url).toBe(`${cfg.apiUrl}/files/1?fields=id,name,parent,file_version,size`);
+    expect(info).toEqual({ id: '1', name: 'a.csv', parentId: '100', versionId: 'v9', size: 42, etag: '3' });
+    expect(s.apiCalls()[0]!.url).toBe(`${cfg.apiUrl}/files/1?fields=id,name,parent,file_version,size,etag`);
   });
 
   it('getFile returns null on 404', async () => {
@@ -128,6 +128,13 @@ describe('HttpBoxClient', () => {
     const call = s.apiCalls()[0]!;
     expect(call.init.method).toBe('DELETE');
     expect((call.init.headers as Record<string, string>)['If-Match']).toBe('etag7');
+  });
+
+  it('deleteFile throws BoxApiError 412 when If-Match no longer matches (a newer version)', async () => {
+    const s = stub(() => new Response('{}', { status: 412 }));
+    const err = await new HttpBoxClient(cfg, creds, s.fetchImpl).deleteFile('1', 'etag7').catch((e) => e);
+    expect(err).toBeInstanceOf(BoxApiError);
+    expect((err as BoxApiError).httpStatus).toBe(412);
   });
 
   it('429 throws BoxApiError with retryAfterSeconds from Retry-After', async () => {

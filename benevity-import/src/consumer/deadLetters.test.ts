@@ -351,7 +351,7 @@ describe('processDeadLetters — Box drop-offs', () => {
       update: vi.fn().mockResolvedValue(undefined),
     } satisfies DropoffStore;
     const boxClient = {
-      getFile: vi.fn().mockResolvedValue({ id: 'F1', name: 'DonationReport_2026-11.csv', parentId: '1', versionId: 'V1', size: 1 }),
+      getFile: vi.fn().mockResolvedValue({ id: 'F1', name: 'DonationReport_2026-11.csv', parentId: '1', versionId: 'V1', size: 1, etag: '0' }),
       downloadText: vi.fn(),
       nameExists: vi.fn(),
       uploadFile: vi.fn(),

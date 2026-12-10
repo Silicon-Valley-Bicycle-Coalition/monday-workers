@@ -11,6 +11,8 @@ export interface BoxFileInfo {
   parentId: string;
   versionId: string;
   size: number;
+  // Changes with every new version: deleteFile's If-Match, so a delete never trashes a newer one.
+  etag: string;
 }
 
 export class BoxApiError extends Error {
@@ -32,7 +34,7 @@ export interface BoxClient {
   /** OPTIONS /files/content preflight: 409 means the name is taken. */
   nameExists(folderId: string, name: string): Promise<boolean>;
   uploadFile(folderId: string, name: string, bytes: Uint8Array): Promise<{ fileId: string }>;
-  /** To Box's trash. A 404 counts as done. */
+  /** To Box's trash. A 404 counts as done; a 412 (If-Match no longer matches) throws BoxApiError. */
   deleteFile(fileId: string, versionEtag?: string): Promise<void>;
 }
 
@@ -104,7 +106,7 @@ export class HttpBoxClient implements BoxClient {
   }
 
   async getFile(fileId: string): Promise<BoxFileInfo | null> {
-    const response = await this.call(`${this.cfg.apiUrl}/files/${encodeURIComponent(fileId)}?fields=id,name,parent,file_version,size`);
+    const response = await this.call(`${this.cfg.apiUrl}/files/${encodeURIComponent(fileId)}?fields=id,name,parent,file_version,size,etag`);
     if (response.status === 404) {
       await response.body?.cancel();
       return null;
@@ -116,8 +118,9 @@ export class HttpBoxClient implements BoxClient {
       parent?: { id: string } | null;
       file_version?: { id: string } | null;
       size: number;
+      etag?: string | null;
     };
-    return { id: f.id, name: f.name, parentId: f.parent?.id ?? '', versionId: f.file_version?.id ?? '', size: f.size };
+    return { id: f.id, name: f.name, parentId: f.parent?.id ?? '', versionId: f.file_version?.id ?? '', size: f.size, etag: f.etag ?? '' };
   }
 
   async downloadText(fileId: string): Promise<string> {

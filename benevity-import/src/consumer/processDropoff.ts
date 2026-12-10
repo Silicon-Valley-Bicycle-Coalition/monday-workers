@@ -141,7 +141,18 @@ export async function processDropoff(msg: DropoffMessage, deps: DropoffDeps): Pr
         console.log(`benevity drop-off: Box file "${boxFileId}" kept: a newer version was saved`);
         return;
       }
-      if (current !== null) await deps.boxClient.deleteFile(boxFileId);
+      if (current !== null) {
+        try {
+          // If-Match closes the gap between that read and the delete: Box refuses (412) if a newer
+          // version was saved in between. An unknown etag ('') sends none.
+          await deps.boxClient.deleteFile(boxFileId, current.etag || undefined);
+        } catch (err) {
+          if (!(err instanceof BoxApiError && err.httpStatus === 412)) throw err;
+          await save({ status: 'kept', reason: 'a newer version of the file was saved; it is processed on its own' });
+          console.log(`benevity drop-off: Box file "${boxFileId}" kept: a newer version was saved before the delete`);
+          return;
+        }
+      }
       await save({ status: 'done', reason: null });
       console.log(`benevity drop-off: Box file "${boxFileId}" done`);
     }

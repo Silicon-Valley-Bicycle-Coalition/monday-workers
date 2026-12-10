@@ -108,7 +108,7 @@ function harness(opts: HarnessOpts = {}) {
   };
   const names = new Set(opts.existingNames ?? []);
   const file: BoxFileInfo | null =
-    opts.file === null ? null : { id: 'F1', name: CSV_NAME, parentId: FOLDER, versionId: 'V1', size: 100, ...opts.file };
+    opts.file === null ? null : { id: 'F1', name: CSV_NAME, parentId: FOLDER, versionId: 'V1', size: 100, etag: '0', ...opts.file };
   const boxClient: BoxClient = {
     getFile: vi.fn().mockResolvedValue(file),
     downloadText: vi.fn().mockResolvedValue(opts.text ?? report()),
@@ -277,7 +277,8 @@ describe('processDropoff — importing and filing', () => {
     expect(h.deps.queue.sendBatch).toHaveBeenCalledWith([{ assetId: '7001' }]);
     expect(h.box.uploadFile).toHaveBeenCalledTimes(1);
     expect(h.box.uploadFile).toHaveBeenCalledWith(FOLDER, '261130 Benevity 1498.16.xlsx', expect.any(Uint8Array));
-    expect(h.box.deleteFile).toHaveBeenCalledWith('F1');
+    // If-Match: Box refuses the delete if a newer version was saved after the last read.
+    expect(h.box.deleteFile).toHaveBeenCalledWith('F1', '0');
     expect(h.current()).toMatchObject({ status: 'done', mondayItemId: '9001', mondayAssetId: '7001' });
     expect(workbooksOf(h.current())).toEqual([{ blockIndex: 0, disbursementId: 'D-1001', outcome: 'written' }]);
     expect(msg.ack).toHaveBeenCalled();
@@ -318,7 +319,7 @@ describe('processDropoff — importing and filing', () => {
       '261130 Benevity 1498.16.xlsx',
       '261215 Benevity 12799.10.xlsx',
     ]);
-    expect(h.box.deleteFile).toHaveBeenCalledWith('F1');
+    expect(h.box.deleteFile).toHaveBeenCalledWith('F1', '0');
     expect(h.current().status).toBe('done');
   });
 
@@ -332,7 +333,7 @@ describe('processDropoff — importing and filing', () => {
     expect(workbooksOf(h.current()).map((w) => w.outcome)).toEqual(['repeat', 'written']);
     // The ingest still runs for the whole file: its per-row dedup is the import's own guard.
     expect(h.deps.queue.sendBatch).toHaveBeenCalledWith([{ assetId: '7001' }]);
-    expect(h.box.deleteFile).toHaveBeenCalledWith('F1');
+    expect(h.box.deleteFile).toHaveBeenCalledWith('F1', '0');
     expect(h.current().status).toBe('done');
   });
 
@@ -344,7 +345,7 @@ describe('processDropoff — importing and filing', () => {
 
     expect(h.box.uploadFile).not.toHaveBeenCalled();
     expect(workbooksOf(h.current())[0]!.outcome).toBe('exists');
-    expect(h.box.deleteFile).toHaveBeenCalledWith('F1');
+    expect(h.box.deleteFile).toHaveBeenCalledWith('F1', '0');
     expect(h.current().status).toBe('done');
   });
 
@@ -368,7 +369,7 @@ describe('processDropoff — importing and filing', () => {
     expect(h.box.uploadFile).not.toHaveBeenCalled();
     expect(workbooksOf(h.current())[0]!.outcome).toBe('pre-cutoff');
     expect(h.monday.addFileToColumn).toHaveBeenCalledTimes(1); // still imported (as a skipped notice)
-    expect(h.box.deleteFile).toHaveBeenCalledWith('F1');
+    expect(h.box.deleteFile).toHaveBeenCalledWith('F1', '0');
     expect(h.current().status).toBe('done');
   });
 
@@ -409,14 +410,29 @@ describe('processDropoff — importing and filing', () => {
     quietConsole();
     const h = harness();
     (h.box.getFile as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce({ id: 'F1', name: CSV_NAME, parentId: FOLDER, versionId: 'V1', size: 100 })
-      .mockResolvedValueOnce({ id: 'F1', name: CSV_NAME, parentId: FOLDER, versionId: 'V2', size: 100 });
+      .mockResolvedValueOnce({ id: 'F1', name: CSV_NAME, parentId: FOLDER, versionId: 'V1', size: 100, etag: '0' })
+      .mockResolvedValueOnce({ id: 'F1', name: CSV_NAME, parentId: FOLDER, versionId: 'V2', size: 100, etag: '1' });
 
     await processBenevityQueueBatch([message()], h.deps);
 
     expect(h.box.uploadFile).toHaveBeenCalledTimes(1);
     expect(h.box.deleteFile).not.toHaveBeenCalled();
     expect(h.current().status).toBe('kept');
+  });
+
+  it('keeps the CSV untouched when a newer version lands between the last read and the delete (412)', async () => {
+    quietConsole();
+    const h = harness();
+    (h.box.deleteFile as ReturnType<typeof vi.fn>).mockRejectedValue(new BoxApiError('box delete: HTTP 412', 412, null));
+    const msg = message();
+
+    await processBenevityQueueBatch([msg], h.deps);
+
+    expect(h.box.deleteFile).toHaveBeenCalledTimes(1);
+    expect(h.monday.createItem).toHaveBeenCalledTimes(1); // the Uploads item only, no Review item
+    expect(h.current().status).toBe('kept');
+    expect(msg.ack).toHaveBeenCalled();
+    expect(msg.retry).not.toHaveBeenCalled();
   });
 });
 
