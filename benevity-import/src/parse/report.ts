@@ -30,7 +30,13 @@ export interface ParsedBlock {
   reportedNetTotal: number;
   sumMismatch: boolean;
   headerError: string | null;
+  // The block's non-blank source lines, "Donations Report" through the last line before the next
+  // block: the workbook is the report as Benevity sent it, so it is built from these.
+  lines: string[];
 }
+
+// The parser's own CSV splitter, for turning a block line into workbook cells.
+export const splitCsvLine = parseCsvLine;
 
 const REQUIRED_HEADER_COLUMNS = [
   'Company',
@@ -106,6 +112,7 @@ function parseBlock(lines: string[]): ParsedBlock {
       reportedNetTotal: 0,
       sumMismatch: false,
       headerError: errorMessage(err),
+      lines,
     };
   }
 }
@@ -203,6 +210,7 @@ function parseBlockOrThrow(lines: string[]): ParsedBlock {
     reportedNetTotal,
     sumMismatch,
     headerError: null,
+    lines,
   };
 }
 
