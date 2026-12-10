@@ -30,8 +30,8 @@ describe('buildSponsorshipsMarkdown', () => {
       '| --- | --- | --- | --- |',
       '| 2026 | [2026-04-12](https://svbc.monday.com/boards/100/pulses/a) | 2026 BTWD | $5,000.00 |',
       '| 2026 | [2026-02-01](https://svbc.monday.com/boards/100/pulses/b) | 2026 BTWD | $1,200.00 (in-kind) |',
-      '| **2026 total** | | | **$5,000.00 cash · $1,200.00 in-kind** |',
-      '| **Total, 2020–2026** | | | **$5,000.00 cash · $1,200.00 in-kind** |',
+      '| **2026 total** | 2 gifts | | **$5,000.00 cash · $1,200.00 in-kind** |',
+      '| **Total, 2020–2026** | 2 gifts | | **$5,000.00 cash · $1,200.00 in-kind** |',
       '',
       '_Paid and in-kind sponsorships, last 7 calendar years. Maintained automatically by donation-rollups — edits here are overwritten._',
     ].join('\n'));
@@ -48,6 +48,17 @@ describe('buildSponsorshipsMarkdown', () => {
     expect(md).toContain('$2,222.00 (in-kind)');
     expect(md).toContain('$3,333.00 (in-kind)');
     expect(md).toContain('**$6,666.00 in-kind**');
+  });
+
+  it('counts gifts in each year total and the window total, singular for one', () => {
+    const md = build([
+      row({ mondayItemId: 'a' }),
+      row({ mondayItemId: 'b', giftDateISO: '2025-03-01' }),
+      row({ mondayItemId: 'c', giftDateISO: '2025-06-01' }),
+    ])!;
+    expect(md).toContain('| **2026 total** | 1 gift | |');
+    expect(md).toContain('| **2025 total** | 2 gifts | |');
+    expect(md).toContain('| **Total, 2020–2026** | 3 gifts | |');
   });
 
   it('excludes Pending, Failed, Received (Historical) and other gift types', () => {

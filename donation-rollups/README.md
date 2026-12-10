@@ -771,7 +771,7 @@ nothing is written. It is a status column, not a formula, so board views can gro
 Every Organizations recompute also writes a `## Sponsorships` section above `## Gift History` in
 the item description: the paid (`Received`) cash and in-kind sponsorships of the last
 `windowYears` years (calendar or fiscal, per `yearBasis`), one row each with date, event and
-amount, plus per-year and overall totals (cash and in-kind kept separate). It exists to be copied
+amount, plus per-year and overall totals (gift count in the Date column; cash and in-kind kept separate). It exists to be copied
 into an email reply to a sponsor's auditor. **Organizations only**; People get no section. Every
 sponsorship row is kept, and Gift History gets what's left of the description's row budget.
 Prerequisite: the **Item description** widget on the Organizations item view (see "Gift-history
