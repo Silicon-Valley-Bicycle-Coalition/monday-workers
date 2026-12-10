@@ -62,8 +62,8 @@ from another row stays a candidate: as in the 2026-11-04 design, several rows ma
   because a wrong link feeds wrong totals and Grant into the funder reports.
 - Of what's left, link the top scorer if it strictly beats the next one.
 - A tie on name is broken by modality: the row's **Modality** dropdown (`dropdown_mm7qtt3x`,
-  in-person / virtual) against the event being online (Events Venue/Location reads `online`, from
-  `mapEvent`'s `classLocation`). Still tied: no link.
+  in-person / virtual) against the event being online (its Venue and Address are both blank, which is
+  how `mapEvent` leaves an online event). The column is optional in config. Still tied: no link.
 - Two unlinked rows with the same Date choosing the same event in one run: link neither and warn.
   That's probably a duplicate row.
 - None left, or a tie: leave the row. If it had at least one candidate on its date, add it to the
