@@ -67,6 +67,8 @@ export class HttpMondayClient implements MondayClient {
   private readonly transport: MondayGraphQL;
   private readonly apiUrl: string;
   private readonly tokenFor: TokenProvider;
+  // Only a provider can mint a different token after a 401 (mirrors MondayGraphQL).
+  private readonly refreshable: boolean;
   private readonly apiVersion: string;
   private readonly fetchFn: typeof fetch;
 
@@ -76,6 +78,7 @@ export class HttpMondayClient implements MondayClient {
     this.transport = new MondayGraphQL(apiUrl, apiToken, { ...DEFAULT_OPTIONS, ...options });
     this.apiUrl = apiUrl;
     this.tokenFor = typeof apiToken === 'function' ? apiToken : async () => apiToken;
+    this.refreshable = typeof apiToken === 'function';
     this.apiVersion = options.apiVersion ?? MONDAY_API_VERSION;
     // Looked up per call: a stored native fetch invoked as a method throws "Illegal invocation".
     this.fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
@@ -87,28 +90,45 @@ export class HttpMondayClient implements MondayClient {
     fileName: string,
     bytes: Uint8Array
   ): Promise<{ assetId: string }> {
+    // Monday's documented multipart shape: the ids inline as literals and the file as the one
+    // variable, so only `query` and `variables[file]` are sent. Inlined, so checked first: both
+    // come from D1 and config, but nothing reaches the mutation text unchecked.
+    if (!/^\d+$/.test(itemId)) throw new Error('monday file upload: item id is not numeric');
+    if (!/^[a-z0-9_]+$/.test(columnId)) throw new Error('monday file upload: column id is not [a-z0-9_]');
     const form = new FormData();
     form.set(
       'query',
-      'mutation ($itemId: ID!, $columnId: String!, $file: File!) { add_file_to_column (item_id: $itemId, column_id: $columnId, file: $file) { id } }'
+      `mutation ($file: File!) { add_file_to_column (item_id: ${itemId}, column_id: ${JSON.stringify(columnId)}, file: $file) { id } }`
     );
-    form.set('variables', JSON.stringify({ itemId, columnId }));
     form.set('variables[file]', new Blob([new Uint8Array(bytes)], { type: 'text/csv' }), fileName);
 
+    // A 401 on a broker token (expired or revoked) re-asks the provider once with the token Monday
+    // rejected, as the GraphQL transport does; a fixed token would only fail again. A 401 is
+    // refused before the upload runs, so the retry can't duplicate the file.
     let response: Response;
-    try {
-      // No Content-Type: fetch sets the multipart boundary itself.
-      response = await this.fetchFn(`${this.apiUrl}/file`, {
-        method: 'POST',
-        headers: { Authorization: await this.tokenFor(), 'API-Version': this.apiVersion },
-        body: form,
-        signal: AbortSignal.timeout(FILE_UPLOAD_TIMEOUT_MS),
-      });
-    } catch (err) {
-      const timedOut = err instanceof Error && err.name === 'TimeoutError';
-      throw new AmbiguousWriteError(
-        `monday file upload: ${timedOut ? `timed out after ${FILE_UPLOAD_TIMEOUT_MS}ms` : `network error: ${String(err)}`}`
-      );
+    let rejected: string | undefined;
+    for (;;) {
+      const token = rejected === undefined ? await this.tokenFor() : await this.tokenFor(rejected);
+      try {
+        // No Content-Type: fetch sets the multipart boundary itself.
+        response = await this.fetchFn(`${this.apiUrl}/file`, {
+          method: 'POST',
+          headers: { Authorization: token, 'API-Version': this.apiVersion },
+          body: form,
+          signal: AbortSignal.timeout(FILE_UPLOAD_TIMEOUT_MS),
+        });
+      } catch (err) {
+        const timedOut = err instanceof Error && err.name === 'TimeoutError';
+        throw new AmbiguousWriteError(
+          `monday file upload: ${timedOut ? `timed out after ${FILE_UPLOAD_TIMEOUT_MS}ms` : `network error: ${String(err)}`}`
+        );
+      }
+      if (response.status === 401 && this.refreshable && rejected === undefined) {
+        await response.body?.cancel();
+        rejected = token;
+        continue;
+      }
+      break;
     }
 
     if (!response.ok) {
