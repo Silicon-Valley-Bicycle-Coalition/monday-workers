@@ -221,9 +221,11 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
 
     const at = now();
     const latest = latestUpdate(ledger);
+    // The latest update also says who finishing it would still reach (people reminded since it
+    // went out, or released); older ones are closed, so they don't.
     const updates = Array.from({ length: latest }, (_, i) => {
-      const { sent, unresolved } = planShown('update', i + 1, event, item, roster, ledger, at);
-      return { number: i + 1, sent, unresolved };
+      const { sent, unresolved, recipients } = planShown('update', i + 1, event, item, roster, ledger, at);
+      return { number: i + 1, sent, unresolved, ...(i + 1 === latest ? { recipients } : {}) };
     });
     return json(c, {
       event: { name: item.name, startsAt: event.startsAt, endsAt: event.endsAt, status: event.eventbriteStatus },

@@ -1049,11 +1049,18 @@ describe('event updates', () => {
     const h = harness({ ledger: [...reminded, upd('10', 'sent', 1), upd('11', 'failed', 1)] });
     const body = (await (await get(h)).json()) as any;
     expect(body.latestUpdate).toBe(1);
-    expect(body.updates).toEqual([{ number: 1, sent: 1, unresolved: [{ registrationId: '11', email: 'p11@real.org', firstName: 'F11', name: 'Bo Two', status: 'failed' }] }]);
+    expect(body.updates).toEqual([{ number: 1, sent: 1, unresolved: [{ registrationId: '11', email: 'p11@real.org', firstName: 'F11', name: 'Bo Two', status: 'failed' }], recipients: [] }]);
     expect(body.kinds.update.recipients.map((r: any) => r.registrationId)).toEqual(['10', '11']);
     expect(body.kinds.update.sent).toBe(0);
     const none = (await (await get(harness({ ledger: reminded }))).json()) as any;
     expect(none).toMatchObject({ latestUpdate: 0, updates: [] });
+  });
+
+  it('GET says who the latest update would still reach, and only for the latest', async () => {
+    const h = harness({ ledger: [...reminded, upd('10', 'sent', 1), upd('11', 'sent', 1), upd('10', 'sent', 2)] });
+    const body = (await (await get(h)).json()) as any;
+    expect(body.updates[0]).not.toHaveProperty('recipients');
+    expect(body.updates[1].recipients).toEqual([{ registrationId: '11', email: 'p11@real.org', firstName: 'F11', name: 'Bo Two' }]);
   });
 
   it('result records an update round and posts "Event update N"', async () => {
