@@ -103,6 +103,8 @@
       "ticketTypeColumn": "text_mm92pfac",
       "attendeePhoneColumn": "text_mm9dxy1r",
       "shiftTimeColumn": "text_mm9ez1ka",
+      "startTimeColumn": "REPLACE_WITH_COLUMN_ID",
+      "endTimeColumn": "REPLACE_WITH_COLUMN_ID",
       "hoursColumn": "numeric_mm8nc22"
     },
     "volunteerHoursCapPerDay": 8,

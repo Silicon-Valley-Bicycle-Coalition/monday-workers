@@ -256,6 +256,10 @@ export interface EventbriteSyncConfig {
       // When the listing runs ("8:00 AM–12:00 PM"), which tells two same-named shift listings apart
       // (#5). The placeholder writes nothing, and doesn't count toward volunteerBoardMode.
       shiftTimeColumn: string;
+      // The listing's start and end, as Monday Hour columns, so a shift's email can say when it runs.
+      // The placeholder writes nothing, and doesn't count toward volunteerBoardMode.
+      startTimeColumn: string;
+      endTimeColumn: string;
       // The board's Hours (numbers): the event's scheduled length, written once on a Completed sign-up
       // whose Hours is blank (#182). The placeholder writes nothing.
       hoursColumn: string;

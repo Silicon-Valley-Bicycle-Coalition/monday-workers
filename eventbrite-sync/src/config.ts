@@ -33,7 +33,7 @@ const ATTENDEE_REGISTRATION_COLUMN_KEYS = [
 const VOLUNTEER_COLUMN_KEYS = [
   'attendeeIdColumn', 'attendeeNameColumn', 'attendeeEmailColumn', 'jobColumn', 'dateColumn', 'statusColumn',
   'historicalColumn', 'volunteerLinkColumn', 'eventColumn', 'listingColumn', 'ticketTypeColumn',
-  'attendeePhoneColumn', 'shiftTimeColumn', 'hoursColumn',
+  'attendeePhoneColumn', 'shiftTimeColumn', 'startTimeColumn', 'endTimeColumn', 'hoursColumn',
 ] as const;
 
 // The Volunteers board columns this Worker added (setup-volunteers-board.mjs creates them); the
@@ -41,6 +41,7 @@ const VOLUNTEER_COLUMN_KEYS = [
 // placeholder in all five until the cutover (docs/runbooks/volunteers-board-cutover.md step 2).
 // ticketTypeColumn (GL#115), attendeePhoneColumn and shiftTimeColumn (#5) are new too but optional: their
 // placeholders only skip the ticket class, the phone and the time, so they aren't part of the switch.
+// startTimeColumn and endTimeColumn (the shift emails) are optional the same way.
 // hoursColumn (#182) is the board's existing Hours, optional the same way: the placeholder writes no hours.
 export const NEW_VOLUNTEER_COLUMN_KEYS = ['eventColumn', 'listingColumn', 'attendeeIdColumn', 'attendeeNameColumn', 'attendeeEmailColumn'] as const;
 
