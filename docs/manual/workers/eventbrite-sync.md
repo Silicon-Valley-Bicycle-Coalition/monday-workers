@@ -51,6 +51,14 @@ attendee. Attendees of a volunteer-program event go to the Volunteers board inst
 an event listed in `pledge.events` go to the private Pledge to Ride board instead. Attendance is
 never downgraded. Eventbrite item names win: a rename in Monday is overwritten.
 
+**Dated Events names:** an Events item is named `YYYY-MM-DD <Eventbrite name>`, the event's
+Pacific start day first, because same-named classes recur. The bare Eventbrite name (`eventName`)
+is still what goes to the Volunteers board's Job and the class emails; volunteer Hours finds an
+event's other shifts by Date and the bare Eventbrite name; `member-portal` strips the prefix.
+`scripts/date-event-names.mjs` dates the items made before this, once per environment right after
+the deploy, sandbox first: a dry run unless given `--apply`, `--env production|sandbox`, with
+`MONDAY_API_TOKEN` from `scripts/keychain-env.mjs` (commands in the Worker README).
+
 **Class emails:** the send page asks who may get a `reminder`, `thank-you`, `missed-you` or
 numbered event `update` (a change of location or weather plan, for people already reminded, until
 the event ends),
@@ -68,7 +76,9 @@ a missed-you, the People link for a thank-you. A claimed recipient is never hand
   Registered, Checked in and No-shows to the staff tracker, and the event's Grant from the row's
   Funder. It never changes a row holding a number a person typed (its README "Class totals on the tracker").
   With `autoLink` it also fills a blank CRM Event when exactly one Eventbrite event starting that day matches the row's name,
-  and never relinks a row a person unlinked.
+  and never relinks a row a person unlinked. An event matches only when its name holds every word of the row's (not just one
+  shared word like "ride"), and when both names carry part numbers they must share one, so Part 1 never takes Part 2. No
+  match, or more than one, links nothing.
 - **Missed-order check:** lists orders Eventbrite changed in the last 26 hours and logs a
   `console.error` (raised by Workers Issues) for any the ledger doesn't have. This catches a
   deleted or disabled webhook.

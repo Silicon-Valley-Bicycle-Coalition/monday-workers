@@ -11,8 +11,9 @@ const isVolunteerListing = (m: EventMapping, deps: Deps): boolean => deps.config
 /**
  * The hours a Completed volunteer on this listing is credited (#182): the whole event, so every
  * volunteer listing with the same name and Pacific date counts, since each shift is its own listing
- * (#134). Found by their Events items (same Date; the item name carries the date, and older items don't), then confirmed against Eventbrite,
- * whose name, date, program and times are the truth. Null when there is nothing to measure.
+ * (#134). Found by their Events items' Date alone (the item name carries the date, and older
+ * items' don't), then confirmed against Eventbrite: same bare Eventbrite name and date, whose name,
+ * date, program and times are the truth. Null when there is nothing to measure.
  */
 export async function eventHours(listing: EventbriteEvent, deps: Deps): Promise<number | null> {
   const { config, mondayClient, eventbriteClient } = deps;

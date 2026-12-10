@@ -1,5 +1,10 @@
 # Tracker Event Auto-Link and Dated Event Names Implementation Plan
 
+> **Status (2026-12-10):** Part 1 (auto-link) was built separately and merged first as PR #334
+> (`src/tracker/link.ts`, migration 0006). This branch ships Part 2 (dated names) plus two matching
+> fixes to that auto-link: a part-number guard and the every-word rule. The rest of this document
+> is the original plan and is not updated for either.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The hourly tracker sweep links unlinked Bike Education Lifecycle Tracker rows to their one matching Eventbrite event, and Events items are named `YYYY-MM-DD <Eventbrite name>`.

@@ -1,5 +1,10 @@
 # Tracker event auto-link and dated event names — design
 
+> **Status (2026-12-10):** Part 1 (auto-link) was built separately and merged first as PR #334
+> (`src/tracker/link.ts`, migration 0006). This branch ships Part 2 (dated names) plus two matching
+> fixes to that auto-link: a part-number guard and the every-word rule. The rest of this document
+> is the original design and is not updated for either.
+
 2026-12-10. Worker: `eventbrite-sync`. Builds on
 [`2026-11-04-event-counts-design.md`](2026-11-04-event-counts-design.md) (the tracker sweep).
 

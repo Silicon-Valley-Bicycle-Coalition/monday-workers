@@ -393,6 +393,30 @@ only once the attendee is Attended and never overwrites a link staff set. Item n
 Eventbrite: rename a class or attendee there, since a rename in Monday is overwritten by the next
 delivery.
 
+**Dated Events names.** Same-named classes recur, so an Events item is named
+`YYYY-MM-DD <Eventbrite name>`, the day being the event's Pacific start day ("2027-01-14 Winter
+Biking"; `datedName` in `src/mapping/datedName.ts`; an event with no start keeps the bare name).
+Everything else that uses the name gets the bare Eventbrite name (`eventName`): the Volunteers
+board's Job and the class emails. Volunteer Hours finds an event's other shifts by the Events
+items' Date, then keeps those with the same bare Eventbrite name in Eventbrite, so a dated and an
+undated item still match. `member-portal` strips the prefix, since it shows the date beside the
+name. Items made before this naming keep their old names until an Eventbrite update renames them;
+`scripts/date-event-names.mjs` renames them all at once. Run it once per environment, right after
+the deploy that brings the naming, sandbox first. It is a dry run (counts and item ids, never
+names) unless given `--apply`; `--env` is `production` (default) or `sandbox`; `MONDAY_API_TOKEN`
+comes from `scripts/keychain-env.mjs`, which asks for its password:
+
+```sh
+cd eventbrite-sync
+node ../scripts/keychain-env.mjs run --env sandbox -- node scripts/date-event-names.mjs --env sandbox
+node ../scripts/keychain-env.mjs run --env sandbox -- node scripts/date-event-names.mjs --env sandbox --apply
+node ../scripts/keychain-env.mjs run --env production -- node scripts/date-event-names.mjs
+node ../scripts/keychain-env.mjs run --env production -- node scripts/date-event-names.mjs --apply
+```
+
+It skips items that aren't active, lack an Eventbrite ID or a Date, or are already dated, so
+stopping and re-running is safe (`--limit`, `--pause-ms`).
+
 **Attendee Phone** comes from the event's order form: the built-in Cell Phone or Work Phone field, or
 else the first answered custom question whose wording mentions a phone (English or Spanish), skipping
 questions about someone else, such as "Emergency contact phone". An event whose form doesn't ask stays
@@ -513,11 +537,15 @@ Date is one of the event's days.
 
 **Linking rows (`autoLink`).** Staff don't have to fill **CRM Event**. Each hour, a row with a blank link, a Date from
 `startDate` up to 60 days ahead, not Cancelled and not frozen, is linked to the Events item that starts on its Date, has an
-Eventbrite ID, isn't a volunteer event or Canceled, isn't on another row, and shares the most words with the row's name
-(dates, funders and words like *bike* and *class* don't count; no shared word, no link). A tie, or two rows wanting one event,
-links nothing and is warned about. `src/tracker/link.ts` decides; D1 `tracker_links` (migration 0006) records each link, and a
-row in it with a blank link was unlinked by a person, so it is never linked again. A row's totals follow an hour after its link.
-Turn it off with `"autoLink": false`.
+Eventbrite ID, isn't a volunteer event or Canceled, isn't on another row, and whose name holds **every word** of the row's
+name (dates, funders and words like *bike* and *class* don't count, *biking* does; a row with no words left links nothing).
+One shared word isn't enough: "Lyft Bikes (ride)" doesn't take "Saturday Group Ride", nor "Biking Basics" "E-Bike Basics".
+**Part numbers** must agree: when the row and the event both carry bare numbers, they must share one, so a "Smart Cycling
+Part 1" row never takes "Smart Cycling Part 2"; a number on only one side (an event's year) doesn't count against it. No
+match leaves the row blank and says nothing; two matches, or two rows wanting one event, link nothing and are warned about.
+A wrong link would put another class's numbers on a funder's row, so when in doubt it links nothing. `src/tracker/link.ts`
+decides; D1 `tracker_links` (migration 0006) records each link, and a row in it with a blank link was unlinked by a person,
+so it is never linked again. A row's totals follow an hour after its link. Turn it off with `"autoLink": false`.
 
 **Whose numbers.** D1 `tracker_counts` and `event_grants` (migration 0004) hold what the Worker last wrote. A row with any
 number it didn't write is a person's, and all three cells are left alone, because the tracker's Canceled or Refunded formula mixes them.
@@ -701,7 +729,7 @@ fills older rows. The setup script doesn't edit an existing view: add the column
 sign-up becomes Completed and its Hours is blank: the whole event's scheduled length, since Eventbrite records check-ins
 but not check-outs. The event is every volunteer listing with the same name and Pacific date (each shift is its own
 listing), earliest start to latest end, so a volunteer on one shift is credited the whole event. The sync finds those
-listings by their Events items (same name and Date) and confirms each against Eventbrite (`src/consumer/eventHours.ts`).
+listings by their Events items' Date and confirms each against Eventbrite: same bare name and date (`src/consumer/eventHours.ts`).
 At most `attendeeSync.volunteerHoursCapPerDay` (8) hours for each Pacific day the event spans; a listing with no end
 gets none (`src/mapping/volunteerHours.ts`). Monday is the record: the sync never overwrites Hours already there, a
 staff correction or a 0 included, so Hours carries no read-only marker. Two tickets for one event are credited twice.
