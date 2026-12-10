@@ -9,10 +9,17 @@ export function escapeHtml(s) {
 
 /** Link to a Monday item, or null when any part doesn't look like a real account URL or id. */
 export function mondayUrl(accountUrl, boardId, itemId) {
-  const base = String(accountUrl ?? '').replace(/\/+$/, '');
+  const base = withoutTrailingSlashes(String(accountUrl ?? ''));
   if (!/^https:\/\/[A-Za-z0-9.-]+$/.test(base)) return null;
   if (!/^\d+$/.test(String(boardId)) || !/^\d+$/.test(String(itemId))) return null;
   return `${base}/boards/${boardId}/pulses/${itemId}`;
+}
+
+// A loop, not /\/+$/: that regex backtracks polynomially on a long run of slashes (CodeQL).
+function withoutTrailingSlashes(value) {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') end -= 1;
+  return value.slice(0, end);
 }
 
 const count = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
