@@ -920,6 +920,26 @@ describe('POST result: the timeline entries', () => {
     }
   });
 
+  it('an event update entry is numbered and queues no follow-up', async () => {
+    const h = on({});
+    h.queued.push({ kind: 'class-email', step: 'timeline', eventId: 'e1', emailKind: 'update', update: 2, audience: 'Participant', registrationId: '10', sender: 'coach@svbc.org', subject: 'Moved', sentAt: NOW.toISOString() });
+    await h.drain();
+    expect(h.errors).toEqual([]);
+    expect(h.client.createTimelineItem).toHaveBeenCalledTimes(1);
+    expect(entry(h, 0).summary).toMatch(/^Event update 2 for Learn to Ride\./);
+    expect(h.client.changeColumnValues).not.toHaveBeenCalled();
+    expect(h.client.findItemByColumnValue).toHaveBeenCalledTimes(1);
+  });
+
+  it('a follow-up message for an event update writes nothing', async () => {
+    const h = on({});
+    h.queued.push({ kind: 'class-email', step: 'follow-up', eventId: 'e1', emailKind: 'update', update: 1, audience: 'Participant', registrationId: '10' });
+    await h.drain();
+    expect(h.errors).toEqual([]);
+    expect(h.client.getItems).not.toHaveBeenCalled();
+    expect(h.client.changeColumnValues).not.toHaveBeenCalled();
+  });
+
   it('falls back to the registration, and never creates a person', async () => {
     const h = on({ ledger: [row('reminder', '10')], peopleLookup: async () => null });
     await post(h, 'result', result('reminder', 'Your class', ['10']));

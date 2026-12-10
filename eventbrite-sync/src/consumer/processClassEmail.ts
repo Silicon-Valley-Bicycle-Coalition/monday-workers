@@ -1,6 +1,6 @@
 import { audienceSource } from '../classEmails/audienceSource';
 import { classFields } from '../classEmails/fields';
-import { KIND_LABEL, MAX_TIMELINE_TEXT, escapeHtml, fillPlaceholders, oneLine } from '../classEmails/text';
+import { MAX_TIMELINE_TEXT, escapeHtml, fillPlaceholders, kindLabel, oneLine } from '../classEmails/text';
 import { realName } from '../eventbrite/placeholder';
 import { isFallbackItemName } from '../mapping/fallbackName';
 import { nameParts } from '../matching/names';
@@ -27,7 +27,7 @@ export async function processClassEmail(message: ClassEmailQueueMessage, deps: P
 
   if (message.step === 'timeline') {
     await logToTimeline(message, deps, source);
-    if (message.emailKind !== 'reminder') {
+    if (hasFollowUp(message.emailKind)) {
       await queue.send({
         kind: 'class-email', step: 'follow-up', eventId: message.eventId, emailKind: message.emailKind,
         audience: message.audience, registrationId: message.registrationId, ...stampOf(message),
@@ -37,6 +37,9 @@ export async function processClassEmail(message: ClassEmailQueueMessage, deps: P
   }
   await followUp(message, deps, source);
 }
+
+// A thank-you links People and a missed-you marks No Show; a reminder or an event update only logs.
+const hasFollowUp = (kind: ClassEmailQueueMessage['emailKind']): boolean => kind === 'thank-you' || kind === 'missed-you';
 
 // The email on the person's Emails & Activities timeline, because Monday's own logging doesn't pick
 // up mail sent as a Google Group. On their People item when the address matches, else their
@@ -62,7 +65,7 @@ async function logToTimeline(message: Extract<ClassEmailQueueMessage, { step: 't
   const peopleBoard = boards['people-live'];
   const person = peopleBoard != null && email !== '' ? await client.findItemByColumnValue(peopleBoard, config.attendeeSync.peopleEmailColumn, email) : null;
   const title = oneLine(fillPlaceholders(subject, { ...fields, 'First Name': firstName || null })).slice(0, MAX_TIMELINE_TEXT);
-  const summary = `${KIND_LABEL[emailKind]} for ${oneLine(className)}. Sent by ${sender}.`;
+  const summary = `${kindLabel(emailKind, message.update ?? 0)} for ${oneLine(className)}. Sent by ${sender}.`;
   await client.createTimelineItem({
     itemId: person?.id ?? registrationId, customActivityId, title, timestamp: message.sentAt,
     summary: summary.slice(0, MAX_TIMELINE_TEXT),
@@ -75,7 +78,7 @@ async function logToTimeline(message: Extract<ClassEmailQueueMessage, { step: 't
 async function followUp(message: Extract<ClassEmailQueueMessage, { step: 'follow-up' }>, deps: ProcessBatchDeps, source: ReturnType<typeof audienceSource>): Promise<void> {
   const { mondayClient: client, config } = deps;
   const { eventId, registrationId, emailKind } = message;
-  if (emailKind === 'reminder') return;
+  if (!hasFollowUp(emailKind)) return;
   const regBoard = source.board!;
 
   const write = async (values: Record<string, unknown>) => {
