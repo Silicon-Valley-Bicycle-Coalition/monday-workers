@@ -142,7 +142,8 @@
         "SMC": "SMCTA"
       },
       "startDate": "2026-11-01",
-      "grantStartDate": "2026-11-01"
+      "grantStartDate": "2026-11-01",
+      "autoLink": true
     }
   },
   "employerAnswers": { "enabled": true },

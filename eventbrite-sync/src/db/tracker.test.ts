@@ -28,4 +28,12 @@ describe('D1TrackerStore', () => {
     await store.deleteGrant('g-1');
     expect(await store.listGrants()).toEqual(new Map([['g-2', { grant: 'SMCTA', trackerItemId: 'r-2' }]]));
   });
+
+  it('remembers the rows it linked', async () => {
+    const store = new D1TrackerStore(env.DB);
+    await store.saveLink('r-1', 'e-1', T0);
+    await store.saveLink('r-1', 'e-2', T0);
+    await store.saveLink('r-2', 'e-3', T0);
+    expect(await store.listLinkedRows()).toEqual(new Set(['r-1', 'r-2']));
+  });
 });

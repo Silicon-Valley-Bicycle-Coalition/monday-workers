@@ -511,6 +511,14 @@ Staff run classes from the Bike Education Lifecycle Tracker (board 18433254640, 
 A row gets nothing unless it isn't Cancelled, links to exactly one Eventbrite event that isn't a volunteer event, and its
 Date is one of the event's days.
 
+**Linking rows (`autoLink`).** Staff don't have to fill **CRM Event**. Each hour, a row with a blank link, a Date from
+`startDate` up to 60 days ahead, not Cancelled and not frozen, is linked to the Events item that starts on its Date, has an
+Eventbrite ID, isn't a volunteer event or Canceled, isn't on another row, and shares the most words with the row's name
+(dates, funders and words like *bike* and *class* don't count; no shared word, no link). A tie, or two rows wanting one event,
+links nothing and is warned about. `src/tracker/link.ts` decides; D1 `tracker_links` (migration 0006) records each link, and a
+row in it with a blank link was unlinked by a person, so it is never linked again. A row's totals follow an hour after its link.
+Turn it off with `"autoLink": false`.
+
 **Whose numbers.** D1 `tracker_counts` and `event_grants` (migration 0004) hold what the Worker last wrote. A row with any
 number it didn't write is a person's, and all three cells are left alone, because the tracker's Canceled or Refunded formula mixes them.
 Clearing that cell hands the row back. The Worker clears its own numbers when a row stops qualifying (unlinked, relinked, Cancelled), and
@@ -1089,7 +1097,7 @@ beyond the table above:
 - **The daily send-link sweep** (`sweepSendLinks`). `on` writes; `off` reads the board and logs how
   many links are stale, writing none; `hold` or an unreadable switch skips it with the other jobs.
   It recomputes from the board each day, so nothing is skipped for good.
-- **The hourly tracker sweep** (`sweepTracker`). `on` writes; `off` reads and logs how many Grants and rows
+- **The hourly tracker sweep** (`sweepTracker`). `on` writes; `off` reads and logs how many links, Grants and rows
   it would write or clear, and changes neither Monday nor D1; `hold` or an unreadable switch skips it. It recomputes
   from the boards each hour, but a row frozen (30 days old) by the time writes come back on stays as it was.
 - **The daily missed-order check.** Reads Eventbrite and the orders ledger and only logs, so it

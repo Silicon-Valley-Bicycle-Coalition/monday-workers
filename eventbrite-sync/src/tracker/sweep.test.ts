@@ -12,18 +12,18 @@ const NOW = new Date('2026-11-16T16:00:00Z');
 const TRACKER_BOARD = 777;
 const EVENTS_BOARD = 222;
 
-interface RowInput { id?: string; date?: string; status?: string; funder?: string | null; link?: string; cells?: [string, string, string] }
-function row({ id = '1', date = '2026-11-14', status = 'Reporting', funder = 'VTA', link = '900', cells = ['', '', ''] }: RowInput = {}): MondayItemColumns {
-  return mondayItem(id, 'Secret class name', {
+interface RowInput { name?: string; id?: string; date?: string; status?: string; funder?: string | null; link?: string; cells?: [string, string, string] }
+function row({ name = 'Secret class name', id = '1', date = '2026-11-14', status = 'Reporting', funder = 'VTA', link = '900', cells = ['', '', ''] }: RowInput = {}): MondayItemColumns {
+  return mondayItem(id, name, {
     tr_date_col: date, tr_status_col: status, tr_funder_col: funder ?? 'Other', tr_event_col: link,
     tr_reg_col: cells[0], tr_in_col: cells[1], tr_no_col: cells[2],
     // An empty status cell: Monday's text is label id 5's, and only the null value says it's blank.
   }, funder === null ? { values: { tr_funder_col: null } } : {});
 }
 
-interface EventInput { id?: string; status?: string; grant?: string; state?: string; date?: string; ebId?: string }
-function event({ id = '900', status = 'Completed', grant = 'VTA', state = 'active', date = '2026-11-14', ebId = `eb-${id}` }: EventInput = {}): MondayItemColumns {
-  return mondayItem(id, 'Secret event name', {
+interface EventInput { name?: string; id?: string; status?: string; grant?: string; state?: string; date?: string; ebId?: string }
+function event({ name = 'Secret event name', id = '900', status = 'Completed', grant = 'VTA', state = 'active', date = '2026-11-14', ebId = `eb-${id}` }: EventInput = {}): MondayItemColumns {
+  return mondayItem(id, name, {
     ev_id_col: ebId, ev_program_col: 'Public', ev_status_col: status, ev_date_col: date, ev_end_col: date, ev_grant_col: grant,
   }, { state });
 }
@@ -43,10 +43,16 @@ interface World {
   // What the row's cells read as just before a write, when they changed since.
   reread?: MondayItemColumns[];
   dryRun?: boolean;
+  autoLink?: boolean;
+  // Events the link job finds by Date.
+  candidates?: MondayItemColumns[];
+  // Rows the Worker linked before.
+  linked?: string[];
 }
 
 function setup(world: World = {}) {
   const config: EventbriteSyncConfig = withTracker(testConfig());
+  if (world.autoLink) config.attendeeSync.tracker!.autoLink = true;
   const calls: string[] = [];
   const changeColumnValues = vi.fn<TrackerSweepDeps['monday']['changeColumnValues']>(async (_board, id) => { calls.push(`monday ${id}`); });
   const listItemsLinkedTo = vi.fn<TrackerSweepDeps['monday']['listItemsLinkedTo']>(async (_board, _column, id) => (world.registrations ?? { 900: ATTENDED })[id] ?? []);
@@ -58,16 +64,20 @@ function setup(world: World = {}) {
     listGrants: async () => new Map((world.grants ?? [['900', 'VTA']]).map(([id, grant, trackerItemId = '1']) => [id, { grant, trackerItemId }])),
     saveGrant: vi.fn<TrackerStore['saveGrant']>(async (id, { grant }) => { calls.push(`saveGrant ${id} ${grant}`); }),
     deleteGrant: vi.fn<TrackerStore['deleteGrant']>(async (id) => { calls.push(`deleteGrant ${id}`); }),
+    listLinkedRows: async () => new Set(world.linked ?? []),
+    saveLink: vi.fn<TrackerStore['saveLink']>(async (row, ev) => { calls.push(`saveLink ${row} ${ev}`); }),
   };
+  const findItemsByColumnValues = vi.fn<TrackerSweepDeps['monday']['findItemsByColumnValues']>(async (_board, [match]) =>
+    (world.candidates ?? []).filter((e) => e.columns.ev_date_col === match!.value));
   const getItems = vi.fn<TrackerSweepDeps['monday']['getItems']>(async (board, ids) => (board === TRACKER_BOARD ? world.reread ?? world.rows ?? [row()] : world.events ?? [event()]).filter((e) => ids.includes(e.id)));
   const deps: TrackerSweepDeps = {
-    monday: { listBoardItems: async () => world.rows ?? [row()], getItems, listItemsLinkedTo, changeColumnValues },
+    monday: { listBoardItems: async () => world.rows ?? [row()], getItems, listItemsLinkedTo, changeColumnValues, findItemsByColumnValues },
     store,
     attendees: { listByEvent: async (id) => (world.ledger ?? {})[id] ?? [attendee('written')] },
     config,
     dryRun: world.dryRun ?? false,
   };
-  return { deps, store, calls, changeColumnValues, listItemsLinkedTo };
+  return { deps, store, calls, changeColumnValues, listItemsLinkedTo, findItemsByColumnValues };
 }
 
 const ours: TrackerRecord = { trackerItemId: '1', eventItemId: '900', date: '2026-11-14', totals: { registered: 3, checkedIn: 1, noShows: 1 } };
@@ -81,7 +91,7 @@ describe('sweepTracker totals', () => {
     expect(changeColumnValues.mock.calls).toEqual([[TRACKER_BOARD, '1', TOTALS]]);
     expect(store.saveCounts).toHaveBeenCalledWith(ours, NOW.toISOString());
     expect(calls).toEqual(['monday 1', 'saveCounts 1']);
-    expect(result).toEqual({ grants: 0, rows: 1, cleared: 0, failed: [], warnings: [], braked: 0, unattempted: 0, dryRun: false });
+    expect(result).toEqual({ links: 0, grants: 0, rows: 1, cleared: 0, failed: [], warnings: [], braked: 0, unattempted: 0, dryRun: false });
   });
 
   it('writes nothing again while nothing changed', async () => {
@@ -268,7 +278,7 @@ describe('sweepTracker failures', () => {
     const { deps, calls } = setup({ dryRun: true, rows: [row(), row({ id: '2', link: '', cells: ['3', '1', '1'] })], counts: [{ ...ours, trackerItemId: '2' }], events: [event({ grant: '' })], grants: [] });
     const result = await sweepTracker(NOW, deps);
     expect(calls).toEqual([]);
-    expect(result).toEqual({ grants: 1, rows: 1, cleared: 1, failed: [], warnings: [], braked: 0, unattempted: 0, dryRun: true });
+    expect(result).toEqual({ links: 0, grants: 1, rows: 1, cleared: 1, failed: [], warnings: [], braked: 0, unattempted: 0, dryRun: true });
   });
 });
 
@@ -399,10 +409,61 @@ describe('sweepTracker protections', () => {
   });
 });
 
+describe('sweepTracker links', () => {
+  const blank = (over: RowInput = {}) => row({ name: '2026-11-14 Winter Biking (VTA) - in-person', link: '', ...over });
+  const winter = (over: EventInput = {}) => event({ id: '950', name: 'Winter Biking Class (VTA)', ...over });
+
+  it('links a blank row to its one matching event, then records it', async () => {
+    const { deps, calls, changeColumnValues } = setup({ autoLink: true, rows: [blank()], candidates: [winter()], grants: [] });
+    const result = await sweepTracker(NOW, deps);
+    expect(result.links).toBe(1);
+    expect(changeColumnValues).toHaveBeenCalledWith(TRACKER_BOARD, '1', { tr_event_col: { item_ids: [950] } });
+    expect(calls).toEqual(['monday 1', 'saveLink 1 950']);
+  });
+
+  it('does nothing unless autoLink is on', async () => {
+    const { deps, findItemsByColumnValues, changeColumnValues } = setup({ rows: [blank()], candidates: [winter()], grants: [] });
+    expect((await sweepTracker(NOW, deps)).links).toBe(0);
+    expect(findItemsByColumnValues).not.toHaveBeenCalled();
+    expect(changeColumnValues).not.toHaveBeenCalled();
+  });
+
+  it('never relinks a row a person unlinked', async () => {
+    const { deps, findItemsByColumnValues } = setup({ autoLink: true, rows: [blank()], candidates: [winter()], linked: ['1'], grants: [] });
+    expect((await sweepTracker(NOW, deps)).links).toBe(0);
+    expect(findItemsByColumnValues).not.toHaveBeenCalled();
+  });
+
+  it('keeps a link staff made after the plan', async () => {
+    const { deps, changeColumnValues } = setup({ autoLink: true, rows: [blank()], candidates: [winter()], reread: [row({ link: '777' })], grants: [] });
+    expect((await sweepTracker(NOW, deps)).links).toBe(0);
+    expect(changeColumnValues).not.toHaveBeenCalled();
+  });
+
+  it('counts but writes nothing on a dry run', async () => {
+    const { deps, changeColumnValues } = setup({ autoLink: true, rows: [blank()], candidates: [winter()], grants: [], dryRun: true });
+    expect((await sweepTracker(NOW, deps)).links).toBe(1);
+    expect(changeColumnValues).not.toHaveBeenCalled();
+  });
+
+  it('warns on a tie, by item id only', async () => {
+    const { deps } = setup({ autoLink: true, rows: [blank()], candidates: [winter(), winter({ id: '951' })], grants: [] });
+    const result = await sweepTracker(NOW, deps);
+    expect(result.links).toBe(0);
+    expect(result.warnings).toEqual([expect.stringContaining('950, 951')]);
+  });
+
+  it('reads each Date once', async () => {
+    const { deps, findItemsByColumnValues } = setup({ autoLink: true, rows: [blank(), blank({ id: '2' })], candidates: [winter()], grants: [] });
+    await sweepTracker(NOW, deps);
+    expect(findItemsByColumnValues).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('logTrackerSummary', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  const result = (over: Partial<TrackerSweepResult> = {}): TrackerSweepResult => ({ grants: 0, rows: 0, cleared: 0, failed: [], warnings: [], braked: 0, unattempted: 0, dryRun: false, ...over });
+  const result = (over: Partial<TrackerSweepResult> = {}): TrackerSweepResult => ({ links: 0, grants: 0, rows: 0, cleared: 0, failed: [], warnings: [], braked: 0, unattempted: 0, dryRun: false, ...over });
   function logged(r: TrackerSweepResult, logWarnings = false) {
     const spies = { log: vi.spyOn(console, 'log'), warn: vi.spyOn(console, 'warn'), error: vi.spyOn(console, 'error') };
     for (const spy of Object.values(spies)) spy.mockImplementation(() => {});
