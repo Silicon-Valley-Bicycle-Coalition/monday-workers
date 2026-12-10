@@ -1,12 +1,15 @@
 import type { MondayClient } from '../monday/client';
 import type { UploadStore } from '../db/uploads';
+import type { DropoffStore } from '../db/boxDropoffs';
+import type { BoxClient } from '../box/client';
 import { DEAD_LETTER_PREFIX, type DonationRowRecord, type RowStore } from '../db/rows';
 import type { BenevityImportConfig } from '../types';
 import type { ParsedRow } from '../parse/report';
 import { isWithheld } from '../matching/people';
 import { ensureWorklistItem } from '../matching/worklist';
 import { errorMessage } from '../util/errorMessage';
-import type { BenevityQueueMessage, QueueMessageLike } from './processBatch';
+import { isDropoffMessage, type BenevityQueueMessage, type DropoffMessage, type QueueMessageLike } from './processBatch';
+import { postDropoffReview } from './processDropoff';
 import { errorClass } from '../logSafe';
 
 // Consumer for benevity-import-writes-dlq and its -sandbox- twin (GL#60), modelled on
@@ -40,6 +43,10 @@ export interface DeadLetterDeps {
   config: BenevityImportConfig;
   // Whether the worklist item may be posted now — the write switch is `on`.
   writesOn: boolean;
+  // A dead Box drop-off's row, marked `error`; and its file, read for the name its Review item
+  // gives. Absent where Box isn't wired up: the Review item is still posted, by file id.
+  dropoffStore?: DropoffStore;
+  boxClient?: BoxClient;
 }
 
 export interface DeadLetterSummary {
@@ -57,6 +64,11 @@ export async function processDeadLetters(
 ): Promise<DeadLetterSummary> {
   const summary: DeadLetterSummary = { marked: [], uploads: [], awaitingWorklist: [] };
   for (const message of messages) {
+    const body = message.body as BenevityQueueMessage | null;
+    if (body !== null && typeof body === 'object' && isDropoffMessage(body) && typeof body.boxFileId === 'string' && body.boxFileId.trim() !== '') {
+      await processDeadDropoff(body, message, deps);
+      continue;
+    }
     const assetId = (message.body as { assetId?: unknown } | null)?.assetId;
     if (typeof assetId === 'string' && assetId.trim() !== '') {
       await processDeadUpload(assetId, message, deps, summary);
@@ -143,6 +155,47 @@ async function processDeadUpload(
     `benevity-import dlq: uploaded report (Monday asset "${assetId}") failed to ingest on every retry for about four days; ` +
       'marked error. Fix the cause, then upload the same file again on the Benevity Uploads board.'
   );
+}
+
+// A Box drop-off that exhausted its retries (Box or Monday down for about four days, or a step
+// that kept failing): it gets the same Review item a permanent failure gets, telling Martha to save
+// the CSV into the folder again, and its row is marked `error`. The CSV was never deleted. Posting
+// is a Monday write, so it waits for writes `on`; a failed post retries the letter (the DLQ's own
+// max_retries bound it), and the item's key keeps a second attempt from posting twice.
+async function processDeadDropoff(
+  body: DropoffMessage,
+  message: QueueMessageLike<BenevityQueueMessage>,
+  deps: DeadLetterDeps
+): Promise<void> {
+  const { boxFileId, boxVersionId } = body;
+  if (!deps.writesOn) {
+    console.error(`benevity-import dlq: Box drop-off "${boxFileId}" failed on every retry; writes are not on, so no Review item was posted`);
+    message.ack();
+    return;
+  }
+  try {
+    const row = deps.dropoffStore ? await deps.dropoffStore.get(boxFileId, boxVersionId) : null;
+    if (row !== null && (row.status === 'done' || row.status === 'ignored' || row.status === 'kept' || row.status === 'error')) {
+      console.log(`benevity-import dlq: stale dead letter for Box drop-off "${boxFileId}" — it is ${row.status}; leaving it`);
+      message.ack();
+      return;
+    }
+    let fileName: string | null = null;
+    try {
+      fileName = (await deps.boxClient?.getFile(boxFileId))?.name ?? null;
+    } catch {
+      // Named by id instead.
+    }
+    const cause = 'it failed on every retry for about four days (Box or Monday unavailable)';
+    await postDropoffReview(deps.mondayClient, deps.config, boxFileId, fileName, cause, new Date().toISOString());
+    if (row !== null) await deps.dropoffStore!.update(row.id, { status: 'error', reason: cause }); // row is non-null only with a store
+  } catch (err) {
+    console.error(`benevity-import dlq: could not report Box drop-off "${boxFileId}": ${errorClass(err)}`);
+    message.retry({ delaySeconds: D1_RETRY_DELAY_SECONDS });
+    return;
+  }
+  message.ack();
+  console.error(`benevity-import dlq: Box drop-off "${boxFileId}" failed on every retry for about four days; posted a Review item and marked it error.`);
 }
 
 /**
