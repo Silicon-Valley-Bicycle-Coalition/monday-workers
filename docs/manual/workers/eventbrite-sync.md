@@ -51,7 +51,9 @@ attendee. Attendees of a volunteer-program event go to the Volunteers board inst
 an event listed in `pledge.events` go to the private Pledge to Ride board instead. Attendance is
 never downgraded. Eventbrite item names win: a rename in Monday is overwritten.
 
-**Class emails:** the send page asks who may get a `reminder`, `thank-you` or `missed-you`,
+**Class emails:** the send page asks who may get a `reminder`, `thank-you`, `missed-you` or
+numbered event `update` (a change of location or weather plan, for people already reminded, until
+the event ends),
 claims recipients (recorded in D1 `class_email_recipients` before the page sends), sends from
 Gmail, then posts results. `result` queues per-recipient follow-ups: a timeline entry, No Show for
 a missed-you, the People link for a thank-you. A claimed recipient is never handed out twice;
