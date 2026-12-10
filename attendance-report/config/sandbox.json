@@ -1,0 +1,73 @@
+{
+  "monday": {
+    "apiUrl": "https://api.monday.com/v2"
+  },
+  "events": {
+    "boardId": 18437342639,
+    "dateColumn": "date_mm8hmx37",
+    "programColumn": "color_mm8h5tvb",
+    "statusColumn": "color_mm8hzm9d",
+    "skipStatusLabels": [
+      "Canceled"
+    ]
+  },
+  "registrations": {
+    "boardId": 18437342649,
+    "eventLinkColumn": "board_relation_mm8hn2w",
+    "attendeeLinkColumn": "board_relation_mm8hntry",
+    "emailColumn": "email_mm8hdnew",
+    "nameColumn": "text_mm8hd1eq",
+    "attendanceColumn": "color_mm8hbkcq",
+    "roleColumn": "color_mm8h1vf4",
+    "zipColumn": "text_mm904ywn"
+  },
+  "tracker": {
+    "boardId": 18441450135,
+    "eventLinkColumn": "board_relation_mm9efrpk",
+    "dateColumn": "date_mm9et8km",
+    "funderColumn": "color_mm9eatgc",
+    "statusColumn": "color_mm9esdak",
+    "skipStatusLabels": [
+      "Cancelled"
+    ],
+    "backfill": {
+      "groupId": "topics",
+      "doneStatusLabel": "Done"
+    }
+  },
+  "funders": [
+    {
+      "label": "VTA",
+      "display": "VTA"
+    },
+    {
+      "label": "SMC",
+      "display": "SMCTA"
+    },
+    {
+      "label": "SRP",
+      "display": "SRP"
+    },
+    {
+      "label": "Lyft",
+      "display": "Lyft"
+    },
+    {
+      "label": "Other",
+      "display": "Other or none"
+    }
+  ],
+  "programs": [
+    "Public",
+    "Private",
+    "Group Rides",
+    "Volunteering",
+    "Bike Parking",
+    "Fundraiser"
+  ],
+  "access": {
+    "teamDomain": "https://bikesiliconvalley.cloudflareaccess.com",
+    "aud": "",
+    "allowedEmailDomain": "bikesiliconvalley.org"
+  }
+}

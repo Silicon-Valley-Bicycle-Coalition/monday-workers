@@ -1,118 +1,110 @@
-# Unique attendees report — design sketch
+# Unique attendees report — design
 
-**Status:** Sketch for discussion with staff (2026-12-01). Nothing built. The open questions below
-need answers before an implementation plan.
+**Status:** Decided 2026-12-10. Staff answered the 2026-12-01 sketch's questions (Kendra, in the
+Box note "DRAFT - Counting unique event attendees (for review)"); David chose the Education
+Tracker as the list of classes and asked for a tracker backfill. Built as `attendance-report`.
 
 ## The ask
 
-Staff want to pick a date range and a type of event (for example classes) and see **how many
-different people attended**. Someone who came to three classes in the range counts once.
+Pick a date range and a kind of event and see **how many different people** came. Someone at three
+classes in the range counts once. Mostly for reporting: classes by funder for the VTA and SMCTA
+grant reports, and the whole Bike Education program for the Impact Report.
 
-## Why Monday can't do this alone
+## Staff answers (2026-12-10) and what they decide
 
-The data is already in Monday. Event Registrations has one row per attendee: Attendance, the
-Event link, the People link (Attendee) and Attendee Email. The Events board has the event Date and
-Program. A view can filter to Attended rows in a Program and a date range, but it counts **rows**.
-Monday has no distinct count, and a dashboard number widget can't do one either. The Education
-Tracker's Registered, Checked in and No-shows numbers are per event, so adding them up across
-events counts repeat attendees more than once.
+| Question | Answer | Decision |
+|---|---|---|
+| Which events are classes? | ~95% Public, ~5% Private (e.g. SRP's, not on Eventbrite). Public also holds the Summit, Pledge to Ride and parties. | Program can't say what a class is. **A class is an Events item linked from an Education Tracker row**; its funder is that row's Funder. |
+| Does attended mean checked in? | Yes; unchecked classes count nobody. Registrants too if possible. | Show **unique attendees** (Attended) and **unique registrants** (Registered, Attended, No Show) side by side. |
+| Families under one email? | Two names under one email are two people. | A person is **household + name** (below). |
+| How far back? | 2025 forward; Deanna may want prior grant periods. | See "Data coverage". |
+| List or number? | Just the number. | No CSV, no names on the page. The events list (no people) stays. |
+| Breakdowns? | By funder, by overall program, and zip. | Funder and zip breakdowns. |
+
+Not taken up: Cherie's existing report that "pulled almost everything". Which one it is is still
+to be found out; the funder-report docs (`scripts/funder-report.mjs`) are a candidate.
+
+## Data coverage (checked 2026-12-10)
+
+- Events board: 246 events dated 2025 or later, but only one before 2025-10-23. Jan–Oct 2025
+  isn't in Monday. Filling it means importing those Eventbrite events and registrations first: a
+  question for Deanna, not part of this build.
+- Education Tracker (board 18433254640): 41 rows, the earliest dated 2026-09-28. Funder labels
+  VTA, SMC (shown as SMCTA), SRP, Lyft, Other; an empty Funder reads Other. Several recent rows
+  aren't linked to their Event yet and count only once linked.
+- Some tracker rows aren't classes (tabling, the LCI Seminar, a Lyft social ride, repair clinics
+  linked to a "Volunteer:" listing). The page lists every event it counted so staff can see them;
+  removing a row from the count is a tracker edit, not a page setting.
+- **Backfill:** 49 classes from 2025-10 to 2026-09 (28 VTA, 21 SMCTA by name; 25 more Public
+  events to check by hand) are on Events with "(VTA)" and similar in
+  the name and have no tracker row. `attendance-report/scripts/backfill-tracker.mjs` proposes one
+  tracker row per such event (date, name, funder, link) as a review file; staff approve it; only
+  `--apply` with the approved file creates the rows, in the tracker's Archived group. The
+  eventbrite-sync tracker sweep skips rows dated before its `startDate`, so it won't overwrite them.
 
 ## What staff see
 
-A staff-only page behind Cloudflare Access, the same way the Member Map is protected:
-
 ```
  Unique attendees
- ┌──────────────────────────────────────────────────────────┐
- │ From [2026-01-01]  To [2026-11-30]                        │
- │ Program  [x] Public  [ ] Private  [ ] Group Rides  …      │
- │ Count    (•) Checked in   ( ) Registered (incl. no-shows) │
- │                                         [ Count ]         │
- ├──────────────────────────────────────────────────────────┤
- │  412  unique people                                       │
- │  587  attendances across 38 events                        │
- │    9  attendances with no email or People link (each      │
- │       counted as its own person)                          │
- │                                                           │
- │  ▸ Events counted (38)     — name, date, attended count   │
- │  ▸ Download CSV            — one row per unique person    │
- └──────────────────────────────────────────────────────────┘
-```
+ From [2026-01-01]  To [2026-12-31]
+ Count  (•) Classes (Education Tracker)   Funder [x] VTA [x] SMCTA [x] SRP [x] Lyft [x] Other
+        ( ) Events by Program             Program [x] Public [ ] Private [ ] Group Rides …
+                                                                     [ Count ]
+ ─────────────────────────────────────────────────────────────────────────────
+  212 unique attendees (checked in)       301 unique registrants
+  264 check-ins across 31 events          402 registrations
+    3 rows with no email and no People link, each counted as its own person
 
-The headline is the unique count. The attendance and event totals are shown beside it so the
-number can be checked against the Education Tracker. The unmatched line makes the weakest part of
-the count visible instead of hiding it.
+  By funder     attendees  registrants      By zip    attendees  registrants
+  VTA                 160          230      95112            14           19
+  SMCTA                41           55      …
+  (A person in two funders' classes counts once in each, so the rows can add up to more than the total.)
+
+  ▸ Events counted (31) — date, name, funder, check-ins, registrations
+```
 
 ## How it counts
 
-1. **Events in range:** Events items whose Date (Pacific day) falls in the range and whose
-   Program is one of those selected. Events with Event Status Cancelled are left out.
-2. **Attendances:** Event Registrations rows linked to one of those events whose Attendance is
-   Attended, or Attended or No Show or Registered when "Registered" is chosen. Cancelled rows are
-   never counted.
-3. **One person, one key**, tried in this order:
-   1. the People link (Attendee) item id;
-   2. otherwise Attendee Email, trimmed and lowercased;
-   3. otherwise the registration row itself, which goes in the "unmatched" line.
-
-   A row that has a People link and an email counts under the link. Two rows for the same person,
-   one with a link and one with only an email, would count twice. To avoid that, an email that also
-   appears on a linked row is assigned to that row's person.
-4. **Unique people** is the number of distinct keys.
+1. **Events.**
+   - *Classes:* Education Tracker rows (skipping Status Cancelled) whose Funder is one of those
+     checked; the Events items they link to. An event linked from two rows takes both funders.
+   - *By Program:* Events items whose Program is one of those checked.
+   - Either way: the Events Date (a Pacific calendar day) inside the range, and Event Status not
+     Canceled (the Events label is spelled with one l; the tracker's Status is "Cancelled").
+2. **Rows.** Event Registrations rows linked to one of those events, Role not Volunteer.
+   Attendance Attended counts for attendees; Registered, Attended and No Show for registrants;
+   Canceled never.
+3. **A person.** eventbrite-sync links a registration to People **by email alone**, so a parent's
+   two children both link to the parent's People item. The link can't be the person by itself.
+   - **Household:** the People link's item id; otherwise the lowercased email; an email that also
+     appears on a linked row takes that row's household. No link and no email: the row is its own
+     person (the "no email" line).
+   - **Name:** the attendee name, lowercased, accents and punctuation removed, spaces collapsed.
+   - **Person = household + name.** A blank name counts as one more person in that household
+     only if the household has no named person; otherwise it joins the household's only named
+     person if there is exactly one, or stays separate.
+   - Known limit: "Sam" and "Sam Lee" under one email are two people.
+4. **Zip:** a person's zip is the one on their latest registration that has one; "no zip" otherwise.
 
 ## Build shape
 
-A small new Worker, `attendance-report`, copied from `member-map`:
+`attendance-report`, a Worker copied from `member-map`'s shape:
 
-- **Auth:** a Cloudflare Access application plus a check of the Access JWT in the Worker
-  (`access.teamDomain`, `access.aud`, `access.allowedEmailDomain` in config), `workers_dev: false`,
-  and a custom domain on the `bikesiliconvalley.org` zone. A sandbox twin points at the sandbox
-  boards.
-- **Monday:** the `monday-auth` broker's `ReadOnlyToken` entrypoint, plus the shared
-  `src/monday/graphql.ts` copy, added to the `monday-graphql-copies` roster.
-- **No write switch:** like `member-map`, it only reads Monday, so it stays out of `IN_SCOPE` in
-  `check-worker-flags.mjs`.
-- **Live query, no stored copy.** On Count:
-  1. `items_page` on Events, filtered by Date range and Program (`query_params` rules), returning ids,
-     names and dates. That is tens of items a year.
-  2. `items_page` on Event Registrations, filtered to the chosen Attendance labels. It returns only
-     the Event link, Attendee link and Attendee Email, and is joined to the event ids in the Worker.
-     The board also holds the Pledge to Ride 2026 rows (about 2,557) and the Salesforce history,
-     so this means paging through a few thousand rows at 500 a page. If that turns out too slow or
-     too costly in complexity, there's a fallback: read each event's Registrants link instead
-     (`linked_items`), which only works for events that have one.
-- **Nothing personal at rest:** the Worker keeps no cache. The CSV is built for that request and
-  holds name, email and attendance count per person. Logs record counts only (the
-  `check-log-safety` rule applies).
-- **Config** (`config/svbc.json`, `config/sandbox.json`): board ids, the column ids already in
-  `eventbrite-sync/config/*.json` `attendeeSync`, the Program labels offered, and the Access
-  values. `config/split.test.ts` keeps sandbox and production apart.
-
-About a day of work: Worker and page, tests for the counting rules (including the email-and-link
-merge), the Access application, and the sandbox and production deploys.
-
-## Open questions for staff
-
-1. **Which Program means "classes"?** The Program labels are Public, Private, Group Rides,
-   Volunteering, Bike Parking and Fundraiser. Are the Bike Education classes Public alone, or
-   Public and Private? Does Public include events that aren't classes? If so, we'd need a new
-   label or a filter on another column.
-2. **Does "attended" mean checked in?** Classes where nobody took check-in count zero. The
-   Education Tracker skips those events for the same reason.
-3. **Families under one email.** A parent who registers two children under one email, with no
-   People link, counts as **one** person. Is that acceptable, or should an email with different
-   attendee names count as several people?
-4. **How far back?** Rows carried over from Salesforce are on the board. Do they have Attendance
-   and a linked event filled in the same way as rows from the Eventbrite feed? This needs checking
-   before a range that reaches before 2026-11 is trusted.
-5. **Is the list needed, or only the number?** If only the number, the CSV goes and the page
-   handles no personal data at all.
-6. **Other breakdowns?** Grant (VTA, SMCTA), city or zip are cheap to add while the rows are
-   loaded. Only zip is captured on Event Registrations, so county would wait on
-   `homeCountyColumn`.
+- **Access:** a Cloudflare Access application on `attendance.bikesiliconvalley.org` (sandbox
+  `attendance.sandbox.bikesiliconvalley.org`), checked again in the Worker (`access.*` in config;
+  an empty `aud` refuses everything until the operator creates the application). `workers_dev: false`,
+  assets with `run_worker_first`.
+- **Monday:** `monday-auth`'s `ReadOnlyToken`; a copy of `graphql.ts` in the CI roster. Reads only,
+  so no write switch (not in `IN_SCOPE`).
+- **Live, nothing stored:** each Count reads the tracker (tens of rows), the Events items by id or
+  by Program, and Event Registrations paged at 500 with only the six columns it needs. No D1, KV or
+  cron. Logs carry counts only.
+- **API:** `POST /api/count` (JSON body, same-origin, the member-map CSRF guard); the page is static.
+- **Config:** `config/svbc.json` and `config/sandbox.json` hold board and column ids (the same
+  ones as eventbrite-sync's `attendeeSync`), funder display names, Program labels and Access;
+  `config/split.test.ts` keeps them apart.
 
 ## Not doing
 
-- Writing a count back to Monday. A count for a range nobody has picked yet has nowhere to go.
-- Volunteers-board sign-ups. Volunteering events write there, not to Event Registrations. Add it
-  only if staff ask.
+- Writing counts to Monday; Volunteers-board sign-ups; importing Jan–Oct 2025 (Deanna first);
+  county (waits on `homeCountyColumn`).

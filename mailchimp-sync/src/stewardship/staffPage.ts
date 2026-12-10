@@ -12,11 +12,12 @@ import type { StewardshipConfig } from '../types';
 import { STEWARDSHIP_COPY } from './copy';
 import { preheaderText, renderStewardshipEmail as render, STAGE_SAMPLE_VALUES, type StewardshipCopy } from './emails';
 import { RENEWAL_DAYS, WELCOME_DAYS } from './plan';
+import { withoutTrailingSlashes } from './trimSlashes';
 
 export const STAFF_PAGE_PATH = '/stewardship/emails';
 
 export function previewUrl(baseUrl: string, slug: string): string {
-  return `${baseUrl.replace(/\/+$/, '')}${STAFF_PAGE_PATH}/${slug}`;
+  return `${withoutTrailingSlashes(baseUrl)}${STAFF_PAGE_PATH}/${slug}`;
 }
 
 // The values the previews are filled with (with STAGE_SAMPLE_VALUES over them); the same as
@@ -59,7 +60,7 @@ function rules(settings: StewardshipConfig): string[] {
 
 function indexPage(settings: StewardshipConfig): string {
   const cards = STEWARDSHIP_COPY.map((copy) => {
-    const file = `${settings.copySourceUrl.replace(/\/+$/, '')}/${copy.slug}.md`;
+    const file = `${withoutTrailingSlashes(settings.copySourceUrl)}/${copy.slug}.md`;
     return `<section>
 <h2>${esc(copy.sequence)}</h2>
 <p class="when">${esc(whenSent(copy, settings))}</p>

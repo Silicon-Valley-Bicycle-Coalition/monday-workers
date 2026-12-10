@@ -38,6 +38,7 @@ export const EXPECTED = {
   'monday-backup': 'ReadOnlyToken',
   'report-digests': 'ReadOnlyToken',
   'member-map': 'ReadOnlyToken',
+  'attendance-report': 'ReadOnlyToken',
   'dashboard-feed': 'ReadOnlyToken',
   'sync-watchdog': 'ReadOnlyToken',
   'nearby-search': 'SyncToken',
