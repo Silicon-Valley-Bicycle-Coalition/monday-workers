@@ -63,14 +63,14 @@ export function numbers(name: string): Set<string> {
   return new Set(tokens(name).filter(isNumber));
 }
 
-// "Part 1" and "Part 2" share every word, so a row and an event that both carry numbers must share
-// one. A number on only one side, like an event's year, says nothing either way.
 // An event matches only when its name holds every word of the row's: one shared word like "ride"
 // or "basics" is too weak to put a funder's numbers on it.
 function hasEvery(rowWords: Set<string>, eventWords: Set<string>): boolean {
   return [...rowWords].every((w) => eventWords.has(w));
 }
 
+// "Part 1" and "Part 2" share every word, so a row and an event that both carry numbers must share
+// one. A number on only one side, like an event's year, says nothing either way.
 function numbersAgree(rowNumbers: Set<string>, eventName: string): boolean {
   const eventNumbers = numbers(eventName);
   if (rowNumbers.size === 0 || eventNumbers.size === 0) return true;
@@ -104,7 +104,7 @@ export function planLinks(input: LinkInput): LinkPlan {
       .filter((e) => hasEvery(rowWords, words(e.name)) && numbersAgree(rowNumbers, e.name));
     if (matches.length === 0) continue;
     if (matches.length > 1) {
-      plan.warnings.push(`row ${row.itemId}: ${matches.length} events on ${row.date} match its name equally (${matches.map((e) => e.itemId).join(', ')}); link it by hand`);
+      plan.warnings.push(`row ${row.itemId}: ${matches.length} events on ${row.date} all hold its name (${matches.map((e) => e.itemId).join(', ')}); link it by hand`);
       continue;
     }
     const eventItemId = matches[0]!.itemId;
