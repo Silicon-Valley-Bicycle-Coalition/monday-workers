@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { BoxApiError, HttpBoxClient } from './client';
 import { MAX_REPORT_LENGTH, ReportTooLargeError } from '../consumer/ingestUpload';
 import type { BoxDropoffConfig } from '../types';
@@ -30,6 +30,23 @@ function stub(handler: Handler) {
 }
 
 describe('HttpBoxClient', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('calls the global fetch without the client as `this` when no fetchImpl is given', async () => {
+    const thisSeen: unknown[] = [];
+    vi.stubGlobal('fetch', function (this: unknown, input: RequestInfo | URL) {
+      thisSeen.push(this);
+      return Promise.resolve(
+        String(input) === cfg.tokenUrl
+          ? json({ access_token: 'tok', expires_in: 3600 })
+          : new Response('{}', { status: 404 }),
+      );
+    });
+    expect(await new HttpBoxClient(cfg, creds).getFile('1')).toBeNull();
+    expect(thisSeen).toHaveLength(2);
+    for (const t of thisSeen) expect(t).not.toBeInstanceOf(HttpBoxClient);
+  });
+
   it('fetches a CCG token once and reuses it', async () => {
     const s = stub(() => json({ id: '1', name: 'a.csv', parent: { id: '100' }, file_version: { id: 'v1' }, size: 3 }));
     const client = new HttpBoxClient(cfg, creds, s.fetchImpl);

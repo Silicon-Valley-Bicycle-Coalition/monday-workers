@@ -46,7 +46,9 @@ export class HttpBoxClient implements BoxClient {
   constructor(
     private readonly cfg: BoxDropoffConfig,
     private readonly creds: { clientId: string; clientSecret: string; enterpriseId: string },
-    private readonly fetchImpl: typeof fetch = fetch,
+    // Wrapped, not `fetch` itself: stored on the instance and called as a method, the bare global
+    // gets the client as `this` and Workers throws "Illegal invocation".
+    private readonly fetchImpl: typeof fetch = (input, init) => fetch(input, init),
   ) {}
 
   private async accessToken(): Promise<string> {
