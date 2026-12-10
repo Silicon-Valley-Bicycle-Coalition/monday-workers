@@ -183,7 +183,7 @@ describe('GET /class-emails/:eventId', () => {
     const body = (await res.json()) as any;
     expect(body.event).toEqual({ name: 'Learn to Ride', startsAt: PAST.startsAt, endsAt: PAST.endsAt, status: 'completed' });
     expect(body.writesOn).toBe(true);
-    expect(Object.keys(body.kinds).sort()).toEqual(['missed-you', 'reminder', 'thank-you']);
+    expect(Object.keys(body.kinds).sort()).toEqual(['missed-you', 'reminder', 'thank-you', 'update']);
     expect(body.kinds.reminder.refusal).toMatch(/already started/);
     expect(body.kinds['thank-you'].recipients.map((r: any) => r.registrationId)).toEqual(['10']);
     expect(body.kinds['thank-you'].sent).toBe(1);
@@ -988,5 +988,101 @@ describe('POST result: the timeline entries', () => {
     const h = on({ ledger: [row('thank-you', '10')], event: PAST, items: [reg('10', { [rc.attendanceColumn]: 'Attended' })] });
     await post(h, 'result', result('thank-you', 'Thanks', ['10']));
     expect(h.client.createTimelineItem.mock.invocationCallOrder[0]!).toBeLessThan(h.client.changeColumnValues.mock.invocationCallOrder[0]!);
+  });
+});
+
+describe('event updates', () => {
+  const reminded = [row('reminder', '10', 'sent'), row('reminder', '11', 'sent')];
+  const upd = (registrationId: string, status: ClassEmailRow['status'], round: number): ClassEmailRow => ({ ...row('update', registrationId, status), round });
+  const claimIds = async (h: { app: App }, update: number) => (((await (await post(h, 'claim', { kind: 'update', update })).json()) as any).recipients as { registrationId: string }[]).map((r) => r.registrationId);
+
+  it('claim validates the update number', async () => {
+    const h = harness({ ledger: reminded });
+    for (const body of [{ kind: 'update' }, { kind: 'reminder', update: 1 }, { kind: 'update', update: 0 }, { kind: 'update', update: 1.5 }, { kind: 'update', update: '1' }]) {
+      const res = await post(h, 'claim', body);
+      expect(res.status).toBe(400);
+    }
+    expect(h.store.rows).toEqual(reminded);
+  });
+
+  it('claim refuses an update number that is not latest or next', async () => {
+    const h = harness({ ledger: reminded });
+    const early = await post(h, 'claim', { kind: 'update', update: 2 });
+    expect(early.status).toBe(400);
+    expect(((await early.json()) as any).error).toBe('Only update 1 can be sent now.');
+    expect(await claimIds(h, 1)).toEqual(['10', '11']);
+    expect(await claimIds(h, 1)).toEqual([]);
+    const skip = await post(h, 'claim', { kind: 'update', update: 3 });
+    expect(skip.status).toBe(400);
+    expect(((await skip.json()) as any).error).toBe('Only update 1 or 2 can be sent now.');
+    expect(await claimIds(h, 2)).toEqual(['10', '11']);
+    expect((await post(h, 'claim', { kind: 'update', update: 1 })).status).toBe(400);
+    expect(h.store.rows.filter((r) => r.kind === 'update').map((r) => `${r.round}/${r.registrationId}`)).toEqual(['1/10', '1/11', '2/10', '2/11']);
+  });
+
+  it('two claims of the next update split the recipients', async () => {
+    const h = harness({ ledger: reminded });
+    const [a, b] = await Promise.all([claimIds(h, 1), claimIds(h, 1)]);
+    expect([...a, ...b].sort()).toEqual(['10', '11']);
+  });
+
+  it('claim of the latest update hands out only who it has not reached', async () => {
+    const h = harness({ ledger: [...reminded, upd('10', 'sent', 1)] });
+    expect(await claimIds(h, 1)).toEqual(['11']);
+  });
+
+  it('goes only to people whose reminder was sent', async () => {
+    const h = harness({ ledger: [row('reminder', '10', 'sent'), row('reminder', '11', 'failed')] });
+    expect(await claimIds(h, 1)).toEqual(['10']);
+  });
+
+  it('can be sent once the event has started, and is refused once it has ended', async () => {
+    const during = harness({ ledger: reminded, event: { startsAt: '2026-11-10T11:00:00.000Z', endsAt: '2026-11-10T13:00:00.000Z' } });
+    expect(await claimIds(during, 1)).toEqual(['10', '11']);
+    const ended = harness({ ledger: reminded, event: PAST });
+    const body = (await (await post(ended, 'claim', { kind: 'update', update: 1 })).json()) as any;
+    expect(body.refusal).toBe('This event has ended, so an update can no longer be sent.');
+    expect(ended.store.rows).toEqual(reminded);
+  });
+
+  it('GET lists earlier updates and plans the next one', async () => {
+    const h = harness({ ledger: [...reminded, upd('10', 'sent', 1), upd('11', 'failed', 1)] });
+    const body = (await (await get(h)).json()) as any;
+    expect(body.latestUpdate).toBe(1);
+    expect(body.updates).toEqual([{ number: 1, sent: 1, unresolved: [{ registrationId: '11', email: 'p11@real.org', firstName: 'F11', name: 'Bo Two', status: 'failed' }] }]);
+    expect(body.kinds.update.recipients.map((r: any) => r.registrationId)).toEqual(['10', '11']);
+    expect(body.kinds.update.sent).toBe(0);
+    const none = (await (await get(harness({ ledger: reminded }))).json()) as any;
+    expect(none).toMatchObject({ latestUpdate: 0, updates: [] });
+  });
+
+  it('result records an update round and posts "Event update N"', async () => {
+    const h = harness({ ledger: [...reminded, upd('10', 'sent', 1), upd('10', 'claimed', 2), upd('11', 'claimed', 2)], timelineActivityId: 'activity-1' });
+    const res = await call(h.app, 'POST', '/class-emails/e1/result', sendResult('update', [{ registrationId: '10', status: 'sent' }, { registrationId: '11', status: 'sent' }], { update: 2, subject: 'Moved' }));
+    expect(await res.json()).toEqual({ ok: true, sent: 2, failed: 0, unresolved: 0 });
+    expect(h.store.rows.filter((r) => r.kind === 'update').map((r) => `${r.round}/${r.registrationId}=${r.status}`)).toEqual(['1/10=sent', '2/10=sent', '2/11=sent']);
+    expect(h.client.postUpdate).toHaveBeenCalledWith('900', 'Event email: Event update 2, "Moved". Sent by coach@svbc.org to 2 people.');
+    expect(h.queued).toEqual([expect.objectContaining({ step: 'timeline', emailKind: 'update', update: 2, registrationId: '10' }), expect.objectContaining({ registrationId: '11', update: 2 })]);
+  });
+
+  it('queues nothing for an update with no timeline activity', async () => {
+    const h = harness({ ledger: [...reminded, upd('10', 'claimed', 1)] });
+    await call(h.app, 'POST', '/class-emails/e1/result', sendResult('update', [{ registrationId: '10', status: 'sent' }], { update: 1 }));
+    expect(h.queued).toEqual([]);
+  });
+
+  it('release frees only that update round', async () => {
+    const h = harness({ ledger: [upd('10', 'failed', 1), upd('10', 'failed', 2)] });
+    const res = await post(h, 'release', { kind: 'update', update: 2, sender: 'coach@svbc.org', registrationIds: ['10'] });
+    expect(await res.json()).toEqual({ ok: true, released: 1, tooRecent: 0 });
+    expect(h.store.rows.map((r) => r.round)).toEqual([1]);
+    expect(h.client.postUpdate).toHaveBeenCalledWith('900', 'Event email: Event update 2. coach@svbc.org released 1 person who was not confirmed sent, so they can be emailed again.');
+  });
+
+  it('result and release validate the update number too', async () => {
+    const h = harness({ ledger: [upd('10', 'claimed', 1)] });
+    expect((await call(h.app, 'POST', '/class-emails/e1/result', sendResult('update', [{ registrationId: '10', status: 'sent' }]))).status).toBe(400);
+    expect((await post(h, 'release', { kind: 'reminder', update: 1, sender: 'coach@svbc.org', registrationIds: ['10'] })).status).toBe(400);
+    expect(h.store.rows[0]!.status).toBe('claimed');
   });
 });
