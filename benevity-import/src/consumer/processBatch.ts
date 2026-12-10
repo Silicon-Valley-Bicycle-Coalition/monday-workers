@@ -2,6 +2,8 @@ import type { MondayClient } from '../monday/client';
 import type { RowStore, DonationRowRecord } from '../db/rows';
 import type { DisbursementStore } from '../db/disbursements';
 import type { AliasStore } from '../db/aliases';
+import type { DropoffStore } from '../db/boxDropoffs';
+import type { BoxClient } from '../box/client';
 import type { BenevityImportConfig } from '../types';
 import type { ParsedRow } from '../parse/report';
 import { resolveOrganization } from '../matching/organizations';
@@ -51,6 +53,10 @@ export interface QueueMessageLike<T> {
 
 export interface ProcessBatchDeps extends IngestDeps {
   aliasStore: AliasStore;
+  // The Box drop-off's (processDropoff). Absent where Box isn't wired up: a drop-off message
+  // then waits on the queue's backoff.
+  boxClient?: BoxClient;
+  dropoffStore?: DropoffStore;
 }
 
 /**

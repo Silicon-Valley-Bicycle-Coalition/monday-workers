@@ -129,6 +129,15 @@ describe('ensureWorklistItem', () => {
     await ensureWorklistItem(monday as unknown as MondayClient, fakeConfig('key_c', RETRY), input, '77');
     expect(monday.changeColumnValues).toHaveBeenCalledWith(777, '77', { reason_c: input.reason, retry_c: { label: 'Needs review' } });
   });
+
+  it('leaves the Retry column unset with retryLabel: false (a drop-off Review item, which re-saving retries)', async () => {
+    const monday = fakeMonday();
+    await ensureWorklistItem(monday as unknown as MondayClient, fakeConfig('key_c', RETRY), input, null, { retryLabel: false });
+    expect(monday.createItem.mock.calls[0]![2]).not.toHaveProperty('retry_c');
+
+    await ensureWorklistItem(monday as unknown as MondayClient, fakeConfig('key_c', RETRY), input, '77', { retryLabel: false });
+    expect(monday.changeColumnValues).toHaveBeenCalledWith(777, '77', { reason_c: input.reason });
+  });
 });
 
 describe('ensureWorklistItem email column', () => {

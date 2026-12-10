@@ -79,6 +79,7 @@ function fakeDeps(overrides: Partial<IngestDeps> = {}): IngestDeps {
       .mockImplementation((input) => Promise.resolve({ disbursement: { id: 10, worklistItemId: null, ...input }, created: true })),
     getDisbursement: vi.fn(),
     getByWorklistItemId: vi.fn().mockResolvedValue(null),
+    findByDisbursementId: vi.fn().mockResolvedValue(null),
     claimWorklistItemId: vi.fn().mockImplementation((_id: number, itemId: string) => Promise.resolve(itemId)),
   };
   const rowStore: RowStore = {

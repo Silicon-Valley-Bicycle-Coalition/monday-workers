@@ -35,6 +35,9 @@ export interface DisbursementStore {
   findOrCreate(input: NewDisbursement): Promise<FindOrCreateResult>;
   getDisbursement(id: number): Promise<DisbursementRow | null>;
   getByWorklistItemId(worklistItemId: string): Promise<DisbursementRow | null>;
+  // By Benevity Disbursement ID: the Box drop-off's "already filed" check. Never matches ''
+  // (a block whose header didn't parse has no id to go by).
+  findByDisbursementId(disbursementId: string): Promise<DisbursementRow | null>;
   // Records the block's worklist item id only if none is recorded yet (two uploads of the same
   // disbursement can race to post one), and returns whichever id is recorded afterwards — the
   // caller's own when it won, the other writer's when it lost.
@@ -141,6 +144,15 @@ export class D1DisbursementStore implements DisbursementStore {
     const record = await this.db
       .prepare(`SELECT ${COLUMNS} FROM disbursements WHERE worklist_item_id = ?1`)
       .bind(worklistItemId)
+      .first<D1DisbursementRecord>();
+    return record === null ? null : toDisbursementRow(record);
+  }
+
+  async findByDisbursementId(disbursementId: string): Promise<DisbursementRow | null> {
+    if (disbursementId === '') return null;
+    const record = await this.db
+      .prepare(`SELECT ${COLUMNS} FROM disbursements WHERE disbursement_id = ?1`)
+      .bind(disbursementId)
       .first<D1DisbursementRecord>();
     return record === null ? null : toDisbursementRow(record);
   }

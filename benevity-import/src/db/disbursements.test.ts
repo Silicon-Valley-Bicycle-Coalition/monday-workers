@@ -94,4 +94,21 @@ describe('D1DisbursementStore', () => {
     expect((await store.getByWorklistItemId('4242'))?.id).toBe(disbursement.id);
     expect(await store.getByWorklistItemId('nope')).toBeNull();
   });
+
+  it('finds a disbursement by its Benevity Disbursement ID (the drop-off repeat check)', async () => {
+    const uploadId = (await new D1UploadStore(env.DB).createUpload('asset-7', '2026-09-15T00:00:00Z')).id;
+    const store = new D1DisbursementStore(env.DB);
+    const { disbursement } = await store.findOrCreate(block(uploadId, { disbursementId: 'FIND01' }));
+
+    expect(await store.findByDisbursementId('FIND01')).toEqual(disbursement);
+    expect(await store.findByDisbursementId('NOPE01')).toBeNull();
+  });
+
+  it('never matches a block with no Benevity id by the empty string', async () => {
+    const uploadId = (await new D1UploadStore(env.DB).createUpload('asset-8', '2026-09-15T00:00:00Z')).id;
+    const store = new D1DisbursementStore(env.DB);
+    await store.findOrCreate(block(uploadId, { disbursementId: '' }));
+
+    expect(await store.findByDisbursementId('')).toBeNull();
+  });
 });

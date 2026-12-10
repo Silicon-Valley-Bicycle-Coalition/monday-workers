@@ -35,12 +35,16 @@ function emailColumnValue(columnId: string, email: string): Record<string, { ema
  *
  * A reused item gets the latest reason written back, so a row that fails again after a staff
  * Retry says why on the same item.
+ *
+ * `retryLabel: false` leaves the Retry column unset: for an item a staff Retry can't act on (a
+ * Box drop-off, which is retried by saving the file again).
  */
 export async function ensureWorklistItem(
   mondayClient: MondayClient,
   config: BenevityImportConfig,
   input: WorklistItemInput,
-  recordedItemId: string | null
+  recordedItemId: string | null,
+  opts: { retryLabel?: boolean } = {}
 ): Promise<string> {
   const boardId = config.monday.boards.benevityUploads;
   if (boardId === null) {
@@ -49,7 +53,7 @@ export async function ensureWorklistItem(
   const { worklistColumns, worklistGroupId, worklistKeyColumn, retry } = config.benevityImport.uploadsBoard;
   // Every new or re-reported item shows Needs review on the Retry column, so a Retry that
   // failed again visibly drops back to it.
-  const needsReviewLabel = retry ? { [retry.column]: { label: retry.labels.needsReview } } : {};
+  const needsReviewLabel = retry && opts.retryLabel !== false ? { [retry.column]: { label: retry.labels.needsReview } } : {};
 
   let existingId = recordedItemId;
   if (existingId === null && worklistKeyColumn) {
