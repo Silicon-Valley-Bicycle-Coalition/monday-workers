@@ -799,7 +799,8 @@ export class HttpMondayClient implements MondayClient {
         // NOTE: checkbox `text` is expected to be "v" when checked and ""/null when not — any
         // non-empty text counts as attended. Unverified against a live account, same caveat as
         // the query shapes above.
-        eventName: event?.name ?? '',
+        // eventbrite-sync names Events items "YYYY-MM-DD <name>"; the date is shown beside the name.
+        eventName: (event?.name ?? '').replace(/^\d{4}-\d{2}-\d{2} /, ''),
         eventDate: event?.date ?? '',
         attended: columnText(item, columns.attended) !== '',
       };
