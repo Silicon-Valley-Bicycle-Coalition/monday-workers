@@ -84,7 +84,7 @@ in. If rows of one Shift have different times the page names them and the send i
 person on two roles gets an email for each. A reminder is refused once that Shift has started, a thank-you
 until it has ended, using the Shift's times when it has them. Times set after sign-ups come in are copied to
 new sign-ups only; edit the earlier rows by hand. **Hours** for a Completed row with both times is End − Start
-(at most 8 hours a day); without them it is the whole event as before, and Hours already written is never changed.
+(at most 8 hours); without them it is the whole event as before, and Hours already written is never changed.
 Design: [per-shift volunteer emails](../../../docs/superpowers/specs/2026-12-10-volunteer-shift-emails-design.md).
 
 **Cron jobs:**
