@@ -2,6 +2,9 @@ import type { EventbriteEvent } from '../eventbrite/client';
 import type { EventbriteSyncConfig } from '../types';
 import { toISODate } from '../util/isoDate';
 import { sendLink } from '../sendLinks/plan';
+import { datedName } from './datedName';
+
+export { datedName };
 
 export interface EventMapping {
   // The Events item's name: the Eventbrite name behind its Pacific start day (`datedName`).
@@ -111,13 +114,6 @@ export function mapEvent(event: EventbriteEvent, config: EventbriteSyncConfig, n
     eventName,
     program,
   };
-}
-
-// Same-named classes recur, so an Events item is named for its day: "2027-01-14 Winter Biking".
-// A name that already starts with that day is left alone, so a rename can't double it.
-export function datedName(name: string, classDate: string | null): string {
-  if (classDate === null || name.startsWith(`${classDate} `)) return name;
-  return `${classDate} ${name}`;
 }
 
 function isoOrNull(value: string | null | undefined): string | null {

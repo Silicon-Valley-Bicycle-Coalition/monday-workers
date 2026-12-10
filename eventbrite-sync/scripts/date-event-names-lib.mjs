@@ -8,7 +8,8 @@ export function failureLine(itemId, err) {
 }
 
 // Pure planning for date-event-names.mjs: which Events items need the day put in front of their name.
-import { datedName } from '../src/mapping/event.ts';
+import { datedName } from '../src/mapping/datedName.ts';
+import { readArg } from './backfill-orders-lib.mjs';
 
 export { datedName };
 
@@ -27,4 +28,23 @@ export function planRenames(items) {
     if (dated !== name) renames.push({ itemId, name: dated });
   }
   return renames;
+}
+
+export const USAGE =
+  'usage: node scripts/date-event-names.mjs [--apply] [--env production|sandbox] [--limit N] [--pause-ms N]';
+
+const CONFIG_FILES = { production: 'svbc.json', sandbox: 'sandbox.json' };
+
+// The command line, or `{ error }` with the usage line. A dry run unless --apply is given, and
+// --dry-run (kept from before --apply existed) always wins, so a muddled command writes nothing.
+export function parseArgs(argv) {
+  try {
+    const env = readArg(argv, '--env', 'production');
+    const limit = Number(readArg(argv, '--limit', Infinity));
+    const pauseMs = Number(readArg(argv, '--pause-ms', 100));
+    if (!Object.hasOwn(CONFIG_FILES, env) || !(limit >= 0) || !(pauseMs >= 0)) return { error: USAGE };
+    return { apply: argv.includes('--apply') && !argv.includes('--dry-run'), configFile: CONFIG_FILES[env], limit, pauseMs };
+  } catch (err) {
+    return { error: `${err.message}\n${USAGE}` };
+  }
 }

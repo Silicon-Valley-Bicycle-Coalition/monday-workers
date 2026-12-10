@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { failureLine, planRenames } from './date-event-names-lib.mjs';
+import { failureLine, parseArgs, planRenames } from './date-event-names-lib.mjs';
 
 const item = (over = {}) => ({ itemId: '1', name: 'Bike Safety 101', state: 'active', eventbriteId: '9001', date: '2026-12-12', ...over });
 
@@ -35,4 +35,28 @@ test('skips an already-dated name, so a re-run plans nothing', () => {
   assert.deepEqual(planRenames([item({ name: '2026-12-12 Bike Safety 101' })]), []);
   const [first] = planRenames([item()]);
   assert.deepEqual(planRenames([item({ name: first.name })]), []);
+});
+
+test('parseArgs: a dry run against production unless told otherwise', () => {
+  assert.deepEqual(parseArgs([]), { apply: false, configFile: 'svbc.json', limit: Infinity, pauseMs: 100 });
+  assert.equal(parseArgs(['--dry-run']).apply, false);
+});
+
+test('parseArgs: writes only with --apply, and never when --dry-run is also given', () => {
+  assert.equal(parseArgs(['--apply']).apply, true);
+  assert.equal(parseArgs(['--apply', '--dry-run']).apply, false);
+});
+
+test('parseArgs: --env takes production or sandbox only', () => {
+  assert.equal(parseArgs(['--env', 'production']).configFile, 'svbc.json');
+  assert.equal(parseArgs(['--env', 'sandbox', '--limit', '5', '--pause-ms', '0']).configFile, 'sandbox.json');
+  assert.deepEqual(parseArgs(['--env', 'sandbox', '--limit', '5', '--pause-ms', '0']), { apply: false, configFile: 'sandbox.json', limit: 5, pauseMs: 0 });
+  assert.match(parseArgs(['--env', 'prod']).error, /^usage: /);
+  assert.match(parseArgs(['--env', 'Sandbox']).error, /^usage: /);
+  assert.match(parseArgs(['--env']).error, /--env needs a value/);
+});
+
+test('parseArgs: rejects a limit or pause that is not a number', () => {
+  assert.match(parseArgs(['--limit', 'lots']).error, /^usage: /);
+  assert.match(parseArgs(['--pause-ms', '-1']).error, /^usage: /);
 });

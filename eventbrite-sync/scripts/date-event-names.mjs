@@ -5,30 +5,36 @@
 // are not active, lack an Eventbrite id or a date, or are already dated, so stopping and
 // re-running is safe. Prints counts and item ids, never names.
 //
-// Usage (from eventbrite-sync/):
-//   MONDAY_API_TOKEN=... node scripts/date-event-names.mjs --dry-run
-//   MONDAY_API_TOKEN=... node scripts/date-event-names.mjs
-//     [--env sandbox]    use config/sandbox.json (the token must reach that workspace)
-//     [--limit 50]       stop after this many writes
-//     [--pause-ms 100]   wait between writes
+// A dry run by default: it prints what it would rename and writes nothing. Writes need --apply.
+// Run it against the sandbox first.
+//
+// Usage (from eventbrite-sync/; the token comes from scripts/keychain-env.mjs, which asks for the
+// keychain password):
+//   node ../scripts/keychain-env.mjs run --env sandbox -- node scripts/date-event-names.mjs --env sandbox
+//   node ../scripts/keychain-env.mjs run --env sandbox -- node scripts/date-event-names.mjs --env sandbox --apply
+//   node ../scripts/keychain-env.mjs run --env production -- node scripts/date-event-names.mjs --apply
+//     [--env production|sandbox]   which config/ file to use (default production); nothing else
+//     [--limit 50]                 stop after this many writes
+//     [--pause-ms 100]             wait between writes
 
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MondayGraphQL } from '../src/monday/graphql.ts';
-import { readArg } from './backfill-orders-lib.mjs';
-import { failureLine, planRenames } from './date-event-names-lib.mjs';
+import { failureLine, parseArgs, planRenames } from './date-event-names-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const args = parseArgs(process.argv.slice(2));
+if (args.error) {
+  console.error(args.error);
+  process.exit(1);
+}
+const { apply, configFile, limit, pauseMs } = args;
 const token = process.env.MONDAY_API_TOKEN;
 if (!token) {
   console.error('date-event-names: MONDAY_API_TOKEN is required');
   process.exit(1);
 }
-const dryRun = process.argv.includes('--dry-run');
-const limit = Number(readArg(process.argv, '--limit', Infinity));
-const pauseMs = Number(readArg(process.argv, '--pause-ms', 100));
-const configFile = readArg(process.argv, '--env', null) === 'sandbox' ? 'sandbox.json' : 'svbc.json';
 const config = JSON.parse(readFileSync(join(HERE, '..', 'config', configFile), 'utf8'));
 
 const { events: eventsBoard } = config.monday.boards;
@@ -62,9 +68,10 @@ async function readEvents() {
 
 const items = await readEvents();
 const plan = planRenames(items);
-log(`to rename ${plan.length} of ${items.length} items`);
-if (dryRun) {
+log(`to rename ${plan.length} of ${items.length} items in ${configFile}`);
+if (!apply) {
   for (const { itemId } of plan) log(`would rename item ${itemId}`);
+  log('dry run: nothing written. Re-run with --apply to write.');
   process.exit(0);
 }
 
