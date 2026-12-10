@@ -22,6 +22,18 @@ describe('parseAmount', () => {
     expect(parseAmount('-15.50')).toBe(-15.5);
   });
 
+  it('ignores thousands separators', () => {
+    expect(parseAmount('1,498.40')).toBe(1498.4);
+  });
+
+  it('treats an accounting-format dash as zero', () => {
+    expect(parseAmount(' -   ')).toBe(0);
+  });
+
+  it('throws on a misplaced comma', () => {
+    expect(() => parseAmount('14,98.40')).toThrow(/not a valid amount/);
+  });
+
   it('throws on a non-numeric string', () => {
     expect(() => parseAmount('N/A')).toThrow(/not a valid amount/);
   });

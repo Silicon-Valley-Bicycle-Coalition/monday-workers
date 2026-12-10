@@ -125,6 +125,7 @@ See [Operations](../07-operations.md) for the switch itself.
 | Worklist item lists several candidate people | Shared household email, or ambiguous name + employer | Fix the Person in Monday (add the disclosed email), then Retry |
 | Block item about totals; no rows written | Row sum didn't match the block's reported gross total | Check the report. If the rows are right, set Retry; all held rows are released |
 | Block whose header failed | File malformed | Retry does nothing. Fix the file and upload it as a new file |
+| Staff get a CSV of `validation_error` rows ("Name must not be empty") | The report went through the board's **Import** menu, Monday's own spreadsheet importer, not this Worker. Nothing was created | Attach the report to an item's file column on the Uploads board instead |
 | Retry puts item back to Needs review, reason about retention | Row's raw data was purged after `unresolvedRowRetentionDays` (365) | Enter the gift by hand from the report |
 | Worklist item "Couldn't write this gift to Monday…" | Row dead-lettered after about four days of failed writes | Fix the cause (often a Monday outage or a bad column), then Retry |
 | Upload marked `error`, `console.error` names the asset | File over 2 MB, or the asset fetch or a D1 block write kept failing (upload dead-lettered) | Fix the cause, upload the same file again; it resumes from what's recorded |

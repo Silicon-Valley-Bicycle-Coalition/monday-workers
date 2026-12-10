@@ -53,7 +53,12 @@ const MONTHS: Record<string, string> = {
 };
 
 export function parseBenevityReport(csvText: string): ParsedBlock[] {
-  const lines = csvText.split(/\r\n|\n/).filter((line) => line.length > 0);
+  // A report resaved from a spreadsheet can start with a byte-order mark and pads every line with
+  // commas to the header's width, so a blank line arrives as ",,,,": drop both.
+  const lines = csvText
+    .replace(/^﻿/, '')
+    .split(/\r\n|\n/)
+    .filter((line) => !/^[,\s]*$/.test(line));
   const blockStarts: number[] = [];
   lines.forEach((line, i) => {
     if (/^Donations Report\b/i.test(line)) blockStarts.push(i);
@@ -107,15 +112,19 @@ function parseBlock(lines: string[]): ParsedBlock {
 
 function parseBlockOrThrow(lines: string[]): ParsedBlock {
   let i = 1; // lines[0] is "Donations Report,"
-  if (!lines[i]?.startsWith('"#')) {
+  // Benevity quotes the separator ("#---",); a spreadsheet writes it back unquoted.
+  const isSeparator = (line: string): boolean => /^"?#/.test(line);
+  if (!isSeparator(lines[i] ?? '')) {
     throw new Error('report: expected a separator line after "Donations Report"');
   }
   i++;
 
   const preamble: Record<string, string> = {};
-  while (i < lines.length && !lines[i]!.startsWith('"#')) {
+  while (i < lines.length && !isSeparator(lines[i]!)) {
     // i < lines.length checked by the while condition
     const [key, ...rest] = parseCsvLine(lines[i]!);
+    // Trailing empty fields are a spreadsheet's padding, not part of the value.
+    while (rest.length > 0 && rest[rest.length - 1]!.trim() === '') rest.pop();
     preamble[(key ?? '').trim()] = rest.join(',').trim();
     i++;
   }
@@ -199,12 +208,21 @@ function parseBlockOrThrow(lines: string[]): ParsedBlock {
 
 function parseDonationDate(raw: string): string {
   // Row-level dates are full ISO datetimes ("2025-12-06T01:40:55Z"); Donations `Date` only
-  // needs the calendar date.
-  const isoDate = raw.slice(0, 10);
-  if (Number.isNaN(Date.parse(isoDate))) {
+  // needs the calendar date. A spreadsheet resaves them as M/D/YYYY ("11/30/2026"), always US
+  // order for a US charity's report; a two-digit year is refused rather than guessed.
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\b/.exec(raw.trim());
+  const isoDate = us ? `${us[3]}-${us[1]!.padStart(2, '0')}-${us[2]!.padStart(2, '0')}` : raw.slice(0, 10);
+  if (!isRealIsoDate(isoDate)) {
     throw new Error(`report: "Donation Date" value "${raw}" is not a valid date`);
   }
   return isoDate;
+}
+
+function isRealIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  // Date rolls 2026-02-30 over to March; a real day survives the round trip unchanged.
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
 function parsePeriodEnding(raw: string): string {

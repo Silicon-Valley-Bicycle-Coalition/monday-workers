@@ -21,7 +21,10 @@ It only writes to Monday.
 1. Open
    [Benevity Uploads (sandbox v3)](https://bikesiliconvalley.monday.com/boards/18439574423).
    Create a new item named for the report (for example "Benevity Sep 2026") and attach the
-   report CSV to its **Report** file column. Use a real report if you have one. A report is
+   report CSV to its **Report** file column. Use a real report if you have one, ideally the file
+   as downloaded from Benevity (one opened in Numbers or Excel and exported back to CSV works too).
+   Don't use the board's **Import** menu: that is Monday's own spreadsheet importer, which rejects
+   every row of a Benevity report with "Name must not be empty". A report is
    taken only if its **Period Ending** is **2026-09-16 or later**; an older report is skipped
    whole, because those gifts are already in the migrated history.
 2. Within a few seconds, on
