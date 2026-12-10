@@ -47,6 +47,8 @@ export interface RetryColumnConfig {
 
 export interface UploadsBoardConfig {
   fileColumn: string;
+  // The board's Uploads group, where a Box drop-off creates the item its CSV is attached to.
+  uploadsGroupId: string;
   worklistGroupId: string;
   worklistColumns: WorklistColumns;
   // Text column on the Uploads board holding each worklist item's key (Transaction ID, or
@@ -57,7 +59,19 @@ export interface UploadsBoardConfig {
   retry?: RetryColumnConfig | null;
 }
 
+// The Box folder reports are dropped into (design: 2026-12-10-benevity-box-dropoff-design.md).
+// Base URLs live in config so a test can point them at a fake.
+export interface BoxDropoffConfig {
+  folderId: string;
+  platformLabel: string;
+  apiUrl: string;
+  uploadUrl: string;
+  tokenUrl: string;
+}
+
 export interface BenevityImportConfig {
+  // Null until the environment has its own Box folder: the drop-off is then off.
+  box: BoxDropoffConfig | null;
   monday: {
     apiUrl: string;
     // The Monday account a webhook JWT must name (src/mondayJwt.ts). Unset with a signing secret
@@ -120,6 +134,13 @@ export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'MONDAY_WEBHOO
   // MONDAY_WEBHOOK_JWT_REQUIRED = "true" (a var) also rejects deliveries without one.
   MONDAY_SIGNING_SECRET?: string;
   MONDAY_WEBHOOK_JWT_REQUIRED?: string;
+  // Box app credentials and webhook signing keys, one app per environment. Optional in the type
+  // because secrets aren't declared in wrangler.jsonc; the drop-off stays off until all are set.
+  BOX_CLIENT_ID?: string;
+  BOX_CLIENT_SECRET?: string;
+  BOX_ENTERPRISE_ID?: string;
+  BOX_WEBHOOK_PRIMARY_KEY?: string;
+  BOX_WEBHOOK_SECONDARY_KEY?: string;
   // Which deployment this isolate is — unset (production) or "sandbox". See src/environment.ts.
   ENVIRONMENT?: string;
 }

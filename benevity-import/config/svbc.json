@@ -39,6 +39,7 @@
     "affiliationsCurrentLabel": "Current",
     "uploadsBoard": {
       "fileColumn": "file_mm8rz1v8",
+      "uploadsGroupId": "topics",
       "worklistGroupId": "group_mm8rbvjt",
       "worklistColumns": {
         "reason": "long_text_mm8rsdbm",
@@ -57,5 +58,12 @@
     "organizationAliases": {},
     "rawRowRetentionDays": 90,
     "unresolvedRowRetentionDays": 365
+  },
+  "box": {
+    "folderId": "73661757317",
+    "platformLabel": "Benevity",
+    "apiUrl": "https://api.box.com/2.0",
+    "uploadUrl": "https://upload.box.com/api/2.0",
+    "tokenUrl": "https://api.box.com/oauth2/token"
   }
 }

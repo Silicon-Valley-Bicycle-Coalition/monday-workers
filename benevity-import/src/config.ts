@@ -88,6 +88,7 @@ export function validateConfig(raw: unknown): BenevityImportConfig {
 
   const uploadsBoard = requireObject(benevityImport.uploadsBoard, 'benevityImport.uploadsBoard');
   requireNonEmptyString(uploadsBoard.fileColumn, 'benevityImport.uploadsBoard.fileColumn');
+  requireNonEmptyString(uploadsBoard.uploadsGroupId, 'benevityImport.uploadsBoard.uploadsGroupId');
   requireNonEmptyString(uploadsBoard.worklistGroupId, 'benevityImport.uploadsBoard.worklistGroupId');
   const worklistColumns = requireObject(uploadsBoard.worklistColumns, 'benevityImport.uploadsBoard.worklistColumns');
   requireStringFields(worklistColumns, REQUIRED_WORKLIST_COLUMNS, 'benevityImport.uploadsBoard.worklistColumns');
@@ -123,5 +124,15 @@ export function validateConfig(raw: unknown): BenevityImportConfig {
     }
   }
 
-  return cfg as unknown as BenevityImportConfig;
+  // Absent counts as null so a config written before the drop-off still loads.
+  if (cfg.box !== undefined && cfg.box !== null) {
+    const box = requireObject(cfg.box, 'box');
+    requireNonEmptyString(box.folderId, 'box.folderId');
+    if (!/^\d+$/.test(box.folderId as string)) {
+      throw new Error('config: "box.folderId" must be a Box folder id (digits only)');
+    }
+    requireStringFields(box, ['platformLabel', 'apiUrl', 'uploadUrl', 'tokenUrl'], 'box');
+  }
+
+  return { ...cfg, box: cfg.box ?? null } as unknown as BenevityImportConfig;
 }

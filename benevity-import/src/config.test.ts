@@ -41,6 +41,7 @@ const validConfig = {
     affiliationsCurrentLabel: 'Current',
     uploadsBoard: {
       fileColumn: 'file_col',
+      uploadsGroupId: 'topics',
       worklistGroupId: 'review',
       worklistColumns: {
         reason: 'reason_col',
@@ -55,6 +56,15 @@ const validConfig = {
     rawRowRetentionDays: 90,
     unresolvedRowRetentionDays: 365,
   },
+  box: null as unknown,
+};
+
+const validBox = {
+  folderId: '73661757317',
+  platformLabel: 'Benevity',
+  apiUrl: 'https://api.box.com/2.0',
+  uploadUrl: 'https://upload.box.com/api/2.0',
+  tokenUrl: 'https://api.box.com/oauth2/token',
 };
 
 describe('validateConfig', () => {
@@ -141,5 +151,32 @@ describe('validateConfig', () => {
     expect(() => validateConfig(withRetry({ column: '', labels }))).toThrow(/retry\.column/);
     expect(() => validateConfig(withRetry({ column: 'c', labels: { ...labels, done: '' } }))).toThrow(/retry\.labels\.done/);
     expect(() => validateConfig(withRetry({ column: 'c', labels: { ...labels, done: 'Retry' } }))).toThrow(/distinct/);
+  });
+
+  it('accepts box: null (Box drop-off off)', () => {
+    expect(validateConfig({ ...validConfig, box: null }).box).toBeNull();
+  });
+
+  it('accepts a complete box block', () => {
+    expect(validateConfig({ ...validConfig, box: validBox }).box).toEqual(validBox);
+  });
+
+  it('rejects a box folderId that is not digits', () => {
+    for (const folderId of ['abc', '12a', '', undefined]) {
+      expect(() => validateConfig({ ...validConfig, box: { ...validBox, folderId } }), String(folderId)).toThrow(/box.folderId/);
+    }
+  });
+
+  it('requires platformLabel and the three Box URLs', () => {
+    for (const key of ['platformLabel', 'apiUrl', 'uploadUrl', 'tokenUrl']) {
+      expect(() => validateConfig({ ...validConfig, box: { ...validBox, [key]: '' } }), key).toThrow(new RegExp(`box.${key}`));
+    }
+  });
+
+  it('requires uploadsGroupId on the Uploads board', () => {
+    const { uploadsGroupId, ...rest } = validConfig.benevityImport.uploadsBoard;
+    expect(() => validateConfig({
+      ...validConfig, benevityImport: { ...validConfig.benevityImport, uploadsBoard: rest },
+    })).toThrow(/uploadsBoard\.uploadsGroupId/);
   });
 });

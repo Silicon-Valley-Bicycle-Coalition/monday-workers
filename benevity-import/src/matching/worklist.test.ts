@@ -7,6 +7,7 @@ const RETRY = { column: 'retry_c', labels: { needsReview: 'Needs review', retry:
 
 function fakeConfig(worklistKeyColumn: string | null = 'key_c', retry: typeof RETRY | null = null): BenevityImportConfig {
   return {
+    box: null,
     monday: { apiUrl: '', boards: { donations: 1, organizations: 1, people: 1, affiliations: 1, benevityUploads: 777 } },
     benevityImport: {
       minDisbursementDate: '2026-07-01',
@@ -17,6 +18,7 @@ function fakeConfig(worklistKeyColumn: string | null = 'key_c', retry: typeof RE
       affiliationsCurrentLabel: 'Current',
       uploadsBoard: {
         fileColumn: 'file_col',
+        uploadsGroupId: 'topics',
         worklistGroupId: 'review',
         worklistColumns: { reason: 'reason_c', name: 'name_c', email: 'email_c', company: 'company_c', amount: 'amount_c', date: 'date_c' },
         worklistKeyColumn,

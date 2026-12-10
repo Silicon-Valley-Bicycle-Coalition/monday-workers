@@ -8,6 +8,7 @@ import type { ParsedRow } from '../parse/report';
 
 function fakeConfig(): BenevityImportConfig {
   return {
+    box: null,
     monday: { apiUrl: '', boards: { donations: 111, organizations: 222, people: 333, affiliations: 444, benevityUploads: 777 } },
     benevityImport: {
       minDisbursementDate: '2026-01-01',
@@ -22,6 +23,7 @@ function fakeConfig(): BenevityImportConfig {
       affiliationsCurrentLabel: 'Current',
       uploadsBoard: {
         fileColumn: 'file_c', worklistGroupId: 'review',
+        uploadsGroupId: 'topics',
         worklistColumns: { reason: 'reason_c', name: 'name_c', email: 'email_c', company: 'company_c', amount: 'amount_c', date: 'date_c' },
         worklistKeyColumn: 'key_c',
         retry: { column: 'retry_c', labels: { needsReview: 'Needs review', retry: 'Retry', queued: 'Queued', done: 'Done' } },
