@@ -49,6 +49,7 @@ export function buildSponsorshipsMarkdown(
     if (kindCents > 0) parts.push(`${dollars(kindCents)} in-kind`);
     return `**${parts.join(' · ')}**`;
   };
+  const countOf = (es: Entry[]): string => `${es.length} gift${es.length === 1 ? '' : 's'}`;
 
   const lines = ['## Sponsorships', '', '| Year | Date | Event | Amount |', '| --- | --- | --- | --- |'];
   for (let y = last; y >= first; y--) {
@@ -66,9 +67,9 @@ export function buildSponsorshipsMarkdown(
       const event = (r.sponsorshipEvent ?? '').trim();
       lines.push(`| ${yl} | ${dateCell} | ${event ? cell(event) : '—'} | ${dollars(e.cents)}${e.inKind ? ' (in-kind)' : ''} |`);
     }
-    lines.push(`| **${yl} total** | | | ${totalOf(inYear)} |`);
+    lines.push(`| **${yl} total** | ${countOf(inYear)} | | ${totalOf(inYear)} |`);
   }
-  lines.push(`| **Total, ${label(first)}–${label(last)}** | | | ${totalOf(entries)} |`);
+  lines.push(`| **Total, ${label(first)}–${label(last)}** | ${countOf(entries)} | | ${totalOf(entries)} |`);
   lines.push('', `_Paid and in-kind sponsorships, last ${cfg.windowYears} ${fiscal ? 'fiscal' : 'calendar'} years. Maintained automatically by donation-rollups — edits here are overwritten._`);
   return lines.join('\n');
 }
