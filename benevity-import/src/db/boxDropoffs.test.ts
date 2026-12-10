@@ -60,4 +60,22 @@ describe('D1DropoffStore', () => {
       workbooks,
     });
   });
+
+  it('hasUnfiledDisbursement finds a disbursement another drop-off left pending, never the row itself', async () => {
+    const store = new D1DropoffStore(env.DB);
+    const a = await store.record('f1', 'v1', '2026-12-10T00:00:00Z');
+    const b = await store.record('f1', 'v2', '2026-12-10T01:00:00Z');
+    await store.update(a.row.id, {
+      status: 'error',
+      workbooks: JSON.stringify([
+        { blockIndex: 0, disbursementId: 'D1', outcome: 'pending' },
+        { blockIndex: 1, disbursementId: 'D2', outcome: 'written' },
+      ]),
+    });
+
+    expect(await store.hasUnfiledDisbursement('D1', b.row.id)).toBe(true);
+    expect(await store.hasUnfiledDisbursement('D2', b.row.id)).toBe(false); // filed
+    expect(await store.hasUnfiledDisbursement('D3', b.row.id)).toBe(false); // unknown
+    expect(await store.hasUnfiledDisbursement('D1', a.row.id)).toBe(false); // only itself
+  });
 });

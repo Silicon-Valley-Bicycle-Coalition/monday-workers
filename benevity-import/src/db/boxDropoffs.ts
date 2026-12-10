@@ -20,6 +20,10 @@ export interface DropoffStore {
   record(boxFileId: string, boxVersionId: string, receivedAt: string): Promise<{ row: DropoffRow; created: boolean }>;
   get(boxFileId: string, boxVersionId: string): Promise<DropoffRow | null>;
   update(id: number, patch: DropoffPatch): Promise<void>;
+  // Whether a drop-off other than `excludeId` recorded this disbursement as still to be filed
+  // ('pending'): one that failed after its ingest ran. A re-save of that report must still file it,
+  // though D1 `disbursements` already knows the disbursement.
+  hasUnfiledDisbursement(disbursementId: string, excludeId: number): Promise<boolean>;
 }
 
 interface D1DropoffRecord {
@@ -89,6 +93,20 @@ export class D1DropoffStore implements DropoffStore {
       .bind(boxFileId, boxVersionId)
       .first<D1DropoffRecord>();
     return record === null ? null : toDropoffRow(record);
+  }
+
+  async hasUnfiledDisbursement(disbursementId: string, excludeId: number): Promise<boolean> {
+    const hit = await this.db
+      .prepare(
+        `SELECT 1 AS hit FROM box_dropoffs, json_each(box_dropoffs.workbooks) AS wb
+         WHERE box_dropoffs.id != ?2
+           AND json_extract(wb.value, '$.disbursementId') = ?1
+           AND json_extract(wb.value, '$.outcome') = 'pending'
+         LIMIT 1`
+      )
+      .bind(disbursementId, excludeId)
+      .first<{ hit: number }>();
+    return hit !== null;
   }
 
   async update(id: number, patch: DropoffPatch): Promise<void> {

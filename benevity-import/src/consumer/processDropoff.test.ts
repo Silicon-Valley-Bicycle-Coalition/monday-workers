@@ -8,7 +8,10 @@ import type { DisbursementRow, DisbursementStore } from '../db/disbursements';
 import type { UploadStore } from '../db/uploads';
 import type { RowStore } from '../db/rows';
 import type { BenevityImportConfig } from '../types';
-import { MondayApiError } from '../monday/graphql';
+import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
+import { env } from 'cloudflare:test';
+import { D1DropoffStore } from '../db/boxDropoffs';
+import { applyMigrations } from '../../test/apply-migrations';
 
 const FOLDER = '73661757317';
 const CSV_NAME = 'DonationReport_2026-11.csv';
@@ -91,6 +94,7 @@ interface HarnessOpts {
   row?: Partial<DropoffRow>;
   known?: string[]; // Disbursement IDs already in D1
   existingNames?: string[]; // names already in the Box folder
+  unfiled?: string[]; // Disbursement IDs another drop-off left pending
   box?: boolean;
 }
 
@@ -105,6 +109,7 @@ function harness(opts: HarnessOpts = {}) {
     update: vi.fn(async (_id: number, patch) => {
       row = { ...row, ...patch };
     }),
+    hasUnfiledDisbursement: vi.fn(async (id: string) => (opts.unfiled ?? []).includes(id)),
   };
   const names = new Set(opts.existingNames ?? []);
   const file: BoxFileInfo | null =
@@ -269,7 +274,7 @@ describe('processDropoff — importing and filing', () => {
     await processBenevityQueueBatch([msg], h.deps);
 
     expect(h.monday.createItem).toHaveBeenCalledTimes(1);
-    expect(h.monday.createItem).toHaveBeenCalledWith(777, 'Benevity 261130 1498.16', {}, 'topics');
+    expect(h.monday.createItem).toHaveBeenCalledWith(777, 'Benevity 261130 1498.16', { key_c: 'dropoff-upload F1:V1' }, 'topics');
     expect(h.monday.addFileToColumn).toHaveBeenCalledTimes(1);
     expect(h.monday.addFileToColumn).toHaveBeenCalledWith('9001', 'file_c', CSV_NAME, expect.any(Uint8Array));
     expect(h.deps.uploadStore.createUpload).toHaveBeenCalledWith('7001', '2026-12-10T18:00:00Z');
@@ -392,7 +397,7 @@ describe('processDropoff — importing and filing', () => {
 
     await processBenevityQueueBatch([message()], h.deps);
 
-    expect(h.monday.createItem).toHaveBeenCalledWith(777, 'Benevity drop-off F1', {}, 'topics');
+    expect(h.monday.createItem).toHaveBeenCalledWith(777, 'Benevity drop-off F1', { key_c: 'dropoff-upload F1:V1' }, 'topics');
     expect(h.current().status).toBe('kept');
   });
 
@@ -404,20 +409,6 @@ describe('processDropoff — importing and filing', () => {
 
     expect(h.box.uploadFile).toHaveBeenCalledWith(FOLDER, '261130 Benevity 1498.16.xlsx', expect.any(Uint8Array));
     expect(h.current().status).toBe('done');
-  });
-
-  it('keeps the CSV when a newer version was saved while it was being filed', async () => {
-    quietConsole();
-    const h = harness();
-    (h.box.getFile as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce({ id: 'F1', name: CSV_NAME, parentId: FOLDER, versionId: 'V1', size: 100, etag: '0' })
-      .mockResolvedValueOnce({ id: 'F1', name: CSV_NAME, parentId: FOLDER, versionId: 'V2', size: 100, etag: '1' });
-
-    await processBenevityQueueBatch([message()], h.deps);
-
-    expect(h.box.uploadFile).toHaveBeenCalledTimes(1);
-    expect(h.box.deleteFile).not.toHaveBeenCalled();
-    expect(h.current().status).toBe('kept');
   });
 
   it('keeps the CSV untouched when a newer version lands between the last read and the delete (412)', async () => {
@@ -509,6 +500,166 @@ describe('processDropoff — resuming', () => {
   });
 });
 
+describe('processDropoff — resuming (review fixes)', () => {
+  const pending2 = JSON.stringify([
+    { blockIndex: 0, disbursementId: 'D-1001', outcome: 'written' },
+    { blockIndex: 1, disbursementId: 'D-1002', outcome: 'pending' },
+  ]);
+  const twoBlocks = () => report({}, { id: 'D-1002', date: '2026-12-15T10:00:00Z', amount: '20.00' });
+
+  it('resumes from filed: deletes only, without downloading', async () => {
+    quietConsole();
+    const h = harness({ row: { status: 'filed', mondayItemId: '9001', mondayAssetId: '7001', workbooks: pending2.replace('pending', 'written') } });
+
+    await processBenevityQueueBatch([message(2)], h.deps);
+
+    expect(h.box.downloadText).not.toHaveBeenCalled();
+    expect(h.box.uploadFile).not.toHaveBeenCalled();
+    expect(h.box.deleteFile).toHaveBeenCalledWith('F1', '0');
+    expect(h.current().status).toBe('done');
+  });
+
+  it('resumes from filed with the CSV already gone (a crash after the delete): done', async () => {
+    quietConsole();
+    const h = harness({ file: null, row: { status: 'filed', mondayItemId: '9001', mondayAssetId: '7001' } });
+
+    await processBenevityQueueBatch([message(2)], h.deps);
+
+    expect(h.box.deleteFile).not.toHaveBeenCalled();
+    expect(h.monday.createItem).not.toHaveBeenCalled();
+    expect(h.current().status).toBe('done');
+  });
+
+  it('an attached drop-off whose CSV is gone posts a Review item to file the workbooks by hand', async () => {
+    quietConsole();
+    const h = harness({ file: null, row: { status: 'attached', mondayItemId: '9001', mondayAssetId: '7001', workbooks: pending2 } });
+    const msg = message(2);
+
+    await processBenevityQueueBatch([msg], h.deps);
+
+    expect(h.monday.createItem).toHaveBeenCalledTimes(1);
+    const [, , values, group] = h.monday.createItem.mock.calls[0]!;
+    expect(group).toBe('review');
+    expect(values.reason_c).toContain('imported into Monday');
+    expect(values.reason_c).toContain('by hand');
+    expect(values).not.toHaveProperty('retry_c');
+    expect(h.current().status).toBe('error');
+    expect(msg.ack).toHaveBeenCalled();
+  });
+
+  it('an attached drop-off still files even if the CSV was moved out of the folder', async () => {
+    quietConsole();
+    const h = harness({ text: twoBlocks(), file: { parentId: '999' }, row: { status: 'attached', mondayItemId: '9001', mondayAssetId: '7001', workbooks: pending2 } });
+
+    await processBenevityQueueBatch([message(2)], h.deps);
+
+    expect(h.current().status).not.toBe('ignored');
+  });
+
+  it('a crash midway through the workbooks writes only the pending one', async () => {
+    quietConsole();
+    const h = harness({ text: twoBlocks(), row: { status: 'attached', mondayItemId: '9001', mondayAssetId: '7001', workbooks: pending2 } });
+
+    await processBenevityQueueBatch([message(2)], h.deps);
+
+    expect((h.box.uploadFile as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[1])).toEqual(['261215 Benevity 20.00.xlsx']);
+    expect(h.box.nameExists).toHaveBeenCalledTimes(1);
+    expect(h.current().status).toBe('done');
+  });
+
+  it('a resumed drop-off whose file has a newer version is kept, before downloading', async () => {
+    quietConsole();
+    const h = harness({ file: { versionId: 'V2', etag: '1' }, row: { status: 'attached', mondayItemId: '9001', mondayAssetId: '7001', workbooks: pending2 } });
+
+    await processBenevityQueueBatch([message(2)], h.deps);
+
+    expect(h.box.downloadText).not.toHaveBeenCalled();
+    expectNoWrites(h);
+    expect(h.current().status).toBe('kept');
+  });
+
+  it('a drop-off mid-attach whose file has a newer version is kept', async () => {
+    quietConsole();
+    const h = harness({ file: { versionId: 'V2' }, row: { mondayItemId: '9001', workbooks: pending2 } });
+
+    await processBenevityQueueBatch([message(2)], h.deps);
+
+    expect(h.box.downloadText).not.toHaveBeenCalled();
+    expectNoWrites(h);
+    expect(h.current().status).toBe('kept');
+  });
+
+  it('keeps the CSV when its blocks no longer match the recorded plan', async () => {
+    quietConsole();
+    const h = harness({
+      text: report({}, { id: 'D-OTHER', date: '2026-12-15T10:00:00Z', amount: '20.00' }),
+      row: { status: 'attached', mondayItemId: '9001', mondayAssetId: '7001', workbooks: pending2 },
+    });
+
+    await processBenevityQueueBatch([message(2)], h.deps);
+
+    expectNoWrites(h);
+    expect(h.current().status).toBe('kept');
+  });
+
+  it('adopts an Uploads item an earlier create made before its id was recorded', async () => {
+    quietConsole();
+    const h = harness();
+    h.monday.findItemsByColumnValue.mockImplementation(async (_b: number, _c: string, key: string) =>
+      key === 'dropoff-upload F1:V1' ? [{ id: '8888', name: 'x' }] : []
+    );
+    h.monday.fetchItemAssets.mockResolvedValue({ boardId: '777', assetIds: ['7003'] });
+
+    await processBenevityQueueBatch([message(2)], h.deps);
+
+    expect(h.monday.findItemsByColumnValue).toHaveBeenCalledWith(777, 'key_c', 'dropoff-upload F1:V1');
+    expect(h.monday.createItem).not.toHaveBeenCalled();
+    expect(h.monday.fetchItemAssets).toHaveBeenCalledWith('8888', 'file_c');
+    expect(h.monday.addFileToColumn).not.toHaveBeenCalled();
+    expect(h.current()).toMatchObject({ status: 'done', mondayItemId: '8888', mondayAssetId: '7003' });
+  });
+
+  it('files a block another drop-off left pending, though D1 already knows the disbursement', async () => {
+    quietConsole();
+    const h = harness({ known: ['D-1001'], unfiled: ['D-1001'] });
+
+    await processBenevityQueueBatch([message()], h.deps);
+
+    expect(h.dropoffStore.hasUnfiledDisbursement).toHaveBeenCalledWith('D-1001', 1);
+    expect(workbooksOf(h.current())[0]!.outcome).toBe('written');
+    expect(h.current().status).toBe('done');
+  });
+});
+
+describe('processDropoff — a re-save after a failure past attach (D1)', () => {
+  it('drop-off A fails on its workbook upload; B, the re-saved version, writes it and deletes the CSV', async () => {
+    quietConsole();
+    await applyMigrations(env.DB);
+    const store = new D1DropoffStore(env.DB);
+
+    // A: imported (the ingest has put D-1001 in D1 since), then Box refuses the workbook upload.
+    const a = harness();
+    a.deps.dropoffStore = store;
+    (a.box.uploadFile as ReturnType<typeof vi.fn>).mockRejectedValue(new BoxApiError('box upload: HTTP 403', 403, null));
+    await store.record('F1', 'V1', 'now');
+    await processBenevityQueueBatch([message()], a.deps);
+    const rowA = await store.get('F1', 'V1');
+    expect(rowA?.status).toBe('error');
+    expect(JSON.parse(rowA!.workbooks)[0].outcome).toBe('pending');
+    expect(a.box.deleteFile).not.toHaveBeenCalled();
+
+    // B: Martha saves the CSV again, as the Review item says.
+    const b = harness({ file: { versionId: 'V2', etag: '1' }, known: ['D-1001'] });
+    b.deps.dropoffStore = store;
+    const msgB: QueueMessageLike<BenevityQueueMessage> = { body: { boxFileId: 'F1', boxVersionId: 'V2' }, attempts: 1, ack: vi.fn(), retry: vi.fn() };
+    await processBenevityQueueBatch([msgB], b.deps);
+
+    expect(b.box.uploadFile).toHaveBeenCalledWith(FOLDER, '261130 Benevity 1498.16.xlsx', expect.any(Uint8Array));
+    expect(b.box.deleteFile).toHaveBeenCalledWith('F1', '1');
+    expect((await store.get('F1', 'V2'))?.status).toBe('done');
+  });
+});
+
 describe('processDropoff — failures', () => {
   it('a 3 MB file posts a Review item with Retry blank and keeps the CSV', async () => {
     quietConsole();
@@ -562,6 +713,34 @@ describe('processDropoff — failures', () => {
     expect(h.current().status).toBe('error');
     expect(h.box.deleteFile).not.toHaveBeenCalled();
     expect(msg.ack).toHaveBeenCalled();
+  });
+
+  it('an ambiguous Monday write is retried, never treated as permanent', async () => {
+    quietConsole();
+    const h = harness();
+    h.monday.addFileToColumn.mockRejectedValue(new AmbiguousWriteError('monday file upload: response contained no asset id', { httpStatus: 200 }));
+    const msg = message(1);
+
+    await processBenevityQueueBatch([msg], h.deps);
+
+    expect(h.monday.createItem).toHaveBeenCalledTimes(1); // the Uploads item only, no Review item
+    expect(msg.retry).toHaveBeenCalled();
+    expect(msg.ack).not.toHaveBeenCalled();
+    expect(h.current().status).toBe('received');
+  });
+
+  it('a permanent delete failure says the CSV can be deleted by hand', async () => {
+    quietConsole();
+    const h = harness();
+    (h.box.deleteFile as ReturnType<typeof vi.fn>).mockRejectedValue(new BoxApiError('box delete: HTTP 403', 403, null));
+
+    await processBenevityQueueBatch([message()], h.deps);
+
+    const review = h.monday.createItem.mock.calls.find((c) => c[3] === 'review')!;
+    expect(review[2].reason_c).toContain('delete');
+    expect(review[2].reason_c).toContain('by hand');
+    expect(review[2].reason_c).not.toContain('save the CSV into the folder again');
+    expect(h.current().status).toBe('error');
   });
 
   it('a Box outage (503 with Retry-After) retries the message with the hinted delay', async () => {

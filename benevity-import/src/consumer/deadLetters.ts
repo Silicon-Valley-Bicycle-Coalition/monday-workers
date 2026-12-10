@@ -9,7 +9,7 @@ import { isWithheld } from '../matching/people';
 import { ensureWorklistItem } from '../matching/worklist';
 import { errorMessage } from '../util/errorMessage';
 import { isDropoffMessage, type BenevityQueueMessage, type DropoffMessage, type QueueMessageLike } from './processBatch';
-import { postDropoffReview } from './processDropoff';
+import { dropoffReviewReason, postDropoffReview } from './processDropoff';
 import { errorClass } from '../logSafe';
 
 // Consumer for benevity-import-writes-dlq and its -sandbox- twin (GL#60), modelled on
@@ -187,7 +187,8 @@ async function processDeadDropoff(
       // Named by id instead.
     }
     const cause = 'it failed on every retry for about four days (Box or Monday unavailable)';
-    await postDropoffReview(deps.mondayClient, deps.config, boxFileId, fileName, cause, new Date().toISOString());
+    const reason = dropoffReviewReason({ kind: 'resave', boxFileId, fileName, cause });
+    await postDropoffReview(deps.mondayClient, deps.config, boxFileId, reason, new Date().toISOString());
     if (row !== null) await deps.dropoffStore!.update(row.id, { status: 'error', reason: cause }); // row is non-null only with a store
   } catch (err) {
     console.error(`benevity-import dlq: could not report Box drop-off "${boxFileId}": ${errorClass(err)}`);

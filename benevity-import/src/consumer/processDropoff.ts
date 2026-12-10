@@ -1,7 +1,7 @@
 import { BoxApiError, type BoxClient } from '../box/client';
 import type { DropoffPatch, DropoffRow, DropoffStore } from '../db/boxDropoffs';
 import type { MondayClient } from '../monday/client';
-import { MondayApiError } from '../monday/graphql';
+import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
 import { isMondayOutage } from '../monday/outage';
 import { ensureWorklistItem } from '../matching/worklist';
 import { parseBenevityReport, splitCsvLine, type ParsedBlock } from '../parse/report';
@@ -63,95 +63,128 @@ export async function processDropoff(msg: DropoffMessage, deps: DropoffDeps): Pr
     await deps.dropoffStore.update(row.id, patch);
   };
 
+  const keep = async (reason: string): Promise<void> => {
+    await save({ status: 'kept', reason });
+    console.log(`benevity drop-off: Box file "${boxFileId}" kept: ${reason}`);
+  };
+  const NEWER = 'a newer version of the file was saved; it is processed on its own';
+  const CHANGED = 'the file no longer matches what was recorded for it';
+
   let fileName: string | null = null;
+  // A failure while deleting the CSV is reported differently: everything else is already done.
+  let deleting = false;
   try {
-    // 1. Only a .csv directly in the watched folder. The Worker's own .xlsx workbooks land in the
-    // same folder and come back through the webhook: they stop here, after one read.
     const info = await deps.boxClient.getFile(boxFileId);
-    if (info === null || info.parentId !== box.folderId || !/\.csv$/i.test(info.name)) {
-      await save({ status: 'ignored', reason: 'not a .csv in the watched folder' });
-      console.log(`benevity drop-off: Box file "${boxFileId}" ignored: not a .csv in the watched folder`);
-      return;
-    }
-    // A newer version saved before this one started is its own drop-off (its own row and message);
-    // this one makes no write, so the newer version is the one imported and filed.
-    if (isNewerVersion(info.versionId, boxVersionId) && row.status === 'received' && row.mondayItemId === null) {
-      await save({ status: 'ignored', reason: 'superseded by a newer version of the file' });
-      console.log(`benevity drop-off: Box file "${boxFileId}" version "${boxVersionId}" ignored: a newer version was saved`);
-      return;
+    if (row.status === 'received') {
+      // 1. Only a .csv directly in the watched folder. The Worker's own .xlsx workbooks land in the
+      // same folder and come back through the webhook: they stop here, after one read. Checked
+      // only before anything is written: a resumed drop-off finishes what it started.
+      if (info === null || info.parentId !== box.folderId || !/\.csv$/i.test(info.name)) {
+        await save({ status: 'ignored', reason: 'not a .csv in the watched folder' });
+        console.log(`benevity drop-off: Box file "${boxFileId}" ignored: not a .csv in the watched folder`);
+        return;
+      }
+      // A newer version is its own drop-off (its own row and message). Before any write this one
+      // just stops; once its Monday item exists, it stops and keeps the CSV for the newer one.
+      if (isNewerVersion(info.versionId, boxVersionId)) {
+        if (row.mondayItemId === null) {
+          await save({ status: 'ignored', reason: 'superseded by a newer version of the file' });
+          console.log(`benevity drop-off: Box file "${boxFileId}" version "${boxVersionId}" ignored: a newer version was saved`);
+        } else {
+          await keep(NEWER);
+        }
+        return;
+      }
+    } else {
+      // Resumed past the Monday attach.
+      if (info === null) {
+        if (row.status === 'filed') {
+          // Deleted already (a crash after the delete, or by hand): nothing left to do.
+          await save({ status: 'done', reason: null });
+          console.log(`benevity drop-off: Box file "${boxFileId}" done (CSV already gone)`);
+          return;
+        }
+        const unfiled = parsePlan(row.workbooks).filter((e) => e.outcome === 'pending').map((e) => e.disbursementId);
+        const reason = dropoffReviewReason({ kind: 'file-by-hand', boxFileId, fileName: null, unfiled });
+        await postDropoffReview(deps.mondayClient, deps.config, boxFileId, reason, deps.now());
+        await save({ status: 'error', reason: 'the CSV left the folder before its workbooks were filed' });
+        console.error(`benevity drop-off: Box file "${boxFileId}" gone before its workbooks were filed; posted a Review item`);
+        return;
+      }
+      if (isNewerVersion(info.versionId, boxVersionId)) {
+        await keep(NEWER);
+        return;
+      }
     }
     fileName = info.name;
 
-    // 2. Only a Benevity report (the parser's own test: its first line).
-    const text = await deps.boxClient.downloadText(boxFileId);
-    if (text.length > MAX_REPORT_LENGTH) throw new ReportTooLargeError(`${text.length} characters`);
-    if (!isBenevityReport(text)) {
-      await save({ status: 'ignored', reason: 'not a Benevity report' });
-      console.log(`benevity drop-off: Box file "${boxFileId}" ignored: not a Benevity report`);
-      return;
-    }
-
-    // 3. Parse, and classify every block once. The classification is recorded before anything is
-    // written and never redone: once the ingest has run, every block would read as a repeat.
-    let blocks: ParsedBlock[];
-    try {
-      blocks = parseBenevityReport(text);
-    } catch {
-      throw new PermanentDropoffError('it could not be read as a Benevity report');
-    }
     let plan = parsePlan(row.workbooks);
-    if (plan.length === 0) {
-      plan = await classifyBlocks(blocks, box.platformLabel, deps);
-      await save({ workbooks: JSON.stringify(plan) });
-    } else if (plan.length !== blocks.length) {
-      throw new PermanentDropoffError('the file no longer matches what was recorded for it');
-    }
-
-    // 4. The Monday side: an Uploads item, the CSV in its file column, and the ingest.
-    if (row.status === 'received') {
-      await attachToMonday(msg, info.name, text, blocks, box.platformLabel, row, save, deps);
-      await save({ status: 'attached' });
-      console.log(`benevity drop-off: Box file "${boxFileId}" attached as asset "${row.mondayAssetId}" on item "${row.mondayItemId}"`);
-    }
-
-    // 5. One workbook per new disbursement, beside the CSV. Never over a file of the same name.
-    if (row.status === 'attached') {
-      for (const entry of plan) {
-        if (entry.outcome !== 'pending') continue;
-        const block = blocks[entry.blockIndex]!; // plan.length === blocks.length, checked above
-        const name = workbookName(block, box.platformLabel)!; // classified pending only with a name
-        entry.outcome = await fileWorkbook(box.folderId, name, block, deps.boxClient);
-        await save({ workbooks: JSON.stringify(plan) });
+    if (row.status !== 'filed') {
+      // 2. Only a Benevity report (the parser's own test: its first line).
+      const text = await deps.boxClient.downloadText(boxFileId);
+      if (text.length > MAX_REPORT_LENGTH) throw new ReportTooLargeError(`${text.length} characters`);
+      if (!isBenevityReport(text)) {
+        if (plan.length > 0) {
+          await keep(CHANGED);
+          return;
+        }
+        await save({ status: 'ignored', reason: 'not a Benevity report' });
+        console.log(`benevity drop-off: Box file "${boxFileId}" ignored: not a Benevity report`);
+        return;
       }
-      await save({ status: 'filed' });
+
+      // 3. Parse, and classify every block once. The classification is recorded before anything
+      // is written and never redone: once the ingest has run, every block would read as a repeat.
+      let blocks: ParsedBlock[];
+      try {
+        blocks = parseBenevityReport(text);
+      } catch {
+        throw new PermanentDropoffError('it could not be read as a Benevity report');
+      }
+      if (plan.length === 0) {
+        plan = await classifyBlocks(blocks, box.platformLabel, row.id, deps);
+        await save({ workbooks: JSON.stringify(plan) });
+      } else if (plan.length !== blocks.length || plan.some((entry, i) => entry.disbursementId !== blocks[i]!.disbursementId)) {
+        await keep(CHANGED);
+        return;
+      }
+
+      // 4. The Monday side: an Uploads item, the CSV in its file column, and the ingest.
+      if (row.status === 'received') {
+        await attachToMonday(msg, info.name, text, blocks, box.platformLabel, row, save, deps);
+        await save({ status: 'attached' });
+        console.log(`benevity drop-off: Box file "${boxFileId}" attached as asset "${row.mondayAssetId}" on item "${row.mondayItemId}"`);
+      }
+
+      // 5. One workbook per new disbursement, beside the CSV. Never over a file of the same name.
+      if (row.status === 'attached') {
+        for (const entry of plan) {
+          if (entry.outcome !== 'pending') continue;
+          const block = blocks[entry.blockIndex]!; // the plan matches the blocks, checked above
+          const name = workbookName(block, box.platformLabel)!; // classified pending only with a name
+          entry.outcome = await fileWorkbook(box.folderId, name, block, deps.boxClient);
+          await save({ workbooks: JSON.stringify(plan) });
+        }
+        await save({ status: 'filed' });
+      }
     }
 
     // 6. Delete the CSV only when every block is accounted for. A header error keeps it: that
     // block has no workbook, and the CSV is the only copy of it in the folder.
     if (row.status === 'filed') {
       if (plan.some((entry) => entry.outcome === 'header-error')) {
-        await save({ status: 'kept', reason: 'a block has a header error; the CSV stays in the folder' });
-        console.log(`benevity drop-off: Box file "${boxFileId}" kept: a block has a header error`);
+        await keep('a block has a header error; the CSV stays in the folder');
         return;
       }
-      // Don't delete a newer version saved meanwhile: it is its own drop-off, still to be processed.
-      const current = await deps.boxClient.getFile(boxFileId);
-      if (current !== null && isNewerVersion(current.versionId, boxVersionId)) {
-        await save({ status: 'kept', reason: 'a newer version of the file was saved; it is processed on its own' });
-        console.log(`benevity drop-off: Box file "${boxFileId}" kept: a newer version was saved`);
+      deleting = true;
+      try {
+        // If-Match: Box refuses (412) if a newer version was saved since the read above, so a
+        // newer version is never trashed. An unknown etag ('') sends none.
+        await deps.boxClient.deleteFile(boxFileId, info.etag || undefined);
+      } catch (err) {
+        if (!(err instanceof BoxApiError && err.httpStatus === 412)) throw err;
+        await keep(NEWER);
         return;
-      }
-      if (current !== null) {
-        try {
-          // If-Match closes the gap between that read and the delete: Box refuses (412) if a newer
-          // version was saved in between. An unknown etag ('') sends none.
-          await deps.boxClient.deleteFile(boxFileId, current.etag || undefined);
-        } catch (err) {
-          if (!(err instanceof BoxApiError && err.httpStatus === 412)) throw err;
-          await save({ status: 'kept', reason: 'a newer version of the file was saved; it is processed on its own' });
-          console.log(`benevity drop-off: Box file "${boxFileId}" kept: a newer version was saved before the delete`);
-          return;
-        }
       }
       await save({ status: 'done', reason: null });
       console.log(`benevity drop-off: Box file "${boxFileId}" done`);
@@ -160,7 +193,8 @@ export async function processDropoff(msg: DropoffMessage, deps: DropoffDeps): Pr
     const cause = permanentCause(err);
     if (cause === null) throw err; // transient: the queue retries, and the next attempt resumes
     console.error(`benevity drop-off: Box file "${boxFileId}" failed for good: ${errorClass(err)}`);
-    await postDropoffReview(deps.mondayClient, deps.config, boxFileId, fileName, cause, deps.now());
+    const reason = dropoffReviewReason({ kind: deleting ? 'delete' : 'resave', boxFileId, fileName, cause });
+    await postDropoffReview(deps.mondayClient, deps.config, boxFileId, reason, deps.now());
     await save({ status: 'error', reason: cause });
   }
 }
@@ -192,19 +226,28 @@ function parsePlan(workbooks: string): WorkbookEntry[] {
 
 // A block gets a workbook only when it has a trustworthy date and net (no header error, and rows
 // to date it by), its Period Ending is on or after the import cutoff, and its Disbursement ID is
-// new to D1 (else it was filed already, and may since have moved to a Processed folder).
-async function classifyBlocks(blocks: ParsedBlock[], platformLabel: string, deps: DropoffDeps): Promise<WorkbookEntry[]> {
+// new to D1 (else it was filed already, and may since have moved to a Processed folder) or was left
+// unfiled by an earlier drop-off of the same report.
+async function classifyBlocks(blocks: ParsedBlock[], platformLabel: string, rowId: number, deps: DropoffDeps): Promise<WorkbookEntry[]> {
   const cutoff = deps.config.benevityImport.minDisbursementDate;
   const plan: WorkbookEntry[] = [];
   for (const [blockIndex, block] of blocks.entries()) {
     let outcome: WorkbookOutcome;
     if (workbookName(block, platformLabel) === null) outcome = 'header-error';
     else if (block.periodEnding < cutoff) outcome = 'pre-cutoff';
-    else if ((await deps.disbursementStore.findByDisbursementId(block.disbursementId)) !== null) outcome = 'repeat';
+    else if (await isRepeat(block.disbursementId, rowId, deps)) outcome = 'repeat';
     else outcome = 'pending';
     plan.push({ blockIndex, disbursementId: block.disbursementId, outcome });
   }
   return plan;
+}
+
+// Known to D1, and not left unfiled by an earlier drop-off. One that failed after its ingest ran
+// (its block still `pending`) put the disbursement in D1 without filing it; the re-save Martha
+// is asked for must still file it.
+async function isRepeat(disbursementId: string, rowId: number, deps: DropoffDeps): Promise<boolean> {
+  if ((await deps.disbursementStore.findByDisbursementId(disbursementId)) === null) return false;
+  return !(await deps.dropoffStore.hasUnfiledDisbursement(disbursementId, rowId));
 }
 
 // `Benevity <YYMMDD> <net>` from the first block that has a workbook name; no donor data.
@@ -228,14 +271,25 @@ async function attachToMonday(
 ): Promise<void> {
   const boardId = deps.config.monday.boards.benevityUploads;
   if (boardId === null) throw new Error('config: monday.boards.benevityUploads is not configured');
-  const { fileColumn, uploadsGroupId } = deps.config.benevityImport.uploadsBoard;
+  const { fileColumn, uploadsGroupId, worklistKeyColumn } = deps.config.benevityImport.uploadsBoard;
 
   // An item id on record with no asset means an earlier attempt failed during or after the
   // attach. Monday's file upload isn't idempotent, so adopt a file already there first.
-  const resumed = row.mondayItemId !== null;
+  let resumed = row.mondayItemId !== null;
   if (row.mondayItemId === null) {
-    const item = await deps.mondayClient.createItem(boardId, mondayItemName(blocks, platformLabel, msg.boxFileId), {}, uploadsGroupId);
-    await save({ mondayItemId: item.id });
+    // createItem isn't idempotent either: an attempt whose create landed but whose id was never
+    // recorded left an item stamped with this key, so it is adopted rather than made twice. The
+    // key differs from the Review item's (`dropoff <id>`), which shares the column.
+    const itemKey = `dropoff-upload ${msg.boxFileId}:${msg.boxVersionId}`;
+    const found = worklistKeyColumn ? await deps.mondayClient.findItemsByColumnValue(boardId, worklistKeyColumn, itemKey) : [];
+    if (found[0] !== undefined) {
+      await save({ mondayItemId: found[0].id });
+      resumed = true;
+    } else {
+      const columnValues = worklistKeyColumn ? { [worklistKeyColumn]: itemKey } : {};
+      const item = await deps.mondayClient.createItem(boardId, mondayItemName(blocks, platformLabel, msg.boxFileId), columnValues, uploadsGroupId);
+      await save({ mondayItemId: item.id });
+    }
   }
   const itemId = row.mondayItemId!; // set just above, or on record
   if (row.mondayAssetId === null) {
@@ -277,6 +331,8 @@ async function fileWorkbook(folderId: string, name: string, block: ParsedBlock, 
 
 // What staff read on the Review item for a failure no retry will fix, or null for a transient one.
 function permanentCause(err: unknown): string | null {
+  // May have landed: the next attempt checks before writing again (fetchItemAssets, the item key).
+  if (err instanceof AmbiguousWriteError) return null;
   if (err instanceof PermanentDropoffError) return err.detail;
   if (err instanceof ReportTooLargeError) {
     return `it is larger than ${MAX_REPORT_LENGTH / (1024 * 1024)} MB, too large to be a Benevity report`;
@@ -291,26 +347,49 @@ function permanentCause(err: unknown): string | null {
   return null;
 }
 
+export type DropoffReviewInput =
+  // Failed before it was done: fix the cause, then save the CSV again (a new drop-off).
+  | { kind: 'resave'; boxFileId: string; fileName: string | null; cause: string }
+  // Imported and filed, but the CSV couldn't be removed.
+  | { kind: 'delete'; boxFileId: string; fileName: string | null; cause: string }
+  // Imported, but the CSV left the folder before these disbursements' workbooks were filed.
+  | { kind: 'file-by-hand'; boxFileId: string; fileName: string | null; unfiled: string[] };
+
+// What staff read on a drop-off's Review item. It names the file (or its Box id), never a donor.
+export function dropoffReviewReason(input: DropoffReviewInput): string {
+  const file = input.fileName !== null ? `"${input.fileName}"` : `(Box file ${input.boxFileId})`;
+  switch (input.kind) {
+    case 'resave':
+      return `Couldn't process the Benevity report ${file} saved in Box: ${input.cause}. Once that is fixed, save the CSV into the folder again.`;
+    case 'delete':
+      return `The Benevity report ${file} was imported and its workbooks filed, but the CSV could not be removed from the Box folder: ${input.cause}. It can be deleted by hand.`;
+    case 'file-by-hand':
+      return (
+        `The Benevity report ${file} was imported into Monday, but the CSV left the Box folder before its workbooks were filed. ` +
+        `File them by hand from the report attached to its Benevity Uploads item` +
+        (input.unfiled.length > 0 ? ` (Disbursement ID ${input.unfiled.join(', ')}).` : '.')
+      );
+  }
+}
+
 /**
  * Posts (or, on a later failure of the same file, updates) the Review item on Benevity Uploads for
- * a drop-off that can't be processed. Its Retry column is left blank: re-saving the CSV is the
- * retry, as a new Box version is a new drop-off. The reason names the file; the item name doesn't.
+ * a drop-off that needs staff. Its Retry column is left blank: a staff Retry can't act on it (for
+ * a failed import, re-saving the CSV is the retry, as a new Box version is a new drop-off).
  */
 export async function postDropoffReview(
   mondayClient: MondayClient,
   config: BenevityImportConfig,
   boxFileId: string,
-  fileName: string | null,
-  cause: string,
+  reason: string,
   now: string
 ): Promise<string> {
-  const file = fileName !== null ? `"${fileName}"` : `(Box file ${boxFileId})`;
   return ensureWorklistItem(
     mondayClient,
     config,
     {
       key: `dropoff ${boxFileId}`,
-      reason: `Couldn't process the Benevity report ${file} saved in Box: ${cause}. Once that is fixed, save the CSV into the folder again.`,
+      reason,
       name: `Benevity drop-off ${boxFileId}`,
       email: '',
       company: '',

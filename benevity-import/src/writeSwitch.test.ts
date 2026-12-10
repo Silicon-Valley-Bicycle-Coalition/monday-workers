@@ -109,6 +109,7 @@ describe('dryRunDropoffStore', () => {
       record: vi.fn().mockResolvedValue({ row, created: false }),
       get: vi.fn().mockResolvedValue(row),
       update: vi.fn(),
+      hasUnfiledDisbursement: vi.fn().mockResolvedValue(false),
     };
     const dry = dryRunDropoffStore(store);
 

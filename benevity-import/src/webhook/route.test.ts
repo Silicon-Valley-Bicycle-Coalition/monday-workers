@@ -46,6 +46,7 @@ function fakeDropoffStore(existing: DropoffRow | null = null): DropoffStore {
     ),
     get: vi.fn().mockResolvedValue(existing),
     update: vi.fn().mockResolvedValue(undefined),
+    hasUnfiledDisbursement: vi.fn().mockResolvedValue(false),
   };
 }
 

@@ -349,6 +349,7 @@ describe('processDeadLetters — Box drop-offs', () => {
       record: vi.fn(),
       get: vi.fn().mockResolvedValue(row),
       update: vi.fn().mockResolvedValue(undefined),
+      hasUnfiledDisbursement: vi.fn().mockResolvedValue(false),
     } satisfies DropoffStore;
     const boxClient = {
       getFile: vi.fn().mockResolvedValue({ id: 'F1', name: 'DonationReport_2026-11.csv', parentId: '1', versionId: 'V1', size: 1, etag: '0' }),
