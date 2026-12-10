@@ -3,7 +3,7 @@ import type { RowStore, DonationRowRecord } from '../db/rows';
 import type { DisbursementStore } from '../db/disbursements';
 import type { AliasStore } from '../db/aliases';
 import type { DropoffStore } from '../db/boxDropoffs';
-import type { BoxClient } from '../box/client';
+import { BoxApiError, type BoxClient } from '../box/client';
 import type { BenevityImportConfig } from '../types';
 import type { ParsedRow } from '../parse/report';
 import { resolveOrganization } from '../matching/organizations';
@@ -16,6 +16,7 @@ import { logDebug, messageDisposition, retryDelaySeconds, type WriteStamp } from
 import { dryRunConsumerDeps, type BatchSkipContext } from '../writeSwitch';
 import { OutageBreaker } from '../monday/outage';
 import { ingestUpload, type IngestDeps } from './ingestUpload';
+import { processDropoff } from './processDropoff';
 import { errorClass } from '../logSafe';
 
 // Two kinds share the write queue: an uploaded report to fetch and parse (GL#74), sent by the upload
@@ -100,9 +101,7 @@ export async function processBenevityQueueBatch(
       continue;
     }
     if (isDropoffMessage(message.body)) {
-      // Placeholder until the drop-off consumer lands: never let it fall into the row path below.
-      console.error(`benevity consumer: no drop-off handler yet for Box file "${message.body.boxFileId}"; retrying`);
-      message.retry({ delaySeconds: retryDelaySeconds(message.attempts) });
+      await processDropoffMessage(message.body, message, deps, breaker);
       continue;
     }
     if (isUploadMessage(message.body)) {
@@ -145,6 +144,32 @@ async function processUpload(assetId: string, message: QueueMessageLike<Benevity
     console.error(`benevity consumer: failed to ingest asset "${assetId}": ${errorClass(err)}${outage ? ' — Monday unavailable, deferring the rest of the batch' : ''}`);
     if (outage) breaker.defer(message);
     else message.retry({ delaySeconds: retryDelaySeconds(message.attempts) });
+  }
+}
+
+// A Box drop-off (processDropoff). Permanent failures are handled inside it (a Review item, then
+// `error`), so a throw here is worth a retry: a Monday outage defers the rest of the batch as for
+// uploads, and anything else (Box 429/5xx, a timeout, D1) backs off, raised to Box's Retry-After.
+async function processDropoffMessage(
+  body: DropoffMessage,
+  message: QueueMessageLike<BenevityQueueMessage>,
+  deps: ProcessBatchDeps,
+  breaker: OutageBreaker
+): Promise<void> {
+  const { boxClient, dropoffStore } = deps;
+  if (boxClient === undefined || dropoffStore === undefined) {
+    console.error(`benevity consumer: Box drop-off not wired up; retrying Box file "${body.boxFileId}"`);
+    message.retry({ delaySeconds: retryDelaySeconds(message.attempts) });
+    return;
+  }
+  try {
+    await processDropoff(body, { ...deps, boxClient, dropoffStore });
+    message.ack();
+  } catch (err) {
+    const outage = breaker.trip(err);
+    console.error(`benevity consumer: failed to process Box file "${body.boxFileId}": ${errorClass(err)}${outage ? ' — Monday unavailable, deferring the rest of the batch' : ''}`);
+    if (outage) breaker.defer(message);
+    else message.retry({ delaySeconds: retryDelaySeconds(message.attempts, err instanceof BoxApiError ? (err.retryAfterSeconds ?? undefined) : undefined) });
   }
 }
 

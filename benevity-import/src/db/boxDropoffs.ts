@@ -7,7 +7,8 @@ export interface DropoffRow {
   status: DropoffStatus;
   mondayItemId: string | null;
   mondayAssetId: string | null;
-  // JSON: {disbursementId, outcome: 'written'|'exists'|'repeat'|'pre-cutoff'|'header-error'}[]
+  // JSON WorkbookEntry[] (src/consumer/processDropoff.ts): {blockIndex, disbursementId, outcome}, outcome
+  // 'pending' until filed, then 'written'|'exists'; or 'repeat'|'pre-cutoff'|'header-error' from the start.
   workbooks: string;
   receivedAt: string;
   reason: string | null;
