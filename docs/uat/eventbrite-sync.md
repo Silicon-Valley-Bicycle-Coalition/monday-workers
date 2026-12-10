@@ -63,9 +63,12 @@ only**; never register a real attendee. Each email is a Gmail draft you write. T
 email** link on the class's Events item opens a page that sends it from your Gmail as `learn@`. In
 the sandbox, every email goes to the sandbox address, whoever is on the list.
 
-**Not testable in the sandbox yet:** the send page and its Events link are configured only in
-production (`attendeeSync.classEmails.pageUrl` is null in `config/sandbox.json`), so the steps
-below wait until the sandbox gets them.
+**The sandbox has its own send page,** the Apps Script project "SVBC Class Emails (sandbox)",
+which talks to the sandbox Worker. The sandbox Events items have no **Send event email** link
+(`attendeeSync.classEmails.pageUrl` is null in `config/sandbox.json`), so open the page directly,
+with the test event's Eventbrite event id on the end:
+`https://script.google.com/a/macros/bikesiliconvalley.org/s/AKfycbzGZj34OT7EVt-dZjWrD8esnhdW12VKU0hdPUaNqJpb4-NEHvOvl3C8s5zjkwD9QLspPg/exec?event=<Eventbrite event id>`.
+Wherever a step below says to click **Send event email**, open that address instead.
 
 1. **Register.** Register 3 staff addresses on the test event in Eventbrite. Within a minute each
    should appear on Event Registrations with Attendance **Registered** and the class date, day and
@@ -73,10 +76,13 @@ below wait until the sandbox gets them.
 2. **Write a draft.** In Gmail, write the email From `learn@`, with `{{First Name}}` in the greeting
    and mail merge off.
 3. **Send a reminder.** Before the class starts, click **Send event email** on the test class. Choose
-   **Reminder** and your draft, check From, subject and the list of people, then click **Send a test
-   to me**. Check the test in your inbox, then click **Send to 3 people**. The page shows the result,
-   and an update on the Events item gives the kind, sender and count.
+   **Reminder** and your draft, check From, subject and the list of people (uncheck one under **Who
+   will get it**: the button should drop to **Send to 2 people**; check them again), then click
+   **Send a test to me**. Check the test in your inbox, then click **Send to 3 people**. The page
+   shows the result, and an update on the Events item gives the kind, sender and count.
 4. **Try to send it twice.** Reload the page. Reminder should show 3 sent already and nobody left.
+   Under **Add someone**, add another staff address (standing in for the event's host) and send
+   the reminder to just them: the update on the Events item should name them as added by hand.
 5. **Check in some.** In Eventbrite check in two of the three. Attendance should change to
    **Attended** for those two. The third stays Registered.
 6. **After the class ends.** Open the page again. Thank-you should list the two who checked in.
