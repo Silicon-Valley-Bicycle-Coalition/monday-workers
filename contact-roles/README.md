@@ -57,7 +57,7 @@ if the two share an id. Validated at startup (`src/config.ts`).
   `orgColumn`, `currentLabel`.
 * `boards[]`, one per opportunity board: `name`, `boardId`, `orgColumn` (the column linking to
   Organizations), `contactsColumn`, `enabled`, and either `role` (one fixed role label) or
-  `typeColumn` + `typeRoles` (the role follows the item's Type; Leads uses this). `sparse: true`
+  `typeColumn` + `typeRoles` (the role follows the item's Type). `sparse: true`
   reads only items with `Matched By` or `Contacts` set (Donations is far too large to read in full).
 
 Roles are matched by label. Columns are found by bare title (`bareTitle`), so the 🔒 marker never
@@ -80,7 +80,6 @@ board needs its own entry.
 | Grants & Contracts | `Funder (Organization)` points at the Grant Providers board, not Organizations (its `Sponsor` link does point at Organizations) | Point `orgColumn` at an Organizations link |
 | 2027 PROSPECTING - Grants & Contracts | Not listed: no Contacts column, and `Funder (Organization)` points at Grant Providers | Add a `Contacts` link and an Organizations link, then a rule |
 | Bike Education Lifecycle Tracker | No organization link | Add one |
-| Leads | Needs an Organization link and final Type values; role follows Type (sponsorship → Sponsorship, grant → Grants) | Enable when the Leads redesign lands, after checking `typeRoles` against the final Type labels |
 
 **Sandbox v4** covers Sponsorships (reads its `Sponsor` link, which points at sandbox
 Organizations), Grants & Contracts (`Funder`) and Donations (`Matched By`) only.
@@ -174,7 +173,7 @@ For the order of namespaces, keys and first deploy, see the runbook's "Merging /
        reconcile: `written` should equal the earlier `updates`, and a second run writes nothing.
    11. Run the smoke tests below.
 2. **Production**: the same steps with production ids (form token from the share link, not committed, `pnpm run deploy`, `--workspace 18201685`).
-3. **Enable more boards** as their Organization links appear; Leads when its redesign lands.
+3. **Enable more boards** as their Organization links appear.
    Re-run `provision-contact-roles.mjs` for each newly enabled board so it gets its `Contacts` column.
 4. **Later, separate:** retire the `Sponsor Contact` checkbox once staff have confirmed the backfill.
 
