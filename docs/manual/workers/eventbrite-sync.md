@@ -54,7 +54,8 @@ never downgraded. Eventbrite item names win: a rename in Monday is overwritten.
 **Class emails:** the send page asks who may get a `reminder`, `thank-you`, `missed-you` or
 numbered event `update` (a change of location or weather plan, for people already reminded, until
 the event ends),
-claims recipients (recorded in D1 `class_email_recipients` before the page sends), sends from
+claims the recipients the sender left checked (recorded in D1 `class_email_recipients` before the
+page sends) plus anyone added by hand (not recorded; named in the update instead), sends from
 Gmail, then posts results. `result` queues per-recipient follow-ups: a timeline entry, No Show for
 a missed-you, the People link for a thank-you. A claimed recipient is never handed out twice;
 `release` frees failed ones, and claimed ones after 10 minutes.

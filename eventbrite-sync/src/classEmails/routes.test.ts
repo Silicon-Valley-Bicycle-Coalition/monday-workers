@@ -330,7 +330,57 @@ describe('POST claim', () => {
     const h = harness();
     expect((((await (await post(h, 'claim', { kind: 'reminder' })).json()) as any).recipients as unknown[]).length).toBe(2);
     const second = (await (await post(h, 'claim', { kind: 'reminder' })).json()) as any;
-    expect(second).toEqual({ refusal: null, recipients: [] });
+    expect(second).toEqual({ refusal: null, recipients: [], extras: [] });
+  });
+
+  it('claims only the registrations the page left checked, leaving the rest for a later send', async () => {
+    const h = harness({ items: [reg('10'), reg('11'), reg('12')] });
+    const body = (await (await post(h, 'claim', { kind: 'reminder', registrationIds: ['10', '12', '99'] })).json()) as any;
+    expect(body.recipients.map((r: any) => r.registrationId)).toEqual(['10', '12']);
+    expect(h.store.rows.map((r) => r.registrationId)).toEqual(['10', '12']);
+    const later = (await (await post(h, 'claim', { kind: 'reminder' })).json()) as any;
+    expect(later.recipients.map((r: any) => r.registrationId)).toEqual(['11']);
+  });
+
+  it('an empty selection claims nobody', async () => {
+    const h = harness();
+    const body = (await (await post(h, 'claim', { kind: 'reminder', registrationIds: [] })).json()) as any;
+    expect(body).toEqual({ refusal: null, recipients: [], extras: [] });
+    expect(h.store.rows).toEqual([]);
+  });
+
+  it('hands back added recipients, recording nothing for them, and drops repeats and planned addresses', async () => {
+    const h = harness();
+    const extras = [
+      { email: ' Host@Example.org ', firstName: ' Hana ' },
+      { email: 'host@example.org', firstName: 'Again' },
+      { email: 'P10@real.org', firstName: 'Al' },
+      { email: 'coach@example.org' },
+    ];
+    const body = (await (await post(h, 'claim', { kind: 'reminder', extras })).json()) as any;
+    expect(body.recipients.map((r: any) => r.registrationId)).toEqual(['10', '11']);
+    expect(body.extras).toEqual([{ email: 'Host@Example.org', firstName: 'Hana' }, { email: 'coach@example.org', firstName: '' }]);
+    expect(h.store.rows.map((r) => r.registrationId)).toEqual(['10', '11']);
+  });
+
+  it('keeps an added address that matches an unchecked registration', async () => {
+    const h = harness();
+    const body = (await (await post(h, 'claim', { kind: 'reminder', registrationIds: ['11'], extras: [{ email: 'p10@real.org', firstName: 'Al' }] })).json()) as any;
+    expect(body.recipients.map((r: any) => r.registrationId)).toEqual(['11']);
+    expect(body.extras).toEqual([{ email: 'p10@real.org', firstName: 'Al' }]);
+  });
+
+  it('sends added recipients even when every registration already has the email', async () => {
+    const h = harness({ ledger: [row('reminder', '10', 'sent'), row('reminder', '11', 'sent')] });
+    const body = (await (await post(h, 'claim', { kind: 'reminder', extras: [{ email: 'host@example.org', firstName: 'Hana' }] })).json()) as any;
+    expect(body).toEqual({ refusal: null, recipients: [], extras: [{ email: 'host@example.org', firstName: 'Hana' }] });
+  });
+
+  it('hands back no added recipients when the email is refused', async () => {
+    const h = harness({ event: PAST });
+    const body = (await (await post(h, 'claim', { kind: 'reminder', extras: [{ email: 'host@example.org', firstName: 'Hana' }] })).json()) as any;
+    expect(body.refusal).toMatch(/already started/);
+    expect(body.extras).toEqual([]);
   });
 
   it('returns only what the store says it newly claimed, when another claim wins a race', async () => {
@@ -621,6 +671,29 @@ describe('POST result', () => {
     expect(h.client.postUpdate).toHaveBeenCalledWith('900', 'Event email: Thank-you, "Thanks". Sent by coach@svbc.org to 2 people.');
   });
 
+  it('names the added recipients in the update, with any that failed', async () => {
+    const h = harness({ ledger: [row('reminder', '10')] });
+    const res = await post(h, 'result', sendResult('reminder', [{ registrationId: '10', status: 'sent' }], {
+      extras: [{ email: 'host@example.org', status: 'sent' }, { email: 'a&b@example.org', status: 'failed', error: 'Gmail said no' }],
+    }));
+    expect(await res.json()).toEqual({ ok: true, sent: 1, failed: 0, unresolved: 0, extrasSent: 1, extrasFailed: 1 });
+    expect((h.client.postUpdate.mock.calls[0] as unknown as [string, string])[1].split('\n')).toEqual([
+      'Event email: Reminder, "See you soon". Sent by coach@svbc.org to 1 person.',
+      'Also sent to, added by hand: host@example.org',
+      'Failed, added by hand: a&amp;b@example.org (Gmail said no)',
+    ]);
+    expect(h.queued).toEqual([]);
+  });
+
+  it('posts an update for a send that went only to added recipients', async () => {
+    const h = harness();
+    await post(h, 'result', sendResult('reminder', [], { extras: [{ email: 'host@example.org', status: 'sent' }, { email: 'co@example.org', status: 'sent' }] }));
+    expect((h.client.postUpdate.mock.calls[0] as unknown as [string, string])[1].split('\n')).toEqual([
+      'Event email: Reminder, "See you soon". Sent by coach@svbc.org to 0 people.',
+      'Also sent to, added by hand: host@example.org, co@example.org',
+    ]);
+  });
+
   it("a failed update post doesn't lose the result", async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const h = harness({ ledger: [row('reminder', '10')], postUpdate: async () => { throw new Error('boom for p10@real.org'); } });
@@ -810,6 +883,16 @@ describe('validation', () => {
     ['non-string registrationIds', 'release', { kind: 'reminder', sender: 'coach@svbc.org', registrationIds: [10] }],
     ['501 registrationIds', 'release', { kind: 'reminder', sender: 'coach@svbc.org', registrationIds: Array.from({ length: 501 }, (_, i) => `${i}`) }],
     ['release sender that is not an address', 'release', { kind: 'reminder', sender: 'x', registrationIds: [] }],
+    ['non-array registrationIds on claim', 'claim', { kind: 'reminder', registrationIds: '10' }],
+    ['non-string registrationIds on claim', 'claim', { kind: 'reminder', registrationIds: [10] }],
+    ['non-array extras on claim', 'claim', { kind: 'reminder', extras: 'host@example.org' }],
+    ['an extra that is not an address', 'claim', { kind: 'reminder', extras: [{ email: 'host' }] }],
+    ['an extra with a non-string first name', 'claim', { kind: 'reminder', extras: [{ email: 'host@example.org', firstName: 3 }] }],
+    ['21 extras', 'claim', { kind: 'reminder', extras: Array.from({ length: 21 }, (_, i) => ({ email: `h${i}@example.org` })) }],
+    ['non-array extras on result', 'result', sendResult('reminder', [], { extras: {} })],
+    ['an extra result that is not an address', 'result', sendResult('reminder', [], { extras: [{ email: 'host', status: 'sent' }] })],
+    ['an extra result with an unknown status', 'result', sendResult('reminder', [], { extras: [{ email: 'host@example.org', status: 'maybe' }] })],
+    ['21 extra results', 'result', sendResult('reminder', [], { extras: Array.from({ length: 21 }, (_, i) => ({ email: `h${i}@example.org`, status: 'sent' })) })],
   ];
 
   it.each(cases)('400s %s', async (_name, route, body) => {
@@ -867,6 +950,13 @@ describe('sandbox lock', () => {
     expect(kinds['missed-you'].checkedIn).toBe(1);
   });
 
+  it('swaps added recipients for the sandbox address too', async () => {
+    const h = harness({ sandbox: SANDBOX });
+    const text = await (await post(h, 'claim', { kind: 'reminder', extras: [{ email: 'host@real.org', firstName: 'Hana' }] })).text();
+    expect(text).not.toContain('real.org');
+    expect(JSON.parse(text).extras).toEqual([{ email: SANDBOX, firstName: 'Hana' }]);
+  });
+
   it('uses the replaced address in the update Failed lines', async () => {
     const h = harness({ sandbox: SANDBOX, ledger: [row('reminder', '10'), row('reminder', '11')] });
     const res = await post(h, 'result', sendResult('reminder', [{ registrationId: '10', status: 'sent' }, { registrationId: '11', status: 'failed', error: 'bounced' }]));
@@ -887,15 +977,15 @@ describe('logging', () => {
       postUpdate: async () => { throw new Error('update for Bo Two at p11@real.org failed'); },
     });
     await get(h);
-    const claim = (await (await post(h, 'claim', { kind: 'thank-you' })).json()) as any;
+    const claim = (await (await post(h, 'claim', { kind: 'thank-you', extras: [{ email: 'host@real.org', firstName: 'Hana' }] })).json()) as any;
     expect(claim.recipients).toHaveLength(2);
     await post(h, 'result', sendResult('thank-you', [
       { registrationId: '10', status: 'sent' },
       { registrationId: '11', status: 'failed', error: 'rejected p11@real.org Bo Two' },
-    ]));
+    ], { extras: [{ email: 'host@real.org', status: 'failed', error: 'rejected Hana' }] }));
     await post(h, 'release', { kind: 'thank-you', sender: 'coach@svbc.org', registrationIds: ['11'] });
     const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
-    for (const secretBit of ['real.org', 'Al One', 'Bo Two', 'coach@svbc.org', 'See you soon', 'rejected']) expect(logged).not.toContain(secretBit);
+    for (const secretBit of ['real.org', 'Al One', 'Bo Two', 'Hana', 'coach@svbc.org', 'See you soon', 'rejected']) expect(logged).not.toContain(secretBit);
     expect(spies.some((s) => s.mock.calls.length > 0)).toBe(true);
   });
 });
