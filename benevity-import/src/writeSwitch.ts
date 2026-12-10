@@ -1,7 +1,7 @@
 // benevity-import's side of the write switch (src/flags.ts, spec 2026-10-26): the dry-run version of
 // the consumer's deps (the upload route only stamps what it enqueues; the retry route skips). The business logic runs unchanged against them;
 // only the last step — the Monday write, or the D1 bookkeeping that records it — is swapped out.
-import { readOnlyProxy, recordingProxy, stampFor, type SkipContext } from './flags';
+import { logSkip, readOnlyProxy, recordingProxy, stampFor, type SkipContext } from './flags';
 import type { DisbursementStore } from './db/disbursements';
 import type { RowStore } from './db/rows';
 import type { MondayClient, MondayItem } from './monday/client';
@@ -21,14 +21,25 @@ const ROW_STORE_MUTATORS = ['updateStatus', 'requeueRow', 'requeueDisbursementRo
  * id, a Donation's id) still run; nothing persists that id (the stores below).
  */
 export function dryRunMondayClient(client: MondayClient, ctx: SkipContext): MondayClient {
-  return recordingProxy(client, 'Monday', {
+  const recorded = recordingProxy(client, 'Monday', {
     createItem: function (): MondayItem {
       return { id: `dry-run-${this.n}`, name: '' };
     },
     changeColumnValues: undefined,
     archiveItem: undefined,
-    addFileToColumn: () => ({ assetId: 'dry-run' }),
   }, ctx);
+  // The report's bytes hold donor names and emails, and logSkip at debug level would serialize a
+  // Uint8Array element by element; so this write logs only the ids and the byte count, never the
+  // file name or content.
+  return new Proxy(recorded, {
+    get(obj, prop, receiver) {
+      if (prop !== 'addFileToColumn') return Reflect.get(obj, prop, receiver);
+      return async (itemId: string, columnId: string, _fileName: string, bytes: Uint8Array) => {
+        logSkip(ctx, 'Monday', 'addFileToColumn', [itemId, columnId, bytes.byteLength]);
+        return { assetId: 'dry-run' };
+      };
+    },
+  });
 }
 
 /**

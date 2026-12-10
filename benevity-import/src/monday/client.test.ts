@@ -266,6 +266,11 @@ describe('HttpMondayClient transport (#35)', () => {
       expect((err as MondayApiError).retryAfterSeconds).toBe(12);
     });
 
+    it.each([{}, { id: null }, { id: '' }])('throws AmbiguousWriteError when the response has no asset id (%j)', async (asset) => {
+      mockFetchOnce({ data: { add_file_to_column: asset } });
+      await expect(newClient().addFileToColumn('55', 'x', 'r.csv', bytes)).rejects.toBeInstanceOf(AmbiguousWriteError);
+    });
+
     it('throws AmbiguousWriteError on a network error', async () => {
       vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('boom')));
       await expect(newClient().addFileToColumn('55', 'x', 'r.csv', bytes)).rejects.toBeInstanceOf(AmbiguousWriteError);

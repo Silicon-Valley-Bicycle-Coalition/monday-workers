@@ -121,7 +121,7 @@ export class HttpMondayClient implements MondayClient {
       });
     }
 
-    let json: { data?: { add_file_to_column?: { id?: string | number } }; errors?: { message: string }[] };
+    let json: { data?: { add_file_to_column?: { id?: string | number | null } }; errors?: { message: string }[] };
     try {
       json = (await response.json()) as typeof json;
     } catch (err) {
@@ -136,7 +136,7 @@ export class HttpMondayClient implements MondayClient {
       });
     }
     const id = json.data?.add_file_to_column?.id;
-    if (id === undefined) {
+    if (id === undefined || id === null || id === '') {
       throw new AmbiguousWriteError('monday file upload: response contained no asset id', { httpStatus: response.status });
     }
     return { assetId: String(id) };
