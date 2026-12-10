@@ -12,6 +12,9 @@ and both webhooks registered: `662183019` (file column `file_mm8rz1v8` →
 `/webhooks/monday/benevity-retry`). No report has been uploaded to production yet. Sandbox
 provisioned and verified end to end 2026-09-19, remapped to the `(sandbox v3)` boards and
 re-verified 2026-09-30 (see "Sandbox environment" below).
+**Box drop-off (built 2026-12-10, not yet deployed):** a Benevity CSV saved into a Box folder is
+imported and filed as Excel with no steps in Monday (see "Box drop-off" below). The Monday upload
+path described in the rest of this file is unchanged and still works.
 **Priority:** Post-migration, non-blocking — staff can keep hand-entering matching gifts on the
 Donations board in the meantime, exactly as they do in Salesforce today. Two small
 `salesforce-import` changes it depends on (see Related changes) *are* pre-cutover.
@@ -108,6 +111,118 @@ Worker itself. Same parsing and downstream steps; only the first hop changes.
 Not in scope: polling Benevity. Whether Benevity can email the report as an attachment or deliver
 it by SFTP is an open question for their support team; if either exists, an inbound-email or
 SFTP-pull front end can replace the manual drop later without touching the rest.
+
+## Box drop-off
+
+Design: [`docs/superpowers/specs/2026-12-10-benevity-box-dropoff-design.md`](../docs/superpowers/specs/2026-12-10-benevity-box-dropoff-design.md).
+Setup and operations: [`docs/runbooks/benevity-box-dropoff.md`](../docs/runbooks/benevity-box-dropoff.md).
+
+Staff used to download the report, save it to Box as Excel, then add an item on Benevity Uploads
+and attach the CSV. Now they save the downloaded CSV into the Box folder **Membership-contributions
+reports** (production folder `73661757317`, `config/svbc.json` `box.folderId`) and the Worker does
+the rest: it attaches the CSV to a new Uploads item, the ordinary ingest runs, each new
+disbursement is filed beside the CSV as `YYMMDD Benevity <net>.xlsx`, and the CSV is deleted.
+
+| Trigger | What it does |
+|---|---|
+| `POST /webhooks/box/benevity-dropoff` | Box `FILE.UPLOADED` webhook on the watched folder, authenticated by Box's HMAC signature (two keys, either may match; a delivery stamped more than 10 minutes from now is refused) |
+
+Each environment has its own Box app and folder. `box` in `config/<env>.json` holds the folder id,
+`platformLabel` (`Benevity`, the middle word of the workbook name) and the three Box URLs; it is
+`null` while an environment has no folder (sandbox, until its folder exists), and the drop-off is
+then off there. The two configs must never name the same folder (`config/split.test.ts`).
+
+### Flow
+
+1. **Route.** The signature is checked first (401 on a bad or missing signature, or when the keys
+   are not set). A signed delivery that is not a `.csv` whose parent is the watched folder, or any
+   delivery while `box` is null or the Box secrets are missing, answers 200 and is dropped. The
+   write switch applies: `hold`/`unknown` answer 503, so Box redelivers; `on` and `off` record the
+   delivery in D1 `box_dropoffs` (one row per Box file id and version id) and enqueue one message
+   on the existing write queue, stamped `dropped` under `off`. A redelivery of a finished drop-off
+   answers 200 and does nothing.
+2. **Consumer** (`src/consumer/processDropoff.ts`). The message carries only the file id and version
+   id; the Worker re-reads the file from Box and trusts nothing in the payload. Each step records
+   its result in `box_dropoffs` before the next starts, so a retry resumes where the last attempt
+   stopped:
+   - Ignored (`ignored`): not a `.csv` directly in the watched folder (this is how the Worker's own
+     `.xlsx` workbooks, which fire the same webhook, stop after one read; a CSV in a subfolder
+     never matches), a newer version of the file exists (that version is its own drop-off), or the
+     first line is not `Donations Report` (the parser's own test, so a non-Benevity CSV in the
+     folder is left alone).
+   - Each block is classified once and the result recorded before anything is written
+     (`workbooks`): **pending** (gets a workbook), **repeat** (its Disbursement ID is already in D1
+     `disbursements`, unless an earlier drop-off recorded it as pending and failed before filing
+     it), **pre-cutoff** (Period Ending before `minDisbursementDate`) or **header-error**.
+   - `attached`: an item is created in the Uploads group (named `Benevity <YYMMDD> <net>`, key
+     `dropoff-upload <fileId>:<versionId>` in the Key column), the CSV is attached to its file
+     column through Monday's `/file` endpoint, the asset is recorded in D1 `uploads`, and an ingest
+     message for that asset is sent. **From there the upload path is the existing one**
+     (`ingestUpload`, then rows): the same parser, matching, worklist and idempotency, with no
+     second implementation. The Monday upload webhook may fire for the API upload too; the asset is
+     recorded once either way.
+   - `filed`: one workbook per pending block, written beside the CSV, never over a file of the
+     same name (checked with an `OPTIONS` preflight, and a 409 on upload counts as already there).
+   - `done`: the CSV is moved to Box's trash, with `If-Match` on the etag read at the start, so a
+     version saved in the meantime is never trashed.
+   - `kept`: the CSV stays in the folder, with no Review item. Either a block has a header error
+     (it has no workbook, and the CSV is the only copy of it in the folder), or a newer version of
+     the file was saved after this one reached Monday, or the file no longer matches what was
+     recorded for it (a resumed drop-off finds different blocks).
+   - `error`: a failure no retry will fix (Box or Monday refused the request, a report over 2 MB, a
+     file that cannot be read as a Benevity report, or the CSV gone before its workbooks were
+     filed). It posts a **Review item** on the Uploads board (key `dropoff <fileId>`, Retry left
+     blank because a staff Retry cannot act on it) saying what to do.
+   - Transient failures (outages, 429, 5xx, an ambiguous Monday write) throw, and the queue's
+     outage retry policy applies. A 401 drops the cached Box token and retries.
+3. **Logs** carry Box file ids, Monday item and asset ids only. File and workbook names carry
+   amounts, and the report carries donor names and emails.
+
+The workbook is one sheet with the block's own lines (preamble, header, rows and trailer) as text
+cells; `src/workbook/xlsx.ts` builds it by hand (OOXML in a stored zip, no dependency), so
+`package.json` and the lockfile are untouched. `YYMMDD` is the block's latest Donation Date and
+`<net>` its Net Total Payment to two decimals with no thousands separator (`1498.16`).
+
+### Secrets
+
+One Box app per environment, Client Credentials Grant. Set per environment with
+`wrangler secret put <NAME>` (add `--env sandbox` for the sandbox):
+
+| Name | Purpose |
+|---|---|
+| `BOX_CLIENT_ID`, `BOX_CLIENT_SECRET` | The Box app's credentials |
+| `BOX_ENTERPRISE_ID` | The enterprise the app is authorised in (the token is for the app's service account) |
+| `BOX_WEBHOOK_PRIMARY_KEY`, `BOX_WEBHOOK_SECONDARY_KEY` | The webhook signature keys from the app's Webhooks tab; two so one can rotate while the other still verifies |
+
+Until all of them are set, the Box route answers 200 without enqueuing (and logs that the drop-off
+is not configured), so a drop-off saved before setup is **dropped**: save the CSV again afterwards.
+
+### Behaviour under the write switch
+
+`on` is normal. `off` is a dry run: the drop-off is recorded and stamped `dropped`, the consumer
+makes no Monday or Box write, and the CSV stays in the folder; after switching to `on`, save the
+CSV again (a new Box version is a new drop-off). `hold`/`unknown`: the route answers 503 and Box
+redelivers; queued messages retry with backoff.
+
+### Decisions the design left to the builder
+
+- **Workbook writer:** hand-built OOXML, no dependency (above).
+- **Schema:** `box_dropoffs` (migration `0004`): `id`, `box_file_id`, `box_version_id` (unique together),
+  `status` (`received` → `attached` → `filed` → `done`, or `ignored` / `kept` / `error`),
+  `monday_item_id`, `monday_asset_id`, `workbooks` (JSON: block index, Disbursement ID, outcome),
+  `received_at`, `reason`. The queue message for a drop-off carries `boxFileId` and `boxVersionId`
+  and is told apart from an upload message by those fields.
+- **Monday's file-column webhook for API uploads:** the design does not depend on it, and the
+  consumer records the asset itself. Whether Monday fires it for an API upload has not been
+  observed; either way the asset is recorded once and ingested once. Whether Monday's `/file`
+  endpoint accepts the upload has **not been verified against the live API**: the sandbox UAT is
+  the first real test (`docs/uat/benevity-import.md`).
+- **Webhook registration:** `scripts/register-box-webhook.mjs` (`--env`, `--dry-run`, `--list`,
+  `--delete <id>`), run through `scripts/keychain-env.mjs`. The Worker has no custom hostname, so
+  the workers.dev address is passed with `--address` or `BOX_WEBHOOK_ADDRESS`.
+- **Box retries:** no backoff of its own. A Box failure throws out of the consumer and the queue's
+  policy (1 minute doubling to an hour, 100 retries) applies, raised to Box's `Retry-After` when it
+  sent one.
 
 ## Input format
 
@@ -453,7 +568,13 @@ board 2026-10-19: Retry status column `color_mm89sfqw` (labels Needs review / Re
 Done), Key text column `text_mm892fps`, and the Retry webhook `655429553`; all three are wired
 into `config/sandbox.json`.
 
-Both routes authenticate with `?secret=<BENEVITY_WEBHOOK_SECRET>` because Monday can't send a
+The Box drop-off is off in the sandbox until it has its own Box app and folder: `config/sandbox.json`
+has `"box": null`. Create the folder, invite the sandbox app's service account, and set its id
+there (runbook: `docs/runbooks/benevity-box-dropoff.md`). The sandbox folder must never be the
+production one (`config/split.test.ts`). Its Uploads group (`topics`) is the one the drop-off's
+items are created in.
+
+The two Monday routes authenticate with `?secret=<BENEVITY_WEBHOOK_SECRET>` because Monday can't send a
 custom header. That is an accepted trade-off: the full request URL, secret included, is recorded
 in this Worker's Workers Logs invocation records, readable by anyone with dashboard log access to
 it. Keep that access limited to people who could read the secret anyway, never log `c.req.url`
