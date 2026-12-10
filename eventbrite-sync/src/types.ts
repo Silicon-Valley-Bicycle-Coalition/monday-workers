@@ -130,6 +130,8 @@ export interface TrackerConfig {
   // YYYY-MM-DD: rows dated earlier get no totals, or no Grant.
   startDate: string;
   grantStartDate: string;
+  // Fill a row's blank CRM Event with its Eventbrite event (src/tracker/link.ts). Off when absent.
+  autoLink?: boolean;
 }
 
 export type AmountSource = 'gross' | 'base_price';

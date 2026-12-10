@@ -4,13 +4,15 @@ import { isTerminalError } from '../errors';
 import { isActive, statusText, type HttpMondayClient, type MondayItemColumns } from '../monday/client';
 import type { EventbriteSyncConfig, TrackerConfig } from '../types';
 import { errorMessage } from '../util/errorMessage';
+import { planLinks, wantsLink, type LinkCandidate, type LinkPlan } from './link';
 import { planGrants, type GrantPlan, type GrantWrite } from './grants';
 import { DATE_MISMATCH, isFrozen, MANY_EVENTS, qualify } from './qualify';
 import { computeTotals, hasNumbers, planRow, sameNumbers, type Desired, type RowAction } from './totals';
 import type { Totals, TrackerEvent, TrackerRow, Verdict } from './types';
 
 // Keeps the Education Tracker's three totals and each linked event's Grant current
-// (docs/superpowers/specs/2026-11-04-event-counts-design.md). Everything is read before anything is
+// (docs/superpowers/specs/2026-11-04-event-counts-design.md), and with `autoLink` fills a row's blank
+// CRM Event with its Eventbrite event (src/tracker/link.ts; its totals follow on the next run). Everything is read before anything is
 // written, so a failed read changes nothing. A cron with no cursor: what fails is redone next hour.
 
 const COMPLETED = 'Completed';
@@ -24,7 +26,7 @@ const MAX_CONSECUTIVE_FAILURES = 3;
 const MAX_CLEARS = 5;
 
 export interface TrackerSweepDeps {
-  monday: Pick<HttpMondayClient, 'listBoardItems' | 'getItems' | 'listItemsLinkedTo' | 'changeColumnValues'>;
+  monday: Pick<HttpMondayClient, 'listBoardItems' | 'getItems' | 'listItemsLinkedTo' | 'changeColumnValues' | 'findItemsByColumnValues'>;
   store: TrackerStore;
   attendees: Pick<AttendeeStore, 'listByEvent'>;
   config: EventbriteSyncConfig;
@@ -34,6 +36,7 @@ export interface TrackerSweepDeps {
 
 export interface TrackerSweepResult {
   // Written, or for a dry run would be. `cleared` counts rows and Grants.
+  links: number;
   grants: number;
   rows: number;
   cleared: number;
@@ -62,6 +65,8 @@ export async function sweepTracker(now: Date, deps: TrackerSweepDeps): Promise<T
   if (rows.length === 0) throw new Error(`Monday returned no tracker rows on board ${tracker.boardId}; nothing changed`);
   const [counts, grants] = await Promise.all([store.listCounts(), store.listGrants()]);
   const events = await readEvents(deps, eventsBoard, new Set([...rows.flatMap((row) => row.eventItemIds), ...grants.keys()]));
+  const linkPlan: LinkPlan = tracker.autoLink === true ? await planRowLinks(now, deps, rows, eventsBoard) : { links: [], warnings: [] };
+  warnings.push(...linkPlan.warnings);
 
   const guards = { skipStatusLabels: tracker.skipStatusLabels, volunteerPrograms: config.attendeeSync.volunteerPrograms };
   const forGrant = new Map<string, Verdict>(rows.map((row) => [row.itemId, qualify(row, events, tracker.grantStartDate, guards)]));
@@ -109,6 +114,7 @@ export async function sweepTracker(now: Date, deps: TrackerSweepDeps): Promise<T
   }
 
   const steps = [
+    ...linkPlan.links.map(({ trackerItemId, eventItemId }) => linkStep(trackerItemId, eventItemId, deps, tracker, now)),
     ...grantSteps(grantPlan, deps, eventsBoard, now),
     ...rowPlan.map(({ row, action }) => rowStep(row, action, deps, tracker, now)),
   ];
@@ -116,7 +122,7 @@ export async function sweepTracker(now: Date, deps: TrackerSweepDeps): Promise<T
   const braked = clears > MAX_CLEARS ? clears : 0;
   const todo = braked === 0 ? steps : steps.filter((step) => step.counter !== 'cleared');
 
-  const result: TrackerSweepResult = { grants: 0, rows: 0, cleared: 0, failed: [], warnings, braked, unattempted: 0, dryRun };
+  const result: TrackerSweepResult = { links: 0, grants: 0, rows: 0, cleared: 0, failed: [], warnings, braked, unattempted: 0, dryRun };
   if (dryRun) {
     for (const { counter } of todo) if (counter !== null) result[counter]++;
     return result;
@@ -150,11 +156,14 @@ function withColumns(items: MondayItemColumns[], columnIds: string[], board: str
   return items;
 }
 
-async function readRows({ monday }: TrackerSweepDeps, cfg: TrackerConfig): Promise<TrackerRow[]> {
+type NamedRow = TrackerRow & { name: string };
+
+async function readRows({ monday }: TrackerSweepDeps, cfg: TrackerConfig): Promise<NamedRow[]> {
   const columns = [...writtenColumns(cfg), cfg.crmEventColumn, cfg.dateColumn, cfg.statusColumn, cfg.funderColumn];
   const items = withColumns(await monday.listBoardItems(cfg.boardId, columns), columns, 'tracker');
   return items.map((item) => ({
     itemId: item.id,
+    name: item.name,
     date: day(item, cfg.dateColumn),
     status: statusText(item, cfg.statusColumn),
     funder: statusText(item, cfg.funderColumn),
@@ -185,13 +194,16 @@ async function unchanged(row: TrackerRow, { monday }: TrackerSweepDeps, cfg: Tra
   return sameNumbers(current.cells, row.cells) && current.eventItemIds.join() === row.eventItemIds.join();
 }
 
-async function readEvents({ monday, config }: TrackerSweepDeps, boardId: number, ids: Set<string>): Promise<Map<string, TrackerEvent>> {
-  if (ids.size === 0) return new Map();
+const eventColumns = ({ config }: TrackerSweepDeps): string[] => {
   const cols = config.attendeeSync.events;
-  const columns = [cols.eventbriteIdColumn, cols.programColumn, cols.eventStatusColumn, cols.dateColumn, cols.endColumn, cols.grantColumn];
-  const items = withColumns(await monday.getItems(boardId, [...ids], columns), columns, 'Events');
-  return new Map(items.map((item) => [item.id, {
+  return [cols.eventbriteIdColumn, cols.programColumn, cols.eventStatusColumn, cols.dateColumn, cols.endColumn, cols.grantColumn];
+};
+
+function toEvent(item: MondayItemColumns, { config }: TrackerSweepDeps): LinkCandidate {
+  const cols = config.attendeeSync.events;
+  return {
     itemId: item.id,
+    name: item.name,
     active: isActive(item),
     eventbriteId: text(item, cols.eventbriteIdColumn),
     program: statusText(item, cols.programColumn),
@@ -199,7 +211,31 @@ async function readEvents({ monday, config }: TrackerSweepDeps, boardId: number,
     date: day(item, cols.dateColumn),
     end: day(item, cols.endColumn),
     grant: text(item, cols.grantColumn),
-  }]));
+  };
+}
+
+async function readEvents(deps: TrackerSweepDeps, boardId: number, ids: Set<string>): Promise<Map<string, TrackerEvent>> {
+  if (ids.size === 0) return new Map();
+  const columns = eventColumns(deps);
+  const items = withColumns(await deps.monday.getItems(boardId, [...ids], columns), columns, 'Events');
+  return new Map(items.map((item) => [item.id, toEvent(item, deps)]));
+}
+
+// The Events items starting on each Date a blank row has, read one Date at a time: there are a
+// handful, and the Events board is far larger.
+async function planRowLinks(now: Date, deps: TrackerSweepDeps, rows: NamedRow[], boardId: number): Promise<LinkPlan> {
+  const { store, config } = deps;
+  const tracker = config.attendeeSync.tracker!;
+  const linkedBefore = await store.listLinkedRows();
+  const scope = { linkedBefore, skipStatusLabels: tracker.skipStatusLabels, startDate: tracker.startDate, now };
+  const dates = [...new Set(rows.filter((row) => wantsLink(row, scope)).map((row) => row.date))];
+  const columns = eventColumns(deps);
+  const candidatesByDate = new Map<string, LinkCandidate[]>();
+  for (const date of dates) {
+    const items = await deps.monday.findItemsByColumnValues(boardId, [{ columnId: config.attendeeSync.events.dateColumn, value: date }], columns);
+    candidatesByDate.set(date, withColumns(items, columns, 'Events').map((item) => toEvent(item, deps)));
+  }
+  return planLinks({ rows, candidatesByDate, ...scope, volunteerPrograms: config.attendeeSync.volunteerPrograms });
 }
 
 // A short count is worse than a blank one, so an event's totals wait while the ledger has a
@@ -221,7 +257,7 @@ interface Step {
   itemId: string;
   // For the failure line.
   columns: string;
-  counter: 'grants' | 'rows' | 'cleared' | null;
+  counter: 'links' | 'grants' | 'rows' | 'cleared' | null;
   // False when it found nothing left to do.
   run: () => Promise<boolean>;
 }
@@ -256,6 +292,21 @@ function grantSteps(plan: GrantPlan, { monday, store, config }: TrackerSweepDeps
     ...plan.remember.map((write): Step => ({ itemId: write.eventItemId, columns: 'D1', counter: null, run: () => save(write) })),
     ...plan.forget.map((eventItemId): Step => ({ itemId: eventItemId, columns: 'D1', counter: null, run: () => drop(eventItemId) })),
   ];
+}
+
+// Monday before D1: a lost D1 write leaves a link the Worker would treat as a person's, which is safe.
+// The row is read again first, so a link staff made meanwhile is kept.
+function linkStep(trackerItemId: string, eventItemId: string, { monday, store }: TrackerSweepDeps, cfg: TrackerConfig, now: Date): Step {
+  return {
+    itemId: trackerItemId, columns: cfg.crmEventColumn, counter: 'links',
+    run: async () => {
+      const [item] = withColumns(await monday.getItems(cfg.boardId, [trackerItemId], [cfg.crmEventColumn]), [cfg.crmEventColumn], 'tracker');
+      if (!isActive(item) || text(item, cfg.crmEventColumn) !== '') return false;
+      await monday.changeColumnValues(cfg.boardId, trackerItemId, { [cfg.crmEventColumn]: { item_ids: [Number(eventItemId)] } });
+      await store.saveLink(trackerItemId, eventItemId, now.toISOString());
+      return true;
+    },
+  };
 }
 
 function rowStep(row: TrackerRow, action: RowAction, deps: TrackerSweepDeps, cfg: TrackerConfig, now: Date): Step {
@@ -307,10 +358,10 @@ const number = (item: MondayItemColumns, column: string): number | null => {
 // Quiet when nothing changed, which is most hours. Warnings repeat every run, so they're logged daily.
 export function logTrackerSummary(result: TrackerSweepResult, logWarnings: boolean): void {
   if (logWarnings) for (const warning of result.warnings) console.warn(`eventbrite-sync tracker: ${warning}`);
-  const { grants, rows, cleared, failed, braked, unattempted, dryRun } = result;
+  const { links, grants, rows, cleared, failed, braked, unattempted, dryRun } = result;
   if (braked > 0) console.error(`eventbrite-sync tracker: held back ${braked} clears, too many for one run; check the tracker's links and Funder labels`);
-  if (grants + rows + cleared + failed.length === 0) return;
-  const counts = `${grants} grant(s), ${rows} row(s) and ${cleared} clear(s)`;
+  if (links + grants + rows + cleared + failed.length === 0) return;
+  const counts = `${links} link(s), ${grants} grant(s), ${rows} row(s) and ${cleared} clear(s)`;
   if (dryRun) console.log(`eventbrite-sync tracker: ${counts} to write (dry run, nothing written)`);
   else if (failed.length > 0) console.error(`eventbrite-sync tracker: wrote ${counts}, failed ${failed.length} (${failed.join(', ')})${unattempted > 0 ? `, ${unattempted} not tried` : ''}`);
   else console.log(`eventbrite-sync tracker: wrote ${counts}`);

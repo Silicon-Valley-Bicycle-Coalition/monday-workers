@@ -67,6 +67,8 @@ a missed-you, the People link for a thank-you. A claimed recipient is never hand
 - **Education Tracker sweep:** on in production since 2026-11-25 UTC; `attendeeSync.tracker: null` turns it off. Writes each linked class's
   Registered, Checked in and No-shows to the staff tracker, and the event's Grant from the row's
   Funder. It never changes a row holding a number a person typed (its README "Class totals on the tracker").
+  With `autoLink` it also fills a blank CRM Event when exactly one Eventbrite event starting that day matches the row's name,
+  and never relinks a row a person unlinked.
 - **Missed-order check:** lists orders Eventbrite changed in the last 26 hours and logs a
   `console.error` (raised by Workers Issues) for any the ledger doesn't have. This catches a
   deleted or disabled webhook.
@@ -84,7 +86,7 @@ Ids live in `config/svbc.json` (production) and `config/sandbox.json`.
 | Events | Eventbrite ID, Date, End, Venue, Address, City, Program, Event Status, Source, URL, Send event email link (`attendeeSync.events`) | Write |
 | Event Registrations | Eventbrite Attendee ID, Attendee Name, Attendee Email, Attendee Phone, First Name, Attendance, Source, Role, Event, Attendee (People link), Class Date, Class Day, Class Location, Home Zip, Home County, Registrants link (`attendeeSync.registrations`) | Write |
 | Volunteers | Event, Eventbrite Listing, Eventbrite Attendee ID, Attendee Name, Attendee Email, Shift, Phone Number, Shift Time, Hours (once, when blank), Job, Date, Status, Historical, Volunteer | Write |
-| Bike Education Lifecycle Tracker | CRM Event, Date, Status, Funder; Registered, Checked in Attendees, No-shows (`attendeeSync.tracker`) | Read; write the last three |
+| Bike Education Lifecycle Tracker | CRM Event, Date, Status, Funder; Registered, Checked in Attendees, No-shows (`attendeeSync.tracker`) | Read; write a blank CRM Event and the last three |
 | Pledge to Ride | The columns in `pledge.columns`: attendee id, year, status, date, email, Details, zip, County, consent, Other Answers and the pledge's own answers | Write (creates missing labels) |
 
 Labels and types that must be right:

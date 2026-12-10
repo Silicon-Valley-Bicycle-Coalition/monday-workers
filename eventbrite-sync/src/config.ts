@@ -271,6 +271,9 @@ function validateTracker(raw: unknown, events: Record<string, unknown>): void {
   if (!isObject(raw.grantByFunder) || Object.values(raw.grantByFunder).some((v) => !isNonEmptyString(v))) {
     throw new Error('config: "attendeeSync.tracker.grantByFunder" must map Funder labels to Grant labels');
   }
+  if (raw.autoLink !== undefined && typeof raw.autoLink !== 'boolean') {
+    throw new Error('config: "attendeeSync.tracker.autoLink" must be true or false');
+  }
   for (const key of ['startDate', 'grantStartDate']) {
     if (typeof raw[key] !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw[key])) {
       throw new Error(`config: "attendeeSync.tracker.${key}" must be a YYYY-MM-DD date`);
