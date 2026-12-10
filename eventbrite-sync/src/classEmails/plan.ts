@@ -1,6 +1,7 @@
 // Decides who gets each event email and when a send must be refused. Pure: no I/O, no logging.
 // Labels are compared exactly as Monday spells them.
 import type { ClassEmailKind, ClassEmailRow } from '../db/classEmails';
+import type { HourValue } from '../mapping/rowShift';
 
 export interface RosterEntry {
   registrationId: string;
@@ -9,6 +10,10 @@ export interface RosterEntry {
   email: string;
   firstName: string;
   name: string;
+  // The volunteer Shift (ticket type) and the row's own times; '' and null off the Volunteers board.
+  shift: string;
+  start: HourValue | null;
+  end: HourValue | null;
 }
 
 export type AudienceRole = 'Participant' | 'Volunteer';
@@ -20,6 +25,10 @@ export interface ClassFacts {
   // Who the event's emails are for: Volunteer on a volunteer event (a program in
   // attendeeSync.volunteerPrograms), else Participant. Defaults to Participant.
   audienceRole?: AudienceRole;
+  // Limits the audience, checked-in count and ledger to one volunteer Shift.
+  shift?: string;
+  // Set when that Shift's rows disagree on their times: the refusal text, and nobody is planned.
+  shiftConflict?: string | null;
 }
 
 export interface Recipient {
@@ -102,11 +111,14 @@ export function latestUpdate(ledger: ClassEmailRow[]): number {
 }
 
 // `round` is the event update's number for kind `update`, 0 for every other kind.
-export function planKind(kind: ClassEmailKind, facts: ClassFacts, roster: RosterEntry[], ledger: ClassEmailRow[], now: Date, round = 0): KindPlan {
+export function planKind(kind: ClassEmailKind, facts: ClassFacts, fullRoster: RosterEntry[], ledger: ClassEmailRow[], now: Date, round = 0): KindPlan {
   const role = facts.audienceRole ?? 'Participant';
   const checkedInRow = isCheckedIn(role);
-  const rows = ledger.filter((r) => r.kind === kind && r.round === round);
+  // One Shift's people, when a Shift is named; ledger rows of other Shifts are not this send's business.
+  const roster = facts.shift === undefined ? fullRoster : fullRoster.filter((e) => e.shift === facts.shift);
   const byId = new Map(roster.map((e) => [e.registrationId, e]));
+  const kindRows = ledger.filter((r) => r.kind === kind && r.round === round);
+  const rows = facts.shift === undefined ? kindRows : kindRows.filter((r) => byId.has(r.registrationId));
 
   const sent = rows.filter((r) => r.status === 'sent').length;
 
@@ -121,7 +133,7 @@ export function planKind(kind: ClassEmailKind, facts: ClassFacts, roster: Roster
     unresolved.push({ ...(e ? toRecipient(e) : { registrationId: r.registrationId, email: '', firstName: '', name: '' }), status: r.status });
   }
 
-  const refusal = refusalFor(kind, facts, roster, now);
+  const refusal = facts.shiftConflict ?? refusalFor(kind, facts, roster, now);
   if (refusal !== null) return { refusal, recipients: [], sent, checkedIn, unresolved };
 
   // Addresses already handled by any ledger row for this kind, whatever its status, are off limits.
@@ -131,7 +143,7 @@ export function planKind(kind: ClassEmailKind, facts: ClassFacts, roster: Roster
     if (e && normalize(e.email) !== '') taken.add(normalize(e.email));
   }
   // A person who attended on any registration of an address is not told they were missed.
-  const attendedAddresses = new Set(roster.filter(checkedInRow).map((e) => normalize(e.email)));
+  const attendedAddresses = new Set(fullRoster.filter(checkedInRow).map((e) => normalize(e.email)));
   const claimedIds = new Set(rows.map((r) => r.registrationId));
   // An update is for the people already told: an address with a sent reminder, on any of its
   // registrations.

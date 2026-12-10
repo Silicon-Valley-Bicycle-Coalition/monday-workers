@@ -199,7 +199,7 @@ describe('GET /class-emails/:eventId', () => {
     const h = harness({ items: [volunteerEvent(), vol('10'), vol('11', { [vc.statusColumn]: 'Canceled' })] });
     const body = (await (await get(h)).json()) as any;
     expect(body.kinds.reminder.recipients.map((r: any) => [r.registrationId, r.email, r.firstName])).toEqual([['10', 'v10@real.org', 'Al']]);
-    expect(h.client.getItems).toHaveBeenCalledWith(666, ['10', '11'], [vc.statusColumn, vc.attendeeEmailColumn, vc.attendeeNameColumn]);
+    expect(h.client.getItems).toHaveBeenCalledWith(666, ['10', '11'], [vc.statusColumn, vc.attendeeEmailColumn, vc.attendeeNameColumn, vc.ticketTypeColumn, vc.startTimeColumn, vc.endTimeColumn]);
     expect(h.client.getItems).not.toHaveBeenCalledWith(333, expect.anything(), expect.anything());
 
     const claim = (await (await post(h, 'claim', { kind: 'reminder' })).json()) as any;
