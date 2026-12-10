@@ -58,6 +58,14 @@ export const TARGETS = [
       'Nunito Sans': { styles: ['normal'], subsets: ['latin', 'latin-ext'] },
     },
   },
+  {
+    // The staff attendance report: static assets like the signature page, English-only, no italic.
+    out: 'attendance-report/public/fonts/',
+    kind: 'files',
+    faces: {
+      'Nunito Sans': { styles: ['normal'], subsets: ['latin', 'latin-ext'] },
+    },
+  },
 ];
 
 /**

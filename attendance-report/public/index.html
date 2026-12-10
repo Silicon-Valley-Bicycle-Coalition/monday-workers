@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>SVBC Unique Attendees</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar"><h1>Unique attendees</h1></header>
+
+  <main class="page">
+    <form id="form" class="card" novalidate>
+      <div class="dates">
+        <label>From <input id="from" type="date" required></label>
+        <label>To <input id="to" type="date" required></label>
+      </div>
+
+      <fieldset>
+        <legend>Count</legend>
+        <label class="choice"><input type="radio" name="mode" value="classes" checked> Classes on the Education Tracker</label>
+        <div class="picks" id="funders" role="group" aria-label="Funders"></div>
+        <label class="choice"><input type="radio" name="mode" value="programs"> Events by Program</label>
+        <div class="picks" id="programs" role="group" aria-label="Programs"></div>
+      </fieldset>
+
+      <div class="actions">
+        <button id="submit" type="submit">Count</button>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+      </div>
+    </form>
+
+    <section id="results" class="card" hidden aria-labelledby="results-title">
+      <h2 id="results-title" class="visually-hidden">Results</h2>
+      <div class="headline">
+        <p><strong id="attendees"></strong> unique attendees <span class="muted">(checked in)</span></p>
+        <p><strong id="registrants"></strong> unique registrants <span class="muted">(including no-shows)</span></p>
+      </div>
+      <p id="totals" class="muted"></p>
+      <p id="unmatched" class="note" hidden></p>
+
+      <div class="tables">
+        <table id="by-funder" hidden>
+          <caption>By funder</caption>
+          <thead><tr><th scope="col">Funder</th><th scope="col" class="num">Attendees</th><th scope="col" class="num">Registrants</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <table id="by-zip">
+          <caption>By home zip</caption>
+          <thead><tr><th scope="col">Zip</th><th scope="col" class="num">Attendees</th><th scope="col" class="num">Registrants</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="funder-note" class="muted" hidden>Someone who went to classes from two funders counts once under each, so the funder rows can add up to more than the total.</p>
+
+      <details>
+        <summary id="events-summary">Events counted</summary>
+        <table id="events">
+          <thead><tr><th scope="col">Date</th><th scope="col">Event</th><th scope="col">Funder</th><th scope="col" class="num">Checked in</th><th scope="col" class="num">Registered</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

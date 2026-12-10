@@ -99,6 +99,11 @@
     "sandbox": {},
     "production": {}
   },
+  {
+    "dir": "attendance-report",
+    "extraPaths": ["scripts/build-font-modules.mjs"],
+    "sandbox": {}
+  },
   { "dir": "quickbooks-sync" },
   {
     "dir": "report-digests",
