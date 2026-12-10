@@ -121,7 +121,7 @@ export async function processDropoff(msg: DropoffMessage, deps: DropoffDeps): Pr
     let plan = parsePlan(row.workbooks);
     if (row.status !== 'filed') {
       // 2. Only a Benevity report (the parser's own test: its first line).
-      const text = await deps.boxClient.downloadText(boxFileId);
+      const text = await deps.boxClient.downloadText(boxFileId, boxVersionId);
       if (text.length > MAX_REPORT_LENGTH) throw new ReportTooLargeError(`${text.length} characters`);
       if (!isBenevityReport(text)) {
         if (plan.length > 0) {

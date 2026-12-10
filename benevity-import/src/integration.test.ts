@@ -547,7 +547,7 @@ describe('benevity-import integration', () => {
       if (url.startsWith(`${box.apiUrl}/files/F1?`)) {
         return Response.json({ id: 'F1', name: 'DonationReport.csv', parent: { id: FOLDER }, file_version: { id: 'V1' }, size: 100, etag: '3' });
       }
-      if (url === `${box.apiUrl}/files/F1/content`) return new Response(null, { status: 302, headers: { Location: 'https://dl.box.test/F1' } });
+      if (url === `${box.apiUrl}/files/F1/content?version=V1`) return new Response(null, { status: 302, headers: { Location: 'https://dl.box.test/F1' } });
       if (url === 'https://dl.box.test/F1') return new Response(validReport());
       if (url === `${box.apiUrl}/files/content` && method === 'OPTIONS') return new Response(null, { status: 200 });
       if (url === `${box.uploadUrl}/files/content` && method === 'POST') {

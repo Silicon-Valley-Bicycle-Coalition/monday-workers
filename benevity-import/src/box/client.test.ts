@@ -90,6 +90,16 @@ describe('HttpBoxClient', () => {
     expect(JSON.stringify(second!.init.headers ?? {})).not.toContain('Bearer');
   });
 
+  it('downloadText asks for the given version when one is passed', async () => {
+    const s = stub((url) =>
+      url.startsWith(cfg.apiUrl)
+        ? new Response(null, { status: 302, headers: { location: 'https://dl.box.test/x' } })
+        : new Response('a,b\n'),
+    );
+    await new HttpBoxClient(cfg, creds, s.fetchImpl).downloadText('1', '42');
+    expect(s.apiCalls()[0]!.url).toBe(`${cfg.apiUrl}/files/1/content?version=42`);
+  });
+
   it('downloadText refuses a body over 2 MB with ReportTooLargeError', async () => {
     const s = stub(() => new Response('x'.repeat(MAX_REPORT_LENGTH + 1)));
     await expect(new HttpBoxClient(cfg, creds, s.fetchImpl).downloadText('1')).rejects.toBeInstanceOf(ReportTooLargeError);

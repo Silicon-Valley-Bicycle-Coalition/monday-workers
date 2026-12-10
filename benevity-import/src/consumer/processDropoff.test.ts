@@ -273,6 +273,8 @@ describe('processDropoff — importing and filing', () => {
 
     await processBenevityQueueBatch([msg], h.deps);
 
+    // The message's version, not whatever is current by the time of the download.
+    expect(h.box.downloadText).toHaveBeenCalledWith('F1', 'V1');
     expect(h.monday.createItem).toHaveBeenCalledTimes(1);
     expect(h.monday.createItem).toHaveBeenCalledWith(777, 'Benevity 261130 1498.16', { key_c: 'dropoff-upload F1:V1' }, 'topics');
     expect(h.monday.addFileToColumn).toHaveBeenCalledTimes(1);

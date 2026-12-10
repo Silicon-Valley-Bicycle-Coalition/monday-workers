@@ -29,8 +29,11 @@ export class BoxApiError extends Error {
 export interface BoxClient {
   /** null on 404. */
   getFile(fileId: string): Promise<BoxFileInfo | null>;
-  /** Capped at MAX_REPORT_LENGTH; throws ReportTooLargeError past it. */
-  downloadText(fileId: string): Promise<string>;
+  /**
+   * Capped at MAX_REPORT_LENGTH; throws ReportTooLargeError past it. With `versionId`, that version
+   * rather than the current one, so a save landing mid-processing can't swap the content read.
+   */
+  downloadText(fileId: string, versionId?: string): Promise<string>;
   /** OPTIONS /files/content preflight: 409 means the name is taken. */
   nameExists(folderId: string, name: string): Promise<boolean>;
   uploadFile(folderId: string, name: string, bytes: Uint8Array): Promise<{ fileId: string }>;
@@ -123,11 +126,12 @@ export class HttpBoxClient implements BoxClient {
     return { id: f.id, name: f.name, parentId: f.parent?.id ?? '', versionId: f.file_version?.id ?? '', size: f.size, etag: f.etag ?? '' };
   }
 
-  async downloadText(fileId: string): Promise<string> {
+  async downloadText(fileId: string, versionId?: string): Promise<string> {
     // Box answers 302 with a short-lived download URL. Follow it by hand, without the token: the
     // download host is not Box's API and must not see the bearer credential.
+    const version = versionId === undefined ? '' : `?version=${encodeURIComponent(versionId)}`;
     const first = await this.call(
-      `${this.cfg.apiUrl}/files/${encodeURIComponent(fileId)}/content`,
+      `${this.cfg.apiUrl}/files/${encodeURIComponent(fileId)}/content${version}`,
       { redirect: 'manual' },
       REPORT_FETCH_TIMEOUT_MS,
     );
