@@ -245,9 +245,11 @@ export function createApp(deps: AppDeps) {
       return c.json({ ok: true, ignored: true }, 200);
     }
 
+    // Unlike the Monday routes, a hold (or a KV read failure) doesn't 503 here: Box redelivers only
+    // for a limited window, so a long hold would lose the drop-off. Recording and enqueueing write
+    // nothing outside D1, so the drop-off is accepted unstamped and the consumer holds it until
+    // writes are back on. `off` stamps it dropped, a dry run.
     const gate = await deps.gate();
-    if (gate.mode !== 'on' && gate.mode !== 'off') return writesHeld(c);
-
     const stamp = stampFor(gate.mode);
     try {
       const { row } = await deps.dropoffStore.record(file.id, file.versionId, deps.now());

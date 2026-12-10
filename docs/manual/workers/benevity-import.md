@@ -125,11 +125,15 @@ so the switch gates both webhook routes. The subscribe challenge is always answe
 | Mode | Behavior |
 |---|---|
 | `on` | Normal. |
-| `hold` / `unknown` | Both webhook routes return **503** before any D1 or Monday call, so Monday redelivers later. Queued row writes retry with backoff. The dead-letter sweep doesn't run. |
+| `hold` / `unknown` | Both Monday webhook routes return **503** before any D1 or Monday call, so Monday redelivers later. Queued row writes retry with backoff. The dead-letter sweep doesn't run. |
 | `off` | Upload route still records the upload and enqueues it stamped `dropped`. The consumer records disbursements and rows but makes no Monday write (logged as `"writeSwitch":"skipped"`). Retry route logs a skip and returns 200; the item stays at Retry. |
 
-**Box drop-off.** The Box route follows the same switch: `hold`/`unknown` answer **503** so Box
-redelivers later; `off` records the drop-off stamped `dropped` and the consumer makes no Monday or
+**Box drop-off.** The Box route differs under `hold`/`unknown`: it does **not** answer 503, since
+Box redelivers only for a limited window and a long hold would lose the drop-off. It records the
+drop-off, enqueues it unstamped and answers 200; the consumer leaves it on the queue with backoff
+and processes it once writes are `on`, with nothing to re-save. A hold longer than about four days
+(the queue's retry budget) dead-letters it without a Review item, so save any CSV dropped early in
+such a hold again after the flip. `off` records the drop-off stamped `dropped` and the consumer makes no Monday or
 Box write (the CSV stays in the folder). As with uploads, a drop-off made under `off` is not
 filed later on its own: once writes are `on`, save the CSV into the folder again (a new version is
 a new drop-off).

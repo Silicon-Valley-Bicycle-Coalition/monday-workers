@@ -685,10 +685,13 @@ describe('Box drop-off webhook route', () => {
     expect(deps.queue.sendBatch).toHaveBeenCalledWith([{ boxFileId: 'f1', boxVersionId: 'v1', writeStamp: 'dropped' }]);
   });
 
-  it('answers 503 under hold, like the upload route, and records nothing', async () => {
-    const deps = fakeDeps({ config: withBox(), gate: async () => gateFor('hold') });
-    expect((await deliver(createApp(deps), payload())).status).toBe(503);
-    expect(deps.dropoffStore.record).not.toHaveBeenCalled();
+  // Unlike the Monday routes, the Box route doesn't 503 under a hold: Box redelivers only for a
+  // limited window, so a long hold would lose the drop-off. The queue holds it instead.
+  it.each(['hold', 'unknown'] as const)('records and enqueues unstamped under %s, answering 200', async (mode) => {
+    const deps = fakeDeps({ config: withBox(), gate: async () => gateFor(mode) });
+    expect((await deliver(createApp(deps), payload())).status).toBe(200);
+    expect(deps.dropoffStore.record).toHaveBeenCalledWith('f1', 'v1', '2026-09-15T00:00:00Z');
+    expect(deps.queue.sendBatch).toHaveBeenCalledWith([{ boxFileId: 'f1', boxVersionId: 'v1' }]);
   });
 
   it('returns 200 for a signed webhook whose box config is null', async () => {

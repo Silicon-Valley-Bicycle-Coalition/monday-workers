@@ -137,8 +137,13 @@ To rotate the app's client secret instead: reset it in the Developer Console, th
   Review item. Fix the report and save it again.
 - **Write switch.** `on` is normal. `off` is a dry run: the drop-off is recorded stamped `dropped`,
   nothing is written to Monday or Box, the CSV stays; **save the CSV again after switching to `on`**.
-  `hold` (or `unknown`): the route answers 503, Box redelivers later, and queued work waits;
-  nothing to re-save. Details: `docs/runbooks/migration-hold.md`.
+  `hold` (or `unknown`): unlike the Monday routes, the Box route does not answer 503 (Box
+  redelivers only for a limited window, so a long hold would lose the drop-off). It records the
+  drop-off, enqueues it unstamped and answers 200; the consumer leaves it on the queue with backoff
+  and processes it once writes are `on`, so there is nothing to re-save. A hold longer than the
+  queue's retry budget (about four days) dead-letters it with no Review item (writes aren't `on`)
+  and the row stays `received`: save those CSVs again after the flip. Details:
+  `docs/runbooks/migration-hold.md`.
 - Only a CSV directly in the watched folder is processed; the Worker's own workbooks come back
   through the webhook and are ignored after one read.
 - Logs hold Box file ids only, never file names or report content.
