@@ -47,9 +47,9 @@ It only writes to Monday.
 
 ## Try the Box drop-off
 
-**Not testable until** the sandbox Box app and folder exist (see the
-[runbook](../runbooks/benevity-box-dropoff.md)); the tester is told which folder, for example
-**IT › Benevity drop-off (sandbox)**. This is the first test of this path against live Box and
+**Not testable until** the sandbox Box app exists and its service account is invited to the
+folder (see the [runbook](../runbooks/benevity-box-dropoff.md)). The folder is
+**IT private - David only › Benevity drop-off (sandbox)** (`446096865191`); share it with the tester. This is the first test of this path against live Box and
 Monday, so report anything odd.
 
 1. Save a Benevity report CSV (as downloaded, with a **Period Ending** of 2026-09-16 or later) into

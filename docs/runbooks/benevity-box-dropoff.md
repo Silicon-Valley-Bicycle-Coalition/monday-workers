@@ -9,7 +9,7 @@ runbook sets that up per environment and covers the odd cases. Design:
 | | Folder | Box app | Config |
 |---|---|---|---|
 | Production | **Membership-contributions reports**, id `73661757317` | one app, one service account | `config/svbc.json` `box.folderId` (set) |
-| Sandbox | e.g. **IT › Benevity drop-off (sandbox)**; not created yet | a second app | `config/sandbox.json` `box` is `null` until the folder id is set |
+| Sandbox | **IT private - David only › Benevity drop-off (sandbox)**, id `446096865191` | a second app | `config/sandbox.json` `box.folderId` (set) |
 
 Two apps, not one: a service account sees only what it is invited to, so the sandbox app can never
 touch the production folder. The two configs must not share a folder id (`config/split.test.ts`).
@@ -45,8 +45,9 @@ Invite the service account as **Editor** on **only** its environment's folder: p
 read and delete files there; do not use a higher role, and do not invite either account anywhere
 else.
 
-For the sandbox, first create the folder (for example **IT › Benevity drop-off (sandbox)**), copy its
-id from the folder's URL, and set `"box"` in `config/sandbox.json`:
+The sandbox folder exists (**IT private - David only › Benevity drop-off (sandbox)**, `446096865191`,
+created 2026-12-10) and is set in `config/sandbox.json`. A fork, or a replacement folder, sets
+`"box"` there the same way:
 
 ```json
 "box": {

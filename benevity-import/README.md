@@ -568,9 +568,10 @@ board 2026-10-19: Retry status column `color_mm89sfqw` (labels Needs review / Re
 Done), Key text column `text_mm892fps`, and the Retry webhook `655429553`; all three are wired
 into `config/sandbox.json`.
 
-The Box drop-off is off in the sandbox until it has its own Box app and folder: `config/sandbox.json`
-has `"box": null`. Create the folder, invite the sandbox app's service account, and set its id
-there (runbook: `docs/runbooks/benevity-box-dropoff.md`). The sandbox folder must never be the
+The sandbox Box folder is **IT private - David only › Benevity drop-off (sandbox)**
+(`446096865191`, set in `config/sandbox.json`). The drop-off stays off in the sandbox until its own
+Box app exists, its service account is invited to that folder and the `BOX_*` secrets are set
+(runbook: `docs/runbooks/benevity-box-dropoff.md`). The sandbox folder must never be the
 production one (`config/split.test.ts`). Its Uploads group (`topics`) is the one the drop-off's
 items are created in.
 

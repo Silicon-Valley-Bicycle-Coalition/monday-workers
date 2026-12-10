@@ -59,5 +59,11 @@
     "rawRowRetentionDays": 90,
     "unresolvedRowRetentionDays": 365
   },
-  "box": null
+  "box": {
+    "folderId": "446096865191",
+    "platformLabel": "Benevity",
+    "apiUrl": "https://api.box.com/2.0",
+    "uploadUrl": "https://upload.box.com/api/2.0",
+    "tokenUrl": "https://api.box.com/oauth2/token"
+  }
 }

@@ -60,9 +60,9 @@ describe('config split: Box drop-off', () => {
   it('production and sandbox never share a Box folder id', () => {
     const prodBox = (production as Json).box as { folderId: string } | null;
     const sandboxBox = (sandbox as Json).box as { folderId: string } | null;
-    // Sandbox stays null until its own folder exists; sharing is only possible when both are set.
     expect(prodBox).not.toBeNull();
-    if (sandboxBox !== null) expect(sandboxBox.folderId).not.toBe(prodBox!.folderId);
+    expect(sandboxBox).not.toBeNull();
+    expect(sandboxBox!.folderId).not.toBe(prodBox!.folderId);
   });
 });
 
