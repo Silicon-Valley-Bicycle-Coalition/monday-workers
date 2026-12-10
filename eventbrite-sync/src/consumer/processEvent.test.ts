@@ -73,7 +73,7 @@ describe('processEvent', () => {
     const { deps, mondayClient, eventStore, queue } = setup();
     await processEvent(message, deps);
     expect(mondayClient.findItemByColumnValue).toHaveBeenCalledWith(222, 'ev_id_col', '9001');
-    expect(mondayClient.createItem).toHaveBeenCalledWith(222, 'Adult Learn to Ride', expect.objectContaining({ ev_id_col: '9001' }));
+    expect(mondayClient.createItem).toHaveBeenCalledWith(222, '2026-10-30 Adult Learn to Ride', expect.objectContaining({ ev_id_col: '9001' }));
     expect(mondayClient.changeColumnValues).not.toHaveBeenCalled();
     expect(eventStore.updateStatus).toHaveBeenCalledWith('9001', 'written', expect.objectContaining({
       mondayItemId: 'item-1',
@@ -144,7 +144,7 @@ describe('processEvent', () => {
   it('renames an existing Events item to the Eventbrite name; a create names it via item_name only', async () => {
     const existing = setup({ row: eventRow({ mondayItemId: 'item-9' }), event: event({ name: { text: 'Adult Learn to Ride (Spanish)' } }) });
     await processEvent(message, existing.deps);
-    expect(existing.mondayClient.changeColumnValues).toHaveBeenCalledWith(222, 'item-9', expect.objectContaining({ name: 'Adult Learn to Ride (Spanish)' }));
+    expect(existing.mondayClient.changeColumnValues).toHaveBeenCalledWith(222, 'item-9', expect.objectContaining({ name: '2026-10-30 Adult Learn to Ride (Spanish)' }));
 
     const created = setup();
     await processEvent(message, created.deps);

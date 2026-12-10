@@ -32,10 +32,17 @@ describe('eventHours', () => {
   it('is the whole event across same-name, same-date shifts on the Events board', async () => {
     const { deps, findItemsByColumnValues, getEvent } = setup([eventsItem('5551', '101'), eventsItem('5552', '102')], [morning, afternoon]);
     expect(await eventHours(morning, deps as never)).toBe(8);
-    expect(findItemsByColumnValues).toHaveBeenCalledWith(222, [{ columnId: 'name', value: 'Earth Day Valet' }, { columnId: 'ev_date_col', value: '2026-04-18' }], ['ev_id_col']);
+    expect(findItemsByColumnValues).toHaveBeenCalledWith(222, [{ columnId: 'ev_date_col', value: '2026-04-18' }], ['ev_id_col']);
     // Its own listing is already in hand.
     expect(getEvent).toHaveBeenCalledTimes(1);
     expect(getEvent).toHaveBeenCalledWith('102');
+  });
+
+  it('counts same-name shifts whether or not their Events item carries the date in its name', async () => {
+    const dated = mondayItem('5551', '2026-04-18 Earth Day Valet', { ev_id_col: '101' });
+    const undated = mondayItem('5552', 'Earth Day Valet', { ev_id_col: '102' });
+    const { deps } = setup([dated, undated], [morning, afternoon]);
+    expect(await eventHours(morning, deps as never)).toBe(8);
   });
 
   it('is the listing itself when it has no same-day shifts', async () => {

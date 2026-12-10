@@ -337,7 +337,7 @@ describe('volunteer hours (#182)', () => {
     const { deps, mondayClient } = setup({ ...checkedIn, monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: 'Someone', vol_hours_col: '' })]) } });
     await processAttendee(message, deps);
     expect(mondayClient.getItems).toHaveBeenCalledWith(666, ['vol-9'], expect.arrayContaining(['vol_hours_col']));
-    expect(mondayClient.findItemsByColumnValues).toHaveBeenCalledWith(222, [{ columnId: 'name', value: 'Summit Volunteer Shift' }, { columnId: 'ev_date_col', value: '2026-10-31' }], ['ev_id_col']);
+    expect(mondayClient.findItemsByColumnValues).toHaveBeenCalledWith(222, [{ columnId: 'ev_date_col', value: '2026-10-31' }], ['ev_id_col']);
     expect(valuesWritten(mondayClient)).toMatchObject({ vol_status_col: 'Completed', vol_hours_col: '2' });
   });
 
