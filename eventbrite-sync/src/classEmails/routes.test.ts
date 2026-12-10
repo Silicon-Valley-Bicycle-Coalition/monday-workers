@@ -66,6 +66,7 @@ interface Options {
   // 'placeholder' sets all five new Volunteers-board columns to the placeholder: the pre-cutover (legacy) config.
   volunteerColumns?: 'placeholder';
   queueFails?: boolean;
+  now?: Date;
 }
 
 function harness(o: Options = {}) {
@@ -116,7 +117,7 @@ function harness(o: Options = {}) {
   const app = new Hono();
   registerClassEmailRoutes(app, {
     queue, store: routeStore, mondayClient, secret: 'secret' in o ? o.secret : SECRET, eventStore, attendeeStore, config,
-    writeMode: async () => o.mode ?? 'on', now: () => NOW,
+    writeMode: async () => o.mode ?? 'on', now: () => o.now ?? NOW,
   });
   return { app, client, mondayClient, store, items, eventStore, attendeeStore, queued, drain, errors };
 }
@@ -1181,5 +1182,104 @@ describe('event updates', () => {
     expect((await call(h.app, 'POST', '/class-emails/e1/result', sendResult('update', [{ registrationId: '10', status: 'sent' }]))).status).toBe(400);
     expect((await post(h, 'release', { kind: 'reminder', update: 1, sender: 'coach@svbc.org', registrationIds: ['10'] })).status).toBe(400);
     expect(h.store.rows[0]!.status).toBe('claimed');
+  });
+});
+
+describe('per-Shift volunteer emails', () => {
+  const hour = (h: number) => JSON.stringify({ hour: h, minute: 0 });
+  // A listing at 08:00 to 12:00 Pacific; Valet works 12:00 PM to 4:00 PM, Setup 8:00 AM to 12:00 PM.
+  const LISTING = { startsAt: '2026-11-12T16:00:00.000Z', endsAt: '2026-11-12T20:00:00.000Z' };
+  function shiftVol(id: string, shift: string, times: [number, number] | null, over: Record<string, string> = {}): MondayItemColumns {
+    const base = vol(id, { [vc.ticketTypeColumn]: shift, ...over });
+    return times === null ? base : { ...base, values: { ...base.values, [vc.startTimeColumn]: hour(times[0]), [vc.endTimeColumn]: hour(times[1]) } };
+  }
+  const shiftHarness = (items: MondayItemColumns[], over: Options = {}) => harness({ items: [volunteerEvent(), ...items], event: LISTING, ...over });
+  const standard = () => [shiftVol('10', 'Valet', [12, 16]), shiftVol('11', 'Valet', [12, 16]), shiftVol('12', 'Setup', [8, 12])];
+  const getShift = (h: { app: App }, shift: string) => call(h.app, 'GET', `/class-emails/e1?shift=${encodeURIComponent(shift)}`);
+  const ids = (list: any[]) => list.map((r) => r.registrationId);
+
+  it('GET lists each Shift with its times, and none for a class', async () => {
+    const body = (await (await get(shiftHarness(standard()))).json()) as any;
+    expect(body.shifts).toEqual([
+      { shift: 'Setup', label: 'Setup', recipients: 1, blankRows: 0, startTime: '8:00 AM', endTime: '12:00 PM', conflict: null },
+      { shift: 'Valet', label: 'Valet', recipients: 2, blankRows: 0, startTime: '12:00 PM', endTime: '4:00 PM', conflict: null },
+    ]);
+    expect(ids(body.kinds.reminder.recipients)).toEqual(['10', '11', '12']);
+    expect(((await (await get(harness())).json()) as any).shifts).toEqual([]);
+  });
+
+  it('GET with a Shift gives that Shift its times and only its people', async () => {
+    const body = (await (await getShift(shiftHarness(standard()), 'Valet')).json()) as any;
+    expect(body.fields['Start Time']).toBe('12:00 PM');
+    expect(body.fields['Arrival Time']).toBe('11:55 AM');
+    expect(ids(body.kinds.reminder.recipients)).toEqual(['10', '11']);
+    expect(body.shifts).toHaveLength(2);
+    // The event block stays the listing's.
+    expect(body.event.startsAt).toBe(LISTING.startsAt);
+  });
+
+  it('an empty ?shift= is the blank Shift, and a Shift with only Canceled rows is valid with nobody', async () => {
+    const items = [shiftVol('10', '', null), shiftVol('11', 'Valet', [12, 16], { [vc.statusColumn]: 'Canceled' })];
+    const blank = await getShift(shiftHarness(items), '');
+    expect(blank.status).toBe(200);
+    expect(ids(((await blank.json()) as any).kinds.reminder.recipients)).toEqual(['10']);
+    const canceled = await getShift(shiftHarness(items), 'Valet');
+    expect(canceled.status).toBe(200);
+    expect(((await canceled.json()) as any).kinds.reminder.recipients).toEqual([]);
+  });
+
+  it('claims only the named Shift', async () => {
+    const h = shiftHarness(standard());
+    const body = (await (await post(h, 'claim', { kind: 'reminder', shift: 'Valet' })).json()) as any;
+    expect(body.refusal).toBeNull();
+    expect(ids(body.recipients)).toEqual(['10', '11']);
+    expect(h.store.rows.map((r) => r.registrationId)).toEqual(['10', '11']);
+  });
+
+  it('refuses a Shift whose rows disagree, and claims nothing', async () => {
+    const h = shiftHarness([shiftVol('10', 'Valet', [12, 16]), shiftVol('11', 'Valet', [13, 16])]);
+    const body = (await (await post(h, 'claim', { kind: 'reminder', shift: 'Valet' })).json()) as any;
+    expect(body.refusal).toMatch(/Shift "Valet" has different times/);
+    expect(body.recipients).toEqual([]);
+    expect(h.store.rows).toEqual([]);
+  });
+
+  it('a reminder uses the Shift start, not the listing start', async () => {
+    const at = (iso: string) => shiftHarness(standard(), { now: new Date(iso) });
+    const early = at('2026-11-12T19:00:00.000Z');
+    expect(((await (await post(early, 'claim', { kind: 'reminder', shift: 'Valet' })).json()) as any).refusal).toBeNull();
+    const late = at('2026-11-12T20:30:00.000Z');
+    expect(((await (await post(late, 'claim', { kind: 'reminder', shift: 'Valet' })).json()) as any).refusal).toMatch(/already started/);
+  });
+
+  it('answers 400 for a Shift on a class, a Shift matching nobody, or a non-string Shift', async () => {
+    const cls = harness();
+    const onClass = await post(cls, 'claim', { kind: 'reminder', shift: 'Valet' });
+    expect(onClass.status).toBe(400);
+    expect(((await onClass.json()) as any).error).toBe('"shift" applies only to volunteer events.');
+    expect((await getShift(cls, 'Valet')).status).toBe(400);
+
+    const h = shiftHarness(standard());
+    const none = await post(h, 'claim', { kind: 'reminder', shift: 'Parking' });
+    expect(none.status).toBe(400);
+    expect(((await none.json()) as any).error).toBe('"shift" matches nobody on this event.');
+    expect((await getShift(h, 'Parking')).status).toBe(400);
+    expect(h.store.rows).toEqual([]);
+
+    for (const route of ['claim', 'result', 'release'] as const) {
+      const bad = await post(h, route, { ...sendResult('reminder', []), registrationIds: [], shift: 5 });
+      expect(bad.status, route).toBe(400);
+      expect(((await bad.json()) as any).error, route).toBe('"shift" must be a string.');
+    }
+  });
+
+  it('names the Shift in the result and release updates', async () => {
+    const h = shiftHarness(standard(), { ledger: [row('reminder', '10')] });
+    await post(h, 'result', sendResult('reminder', [{ registrationId: '10', status: 'sent' }], { shift: 'Valet' }));
+    expect((h.client.postUpdate.mock.calls[0] as unknown as [string, string])[1]).toMatch(/^Event email: Reminder \(Valet\), "See you soon"\./);
+
+    const blank = shiftHarness(standard(), { ledger: [{ ...row('reminder', '10'), claimedAt: '2026-11-10T01:00:00.000Z' }] });
+    await post(blank, 'release', { kind: 'reminder', sender: 'coach@svbc.org', registrationIds: ['10'], shift: '' });
+    expect((blank.client.postUpdate.mock.calls[0] as unknown as [string, string])[1]).toMatch(/^Event email: Reminder \(no ticket type\)\. /);
   });
 });
