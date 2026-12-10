@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { effectiveEventStatus, mapEvent } from './event';
+import { datedName, effectiveEventStatus, mapEvent } from './event';
 import { testConfig } from '../test/testConfig';
 import type { EventbriteEvent } from '../eventbrite/client';
 
@@ -23,10 +23,42 @@ function event(overrides: Partial<EventbriteEvent> = {}): EventbriteEvent {
   };
 }
 
+describe('datedName', () => {
+  it('prefixes the Pacific class date', () => {
+    expect(datedName('Winter Biking', '2027-01-14')).toBe('2027-01-14 Winter Biking');
+  });
+
+  it('leaves a name with no date as it is', () => {
+    expect(datedName('Winter Biking', null)).toBe('Winter Biking');
+  });
+
+  it('does not double a date prefix already there', () => {
+    expect(datedName('2027-01-14 Winter Biking', '2027-01-14')).toBe('2027-01-14 Winter Biking');
+  });
+
+  it('still prefixes a name that starts with a different date', () => {
+    expect(datedName('2027-01-13 Winter Biking', '2027-01-14')).toBe('2027-01-14 2027-01-13 Winter Biking');
+  });
+});
+
+describe('mapEvent item name', () => {
+  it('dates the item name by the Pacific start day and keeps the bare Eventbrite name as eventName', () => {
+    const m = mapEvent(event({ name: { text: 'Winter Biking' }, start: { utc: '2027-01-15T02:00:00Z' } }), config, NOW);
+    expect(m.itemName).toBe('2027-01-14 Winter Biking');
+    expect(m.eventName).toBe('Winter Biking');
+  });
+
+  it('leaves the item name bare when there is no start', () => {
+    const m = mapEvent(event({ name: { text: 'Winter Biking' }, start: undefined }), config, NOW);
+    expect(m.itemName).toBe('Winter Biking');
+    expect(m.eventName).toBe('Winter Biking');
+  });
+});
+
 describe('mapEvent', () => {
   it('maps the Pacific class date and day of the start, and normalizes timestamps', () => {
     const m = mapEvent(event(), config, NOW);
-    expect(m.itemName).toBe('Adult Learn to Ride');
+    expect(m.itemName).toBe('2026-10-30 Adult Learn to Ride');
     expect(m.eventName).toBe('Adult Learn to Ride');
     // 2026-10-31T02:00Z is the evening of Friday Oct 30 in California.
     expect(m.classDate).toBe('2026-10-30');

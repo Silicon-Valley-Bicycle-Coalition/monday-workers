@@ -2,8 +2,12 @@ import type { EventbriteEvent } from '../eventbrite/client';
 import type { EventbriteSyncConfig } from '../types';
 import { toISODate } from '../util/isoDate';
 import { sendLink } from '../sendLinks/plan';
+import { datedName } from './datedName';
+
+export { datedName };
 
 export interface EventMapping {
+  // The Events item's name: the Eventbrite name behind its Pacific start day (`datedName`).
   itemName: string;
   columnValues: Record<string, unknown>;
   // Normalized ISO UTC (`toISOString`), because the D1 ledger compares `ends_at` as text.
@@ -15,7 +19,7 @@ export interface EventMapping {
   classDate: string | null;
   classDay: string | null;
   classLocation: string;
-  // The event's name (its item name), for the attendee consumer's eventFacts.
+  // The bare Eventbrite name, without the date, for the attendee consumer's eventFacts.
   eventName: string;
   // The Program label written to columnValues, for the attendee consumer's eventFacts.
   program: string;
@@ -97,9 +101,9 @@ export function mapEvent(event: EventbriteEvent, config: EventbriteSyncConfig, n
   const pageUrl = config.attendeeSync.classEmails.pageUrl;
   if (pageUrl !== null) columnValues[cols.sendLinkColumn] = sendLink(pageUrl, event.id);
 
-  const itemName = nonEmpty(event.name?.text) ?? `Eventbrite event ${event.id}`;
+  const eventName = nonEmpty(event.name?.text) ?? `Eventbrite event ${event.id}`;
   return {
-    itemName,
+    itemName: datedName(eventName, classDate),
     columnValues,
     startsAt,
     endsAt,
@@ -107,7 +111,7 @@ export function mapEvent(event: EventbriteEvent, config: EventbriteSyncConfig, n
     classDate,
     classDay,
     classLocation,
-    eventName: itemName,
+    eventName,
     program,
   };
 }

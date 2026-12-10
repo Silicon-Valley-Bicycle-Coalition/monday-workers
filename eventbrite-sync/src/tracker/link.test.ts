@@ -26,32 +26,32 @@ function input(rows: LinkInput['rows'], events: LinkCandidate[], over: Partial<L
 
 describe('words', () => {
   it('drops dates, numbers, funders and words every class shares', () => {
-    expect([...words('2026-12-03 Winter Biking (VTA) - in-person')]).toEqual(['winter']);
+    expect([...words('2026-12-03 Winter Biking (VTA) - in-person')]).toEqual(['winter', 'biking']);
     expect([...words('LyftBike Bikeshare Basics')]).toEqual(['lyftbike', 'bikeshare', 'basics']);
   });
 });
 
 describe('planLinks', () => {
-  it('links a row to the one event that day sharing a word with its name', () => {
+  it('links a row to the one event that day holding every word of its name', () => {
     const plan = planLinks(input([row()], [ev()]));
     expect(plan).toEqual({ links: [{ trackerItemId: '1', eventItemId: '900' }], warnings: [] });
   });
 
-  it('links the Lyft and Winter Biking rows seen on the live board', () => {
+  it('links the Winter Biking row seen on the live board, and leaves Lyft (not a word of LyftBike) blank', () => {
     const rows = [
       row({ itemId: 'a', name: '2026-12-17 Lyft Bike Basics (Lyft) - virtual', date: '2026-12-17' }),
       row({ itemId: 'b', name: '2026-12-03 Winter Biking (VTA) - in-person', date: '2026-12-03' }),
     ];
     const events = [ev({ itemId: 'x', name: 'LyftBike Bikeshare Basics', date: '2026-12-17', status: 'Upcoming' }), ev({ itemId: 'y', name: 'Winter Biking Class (VTA)', date: '2026-12-03' })];
-    expect(planLinks(input(rows, events)).links).toEqual([{ trackerItemId: 'a', eventItemId: 'x' }, { trackerItemId: 'b', eventItemId: 'y' }]);
+    expect(planLinks(input(rows, events)).links).toEqual([{ trackerItemId: 'b', eventItemId: 'y' }]);
   });
 
-  it('leaves a row blank when the only event that day shares no word with it', () => {
+  it('leaves a row blank when the only event that day lacks its words', () => {
     const rows = [row({ name: '2027-02-02 SJSU Bay Pass Tabling', date: '2027-02-02' })];
     expect(planLinks(input(rows, [ev({ name: 'Holiday Lights Ride', date: '2027-02-02' })])).links).toEqual([]);
   });
 
-  it('picks the closest name among several events that day', () => {
+  it('picks the one event that day holding every word of the row', () => {
     const rows = [row({ name: '2026-12-08 Active 101 Infrastructure Ride', date: '2026-12-08' })];
     const events = [
       ev({ itemId: 'summit', name: '16th Silicon Valley Bike Summit' }),
@@ -72,6 +72,38 @@ describe('planLinks', () => {
     const plan = planLinks(input([row({ itemId: '1' }), row({ itemId: '2' })], [ev()]));
     expect(plan.links).toEqual([]);
     expect(plan.warnings).toEqual(['event 900: rows 1, 2 all match it; link it by hand']);
+  });
+
+  describe('every word of the row', () => {
+    const on = (rowName: string, eventName: string) =>
+      planLinks(input([row({ name: `2027-01-04 ${rowName}`, date: '2027-01-04' })], [ev({ name: eventName, date: '2027-01-04' })])).links;
+    const linked = [{ trackerItemId: '1', eventItemId: '900' }];
+
+    it('leaves Biking Basics blank next to E-Bike Basics', () => expect(on('Biking Basics', 'E-Bike Basics')).toEqual([]));
+    it('links Learn to Ride to an Adult Learn to Ride event', () =>
+      expect(on('Learn to Ride (VTA) - in-person', 'Adult Learn to Ride - Sunnyvale')).toEqual(linked));
+    it('leaves a Lyft ride blank next to a group ride', () => expect(on('Lyft Bikes (ride)', 'Saturday Group Ride')).toEqual([]));
+    it('links Winter Biking to Winter Biking', () => expect(on('Winter Biking', 'Winter Biking')).toEqual(linked));
+    it('links nothing to a row with no words of its own', () => expect(on('Bike Class (VTA)', 'Bike Class')).toEqual([]));
+  });
+
+  describe('part numbers', () => {
+    const part1 = (over: Partial<TrackerRow & { name: string }> = {}) =>
+      row({ name: '2027-01-04 Smart Cycling Part 1 (VTA) - in-person', date: '2027-01-04', ...over });
+    const on = (name: string) => ev({ name, date: '2027-01-04' });
+
+    it('leaves a Part 1 row blank when the only event that day is Part 2', () => {
+      expect(planLinks(input([part1()], [on('Smart Cycling Part 2')])).links).toEqual([]);
+    });
+
+    it('links a Part 1 row to an event numbered 1 without the word Part', () => {
+      expect(planLinks(input([part1()], [on('Smart Cycling 1')])).links).toEqual([{ trackerItemId: '1', eventItemId: '900' }]);
+    });
+
+    it('lets a number on only one side through', () => {
+      const rows = [row({ name: '2027-01-04 Winter Biking', date: '2027-01-04' })];
+      expect(planLinks(input(rows, [on('Winter Biking 2027')])).links).toEqual([{ trackerItemId: '1', eventItemId: '900' }]);
+    });
   });
 
   it('skips volunteer, canceled, archived, non-Eventbrite and already-linked events', () => {

@@ -1457,7 +1457,7 @@ describe('HttpMondayClient.getEventRegistrationsForDonor', () => {
         jsonResponse({
           data: {
             items: [
-              { id: 'ev-1', name: 'Bike Summit 2026', column_values: [{ id: 'ev_date_col', text: '2026-04-12' }] },
+              { id: 'ev-1', name: '2026-04-12 Bike Summit 2026', column_values: [{ id: 'ev_date_col', text: '2026-04-12' }] },
               { id: 'ev-2', name: 'Fall Gala', column_values: [{ id: 'ev_date_col', text: '2026-10-03' }] },
             ],
           },
