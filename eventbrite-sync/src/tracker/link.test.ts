@@ -74,6 +74,25 @@ describe('planLinks', () => {
     expect(plan.warnings).toEqual(['event 900: rows 1, 2 all match it; link it by hand']);
   });
 
+  describe('part numbers', () => {
+    const part1 = (over: Partial<TrackerRow & { name: string }> = {}) =>
+      row({ name: '2027-01-04 Smart Cycling Part 1 (VTA) - in-person', date: '2027-01-04', ...over });
+    const on = (name: string) => ev({ name, date: '2027-01-04' });
+
+    it('leaves a Part 1 row blank when the only event that day is Part 2', () => {
+      expect(planLinks(input([part1()], [on('Smart Cycling Part 2')])).links).toEqual([]);
+    });
+
+    it('links a Part 1 row to an event numbered 1 without the word Part', () => {
+      expect(planLinks(input([part1()], [on('Smart Cycling 1')])).links).toEqual([{ trackerItemId: '1', eventItemId: '900' }]);
+    });
+
+    it('lets a number on only one side through', () => {
+      const rows = [row({ name: '2027-01-04 Winter Biking', date: '2027-01-04' })];
+      expect(planLinks(input(rows, [on('Winter Biking 2027')])).links).toEqual([{ trackerItemId: '1', eventItemId: '900' }]);
+    });
+  });
+
   it('skips volunteer, canceled, archived, non-Eventbrite and already-linked events', () => {
     const taken = row({ itemId: 'other', eventItemIds: ['e5'], date: '2026-11-30' });
     const events = [

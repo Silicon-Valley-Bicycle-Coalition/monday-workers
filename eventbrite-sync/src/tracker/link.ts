@@ -42,14 +42,31 @@ export interface LinkInput {
 
 const CANCELED = new Set(['Canceled', 'Cancelled']);
 
+function tokens(name: string): string[] {
+  return name
+    .toLowerCase()
+    .replace(/\d{4}-\d{2}-\d{2}/g, ' ')
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 0);
+}
+
+const isNumber = (w: string) => /^\d+$/.test(w);
+
 export function words(name: string): Set<string> {
-  return new Set(
-    name
-      .toLowerCase()
-      .replace(/\d{4}-\d{2}-\d{2}/g, ' ')
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w.length > 0 && !COMMON.has(w) && !/^\d+$/.test(w))
-  );
+  return new Set(tokens(name).filter((w) => !COMMON.has(w) && !isNumber(w)));
+}
+
+// The bare numbers in a name, such as a class's part number. Its Date is not one of them.
+export function numbers(name: string): Set<string> {
+  return new Set(tokens(name).filter(isNumber));
+}
+
+// "Part 1" and "Part 2" share every word, so a row and an event that both carry numbers must share
+// one. A number on only one side, like an event's year, says nothing either way.
+function numbersAgree(rowNumbers: Set<string>, eventName: string): boolean {
+  const eventNumbers = numbers(eventName);
+  if (rowNumbers.size === 0 || eventNumbers.size === 0) return true;
+  return [...eventNumbers].some((n) => rowNumbers.has(n));
 }
 
 // The rows the link job looks at: blank link, a Date from startDate up to LINK_AHEAD_DAYS ahead,
@@ -71,9 +88,11 @@ export function planLinks(input: LinkInput): LinkPlan {
   for (const row of input.rows) {
     if (!wantsLink(row, input)) continue;
     const rowWords = words(row.name);
+    const rowNumbers = numbers(row.name);
     const scored = (input.candidatesByDate.get(row.date) ?? [])
       .filter((e) => e.active && e.eventbriteId !== '' && e.date === row.date && !CANCELED.has(e.status))
       .filter((e) => !input.volunteerPrograms.includes(e.program) && !taken.has(e.itemId))
+      .filter((e) => numbersAgree(rowNumbers, e.name))
       .map((e) => ({ event: e, score: [...words(e.name)].filter((w) => rowWords.has(w)).length }))
       .filter(({ score }) => score > 0);
     if (scored.length === 0) continue;
