@@ -23,7 +23,8 @@ export const VOLUNTEER_COLUMN_SPECS = [
   { key: 'attendeePhoneColumn', title: 'Phone Number', type: 'text' },
   // When the listing runs: two same-named listings on one date are two shifts of an event (#5).
   { key: 'shiftTimeColumn', title: 'Shift Time', type: 'text' },
-  // The same times as Monday Hour columns, so a shift's email can state when it runs.
+  // The coordinator's times for the row's role (Shift), set by staff and copied to new sign-ups of the
+  // same listing and Shift. Never the listing's own times: the sync doesn't write those here.
   { key: 'startTimeColumn', title: 'Start Time', type: 'hour' },
   { key: 'endTimeColumn', title: 'End Time', type: 'hour' },
 ];

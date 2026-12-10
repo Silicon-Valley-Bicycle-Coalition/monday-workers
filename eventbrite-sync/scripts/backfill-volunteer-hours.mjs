@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Fills Hours on past Completed volunteer sign-ups (#182), as the Worker now does for new ones: the whole
-// event's scheduled length (a row with both Start and End Time is credited its own shift instead; every volunteer listing with the same name and date, earliest start to latest
-// end), capped at attendeeSync.volunteerHoursCapPerDay for each Pacific day it spans.
+// Fills Hours on past Completed volunteer sign-ups (#182), as the Worker now does for new ones: a row
+// with both Start and End Time is credited its own shift, at most attendeeSync.volunteerHoursCapPerDay;
+// any other row, the whole event's scheduled length (every volunteer listing with the same name and
+// date, earliest start to latest end), capped at that for each Pacific day it spans.
 //
 // Only Eventbrite sign-ups (an attendee id) that are Completed, not Historical, with Hours blank. Anything
 // already in Hours, a staff correction or a 0, stays: Monday is the record. Each item's Hours is read

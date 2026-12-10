@@ -640,10 +640,14 @@ Monday client included. Responses carry names and addresses and are `Cache-Contr
   Shift's rows when at least one non-Canceled row has both Start Time and End Time and all such rows agree,
   else from the listing. Rows that are blank or half set never cause a conflict; `blankRows` says how many there are.
   Two or more different pairs are a conflict, and `claim` for that Shift returns a refusal naming it.
-  A Shift with times is judged on them: a reminder is refused once the Shift has started, a thank-you
-  and a missed-you until it has ended, and "nobody checked in" counts only that Shift's rows. A Shift
-  without times uses the listing's. A missed-you still skips an address that attended on any
-  registration of the event. The Events-item update names the Shift.
+  A Shift with times is judged on them: a reminder is refused once the Shift has started, an update
+  once it has ended, a thank-you and a missed-you until it has ended, and "nobody checked in" counts
+  only that Shift's rows; the refusal says "shift" rather than "event". A Shift without times uses the
+  listing's. A missed-you still skips an address that attended on any registration of the event. An
+  update goes to the Shift's people whose reminder was sent. The Events-item update names the Shift.
+  A per-Shift send's `extras` get that Shift's `fields`; update numbers are the event's, not the
+  Shift's, so each Shift can send update N while N is the latest; and ledger rows whose item was
+  deleted belong to no Shift, so they show only without `shift` (All shifts).
 * **At most once.** A recipient is recorded (claimed) before the page may send to them, and a
   claimed recipient is never handed out again. Event updates are numbered (Update 1, Update 2, …
   for a change of location or weather plan after the reminder): each reaches each person at most
