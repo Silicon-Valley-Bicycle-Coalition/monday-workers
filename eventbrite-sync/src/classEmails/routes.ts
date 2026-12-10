@@ -42,6 +42,8 @@ export interface ClassEmailRouteDeps {
 
 const KINDS: ClassEmailKind[] = ['reminder', 'thank-you', 'missed-you'];
 const MAX_ENTRIES = 500;
+// People a sender adds by hand (the event's host, a co-instructor): few, and typed one at a time.
+export const MAX_EXTRAS = 20;
 // Deliberately loose: it only has to stop obvious junk, Gmail is the real judge of an address.
 const ADDRESS_PATTERN = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 
@@ -62,10 +64,49 @@ function kindOf(body: Record<string, unknown>): ClassEmailKind {
   return body.kind;
 }
 
+const isAddress = (value: unknown): value is string => typeof value === 'string' && value.length <= 254 && ADDRESS_PATTERN.test(value);
+
 function senderOf(body: Record<string, unknown>): string {
   const { sender } = body;
-  if (typeof sender !== 'string' || sender.length > 254 || !ADDRESS_PATTERN.test(sender)) throw new BadRequest('"sender" must be an email address.');
+  if (!isAddress(sender)) throw new BadRequest('"sender" must be an email address.');
   return sender;
+}
+
+function idsOf(value: unknown, name: string): string[] {
+  if (!Array.isArray(value)) throw new BadRequest(`"${name}" must be an array.`);
+  if (value.length > MAX_ENTRIES) throw new BadRequest(`"${name}" can hold at most ${MAX_ENTRIES} entries.`);
+  if (!value.every((id): id is string => typeof id === 'string' && id !== '')) throw new BadRequest(`"${name}" must be strings.`);
+  return value;
+}
+
+// Someone added by hand: on no registration, so in no ledger row, and sent only this once.
+export interface ExtraRecipient {
+  email: string;
+  firstName: string;
+}
+
+function entriesOf(value: unknown, name: string): Record<string, unknown>[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new BadRequest(`"${name}" must be an array.`);
+  if (value.length > MAX_EXTRAS) throw new BadRequest(`"${name}" can hold at most ${MAX_EXTRAS} entries.`);
+  return value.map((entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) throw new BadRequest(`Each of "${name}" must be an object.`);
+    return entry as Record<string, unknown>;
+  });
+}
+
+function parseClaim(raw: unknown): { kind: ClassEmailKind; registrationIds: string[] | null; extras: ExtraRecipient[] } {
+  const body = bodyObject(raw);
+  const kind = kindOf(body);
+  // Absent: everyone the plan allows (what the page sent before it had checkboxes).
+  const registrationIds = body.registrationIds === undefined ? null : idsOf(body.registrationIds, 'registrationIds');
+  const extras = entriesOf(body.extras, 'extras').map(({ email, firstName }): ExtraRecipient => {
+    const address = typeof email === 'string' ? email.trim() : email;
+    if (!isAddress(address)) throw new BadRequest('Each of "extras" needs an "email" address.');
+    if (firstName !== undefined && typeof firstName !== 'string') throw new BadRequest('An extra "firstName" must be a string.');
+    return { email: address, firstName: (firstName ?? '').trim().slice(0, 100) };
+  });
+  return { kind, registrationIds, extras };
 }
 
 interface SendResult {
@@ -74,7 +115,13 @@ interface SendResult {
   error: string;
 }
 
-function parseResult(raw: unknown): { kind: ClassEmailKind; sender: string; subject: string; results: SendResult[] } {
+interface ExtraResult {
+  email: string;
+  status: 'sent' | 'failed';
+  error: string;
+}
+
+function parseResult(raw: unknown): { kind: ClassEmailKind; sender: string; subject: string; results: SendResult[]; extras: ExtraResult[] } {
   const body = bodyObject(raw);
   const kind = kindOf(body);
   const sender = senderOf(body);
@@ -89,18 +136,20 @@ function parseResult(raw: unknown): { kind: ClassEmailKind; sender: string; subj
     if (error !== undefined && typeof error !== 'string') throw new BadRequest('A result "error" must be a string.');
     return { registrationId, status, error: error ?? '' };
   });
-  return { kind, sender, subject: body.subject, results };
+  const extras = entriesOf(body.extras, 'extras').map(({ email, status, error }): ExtraResult => {
+    if (!isAddress(email)) throw new BadRequest('Each of "extras" needs an "email" address.');
+    if (status !== 'sent' && status !== 'failed') throw new BadRequest('Each extra "status" must be sent or failed.');
+    if (error !== undefined && typeof error !== 'string') throw new BadRequest('An extra "error" must be a string.');
+    return { email, status, error: error ?? '' };
+  });
+  return { kind, sender, subject: body.subject, results, extras };
 }
 
 function parseRelease(raw: unknown): { kind: ClassEmailKind; sender: string; registrationIds: string[] } {
   const body = bodyObject(raw);
   const kind = kindOf(body);
   const sender = senderOf(body);
-  const ids = body.registrationIds;
-  if (!Array.isArray(ids)) throw new BadRequest('"registrationIds" must be an array.');
-  if (ids.length > MAX_ENTRIES) throw new BadRequest(`"registrationIds" can hold at most ${MAX_ENTRIES} entries.`);
-  if (!ids.every((id): id is string => typeof id === 'string' && id !== '')) throw new BadRequest('"registrationIds" must be strings.');
-  return { kind, sender, registrationIds: ids };
+  return { kind, sender, registrationIds: idsOf(body.registrationIds, 'registrationIds') };
 }
 
 // Monday errors can echo what was sent, so only the class of the failure is ever logged.
@@ -209,7 +258,7 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
   }));
 
   app.post('/class-emails/:eventId/claim', handle('claim', async (c) => {
-    const kind = kindOf(bodyObject(await readJson(c)));
+    const { kind, registrationIds, extras } = parseClaim(await readJson(c));
     if ((await deps.writeMode()) !== 'on') return writesRefusal(c);
     if (!configured()) return unconfigured(c);
     const eventId = idOf(c);
@@ -228,17 +277,37 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
       store.listByEvent(eventId),
     ]);
     const plan = planKind(kind, factsOf(event, item), roster, ledger, at);
-    if (plan.refusal !== null) return json(c, { refusal: plan.refusal, recipients: [] });
+    if (plan.refusal !== null) return json(c, { refusal: plan.refusal, recipients: [], extras: [] });
 
+    // Only the people the sender left checked; anyone unchecked stays unclaimed, free for a later send.
+    // Someone who registered after the page loaded is not on its list, so is not sent to either.
+    const chosen = registrationIds === null ? plan.recipients : plan.recipients.filter((r) => registrationIds.includes(r.registrationId));
     // Only what this call newly claimed goes back; a concurrent claim keeps its own.
-    const claimed = new Set(await store.claim(eventId, kind, plan.recipients.map((r) => r.registrationId), at.toISOString()));
-    const granted: Recipient[] = plan.recipients.filter((r) => claimed.has(r.registrationId));
-    console.log(`eventbrite-sync class emails: claimed ${granted.length} of ${plan.recipients.length} ${kind} for event "${eventId}"`);
-    return json(c, { refusal: null, recipients: sandboxRecipients(granted, config) });
+    const claimed = new Set(chosen.length === 0 ? [] : await store.claim(eventId, kind, chosen.map((r) => r.registrationId), at.toISOString()));
+    const granted: Recipient[] = chosen.filter((r) => claimed.has(r.registrationId));
+
+    // Added by hand, so the at-most-once ledger doesn't cover them: each address once, and not one
+    // a registration in this send already has. Never written to D1.
+    const taken = new Set(granted.map((r) => r.email.trim().toLowerCase()));
+    const added: ExtraRecipient[] = [];
+    for (const extra of extras) {
+      const address = extra.email.toLowerCase();
+      if (taken.has(address)) continue;
+      taken.add(address);
+      added.push(extra);
+    }
+    console.log(`eventbrite-sync class emails: claimed ${granted.length} of ${plan.recipients.length} ${kind} (${chosen.length} chosen, ${added.length} added) for event "${eventId}"`);
+    return json(c, { refusal: null, recipients: sandboxRecipients(granted, config), extras: sandboxExtras(added) });
   }));
 
+  // The sandbox sends everything to its one inbox, added people included.
+  const sandboxExtras = (extras: ExtraRecipient[]): ExtraRecipient[] => {
+    const { sandboxRecipient } = config.attendeeSync.classEmails;
+    return sandboxRecipient === null ? extras : extras.map((e) => ({ ...e, email: sandboxRecipient }));
+  };
+
   app.post('/class-emails/:eventId/result', handle('result', async (c) => {
-    const { kind, sender, subject, results } = parseResult(await readJson(c));
+    const { kind, sender, subject, results, extras } = parseResult(await readJson(c));
     if (!configured()) return unconfigured(c);
     const eventId = idOf(c);
     const event = await findEvent(eventId);
@@ -257,13 +326,14 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
     const sentIds = [...acted.values()].filter((r) => r.status === 'sent').map((r) => r.registrationId);
     const failed = [...acted.values()].filter((r) => r.status === 'failed');
     const unresolved = ledger.filter((r) => r.kind === kind && (acted.get(r.registrationId)?.status ?? r.status) !== 'sent').length;
-    console.log(`eventbrite-sync class emails: result for event "${eventId}" ${kind}: ${sentIds.length} sent, ${failed.length} failed, ${results.length - acted.size} ignored`);
+    const extrasSent = extras.filter((e) => e.status === 'sent').length;
+    console.log(`eventbrite-sync class emails: result for event "${eventId}" ${kind}: ${sentIds.length} sent, ${failed.length} failed, ${results.length - acted.size} ignored, ${extrasSent} of ${extras.length} added sent`);
 
     // Still `claimed` after this call: handed out, never confirmed. The update names them so staff
     // check Sent mail; the page shows them too (GET's `unresolved`).
     const unconfirmed = ledger.filter((r) => r.kind === kind && !acted.has(r.registrationId) && r.status === 'claimed').map((r) => r.registrationId);
 
-    const answer = { ok: true, sent: sentIds.length, failed: failed.length, unresolved };
+    const answer = { ok: true, sent: sentIds.length, failed: failed.length, unresolved, ...(extras.length > 0 ? { extrasSent, extrasFailed: extras.length - extrasSent } : {}) };
 
     // These emails went out whatever the switch says now, so the ledger above is written under any
     // mode (a switch flipped mid-send must not leave them unconfirmed). Monday is what the switch
@@ -274,7 +344,7 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
       return json(c, answer);
     }
 
-    if (acted.size > 0 || unconfirmed.length > 0) {
+    if (acted.size > 0 || unconfirmed.length > 0 || extras.length > 0) {
       let client: MondayClient | null = null;
       try {
         client = deps.mondayClient();
@@ -296,7 +366,7 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
           }
         })());
         // The update first: it is the record of the send, and nothing after it can cost it.
-        await postResultUpdate(client, event.mondayItemId, eventId, kind, sender, subject, sentIds.length, failed, unconfirmed, audienceOnce);
+        await postResultUpdate(client, event.mondayItemId, eventId, kind, sender, subject, sentIds.length, failed, unconfirmed, extras, audienceOnce);
         await enqueueFollowUps(client, event.mondayItemId, eventId, kind, sender, subject, sentIds, audienceOnce);
       }
     }
@@ -368,7 +438,7 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
   }
 
   async function postResultUpdate(
-    client: MondayClient, itemId: string, eventId: string, kind: ClassEmailKind, sender: string, subject: string, sent: number, failed: SendResult[], unconfirmed: string[], audienceOnce: () => Promise<AudienceRole | null>
+    client: MondayClient, itemId: string, eventId: string, kind: ClassEmailKind, sender: string, subject: string, sent: number, failed: SendResult[], unconfirmed: string[], extras: ExtraResult[], audienceOnce: () => Promise<AudienceRole | null>
   ): Promise<void> {
     // A Monday update body is HTML: the subject, sender and failure text come from the page and the
     // addresses from Monday, so each is escaped before it goes in.
@@ -389,6 +459,10 @@ export function registerClassEmailRoutes(app: Hono, deps: ClassEmailRouteDeps): 
       for (const f of failed) lines.push(`Failed: ${who(f.registrationId)} (${escapeHtml(oneLine(f.error)) || 'no reason given'})`);
       for (const id of unconfirmed) lines.push(`Unconfirmed: ${who(id)}, check Sent mail`);
     }
+    // People added by hand are on no registration, so this update is their only record here.
+    const extrasSent = extras.filter((e) => e.status === 'sent').map((e) => escapeHtml(e.email));
+    if (extrasSent.length > 0) lines.push(`Also sent to, added by hand: ${extrasSent.join(', ')}`);
+    for (const e of extras) if (e.status === 'failed') lines.push(`Failed, added by hand: ${escapeHtml(e.email)} (${escapeHtml(oneLine(e.error)) || 'no reason given'})`);
     await postUpdate(itemId, eventId, lines.join('\n'), client);
   }
 }
