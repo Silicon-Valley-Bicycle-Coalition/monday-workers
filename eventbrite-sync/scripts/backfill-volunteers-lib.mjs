@@ -103,14 +103,14 @@ export function reconcile(registrations, listings, volunteerItemIdByAttendeeId, 
 
 const sqlString = (s) => `'${String(s).replaceAll("'", "''")}'`;
 
-// Class-email statuses ranked for merging two claims of one (event, kind): sent > claimed > failed.
+// Class-email statuses ranked for merging two claims of one (event, kind, round): sent > claimed > failed.
 const RANK = (col) => `CASE ${col} WHEN 'sent' THEN 3 WHEN 'claimed' THEN 2 ELSE 1 END`;
 
 // One statement per line (wrangler d1 execute --file, and D1 exec, both read that). Every statement
 // is safe to re-run and safe to stop after, because a --remote file may not apply atomically:
 //   1. the attendee ledger is keyed by attendee id (idempotent);
 //   2. class-email claims move from the old item id to the new one, except where the new id already
-//      has a row for that (event, kind) — two registrations of one attendee — which OR IGNORE leaves;
+//      has a row for that (event, kind, round) — two registrations of one attendee — which OR IGNORE leaves;
 //   3. such a leftover's status is merged into the surviving row when it ranks higher, so a sent
 //      record is never lost (its claimed_at/resolved_at come with it);
 //   4. only then is the leftover deleted, and only where the surviving row exists.
@@ -118,12 +118,12 @@ export function remapSql(moves) {
   return moves.flatMap(({ attendeeId, oldItemId, newItemId }) => {
     const oldId = sqlString(oldItemId);
     const newId = sqlString(newItemId);
-    const leftover = `FROM class_email_recipients o WHERE o.event_id = class_email_recipients.event_id AND o.kind = class_email_recipients.kind AND o.registration_item_id = ${oldId}`;
+    const leftover = `FROM class_email_recipients o WHERE o.event_id = class_email_recipients.event_id AND o.kind = class_email_recipients.kind AND o.round = class_email_recipients.round AND o.registration_item_id = ${oldId}`;
     return [
       `UPDATE attendees SET monday_item_id = ${newId} WHERE attendee_id = ${sqlString(attendeeId)};`,
       `UPDATE OR IGNORE class_email_recipients SET registration_item_id = ${newId} WHERE registration_item_id = ${oldId};`,
       `UPDATE class_email_recipients SET status = (SELECT o.status ${leftover}), claimed_at = (SELECT o.claimed_at ${leftover}), resolved_at = (SELECT o.resolved_at ${leftover}) WHERE registration_item_id = ${newId} AND EXISTS (SELECT 1 ${leftover} AND ${RANK('o.status')} > ${RANK('class_email_recipients.status')});`,
-      `DELETE FROM class_email_recipients WHERE registration_item_id = ${oldId} AND EXISTS (SELECT 1 FROM class_email_recipients n WHERE n.event_id = class_email_recipients.event_id AND n.kind = class_email_recipients.kind AND n.registration_item_id = ${newId});`,
+      `DELETE FROM class_email_recipients WHERE registration_item_id = ${oldId} AND EXISTS (SELECT 1 FROM class_email_recipients n WHERE n.event_id = class_email_recipients.event_id AND n.kind = class_email_recipients.kind AND n.round = class_email_recipients.round AND n.registration_item_id = ${newId});`,
     ];
   }).join('\n') + '\n';
 }

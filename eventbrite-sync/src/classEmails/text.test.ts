@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillPlaceholders } from './text';
+import { fillPlaceholders, kindLabel } from './text';
 
 describe('fillPlaceholders', () => {
   it('fills a known name, with or without spaces inside the braces', () => {
@@ -15,5 +15,12 @@ describe('fillPlaceholders', () => {
     const started = Date.now();
     expect(fillPlaceholders(text, {})).toBe(text);
     expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('kindLabel', () => {
+  it('numbers an event update and leaves other kinds as they are', () => {
+    expect(kindLabel('update', 2)).toBe('Event update 2');
+    expect(kindLabel('reminder', 0)).toBe('Reminder');
   });
 });

@@ -48,6 +48,7 @@ const ELIGIBLE_ATTENDANCE: Record<ClassEmailKind, string[]> = {
   reminder: ['Registered'],
   'thank-you': ['Attended'],
   'missed-you': ['Registered', 'No Show'],
+  update: ['Registered'],
 };
 
 const normalize = (email: string): string => email.trim().toLowerCase();
@@ -72,6 +73,14 @@ function statusRefusal(status: string | null): string | null {
 function refusalFor(kind: ClassEmailKind, facts: ClassFacts, roster: RosterEntry[], now: Date): string | null {
   const refused = statusRefusal(facts.eventbriteStatus);
   if (refused !== null) return refused;
+  if (kind === 'update') {
+    // Unlike the reminder, an update can still go out once the event has started ("we've moved
+    // under the shelter"), until it ends.
+    const endsAt = facts.endsAt === null ? NaN : Date.parse(facts.endsAt);
+    if (Number.isNaN(endsAt)) return 'This event has no end time, so an update cannot be sent.';
+    if (now.getTime() >= endsAt) return 'This event has ended, so an update can no longer be sent.';
+    return null;
+  }
   if (kind === 'reminder') {
     const startsAt = facts.startsAt === null ? NaN : Date.parse(facts.startsAt);
     if (Number.isNaN(startsAt)) return 'This event has no start time, so the reminder cannot be sent.';
@@ -87,10 +96,16 @@ function refusalFor(kind: ClassEmailKind, facts: ClassFacts, roster: RosterEntry
   return null;
 }
 
-export function planKind(kind: ClassEmailKind, facts: ClassFacts, roster: RosterEntry[], ledger: ClassEmailRow[], now: Date): KindPlan {
+// The number of the event's latest update, 0 when none has been started.
+export function latestUpdate(ledger: ClassEmailRow[]): number {
+  return ledger.reduce((latest, r) => (r.kind === 'update' && r.round > latest ? r.round : latest), 0);
+}
+
+// `round` is the event update's number for kind `update`, 0 for every other kind.
+export function planKind(kind: ClassEmailKind, facts: ClassFacts, roster: RosterEntry[], ledger: ClassEmailRow[], now: Date, round = 0): KindPlan {
   const role = facts.audienceRole ?? 'Participant';
   const checkedInRow = isCheckedIn(role);
-  const rows = ledger.filter((r) => r.kind === kind);
+  const rows = ledger.filter((r) => r.kind === kind && r.round === round);
   const byId = new Map(roster.map((e) => [e.registrationId, e]));
 
   const sent = rows.filter((r) => r.status === 'sent').length;
@@ -118,6 +133,10 @@ export function planKind(kind: ClassEmailKind, facts: ClassFacts, roster: Roster
   // A person who attended on any registration of an address is not told they were missed.
   const attendedAddresses = new Set(roster.filter(checkedInRow).map((e) => normalize(e.email)));
   const claimedIds = new Set(rows.map((r) => r.registrationId));
+  // An update is for the people already told: an address with a sent reminder, on any of its
+  // registrations.
+  const remindedIds = new Set(ledger.filter((r) => r.kind === 'reminder' && r.status === 'sent').map((r) => r.registrationId));
+  const remindedAddresses = new Set(roster.filter((e) => remindedIds.has(e.registrationId)).map((e) => normalize(e.email)));
 
   const recipients: Recipient[] = [];
   for (const e of roster) {
@@ -127,6 +146,7 @@ export function planKind(kind: ClassEmailKind, facts: ClassFacts, roster: Roster
     if (!ELIGIBLE_ATTENDANCE[kind].includes(e.attendance)) continue;
     if (claimedIds.has(e.registrationId) || taken.has(address)) continue;
     if (kind === 'missed-you' && attendedAddresses.has(address)) continue;
+    if (kind === 'update' && !remindedAddresses.has(address)) continue;
     taken.add(address);
     recipients.push(toRecipient(e));
   }

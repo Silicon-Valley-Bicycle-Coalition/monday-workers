@@ -74,6 +74,8 @@ export type ClassEmailQueueMessage = {
   // Which board `registrationId` is an item on, read once by the route.
   audience: AudienceRole;
   registrationId: string;
+  // The event update's number, for emailKind `update` only.
+  update?: number;
 } & (
   | { step: 'timeline'; sender: string; subject: string; sentAt: string }
   | { step: 'follow-up' }
