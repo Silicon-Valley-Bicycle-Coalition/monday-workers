@@ -8,6 +8,8 @@ import { isChallenge, validateRetryEvent, validateUploadEvent } from './validate
 import { annotateWorklistItem, setWorklistLabel } from '../matching/worklist';
 import { errorMessage } from '../util/errorMessage';
 import type { BenevityQueueMessage } from '../consumer/processBatch';
+import type { DropoffStore } from '../db/boxDropoffs';
+import { verifyBoxSignature, type BoxWebhookKeys } from '../box/signature';
 import { sendInBatches, type BatchSender } from '../util/sendBatch';
 import { logSkip, stampFor } from '../flags';
 import { checkMondayWebhookJwt, type MondayJwtPolicy } from '../mondayJwt';
@@ -41,6 +43,11 @@ export interface AppDeps {
   uploadStore: UploadStore;
   disbursementStore: DisbursementStore;
   rowStore: RowStore;
+  // Box drop-off (design: 2026-12-10-benevity-box-dropoff-design.md): one row per Box file version.
+  dropoffStore: DropoffStore;
+  // The Box webhook's two signing keys (BOX_WEBHOOK_PRIMARY_KEY / _SECONDARY_KEY). Fails closed
+  // when neither is set.
+  boxWebhookKeys: BoxWebhookKeys;
   config: BenevityImportConfig;
   queue: QueueLike;
   // The write switch's mode and log level (flags.ts), read once per accepted request. The
@@ -206,7 +213,82 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true, ...result }, 200);
   });
 
+  // Box drop-off: a file saved into the watched Box folder fires FILE.UPLOADED here. The signed
+  // payload only names the file; the consumer re-reads it from Box (it never trusts the payload's
+  // name or folder beyond this cheap filter). Anything signed but out of scope answers 200 so Box
+  // doesn't retry it; a failure while recording answers 500 so it does.
+  app.post('/webhooks/box/benevity-dropoff', async (c) => {
+    const raw = await c.req.text();
+    const signed = await verifyBoxSignature(
+      raw,
+      {
+        timestamp: c.req.header('box-delivery-timestamp'),
+        primary: c.req.header('box-signature-primary'),
+        secondary: c.req.header('box-signature-secondary'),
+      },
+      deps.boxWebhookKeys,
+      new Date()
+    );
+    if (!signed) return c.json({ ok: false }, 401);
+
+    let body: unknown;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return c.json({ ok: false, error: 'invalid JSON body' }, 400);
+    }
+
+    const box = deps.config.box;
+    if (box === null) return c.json({ ok: true, ignored: true }, 200); // not set up in this environment
+    const file = boxUploadedFile(body);
+    if (file === null || file.parentId !== box.folderId || !file.name.toLowerCase().endsWith('.csv')) {
+      return c.json({ ok: true, ignored: true }, 200);
+    }
+
+    // Unlike the Monday routes, a hold (or a KV read failure) doesn't 503 here: Box redelivers only
+    // for a limited window, so a long hold would lose the drop-off. Recording and enqueueing write
+    // nothing outside D1, so the drop-off is accepted unstamped and the consumer holds it until
+    // writes are back on. `off` stamps it dropped, a dry run.
+    const gate = await deps.gate();
+    const stamp = stampFor(gate.mode);
+    try {
+      const { row } = await deps.dropoffStore.record(file.id, file.versionId, deps.now());
+      // A redelivery of a finished drop-off does nothing. `error` already put a Review item up;
+      // the fix is re-saving the file, which is a new Box version. Anything still in flight
+      // (received/attached/filed) is re-enqueued: the consumer resumes it, and a duplicate is harmless.
+      if (row.status === 'done' || row.status === 'ignored' || row.status === 'kept' || row.status === 'error') {
+        return c.json({ ok: true, duplicate: true }, 200);
+      }
+      await sendInBatches(deps.queue, [{ boxFileId: file.id, boxVersionId: file.versionId, ...stamp }]);
+    } catch (err) {
+      console.error(`benevity box webhook: failed to record file "${file.id}": ${errorMessage(err)}`);
+      return c.json({ ok: false }, 500); // Box redelivers; recording and enqueueing are safe to repeat
+    }
+    return c.json({ ok: true }, 200);
+  });
+
   return app;
+}
+
+interface BoxUploadedFile {
+  id: string;
+  versionId: string;
+  parentId: string;
+  name: string;
+}
+
+// The fields of a FILE.UPLOADED payload the route needs, or null for any other shape.
+function boxUploadedFile(body: unknown): BoxUploadedFile | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const { trigger, source } = body as { trigger?: unknown; source?: unknown };
+  if (trigger !== 'FILE.UPLOADED' || typeof source !== 'object' || source === null) return null;
+  const s = source as { id?: unknown; name?: unknown; type?: unknown; file_version?: { id?: unknown } | null; parent?: { id?: unknown } | null };
+  if (s.type !== 'file' || typeof s.name !== 'string') return null;
+  const id = s.id;
+  const versionId = s.file_version?.id;
+  const parentId = s.parent?.id;
+  if (typeof id !== 'string' || typeof versionId !== 'string' || typeof parentId !== 'string') return null;
+  return { id, versionId, parentId, name: s.name };
 }
 
 // Under `hold` (or a KV read failure) the webhook is not accepted: 503 makes Monday redeliver

@@ -5,9 +5,12 @@ import { DEAD_LETTER_PREFIX, type DonationRowRecord, type RowStore } from '../db
 import type { BenevityImportConfig } from '../types';
 import type { UploadStore } from '../db/uploads';
 import type { ParsedRow } from '../parse/report';
+import type { DropoffRow, DropoffStore } from '../db/boxDropoffs';
+import type { BoxClient } from '../box/client';
 
 function fakeConfig(): BenevityImportConfig {
   return {
+    box: null,
     monday: { apiUrl: '', boards: { donations: 111, organizations: 222, people: 333, affiliations: 444, benevityUploads: 777 } },
     benevityImport: {
       minDisbursementDate: '2026-01-01',
@@ -22,6 +25,7 @@ function fakeConfig(): BenevityImportConfig {
       affiliationsCurrentLabel: 'Current',
       uploadsBoard: {
         fileColumn: 'file_c', worklistGroupId: 'review',
+        uploadsGroupId: 'topics',
         worklistColumns: { reason: 'reason_c', name: 'name_c', email: 'email_c', company: 'company_c', amount: 'amount_c', date: 'date_c' },
         worklistKeyColumn: 'key_c',
         retry: { column: 'retry_c', labels: { needsReview: 'Needs review', retry: 'Retry', queued: 'Queued', done: 'Done' } },
@@ -322,5 +326,102 @@ describe('processDeadLetters — upload messages', () => {
     expect(message.retry).toHaveBeenCalledWith({ delaySeconds: 60 });
     expect(message.ack).not.toHaveBeenCalled();
     err.mockRestore();
+  });
+});
+
+describe('processDeadLetters — Box drop-offs', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  function dropoffRow(overrides: Partial<DropoffRow> = {}): DropoffRow {
+    return {
+      id: 4, boxFileId: 'F1', boxVersionId: 'V1', status: 'attached', mondayItemId: '9001', mondayAssetId: '7001',
+      workbooks: '[]', receivedAt: '2026-12-10T00:00:00Z', reason: null, ...overrides,
+    };
+  }
+
+  function dropoffDeps(row: DropoffRow | null, overrides: Partial<DeadLetterDeps> = {}) {
+    const dropoffStore = {
+      record: vi.fn(),
+      get: vi.fn().mockResolvedValue(row),
+      update: vi.fn().mockResolvedValue(undefined),
+      hasUnfiledDisbursement: vi.fn().mockResolvedValue(false),
+    } satisfies DropoffStore;
+    const boxClient = {
+      getFile: vi.fn().mockResolvedValue({ id: 'F1', name: 'DonationReport_2026-11.csv', parentId: '1', versionId: 'V1', size: 1, etag: '0' }),
+      downloadText: vi.fn(),
+      nameExists: vi.fn(),
+      uploadFile: vi.fn(),
+      deleteFile: vi.fn(),
+    } satisfies BoxClient;
+    const base = fakeDeps({ dropoffStore, boxClient, ...overrides });
+    return { ...base, dropoffStore, boxClient };
+  }
+
+  const letter = () => message({ boxFileId: 'F1', boxVersionId: 'V1' });
+
+  it('posts the drop-off Review item (Retry blank) and marks the row error', async () => {
+    const { deps, dropoffStore, mondayClient, rowStore } = dropoffDeps(dropoffRow());
+    const msg = letter();
+
+    await processDeadLetters([msg], deps);
+
+    expect(mondayClient.createItem).toHaveBeenCalledTimes(1);
+    const [board, name, values, group] = mondayClient.createItem.mock.calls[0]!;
+    expect([board, name, group]).toEqual([777, 'Benevity drop-off F1', 'review']);
+    expect(values).toMatchObject({ key_c: 'dropoff F1', amount_c: 0 });
+    expect(values).not.toHaveProperty('retry_c');
+    expect(values.reason_c).toContain('DonationReport_2026-11.csv');
+    expect(values.reason_c).toContain('save the CSV into the folder again');
+    expect(dropoffStore.update).toHaveBeenCalledWith(4, expect.objectContaining({ status: 'error' }));
+    expect(rowStore.getRow).not.toHaveBeenCalled();
+    expect(msg.ack).toHaveBeenCalled();
+  });
+
+  it('names the file by id when Box cannot be read', async () => {
+    const { deps, boxClient, mondayClient } = dropoffDeps(dropoffRow());
+    boxClient.getFile.mockRejectedValue(new Error('box request timed out after 20000 ms'));
+
+    await processDeadLetters([letter()], deps);
+
+    expect(mondayClient.createItem.mock.calls[0]![2].reason_c).toContain('(Box file F1)');
+  });
+
+  it('makes no Monday write and leaves the row while writes are not on', async () => {
+    const { deps, dropoffStore, mondayClient } = dropoffDeps(dropoffRow(), { writesOn: false });
+    const msg = letter();
+
+    await processDeadLetters([msg], deps);
+
+    expect(mondayClient.createItem).not.toHaveBeenCalled();
+    expect(dropoffStore.update).not.toHaveBeenCalled();
+    expect(msg.ack).toHaveBeenCalled();
+  });
+
+  it('leaves a drop-off that finished since alone', async () => {
+    const { deps, dropoffStore, mondayClient } = dropoffDeps(dropoffRow({ status: 'done' }));
+    const msg = letter();
+
+    await processDeadLetters([msg], deps);
+
+    expect(mondayClient.createItem).not.toHaveBeenCalled();
+    expect(dropoffStore.update).not.toHaveBeenCalled();
+    expect(msg.ack).toHaveBeenCalled();
+  });
+
+  it('retries the letter when the Review item cannot be posted', async () => {
+    const { deps, dropoffStore, mondayClient } = dropoffDeps(dropoffRow());
+    mondayClient.createItem.mockRejectedValue(new Error('monday API: HTTP 503'));
+    const msg = letter();
+
+    await processDeadLetters([msg], deps);
+
+    expect(dropoffStore.update).not.toHaveBeenCalled();
+    expect(msg.retry).toHaveBeenCalledWith({ delaySeconds: 60 });
+    expect(msg.ack).not.toHaveBeenCalled();
   });
 });

@@ -45,7 +45,36 @@ It only writes to Monday.
    [donation rollups](donation-rollups.md)), and by next morning the gift's Funding Stream reads
    **Matching Donations** for the match and **Individual Giving** for the employee's gift.
 
+## Try the Box drop-off
+
+**Not testable until** the sandbox Box app exists and its service account is invited to the
+folder (see the [runbook](../runbooks/benevity-box-dropoff.md)). The folder is
+**IT private - David only › Benevity drop-off (sandbox)** (`446096865191`); share it with the tester. This is the first test of this path against live Box and
+Monday, so report anything odd.
+
+1. Save a Benevity report CSV (as downloaded, with a **Period Ending** of 2026-09-16 or later) into
+   that folder. Save it directly in the folder, not in a subfolder.
+2. Within a minute or so, on the Uploads group of
+   [Benevity Uploads (sandbox v3)](https://bikesiliconvalley.monday.com/boards/18439574423),
+   a new item appears, named like `Benevity 261130 1498.16`, with the CSV attached in its
+   **Report** column. **Please confirm the file is really there and opens**: Monday's file upload
+   from the Worker has not been tried against the live service before.
+3. The import then runs as in "Try it": Donations items appear, and anything unresolved shows on the
+   worklist.
+4. Back in the Box folder, a workbook named `YYMMDD Benevity <net>.xlsx` has appeared (the date is
+   the latest donation date in the report, the amount the report's Net Total Payment) and the CSV
+   is gone (it is in Box's trash). Open the workbook: it should hold the report's lines.
+5. Save the **same** CSV into the folder again. A new item may appear on the Uploads board, but no
+   second workbook is written, no duplicate Donations items are created, and the CSV is gone again.
+6. Drop an `.xlsx` (any) into the folder. Nothing happens: no item, and the file stays.
+7. Optional: save a CSV in a subfolder, or a CSV that isn't a Benevity report. Nothing happens and
+   the file stays.
+
+If a **Review** item appears on the Uploads board named `Benevity drop-off …`, read its reason. For
+most reasons, fix the cause and save the CSV into the folder again.
+
 ## Don't report these
+
 
 - **Thank You Sent** is deliberately left unchecked on Benevity gifts; Benevity's own receipt is
   not SVBC's acknowledgment.

@@ -116,3 +116,74 @@ describe('Monday token from the monday-auth broker', () => {
     }
   });
 });
+
+describe('POST /webhooks/box/benevity-dropoff', () => {
+  const KEY = 'box-test-key';
+  const FOLDER = '73661757317'; // config/svbc.json's watched folder
+  const body = JSON.stringify({
+    trigger: 'FILE.UPLOADED',
+    source: { id: 'F1', name: 'DonationReport.csv', type: 'file', file_version: { id: 'V1' }, parent: { id: FOLDER } },
+  });
+
+  async function signedRequest(): Promise<Request> {
+    const timestamp = new Date().toISOString();
+    const enc = new TextEncoder();
+    const k = await crypto.subtle.importKey('raw', enc.encode(KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(body + timestamp)));
+    let bin = '';
+    for (const b of mac) bin += String.fromCharCode(b);
+    return new Request('https://worker.example/webhooks/box/benevity-dropoff', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'box-delivery-timestamp': timestamp, 'box-signature-primary': btoa(bin) },
+      body,
+    });
+  }
+
+  function envWith(over: Record<string, unknown>) {
+    const sent: unknown[] = [];
+    const e = {
+      ...env,
+      ENVIRONMENT: undefined,
+      FLAGS: { get: async () => 'on' },
+      WRITE_QUEUE: { sendBatch: async (ms: unknown[]) => { sent.push(...ms); } },
+      REQUEST_RATE_LIMITER: { limit: async () => ({ success: true }) },
+      BOX_WEBHOOK_PRIMARY_KEY: KEY,
+      BOX_CLIENT_ID: 'id', BOX_CLIENT_SECRET: 'secret', BOX_ENTERPRISE_ID: '1',
+      ...over,
+    } as unknown as import('./types').Env;
+    return { e, sent };
+  }
+  const ctx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
+
+  beforeEach(async () => {
+    await applyMigrations(env.DB);
+  });
+
+  it('enqueues a signed FILE.UPLOADED in the watched folder', async () => {
+    const { e, sent } = envWith({});
+    const res = await worker.fetch(await signedRequest(), e, ctx);
+    expect(res.status).toBe(200);
+    expect(sent).toEqual([{ body: { boxFileId: 'F1', boxVersionId: 'V1' } }]);
+  });
+
+  it('answers 200 and logs "box drop-off not configured" when the Box credentials are missing', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { e, sent } = envWith({ BOX_CLIENT_SECRET: undefined });
+    const res = await worker.fetch(await signedRequest(), e, ctx);
+    expect(res.status).toBe(200);
+    expect(sent).toEqual([]);
+    expect(log.mock.calls.filter(([m]) => String(m).includes('box drop-off not configured'))).toHaveLength(1);
+    log.mockRestore();
+  });
+
+  it('retries a drop-off message instead of acking it when the Box credentials are missing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { e } = envWith({ BOX_CLIENT_ID: undefined });
+    const message = { id: 'm', timestamp: new Date(), attempts: 1, body: { boxFileId: 'F1', boxVersionId: 'V1' }, ack: vi.fn(), retry: vi.fn() };
+    const batch = { queue: 'benevity-import-writes', messages: [message], ackAll: vi.fn(), retryAll: vi.fn() } as unknown as MessageBatch<BenevityQueueMessage>;
+    await worker.queue(batch, e);
+    expect(message.ack).not.toHaveBeenCalled();
+    expect(message.retry).toHaveBeenCalledWith({ delaySeconds: expect.any(Number) });
+    vi.restoreAllMocks();
+  });
+});

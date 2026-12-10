@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { HttpMondayClient } from './client';
-import { AmbiguousWriteError, MONDAY_API_VERSION } from './graphql';
+import { AmbiguousWriteError, MondayApiError, MONDAY_API_VERSION } from './graphql';
 
 // No real waits between the transport's retries.
 function newClient() {
@@ -210,5 +210,117 @@ describe('HttpMondayClient transport (#35)', () => {
     vi.stubGlobal('fetch', fetchMock);
     await expect(newClient().createItem(1, 'x', {})).rejects.toBeInstanceOf(AmbiguousWriteError);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('addFileToColumn', () => {
+    const bytes = new TextEncoder().encode('a,b\n1,2\n');
+
+    it('posts multipart to /file with the ids inline and only the query and file parts', async () => {
+      const fetchMock = mockFetchOnce({ data: { add_file_to_column: { id: '777' } } });
+      await newClient().addFileToColumn('55', 'file_col', 'report.csv', bytes);
+
+      const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+      expect(url).toBe('https://api.monday.com/v2/file');
+      expect(init.method).toBe('POST');
+      const headers = init.headers as Record<string, string>;
+      expect(headers.Authorization).toBe('token-123');
+      expect(headers['API-Version']).toBe(MONDAY_API_VERSION);
+      expect(Object.keys(headers).map((h) => h.toLowerCase())).not.toContain('content-type');
+      const form = init.body as FormData;
+      expect(form).toBeInstanceOf(FormData);
+      // Monday's documented shape: the ids as literals, the file as the one variable.
+      expect([...form.keys()]).toEqual(['query', 'variables[file]']);
+      expect(form.get('query')).toBe(
+        'mutation ($file: File!) { add_file_to_column (item_id: 55, column_id: "file_col", file: $file) { id } }'
+      );
+      const file = form.get('variables[file]') as File;
+      expect(file.name).toBe('report.csv');
+      expect(file.type).toBe('text/csv');
+      expect(await file.text()).toBe('a,b\n1,2\n');
+    });
+
+    it('returns the asset id from add_file_to_column.id', async () => {
+      mockFetchOnce({ data: { add_file_to_column: { id: '777' } } });
+      expect(await newClient().addFileToColumn('55', 'file_col', 'r.csv', bytes)).toEqual({ assetId: '777' });
+    });
+
+    it('throws AmbiguousWriteError on 502', async () => {
+      mockFetchOnce({}, false);
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 502, headers: new Headers(), text: async () => '' }));
+      await expect(newClient().addFileToColumn('55', 'file_col', 'r.csv', bytes)).rejects.toBeInstanceOf(AmbiguousWriteError);
+    });
+
+    it('throws a plain MondayApiError when Monday returns GraphQL errors', async () => {
+      mockFetchOnce({ errors: [{ message: 'bad column' }] });
+      const err = await newClient().addFileToColumn('55', 'x', 'r.csv', bytes).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(MondayApiError);
+      expect(err).not.toBeInstanceOf(AmbiguousWriteError);
+    });
+
+    it('carries Retry-After on a 429', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({ ok: false, status: 429, headers: new Headers({ 'Retry-After': '12' }), text: async () => '' })
+      );
+      const err = await newClient().addFileToColumn('55', 'x', 'r.csv', bytes).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(MondayApiError);
+      expect(err).not.toBeInstanceOf(AmbiguousWriteError);
+      expect((err as MondayApiError).retryAfterSeconds).toBe(12);
+    });
+
+    it.each([{}, { id: null }, { id: '' }])('throws AmbiguousWriteError when the response has no asset id (%j)', async (asset) => {
+      mockFetchOnce({ data: { add_file_to_column: asset } });
+      await expect(newClient().addFileToColumn('55', 'x', 'r.csv', bytes)).rejects.toBeInstanceOf(AmbiguousWriteError);
+    });
+
+    it('throws AmbiguousWriteError on a network error', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('boom')));
+      await expect(newClient().addFileToColumn('55', 'x', 'r.csv', bytes)).rejects.toBeInstanceOf(AmbiguousWriteError);
+    });
+
+    it.each(['abc', '55 ) { id } }', '', '5.5'])('refuses a non-numeric item id %j without calling Monday', async (itemId) => {
+      const fetchMock = mockFetchOnce({ data: { add_file_to_column: { id: '777' } } });
+      await expect(newClient().addFileToColumn(itemId, 'file_col', 'r.csv', bytes)).rejects.toThrow(/item id/);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it.each(['File_Col', 'file"col', '', 'a b'])('refuses a column id %j outside [a-z0-9_] without calling Monday', async (columnId) => {
+      const fetchMock = mockFetchOnce({ data: { add_file_to_column: { id: '777' } } });
+      await expect(newClient().addFileToColumn('55', columnId, 'r.csv', bytes)).rejects.toThrow(/column id/);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    const unauthorized = () => ({ ok: false, status: 401, headers: new Headers(), text: async () => '' });
+    const uploaded = () => ({ ok: true, status: 200, headers: new Headers(), json: async () => ({ data: { add_file_to_column: { id: '777' } } }) });
+
+    it('on a 401 re-asks the token provider once with the rejected token and retries', async () => {
+      const fetchMock = vi.fn().mockResolvedValueOnce(unauthorized()).mockResolvedValueOnce(uploaded());
+      vi.stubGlobal('fetch', fetchMock);
+      const provider = vi.fn(async (rejected?: string) => (rejected === undefined ? 'stale' : 'fresh'));
+      const client = new HttpMondayClient('https://api.monday.com/v2', provider, { sleepFn: async () => {} });
+
+      expect(await client.addFileToColumn('55', 'file_col', 'r.csv', bytes)).toEqual({ assetId: '777' });
+      expect(provider.mock.calls).toEqual([[], ['stale']]);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect((fetchMock.mock.calls[1]![1] as RequestInit).headers).toMatchObject({ Authorization: 'fresh' });
+    });
+
+    it('throws MondayApiError on a second 401', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(unauthorized());
+      vi.stubGlobal('fetch', fetchMock);
+      const client = new HttpMondayClient('https://api.monday.com/v2', async () => 'tok', { sleepFn: async () => {} });
+
+      const err = await client.addFileToColumn('55', 'file_col', 'r.csv', bytes).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(MondayApiError);
+      expect((err as MondayApiError).httpStatus).toBe(401);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not retry a 401 on a fixed token', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(unauthorized());
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(newClient().addFileToColumn('55', 'file_col', 'r.csv', bytes)).rejects.toBeInstanceOf(MondayApiError);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
   });
 });

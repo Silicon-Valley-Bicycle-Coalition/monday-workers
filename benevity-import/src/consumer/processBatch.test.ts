@@ -10,6 +10,7 @@ import { MondayApiError } from '../monday/graphql';
 
 function fakeConfig(): BenevityImportConfig {
   return {
+    box: null,
     monday: { apiUrl: '', boards: { donations: 111, organizations: 222, people: 333, affiliations: 444, benevityUploads: 777 } },
     benevityImport: {
       minDisbursementDate: '2026-01-01',
@@ -24,6 +25,7 @@ function fakeConfig(): BenevityImportConfig {
       affiliationsCurrentLabel: 'Current',
       uploadsBoard: {
         fileColumn: 'file_c', worklistGroupId: 'review',
+        uploadsGroupId: 'topics',
         worklistColumns: { reason: 'reason_c', name: 'name_c', email: 'email_c', company: 'company_c', amount: 'amount_c', date: 'date_c' },
       },
       organizationAliases: {},
@@ -89,6 +91,7 @@ function fakeDeps(overrides: Partial<ProcessBatchDeps> = {}): ProcessBatchDeps {
       rowCount: 1, reportedGrossTotal: 150, reportedNetTotal: 150, needsReview: false, reviewReason: null, worklistItemId: null,
     }),
     getByWorklistItemId: vi.fn(),
+    findByDisbursementId: vi.fn().mockResolvedValue(null),
     claimWorklistItemId: vi.fn(),
   };
   const aliasStore: AliasStore = { getAlias: vi.fn().mockResolvedValue(null), learnAlias: vi.fn() };
@@ -708,5 +711,22 @@ describe('consumeBenevityBatch — per-batch lookups', () => {
 
     expect(deps.disbursementStore.getDisbursement).toHaveBeenCalledTimes(2);
     for (const m of msgs) expect(m.retry).toHaveBeenCalled();
+  });
+});
+
+// Drop-off messages (Box): until the drop-off consumer lands they retry with backoff and must
+// never fall into the row path.
+describe('consumeBenevityBatch — drop-off messages', () => {
+  const on = { worker: 'benevity-import', environment: 'sandbox', mode: 'on', logLevel: 'normal', piiKeys: ['name', 'email'] } as const;
+
+  it('retries on the shared backoff without touching rows', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const deps = fakeDeps();
+    const msg: QueueMessageLike<BenevityQueueMessage> = { body: { boxFileId: 'f1', boxVersionId: 'v1' }, attempts: 2, ack: vi.fn(), retry: vi.fn() };
+    await consumeBenevityBatch([msg], deps, on);
+    expect(msg.retry).toHaveBeenCalledWith({ delaySeconds: 120 });
+    expect(msg.ack).not.toHaveBeenCalled();
+    expect(deps.rowStore.getRow).not.toHaveBeenCalled();
+    err.mockRestore();
   });
 });

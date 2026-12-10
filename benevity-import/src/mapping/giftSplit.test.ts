@@ -5,6 +5,7 @@ import type { BenevityImportConfig } from '../types';
 
 function fakeConfig(): BenevityImportConfig {
   return {
+    box: null,
     monday: { apiUrl: '', boards: { donations: 1, organizations: 1, people: 1, affiliations: 1, benevityUploads: 1 } },
     benevityImport: {
       minDisbursementDate: '2026-07-01',

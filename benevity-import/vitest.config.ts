@@ -1,11 +1,13 @@
 import path from 'node:path';
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
-import { defineConfig, defineProject } from 'vitest/config';
+import { configDefaults, defineConfig, defineProject } from 'vitest/config';
 
 export default defineConfig(async () => {
   const migrations = await readD1Migrations(path.join(import.meta.dirname, 'migrations'));
 
   return defineProject({
+    // scripts/*.test.mjs are node:test files, run by `pnpm run test:scripts`.
+    test: { exclude: [...configDefaults.exclude, 'scripts/**'] },
     plugins: [
       cloudflareTest({
         wrangler: { configPath: './wrangler.jsonc' },

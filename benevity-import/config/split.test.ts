@@ -56,6 +56,16 @@ describe('config split: board and column ids', () => {
   });
 });
 
+describe('config split: Box drop-off', () => {
+  it('production and sandbox never share a Box folder id', () => {
+    const prodBox = (production as Json).box as { folderId: string } | null;
+    const sandboxBox = (sandbox as Json).box as { folderId: string } | null;
+    expect(prodBox).not.toBeNull();
+    expect(sandboxBox).not.toBeNull();
+    expect(sandboxBox!.folderId).not.toBe(prodBox!.folderId);
+  });
+});
+
 describe('wrangler.jsonc env.sandbox', () => {
   it('sets ENVIRONMENT only in the sandbox, and requires the webhook JWT in both', () => {
     expect(sandboxEnv.vars).toEqual({ ENVIRONMENT: 'sandbox', MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });

@@ -42,6 +42,15 @@ function block(opts: {
 }
 
 describe('parseBenevityReport', () => {
+  it("exposes the block's source lines", () => {
+    const csv = block();
+    const [result] = parseBenevityReport(csv) as [ParsedBlock];
+    const nonBlank = csv.split('\n').filter((l) => l.trim() !== '');
+    expect(result.lines).toHaveLength(nonBlank.length);
+    expect(result.lines[0]).toBe('Donations Report,');
+    expect(result.lines.at(-1)).toMatch(/^Net Total Payment,/);
+  });
+
   it('parses a single-disbursement block', () => {
     // block() always yields exactly one block (one "Donations Report" line)
     const [result] = parseBenevityReport(block()) as [ParsedBlock];

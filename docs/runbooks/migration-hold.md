@@ -147,9 +147,12 @@ node scripts/flags.mjs status --env production
   regenerations and letter sends to Monday during the load. Choose one and announce it.
 - `bp-feedback-notify` has no queue: under `hold` (or an unreadable switch, `unknown`) it returns
   503 and only Monday's own retries apply, so a feedback request fired mid-migration may need
-  re-triggering by hand once Monday gives up. The two `benevity-import` routes also return 503
-  under `hold`/`unknown`: an upload or Retry during the hold is refused and must be repeated
-  after the flip to `on`.
+  re-triggering by hand once Monday gives up. The two `benevity-import` Monday routes also return
+  503 under `hold`/`unknown`: an upload or Retry during the hold is refused and must be repeated
+  after the flip to `on`. Its Box drop-off route does not: it records the drop-off, enqueues it
+  unstamped and answers 200, and the consumer holds it on the queue until the flip, so nothing is
+  re-saved. A hold longer than about four days dead-letters it with no Review item; save those
+  CSVs into the Box folder again after the flip.
 - `contact-roles` skips its 10-minute run under `hold`/`unknown` and has nothing to catch up:
   after the flip, the next run recomputes every `Contacts` column.
 - `impact-attribution` skips its nightly run under `hold`/`unknown`; after the flip, the next night

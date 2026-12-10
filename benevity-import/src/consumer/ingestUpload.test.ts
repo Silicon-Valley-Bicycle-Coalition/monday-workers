@@ -8,6 +8,7 @@ import type { BenevityImportConfig } from '../types';
 
 function fakeConfig(): BenevityImportConfig {
   return {
+    box: null,
     monday: { apiUrl: '', boards: { donations: 1, organizations: 1, people: 1, affiliations: 1, benevityUploads: 777 } },
     benevityImport: {
       minDisbursementDate: '2026-01-01',
@@ -18,6 +19,7 @@ function fakeConfig(): BenevityImportConfig {
       affiliationsCurrentLabel: 'Current',
       uploadsBoard: {
         fileColumn: 'file_col',
+        uploadsGroupId: 'topics',
         worklistGroupId: 'review',
         worklistColumns: { reason: 'reason_c', name: 'name_c', email: 'email_c', company: 'company_c', amount: 'amount_c', date: 'date_c' },
       },
@@ -77,6 +79,7 @@ function fakeDeps(overrides: Partial<IngestDeps> = {}): IngestDeps {
       .mockImplementation((input) => Promise.resolve({ disbursement: { id: 10, worklistItemId: null, ...input }, created: true })),
     getDisbursement: vi.fn(),
     getByWorklistItemId: vi.fn().mockResolvedValue(null),
+    findByDisbursementId: vi.fn().mockResolvedValue(null),
     claimWorklistItemId: vi.fn().mockImplementation((_id: number, itemId: string) => Promise.resolve(itemId)),
   };
   const rowStore: RowStore = {
@@ -102,6 +105,7 @@ function fakeDeps(overrides: Partial<IngestDeps> = {}): IngestDeps {
     fetchAsset: vi.fn().mockResolvedValue({ id: 'a1', name: 'report.csv', publicUrl: 'https://files.monday.com/a1' }),
     fetchItemAssets: vi.fn(),
     fetchItemStatus: vi.fn(),
+    addFileToColumn: vi.fn(),
   };
   return {
     mondayClient,

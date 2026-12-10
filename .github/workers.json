@@ -6,6 +6,7 @@
   },
   {
     "dir": "benevity-import",
+    "extraTest": "test:scripts",
     "sandbox": {},
     "production": {}
   },

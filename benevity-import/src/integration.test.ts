@@ -5,9 +5,11 @@ import { consumeBenevityBatch, processBenevityQueueBatch, type BenevityQueueMess
 import { D1UploadStore } from './db/uploads';
 import { D1DisbursementStore } from './db/disbursements';
 import { D1RowStore } from './db/rows';
+import { D1DropoffStore } from './db/boxDropoffs';
 import { D1AliasStore } from './db/aliases';
 import type { MondayClient } from './monday/client';
 import type { BenevityImportConfig } from './types';
+import { HttpBoxClient } from './box/client';
 import type { BatchSkipContext } from './writeSwitch';
 import { applyMigrations } from '../test/apply-migrations';
 
@@ -16,6 +18,7 @@ const ON = { worker: 'benevity-import', environment: 'sandbox', mode: 'on', logL
 
 function fakeConfig(): BenevityImportConfig {
   return {
+    box: null,
     monday: { apiUrl: '', boards: { donations: 111, organizations: 222, people: 333, affiliations: 444, benevityUploads: 777 } },
     benevityImport: {
       minDisbursementDate: '2026-01-01',
@@ -30,6 +33,7 @@ function fakeConfig(): BenevityImportConfig {
       affiliationsCurrentLabel: 'Current',
       uploadsBoard: {
         fileColumn: 'file_c', worklistGroupId: 'review',
+        uploadsGroupId: 'topics',
         worklistColumns: { reason: 'reason_c', name: 'name_c', email: 'email_c', company: 'company_c', amount: 'amount_c', date: 'date_c' },
       },
       organizationAliases: {},
@@ -83,6 +87,7 @@ describe('benevity-import integration', () => {
       fetchItemAssets: vi.fn().mockResolvedValue({ boardId: '777', assetIds: ['a1', 'a2'] }),
       // Staff have set the worklist item to Retry (the label each retry() delivery below claims).
       fetchItemStatus: vi.fn().mockResolvedValue({ boardId: '777', label: 'Retry' }),
+      addFileToColumn: vi.fn(),
     };
   });
 
@@ -131,6 +136,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -154,6 +161,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -200,6 +209,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -234,6 +245,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -282,6 +295,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -345,6 +360,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -411,6 +428,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -490,6 +509,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -510,6 +531,84 @@ describe('benevity-import integration', () => {
     log.mockRestore();
   });
 
+  it('a signed Box event for a Benevity CSV ends with a Monday item, an ingest message and a workbook upload', async () => {
+    const BOX_KEY = 'box-key';
+    const FOLDER = '555';
+    const box = { folderId: FOLDER, platformLabel: 'Benevity', apiUrl: 'https://box.test/2.0', uploadUrl: 'https://upload.box.test/2.0', tokenUrl: 'https://box.test/token' };
+    const config = { ...fakeConfig(), box };
+    // Box over a stubbed fetch: token, file info, the 302 download, the name preflight, the upload, the delete.
+    const calls: string[] = [];
+    let uploadedName: string | null = null;
+    const boxFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      calls.push(`${method} ${url}`);
+      if (url === box.tokenUrl) return Response.json({ access_token: 't', expires_in: 3600 });
+      if (url.startsWith(`${box.apiUrl}/files/F1?`)) {
+        return Response.json({ id: 'F1', name: 'DonationReport.csv', parent: { id: FOLDER }, file_version: { id: 'V1' }, size: 100, etag: '3' });
+      }
+      if (url === `${box.apiUrl}/files/F1/content?version=V1`) return new Response(null, { status: 302, headers: { Location: 'https://dl.box.test/F1' } });
+      if (url === 'https://dl.box.test/F1') return new Response(validReport());
+      if (url === `${box.apiUrl}/files/content` && method === 'OPTIONS') return new Response(null, { status: 200 });
+      if (url === `${box.uploadUrl}/files/content` && method === 'POST') {
+        uploadedName = (JSON.parse(String((init?.body as FormData).get('attributes'))) as { name: string }).name;
+        return Response.json({ entries: [{ id: 'W1' }] });
+      }
+      if (url === `${box.apiUrl}/files/F1` && method === 'DELETE') return new Response(null, { status: 204 });
+      return new Response('unexpected', { status: 500 });
+    }) as typeof fetch;
+    const boxClient = new HttpBoxClient(box, { clientId: 'id', clientSecret: 'secret', enterpriseId: '1' }, boxFetch);
+    const dropoffStore = new D1DropoffStore(env.DB);
+    mondayClient.fetchItemAssets = vi.fn().mockResolvedValue({ boardId: '777', assetIds: ['a1'] });
+    mondayClient.addFileToColumn = vi.fn().mockResolvedValue({ assetId: 'a1' });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    // The webhook: a signed FILE.UPLOADED in the watched folder.
+    const app = createApp({
+      mondayClient,
+      uploadStore: new D1UploadStore(env.DB),
+      disbursementStore: new D1DisbursementStore(env.DB),
+      rowStore: new D1RowStore(env.DB),
+      dropoffStore,
+      boxWebhookKeys: { primary: BOX_KEY },
+      config,
+      queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
+      webhookSecret: SECRET,
+      now: () => '2026-09-15T00:00:00Z',
+      gate: async () => ON,
+    });
+    const text = JSON.stringify({
+      trigger: 'FILE.UPLOADED',
+      source: { id: 'F1', name: 'DonationReport.csv', type: 'file', file_version: { id: 'V1' }, parent: { id: FOLDER } },
+    });
+    const timestamp = new Date().toISOString();
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey('raw', enc.encode(BOX_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(text + timestamp)));
+    const res = await app.request('/webhooks/box/benevity-dropoff', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'box-delivery-timestamp': timestamp, 'box-signature-primary': btoa(String.fromCharCode(...mac)) },
+      body: text,
+    });
+    expect(res.status).toBe(200);
+    expect(sentMessages).toEqual([{ boxFileId: 'F1', boxVersionId: 'V1' }]);
+
+    // The consumer runs that message.
+    const dropoff = sentMessages.splice(0).map((body) => ({ body, ack: vi.fn(), retry: vi.fn() }));
+    await consumeBenevityBatch(dropoff, consumerDeps(config, { boxClient, dropoffStore }), ON);
+    expect(dropoff[0]!.ack).toHaveBeenCalled();
+    expect(dropoff[0]!.retry).not.toHaveBeenCalled();
+
+    expect(mondayClient.createItem).toHaveBeenCalled(); // the Uploads item
+    expect(mondayClient.addFileToColumn).toHaveBeenCalled(); // the CSV attached to it
+    expect(sentMessages).toEqual([{ assetId: 'a1' }]); // the ingest
+    expect(uploadedName).toBe('260306 Benevity 150.00.xlsx'); // the workbook, in Box
+    expect(calls).toContain('DELETE https://box.test/2.0/files/F1'); // and the CSV is gone
+    expect(calls.filter((c) => c === `POST ${box.tokenUrl}`)).toHaveLength(1); // one token for the whole run
+    expect(await dropoffStore.get('F1', 'V1')).toMatchObject({ status: 'done', mondayItemId: '501' });
+    log.mockRestore();
+  });
+
   it('rejects webhook requests without the correct secret', async () => {
     const config = fakeConfig();
     const routeDeps: AppDeps = {
@@ -517,6 +616,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,

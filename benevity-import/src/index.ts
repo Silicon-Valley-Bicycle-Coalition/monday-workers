@@ -8,7 +8,9 @@ import { createApp } from './webhook/route';
 import { D1UploadStore } from './db/uploads';
 import { D1DisbursementStore } from './db/disbursements';
 import { D1RowStore } from './db/rows';
+import { D1DropoffStore } from './db/boxDropoffs';
 import { D1AliasStore } from './db/aliases';
+import { HttpBoxClient } from './box/client';
 import { HttpMondayClient } from './monday/client';
 import { tokenProviderFor } from './monday/graphql';
 import { consumeBenevityBatch, type BenevityQueueMessage } from './consumer/processBatch';
@@ -29,6 +31,7 @@ const configFor = createConfigSelector<BenevityImportConfig>({
 const WORKER = 'benevity-import';
 const WRITE_QUEUE = 'benevity-import-writes';
 const DLQ_SUFFIX = '-dlq';
+const BOX_WEBHOOK_PATH = '/webhooks/box/benevity-dropoff';
 
 // The mode and log level, read once per request / queue batch (never cached per isolate, so a
 // flip reaches the next one within the KV edge cache's 30 seconds).
@@ -39,6 +42,16 @@ async function skipContext(env: Env): Promise<BatchSkipContext> {
 
 // Capped in size and time (src/consumer/ingestUpload.ts); a failure throws and the message retries.
 const fetchCsv = (url: string) => fetchReportCsv(url);
+
+// The Box client, or undefined while this environment has no Box folder or is missing a Box
+// credential (the drop-off is then off: the route ignores the webhook, and a drop-off message
+// waits on the queue's backoff, see processDropoffMessage). Built once per request / queue batch,
+// so the token it fetches is cached for that batch.
+function boxClientFor(env: Env, config: BenevityImportConfig): HttpBoxClient | undefined {
+  const { BOX_CLIENT_ID: clientId, BOX_CLIENT_SECRET: clientSecret, BOX_ENTERPRISE_ID: enterpriseId } = env;
+  if (config.box === null || !clientId || !clientSecret || !enterpriseId) return undefined;
+  return new HttpBoxClient(config.box, { clientId, clientSecret, enterpriseId });
+}
 
 function writeQueue(env: Env) {
   return {
@@ -58,12 +71,20 @@ export default {
     return checkRequestRateLimit(request, { limit: (key) => env.REQUEST_RATE_LIMITER.limit({ key }) }).then((limited) => {
       if (limited) return limited;
 
+      // The route is told there is no Box folder when it can't be used, so it answers 200 without
+      // enqueuing a drop-off no consumer could run. Names no secret.
+      const boxDisabled = config.box !== null && boxClientFor(env, config) === undefined;
+      if (boxDisabled && new URL(request.url).pathname === BOX_WEBHOOK_PATH) {
+        console.error('benevity-import: box drop-off not configured (missing Box credentials)');
+      }
       const app = createApp({
         mondayClient: new HttpMondayClient(config.monday.apiUrl, tokenProviderFor(env)),
         uploadStore: new D1UploadStore(env.DB),
         disbursementStore: new D1DisbursementStore(env.DB),
         rowStore: new D1RowStore(env.DB),
-        config,
+        dropoffStore: new D1DropoffStore(env.DB),
+        boxWebhookKeys: { primary: env.BOX_WEBHOOK_PRIMARY_KEY, secondary: env.BOX_WEBHOOK_SECONDARY_KEY },
+        config: boxDisabled ? { ...config, box: null } : config,
         gate: () => skipContext(env),
         queue: writeQueue(env),
         webhookSecret: env.BENEVITY_WEBHOOK_SECRET,
@@ -88,8 +109,11 @@ export default {
     if (queueName !== WRITE_QUEUE) {
       throw new Error(`benevity-import: no consumer for queue "${batch.queue}"`);
     }
+    const boxClient = boxClientFor(env, config);
     if (isDeadLetterQueue) {
       await processDeadLetters([...batch.messages], {
+        ...(boxClient ? { boxClient } : {}),
+        dropoffStore: new D1DropoffStore(env.DB),
         rowStore: new D1RowStore(env.DB),
         uploadStore: new D1UploadStore(env.DB),
         mondayClient: new HttpMondayClient(config.monday.apiUrl, tokenProviderFor(env)),
@@ -105,6 +129,8 @@ export default {
       rowStore: new D1RowStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       aliasStore: new D1AliasStore(env.DB),
+      ...(boxClient ? { boxClient } : {}),
+      dropoffStore: new D1DropoffStore(env.DB),
       mondayClient: new HttpMondayClient(config.monday.apiUrl, tokenProviderFor(env)),
       config,
       queue: writeQueue(env),
