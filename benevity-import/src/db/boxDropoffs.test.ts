@@ -78,4 +78,18 @@ describe('D1DropoffStore', () => {
     expect(await store.hasUnfiledDisbursement('D3', b.row.id)).toBe(false); // unknown
     expect(await store.hasUnfiledDisbursement('D1', a.row.id)).toBe(false); // only itself
   });
+
+  it('hasUnfiledDisbursement is false once any drop-off has filed the disbursement', async () => {
+    const store = new D1DropoffStore(env.DB);
+    const a = await store.record('f1', 'v1', '2026-12-10T00:00:00Z');
+    const b = await store.record('f1', 'v2', '2026-12-10T01:00:00Z');
+    const c = await store.record('f1', 'v3', '2026-12-10T02:00:00Z');
+    await store.update(a.row.id, { status: 'error', workbooks: JSON.stringify([{ blockIndex: 0, disbursementId: 'D1', outcome: 'pending' }]) });
+    await store.update(b.row.id, { status: 'done', workbooks: JSON.stringify([{ blockIndex: 0, disbursementId: 'D1', outcome: 'written' }]) });
+
+    expect(await store.hasUnfiledDisbursement('D1', c.row.id)).toBe(false);
+
+    await store.update(b.row.id, { workbooks: JSON.stringify([{ blockIndex: 0, disbursementId: 'D1', outcome: 'exists' }]) });
+    expect(await store.hasUnfiledDisbursement('D1', c.row.id)).toBe(false);
+  });
 });

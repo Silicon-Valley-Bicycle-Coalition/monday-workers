@@ -21,8 +21,9 @@ export interface DropoffStore {
   get(boxFileId: string, boxVersionId: string): Promise<DropoffRow | null>;
   update(id: number, patch: DropoffPatch): Promise<void>;
   // Whether a drop-off other than `excludeId` recorded this disbursement as still to be filed
-  // ('pending'): one that failed after its ingest ran. A re-save of that report must still file it,
-  // though D1 `disbursements` already knows the disbursement.
+  // ('pending': one that failed after its ingest ran) and no drop-off has filed it since
+  // ('written'/'exists'). A re-save of that report must still file it, though D1 `disbursements`
+  // already knows the disbursement; once one has, the stale 'pending' must not file it twice.
   hasUnfiledDisbursement(disbursementId: string, excludeId: number): Promise<boolean>;
 }
 
@@ -102,6 +103,11 @@ export class D1DropoffStore implements DropoffStore {
          WHERE box_dropoffs.id != ?2
            AND json_extract(wb.value, '$.disbursementId') = ?1
            AND json_extract(wb.value, '$.outcome') = 'pending'
+           AND NOT EXISTS (
+             SELECT 1 FROM box_dropoffs AS filed, json_each(filed.workbooks) AS fw
+             WHERE json_extract(fw.value, '$.disbursementId') = ?1
+               AND json_extract(fw.value, '$.outcome') IN ('written', 'exists')
+           )
          LIMIT 1`
       )
       .bind(disbursementId, excludeId)

@@ -657,6 +657,17 @@ describe('processDropoff — a re-save after a failure past attach (D1)', () => 
     expect(b.box.uploadFile).toHaveBeenCalledWith(FOLDER, '261130 Benevity 1498.16.xlsx', expect.any(Uint8Array));
     expect(b.box.deleteFile).toHaveBeenCalledWith('F1', '1');
     expect((await store.get('F1', 'V2'))?.status).toBe('done');
+
+    // C: the same report saved again after the workbook moved to a Processed folder. A's pending
+    // entry stays on record, but B filed the disbursement, so C must not write a second workbook.
+    const c = harness({ file: { versionId: 'V3', etag: '2' }, known: ['D-1001'] });
+    c.deps.dropoffStore = store;
+    const msgC: QueueMessageLike<BenevityQueueMessage> = { body: { boxFileId: 'F1', boxVersionId: 'V3' }, attempts: 1, ack: vi.fn(), retry: vi.fn() };
+    await processBenevityQueueBatch([msgC], c.deps);
+
+    expect(JSON.parse((await store.get('F1', 'V3'))!.workbooks)[0].outcome).toBe('repeat');
+    expect(c.box.uploadFile).not.toHaveBeenCalled();
+    expect((await store.get('F1', 'V3'))?.status).toBe('done');
   });
 });
 
