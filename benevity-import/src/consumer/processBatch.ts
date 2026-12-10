@@ -22,10 +22,23 @@ import { errorClass } from '../logSafe';
 // stays a dry run even if the mode is `on` by the time it is consumed.
 export type RowMessage = { transactionId: string } & WriteStamp;
 export type UploadMessage = { assetId: string } & WriteStamp;
-export type BenevityQueueMessage = RowMessage | UploadMessage;
+// A third kind: a report saved into the watched Box folder (the Box drop-off webhook).
+export type DropoffMessage = { boxFileId: string; boxVersionId: string } & WriteStamp;
+export type BenevityQueueMessage = RowMessage | UploadMessage | DropoffMessage;
 
 function isUploadMessage(body: BenevityQueueMessage): body is UploadMessage {
   return 'assetId' in body;
+}
+
+export function isDropoffMessage(body: BenevityQueueMessage): body is DropoffMessage {
+  return 'boxFileId' in body;
+}
+
+// The delivery id the write switch logs for a message.
+function deliveryIdOf(body: BenevityQueueMessage): string {
+  if (isUploadMessage(body)) return `asset:${body.assetId}`;
+  if (isDropoffMessage(body)) return `box:${body.boxFileId}`;
+  return body.transactionId;
 }
 
 export interface QueueMessageLike<T> {
@@ -56,7 +69,7 @@ export async function consumeBenevityBatch(
   // And one set of read-only lookups, so rows from the same disbursement share them (GL#101).
   const lookups = new BatchLookups();
   for (const message of messages) {
-    const ctx = { ...gate, deliveryId: isUploadMessage(message.body) ? `asset:${message.body.assetId}` : message.body.transactionId };
+    const ctx = { ...gate, deliveryId: deliveryIdOf(message.body) };
     const disposition = messageDisposition(gate.mode, message.body);
     logDebug(ctx, 'disposition', { disposition, writeStamp: message.body.writeStamp ?? null, attempts: message.attempts ?? null });
     if (disposition === 'retry') {
@@ -78,6 +91,12 @@ export async function processBenevityQueueBatch(
     // spend the transport's in-process attempts again on every remaining message.
     if (breaker.open) {
       breaker.defer(message);
+      continue;
+    }
+    if (isDropoffMessage(message.body)) {
+      // Placeholder until the drop-off consumer lands: never let it fall into the row path below.
+      console.error(`benevity consumer: no drop-off handler yet for Box file "${message.body.boxFileId}"; retrying`);
+      message.retry({ delaySeconds: retryDelaySeconds(message.attempts) });
       continue;
     }
     if (isUploadMessage(message.body)) {

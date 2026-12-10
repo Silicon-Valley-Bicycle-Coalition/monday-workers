@@ -5,6 +5,7 @@ import type { UploadStore } from '../db/uploads';
 import type { DisbursementStore } from '../db/disbursements';
 import type { RowStore } from '../db/rows';
 import type { BenevityImportConfig } from '../types';
+import type { DropoffStore, DropoffRow, DropoffStatus } from '../db/boxDropoffs';
 
 const SECRET = 'test-secret';
 
@@ -29,6 +30,22 @@ function fakeConfig(): BenevityImportConfig {
       rawRowRetentionDays: 90,
       unresolvedRowRetentionDays: 365,
     },
+  };
+}
+
+const BOX_KEY = 'box-primary-key';
+
+function fakeDropoffStore(existing: DropoffRow | null = null): DropoffStore {
+  return {
+    record: vi.fn().mockImplementation((boxFileId: string, boxVersionId: string, receivedAt: string) =>
+      Promise.resolve(
+        existing !== null
+          ? { row: existing, created: false }
+          : { row: { id: 1, boxFileId, boxVersionId, status: 'received' as DropoffStatus, mondayItemId: null, mondayAssetId: null, workbooks: '[]', receivedAt, reason: null }, created: true }
+      )
+    ),
+    get: vi.fn().mockResolvedValue(existing),
+    update: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -83,6 +100,8 @@ function fakeDeps(overrides: Partial<AppDeps> = {}): AppDeps {
     rowStore,
     config: fakeConfig(),
     queue: { sendBatch: vi.fn().mockResolvedValue(undefined) },
+    dropoffStore: fakeDropoffStore(),
+    boxWebhookKeys: { primary: BOX_KEY },
     webhookSecret: SECRET,
     now: () => '2026-09-15T00:00:00Z',
     gate: async () => gateFor('on'),
@@ -550,5 +569,137 @@ describe('webhook route — app JWT (src/mondayJwt.ts)', () => {
     const res = await post(app, { challenge: 'abc123' });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ challenge: 'abc123' });
+  });
+});
+
+describe('Box drop-off webhook route', () => {
+  const URL = '/webhooks/box/benevity-dropoff';
+  const FOLDER = '555';
+  const boxConfig = { folderId: FOLDER, platformLabel: 'Benevity', apiUrl: '', uploadUrl: '', tokenUrl: '' };
+  const withBox = (): BenevityImportConfig => ({ ...fakeConfig(), box: boxConfig });
+  const payload = (over: Record<string, unknown> = {}) => ({
+    trigger: 'FILE.UPLOADED',
+    source: { id: 'f1', name: 'DonationReport.csv', type: 'file', file_version: { id: 'v1' }, parent: { id: FOLDER } },
+    ...over,
+  });
+
+  async function sign(body: string, timestamp: string, key = BOX_KEY): Promise<string> {
+    const enc = new TextEncoder();
+    const k = await crypto.subtle.importKey('raw', enc.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(body + timestamp)));
+    let bin = '';
+    for (const b of mac) bin += String.fromCharCode(b);
+    return btoa(bin);
+  }
+
+  async function deliver(app: ReturnType<typeof createApp>, body: unknown, opts: { signed?: boolean; raw?: string } = {}) {
+    const text = opts.raw ?? JSON.stringify(body);
+    const timestamp = new Date().toISOString();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (opts.signed !== false) {
+      headers['box-delivery-timestamp'] = timestamp;
+      headers['box-signature-primary'] = await sign(text, timestamp);
+    }
+    return app.request(URL, { method: 'POST', headers, body: text });
+  }
+
+  const doneRow = (status: DropoffStatus): DropoffRow => ({
+    id: 1, boxFileId: 'f1', boxVersionId: 'v1', status, mondayItemId: null, mondayAssetId: null, workbooks: '[]', receivedAt: 't', reason: null,
+  });
+
+  it('refuses an unsigned delivery with 401', async () => {
+    const deps = fakeDeps({ config: withBox() });
+    const res = await deliver(createApp(deps), payload(), { signed: false });
+    expect(res.status).toBe(401);
+    expect(deps.dropoffStore.record).not.toHaveBeenCalled();
+  });
+
+  it('refuses a delivery signed with the wrong key with 401', async () => {
+    const deps = fakeDeps({ config: withBox(), boxWebhookKeys: { primary: 'other' } });
+    expect((await deliver(createApp(deps), payload())).status).toBe(401);
+  });
+
+  it('answers 400 for malformed JSON after a valid signature', async () => {
+    const deps = fakeDeps({ config: withBox() });
+    expect((await deliver(createApp(deps), null, { raw: '{nope' })).status).toBe(400);
+  });
+
+  it('ignores FILE.UPLOADED in a subfolder (source.parent.id differs from folderId) with 200 and no enqueue', async () => {
+    const deps = fakeDeps({ config: withBox() });
+    const res = await deliver(createApp(deps), payload({ source: { id: 'f1', name: 'a.csv', type: 'file', file_version: { id: 'v1' }, parent: { id: '999' } } }));
+    expect(res.status).toBe(200);
+    expect(deps.dropoffStore.record).not.toHaveBeenCalled();
+    expect(deps.queue.sendBatch).not.toHaveBeenCalled();
+  });
+
+  it('ignores a different trigger with 200 and no enqueue', async () => {
+    const deps = fakeDeps({ config: withBox() });
+    const res = await deliver(createApp(deps), payload({ trigger: 'FILE.TRASHED' }));
+    expect(res.status).toBe(200);
+    expect(deps.queue.sendBatch).not.toHaveBeenCalled();
+  });
+
+  it('ignores a non-.csv name with 200 and no enqueue', async () => {
+    const deps = fakeDeps({ config: withBox() });
+    const res = await deliver(createApp(deps), payload({ source: { id: 'f1', name: 'notes.xlsx', type: 'file', file_version: { id: 'v1' }, parent: { id: FOLDER } } }));
+    expect(res.status).toBe(200);
+    expect(deps.dropoffStore.record).not.toHaveBeenCalled();
+    expect(deps.queue.sendBatch).not.toHaveBeenCalled();
+  });
+
+  it('accepts "DonationReport.CSV" (case-insensitive extension)', async () => {
+    const deps = fakeDeps({ config: withBox() });
+    const res = await deliver(createApp(deps), payload({ source: { id: 'f1', name: 'DonationReport.CSV', type: 'file', file_version: { id: 'v1' }, parent: { id: FOLDER } } }));
+    expect(res.status).toBe(200);
+    expect(deps.queue.sendBatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('records and enqueues {boxFileId, boxVersionId} once', async () => {
+    const deps = fakeDeps({ config: withBox() });
+    const res = await deliver(createApp(deps), payload());
+    expect(res.status).toBe(200);
+    expect(deps.dropoffStore.record).toHaveBeenCalledWith('f1', 'v1', '2026-09-15T00:00:00Z');
+    expect(deps.queue.sendBatch).toHaveBeenCalledTimes(1);
+    expect(deps.queue.sendBatch).toHaveBeenCalledWith([{ boxFileId: 'f1', boxVersionId: 'v1' }]);
+  });
+
+  it.each(['done', 'ignored', 'kept', 'error'] as const)('enqueues nothing on a redelivery of a %s drop-off', async (status) => {
+    const deps = fakeDeps({ config: withBox(), dropoffStore: fakeDropoffStore(doneRow(status)) });
+    const res = await deliver(createApp(deps), payload());
+    expect(res.status).toBe(200);
+    expect(deps.queue.sendBatch).not.toHaveBeenCalled();
+  });
+
+  it.each(['received', 'attached', 'filed'] as const)('re-enqueues a redelivery of a %s drop-off', async (status) => {
+    const deps = fakeDeps({ config: withBox(), dropoffStore: fakeDropoffStore(doneRow(status)) });
+    expect((await deliver(createApp(deps), payload())).status).toBe(200);
+    expect(deps.queue.sendBatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('stamps writeStamp "dropped" under off', async () => {
+    const deps = fakeDeps({ config: withBox(), gate: async () => gateFor('off') });
+    await deliver(createApp(deps), payload());
+    expect(deps.queue.sendBatch).toHaveBeenCalledWith([{ boxFileId: 'f1', boxVersionId: 'v1', writeStamp: 'dropped' }]);
+  });
+
+  it('answers 503 under hold, like the upload route, and records nothing', async () => {
+    const deps = fakeDeps({ config: withBox(), gate: async () => gateFor('hold') });
+    expect((await deliver(createApp(deps), payload())).status).toBe(503);
+    expect(deps.dropoffStore.record).not.toHaveBeenCalled();
+  });
+
+  it('returns 200 for a signed webhook whose box config is null', async () => {
+    const deps = fakeDeps(); // fakeConfig().box is null
+    const res = await deliver(createApp(deps), payload());
+    expect(res.status).toBe(200);
+    expect(deps.dropoffStore.record).not.toHaveBeenCalled();
+    expect(deps.queue.sendBatch).not.toHaveBeenCalled();
+  });
+
+  it('answers 500 when recording fails, so Box redelivers', async () => {
+    const dropoffStore = fakeDropoffStore();
+    dropoffStore.record = vi.fn().mockRejectedValue(new Error('d1 down'));
+    const deps = fakeDeps({ config: withBox(), dropoffStore });
+    expect((await deliver(createApp(deps), payload())).status).toBe(500);
   });
 });

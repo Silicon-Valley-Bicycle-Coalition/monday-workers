@@ -5,6 +5,7 @@ import { consumeBenevityBatch, processBenevityQueueBatch, type BenevityQueueMess
 import { D1UploadStore } from './db/uploads';
 import { D1DisbursementStore } from './db/disbursements';
 import { D1RowStore } from './db/rows';
+import { D1DropoffStore } from './db/boxDropoffs';
 import { D1AliasStore } from './db/aliases';
 import type { MondayClient } from './monday/client';
 import type { BenevityImportConfig } from './types';
@@ -133,6 +134,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -156,6 +159,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -202,6 +207,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -236,6 +243,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -284,6 +293,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -347,6 +358,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -413,6 +426,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -492,6 +507,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,
@@ -519,6 +536,8 @@ describe('benevity-import integration', () => {
       uploadStore: new D1UploadStore(env.DB),
       disbursementStore: new D1DisbursementStore(env.DB),
       rowStore: new D1RowStore(env.DB),
+      dropoffStore: new D1DropoffStore(env.DB),
+      boxWebhookKeys: {},
       config,
       queue: { sendBatch: async (ms) => { sentMessages.push(...ms); } },
       webhookSecret: SECRET,

@@ -8,6 +8,7 @@ import { createApp } from './webhook/route';
 import { D1UploadStore } from './db/uploads';
 import { D1DisbursementStore } from './db/disbursements';
 import { D1RowStore } from './db/rows';
+import { D1DropoffStore } from './db/boxDropoffs';
 import { D1AliasStore } from './db/aliases';
 import { HttpMondayClient } from './monday/client';
 import { tokenProviderFor } from './monday/graphql';
@@ -63,6 +64,8 @@ export default {
         uploadStore: new D1UploadStore(env.DB),
         disbursementStore: new D1DisbursementStore(env.DB),
         rowStore: new D1RowStore(env.DB),
+        dropoffStore: new D1DropoffStore(env.DB),
+        boxWebhookKeys: { primary: env.BOX_WEBHOOK_PRIMARY_KEY, secondary: env.BOX_WEBHOOK_SECONDARY_KEY },
         config,
         gate: () => skipContext(env),
         queue: writeQueue(env),

@@ -712,3 +712,20 @@ describe('consumeBenevityBatch — per-batch lookups', () => {
     for (const m of msgs) expect(m.retry).toHaveBeenCalled();
   });
 });
+
+// Drop-off messages (Box): until the drop-off consumer lands they retry with backoff and must
+// never fall into the row path.
+describe('consumeBenevityBatch — drop-off messages', () => {
+  const on = { worker: 'benevity-import', environment: 'sandbox', mode: 'on', logLevel: 'normal', piiKeys: ['name', 'email'] } as const;
+
+  it('retries on the shared backoff without touching rows', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const deps = fakeDeps();
+    const msg: QueueMessageLike<BenevityQueueMessage> = { body: { boxFileId: 'f1', boxVersionId: 'v1' }, attempts: 2, ack: vi.fn(), retry: vi.fn() };
+    await consumeBenevityBatch([msg], deps, on);
+    expect(msg.retry).toHaveBeenCalledWith({ delaySeconds: 120 });
+    expect(msg.ack).not.toHaveBeenCalled();
+    expect(deps.rowStore.getRow).not.toHaveBeenCalled();
+    err.mockRestore();
+  });
+});
