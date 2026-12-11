@@ -118,6 +118,17 @@ describe('county', () => {
     assert.ok(gaps.some((g) => g.includes('1 of 2') && g.includes('zip')));
     assert.ok(gaps.some((g) => g.includes('Unlinked')));
   });
+
+  it('flags a class whose Tracker Registered differs from its registration list', () => {
+    const { gaps } = build({ county, rows: [row({ registered: 3 })], registrations: [reg('95112'), reg('94010'), reg('', 'Canceled'), reg('95112', 'No Show')] });
+    assert.ok(gaps.some((g) => g.includes('Tracker says 3 registrants') && g.includes('list has 4')));
+  });
+
+  it('says nothing when the Tracker and the registration list agree, or the list is empty', () => {
+    const agree = build({ county, rows: [row({ registered: 2 })], registrations: [reg('95112'), reg('94010')] });
+    assert.ok(!agree.gaps.some((g) => g.includes('Tracker says')));
+    assert.ok(!build({ county, rows: [row()] }).gaps.some((g) => g.includes('Tracker says')));
+  });
 });
 
 describe('survey', () => {

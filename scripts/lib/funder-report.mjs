@@ -78,6 +78,13 @@ export function buildReport({ funder, quarter, today, rows, registrations, surve
 
 function countyCounts(classes, registrations, county, options, gaps) {
   for (const row of classes) if (row.eventItemIds.length === 0) gaps.push(`${row.date} ${plain(row.name)}: no CRM Event linked, so its people aren't in the county table.`);
+  for (const row of classes) {
+    // Skip a class whose list has no rows: there is nothing to compare.
+    if (row.registered === null || row.eventItemIds.length === 0) continue;
+    const ids = new Set(row.eventItemIds);
+    const listed = registrations.filter((r) => ids.has(r.eventItemId)).length;
+    if (listed > 0 && listed !== row.registered) gaps.push(`${row.date} ${plain(row.name)}: the Tracker says ${count(row.registered, 'registrant')}, but its registration list has ${listed}. Check which is right.`);
+  }
   const events = new Set(classes.flatMap((row) => row.eventItemIds));
   const people = registrations.filter((r) => events.has(r.eventItemId)).map((r) => ({ ...r, county: county(r.zip) }));
   const placed = people.filter((p) => p.county !== null);
