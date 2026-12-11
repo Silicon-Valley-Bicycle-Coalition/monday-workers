@@ -361,3 +361,34 @@ address; a frozen year's row with no computed row keeps its old cell.
 
 **Backfill.** Each existing row takes one update. With about 1,670 rows and `writesPerRun` 250 on
 production, that's seven nights, or `POST /custodian/run/rollcall` repeated until `remaining` is 0.
+
+## 12. Recognition lists (2026-12-11)
+
+**Why.** SVBC development asked (Clarrissa, 2026-12-11) for the FY2026 report to print three lists:
+Individual Donors, Corporate Sponsors, and Grants & Institutional Support. Type already sets people
+apart from organizations; organizations need sorting by what they gave.
+
+A **List** status column on the roll-call board, written by the Worker like every other cell.
+
+**Rules** (`organizationList` in `src/rollcall/compute.ts`):
+
+- **People, households and the Anonymous row** go on `lists.individuals` (Individual Donors),
+  whatever the gift type.
+- **An organization** adds up its counted gifts by Funding Stream (`fundingStreamFor` in
+  `src/rollups/classify.ts`, the same mapping the classify duty writes to Donations) and goes on the
+  list that holds the most money. `lists.byStream` maps a stream to a list; a stream it doesn't
+  name (an outright Donation, Membership, Event Ticket) goes on `lists.organizationsDefault`.
+- **Defaults** (`DEFAULT_RECOGNITION_LISTS`): Sponsorships and Matching Donations to Corporate
+  Sponsors; Grants & Contracts, Foundation & Corporate Gifts and Donor Advised Funds to Grants &
+  Institutional Support; anything else from an organization to Grants & Institutional Support.
+  The matching and outright-donation placements wait on SVBC development's answer; the config's
+  `lists` block changes them without code.
+- **Mixed organizations** stay one row (one gift, one row, §1). The larger list wins, a tie goes to
+  the list named first in the config, and the Review Note gives each list's dollars so staff can see
+  it in Needs review. None of FY2026's organizations gave both a sponsorship and a grant as of
+  2026-12-11.
+
+**Off until configured.** `columns.list` is the switch. Absent, nothing is written, so the code can
+ship before the board column exists. The column's labels must match the list names, because writes
+don't create labels. Each existing row takes one update when it's turned on, about seven nights at
+`writesPerRun` 250, or `POST /custodian/run/rollcall` repeated until `remaining` is 0.

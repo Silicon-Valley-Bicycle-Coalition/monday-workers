@@ -440,6 +440,18 @@ describe('validateConfig — rollCall block', () => {
       .toThrow(/organizations\.columns\.address/);
   });
 
+  it('accepts the optional List column and recognition lists (spec §12), and checks them', () => {
+    const lists = { individuals: 'Individual Donors', byStream: { 'Sponsorships': 'Corporate Sponsors', 'Matching Donations': 'Corporate Sponsors' },
+      organizationsDefault: 'Grants & Institutional Support' };
+    const full = { ...rollCall, columns: { ...rollCall.columns, list: 'color_lst' }, lists };
+    expect(validateConfig(withRollCall(full)).donationRollups.rollCall).toEqual(full);
+    expect(validateConfig(withRollCall(rollCall)).donationRollups.rollCall).not.toHaveProperty('lists');
+    expect(() => validateConfig(withRollCall({ ...full, lists: { ...lists, byStream: { Sponsorship: 'Corporate Sponsors' } } })))
+      .toThrow(/lists\.byStream has "Sponsorship", which isn't a Funding Stream/);
+    expect(() => validateConfig(withRollCall({ ...full, lists: { ...lists, individuals: ' ' } }))).toThrow(/lists\.individuals/);
+    expect(() => validateConfig(withRollCall({ ...full, columns: { ...full.columns, list: '' } }))).toThrow(/rollCall\.columns\.list/);
+  });
+
   it('defaults excludedGiftTypes to ["Contracts"] and writesPerRun to 500', () => {
     const { excludedGiftTypes: _e, writesPerRun: _w, ...bare } = rollCall;
     const cfg = validateConfig(withRollCall(bare)).donationRollups.rollCall!;
