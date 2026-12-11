@@ -253,6 +253,21 @@ describe('processDropoff — what it ignores', () => {
     expect(h.current().status).toBe('done');
   });
 
+  it("accepts the Causes Portal's disbursement export and names its workbook the same way", async () => {
+    quietConsole();
+    const header =
+      '"Nonprofit Name","Nonprofit ID","Disbursement ID","Disbursement Date","Bank Date","Bank Reference ID","Payment Method","Disbursement From (Grantor)","Company Name","Corporate / Peer Campaign","Project Name","Project ID","Project External ID","Community Investment Grant Requirements","Transaction ID","Donation Date","Donation Amount","Match Amount","Donation Currency","Foreign Exchange Rate","Cause Support Fee","Merchant Fee","Check Fee","Fee Comment","Donation Frequency","Donation Method","Donation Type","Donor First Name","Donor Last Name","Donor Email","Donor Address","Donor City","Donor State / Province","Donor Zip / Postal Code","Donor Country","Donor Comment"';
+    const row =
+      '"SVBC",840-1,D-1001,2026-11-30T00:00:00Z,"Not available",REF,EFT,"Grantor","Acme, Inc.",,Project,P1,,,TXN-D-1001,2026-11-30T10:00:00Z,1498.16,0.00,USD,,0.00,0.00,0.00,,"One Time",BlueSnap,"User Donation",Jordan,Rivera,jordan@acme.example,x,x,x,94043,x,';
+    const h = harness({ file: { name: 'DisbursementReport-1-2026-12-11-000000.csv' }, text: `${header}\n${row}\n` });
+
+    await processBenevityQueueBatch([message()], h.deps);
+
+    expect(h.current().status).toBe('done');
+    expect(h.box.uploadFile).toHaveBeenCalledWith(FOLDER, '261130 Benevity 1498.16.xlsx', expect.any(Uint8Array));
+    expect(workbooksOf(h.current())).toEqual([{ blockIndex: 0, disbursementId: 'D-1001', outcome: 'written' }]);
+  });
+
   it('ignores an earlier version once a newer one has been saved, with no writes', async () => {
     quietConsole();
     const h = harness({ file: { versionId: 'V2' } });
