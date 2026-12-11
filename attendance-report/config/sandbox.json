@@ -67,7 +67,7 @@
   ],
   "access": {
     "teamDomain": "https://bikesiliconvalley.cloudflareaccess.com",
-    "aud": "",
+    "aud": "6552375a63d2ee4bd3b7c69524b90806abb964be37f9847aa77d322fed158d19",
     "allowedEmailDomain": "bikesiliconvalley.org"
   }
 }
