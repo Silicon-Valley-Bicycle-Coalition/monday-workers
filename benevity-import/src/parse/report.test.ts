@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseBenevityReport, transactionIdProblem, type ParsedBlock } from './report';
+import { isBenevityReport, parseBenevityReport, transactionIdProblem, type ParsedBlock } from './report';
 
 // Structure matches a real SVBC export verified 2026-09-15 (see benevity-import/README.md,
 // Input format) — all names/amounts below are synthetic.
@@ -229,6 +229,171 @@ describe('parseBenevityReport on a report resaved from a spreadsheet', () => {
   it('refuses a two-digit year rather than guessing the century', () => {
     const [result] = parseBenevityReport(resavedBlock({ donationDate: '11/30/26' })) as [ParsedBlock];
     expect(result.headerError).toMatch(/Donation Date/);
+  });
+});
+
+// The Causes Portal's disbursement export (Reports → Export → Exports → Download). Header as in a
+// real SVBC export verified 2026-12-11; every value below is synthetic.
+const EXPORT_HEADER =
+  '"Nonprofit Name","Nonprofit ID","Disbursement ID","Disbursement Date","Bank Date","Bank Reference ID","Payment Method","Disbursement From (Grantor)","Company Name","Corporate / Peer Campaign","Project Name","Project ID","Project External ID","Community Investment Grant Requirements","Transaction ID","Donation Date","Donation Amount","Match Amount","Donation Currency","Foreign Exchange Rate","Cause Support Fee","Merchant Fee","Check Fee","Fee Comment","Donation Frequency","Donation Method","Donation Type","Donor First Name","Donor Last Name","Donor Email","Donor Address","Donor City","Donor State / Province","Donor Zip / Postal Code","Donor Country","Donor Comment"';
+
+function exportRow(o: {
+  disbursementId?: string;
+  disbursementDate?: string;
+  company?: string;
+  transactionId?: string;
+  donationDate?: string;
+  donation?: string;
+  match?: string;
+  fee?: string;
+  currency?: string;
+  first?: string;
+  last?: string;
+  email?: string;
+  comment?: string;
+} = {}): string {
+  const {
+    disbursementId = 'DISB01',
+    disbursementDate = '2026-11-18T00:00:00Z',
+    company = 'Acme, Inc.',
+    transactionId = 'TXN001',
+    donationDate = '2026-10-13T18:08:25Z',
+    donation = '25.00',
+    match = '25.00',
+    fee = '0.00',
+    currency = 'USD',
+    first = 'Jordan',
+    last = 'Rivera',
+    email = 'jordan@acme.example',
+    comment = '',
+  } = o;
+  return [
+    '"SILICON VALLEY BICYCLE COALITION"', '840-000000000', disbursementId, disbursementDate, '"Not available"',
+    '"REF-0001"', 'EFT', '"Example Giving Foundation, Inc"', JSON.stringify(company), '',
+    '"SILICON VALLEY BICYCLE COALITION"', 'PROJ01', '', '', transactionId, donationDate, donation, match, currency, '',
+    fee, '0.00', '0.00', '', 'Recurring', 'Payroll', '"User Donation"', first, last, email,
+    '"Not shared by donor"', '"Not shared by donor"', '"Not shared by donor"', '94043', '"Not shared by donor"',
+    comment === '' ? '' : JSON.stringify(comment),
+  ].join(',');
+}
+
+function exportFile(...rows: string[]): string {
+  return [EXPORT_HEADER, ...(rows.length === 0 ? [exportRow()] : rows), ''].join('\n');
+}
+
+describe('parseBenevityReport: the Causes Portal disbursement export', () => {
+  it('is recognised as a Benevity report', () => {
+    expect(isBenevityReport(exportFile())).toBe(true);
+    expect(isBenevityReport(`﻿\n,,,\n${exportFile()}`)).toBe(true);
+    expect(isBenevityReport('Donor,Amount\nJordan,5\n')).toBe(false);
+  });
+
+  it('parses one disbursement into one block, with totals computed from the rows', () => {
+    const csv = exportFile(
+      exportRow({ transactionId: 'TXN001', donation: '1.00', match: '1.00', fee: '0.08' }),
+      exportRow({ transactionId: 'TXN002', donation: '100.00', match: '0.00', comment: 'For the bike valet' }),
+      exportRow({ transactionId: 'TXN003', donation: '0.00', match: '500.00', first: 'Not shared by donor', last: 'Not shared by donor', email: 'Not shared by donor' })
+    );
+    const blocks = parseBenevityReport(csv);
+    expect(blocks).toHaveLength(1);
+    const [result] = blocks as [ParsedBlock];
+    expect(result).toMatchObject({
+      disbursementId: 'DISB01',
+      periodEnding: '2026-11-18',
+      currency: 'USD',
+      paymentMethod: 'EFT',
+      charityName: 'SILICON VALLEY BICYCLE COALITION',
+      reportedGrossTotal: 602,
+      reportedNetTotal: 601.92,
+      sumMismatch: false,
+      headerError: null,
+    });
+    expect(result.rows).toHaveLength(3);
+    expect(result.rows[0]).toMatchObject({
+      company: 'Acme, Inc.',
+      donorFirstName: 'Jordan',
+      donorLastName: 'Rivera',
+      email: 'jordan@acme.example',
+      donationDate: '2026-10-13',
+      transactionId: 'TXN001',
+      donationFrequency: 'Recurring',
+      currency: 'USD',
+      totalDonationToBeAcknowledged: 1,
+      matchAmount: 1,
+      notes: 'Reason: User Donation; Source: Payroll; Project: SILICON VALLEY BICYCLE COALITION',
+    });
+    expect(result.rows[1]!.notes).toBe('Comment: For the bike valet; Reason: User Donation; Source: Payroll; Project: SILICON VALLEY BICYCLE COALITION');
+    expect(result.rows[2]!.email).toBe('Not shared by donor');
+    // The workbook is the export's header and this disbursement's rows.
+    expect(result.lines).toHaveLength(4);
+    expect(result.lines[0]).toBe(EXPORT_HEADER);
+  });
+
+  it('splits an export of two disbursements into two blocks, in the order they appear', () => {
+    const csv = exportFile(
+      exportRow({ disbursementId: 'DISB01', transactionId: 'TXN001' }),
+      exportRow({ disbursementId: 'DISB02', disbursementDate: '2026-12-03T00:00:00Z', transactionId: 'TXN002', donation: '200.00', match: '0.00' }),
+      exportRow({ disbursementId: 'DISB01', transactionId: 'TXN003' })
+    );
+    const blocks = parseBenevityReport(csv);
+    expect(blocks.map((b) => [b.disbursementId, b.periodEnding, b.rows.length, b.reportedGrossTotal])).toEqual([
+      ['DISB01', '2026-11-18', 2, 100],
+      ['DISB02', '2026-12-03', 1, 200],
+    ]);
+    expect(blocks[0]!.lines).toEqual([EXPORT_HEADER, csv.split('\n')[1], csv.split('\n')[3]]);
+  });
+
+  it('reads a file resaved from a spreadsheet: byte-order mark, padding, M/D/YYYY dates, 1,234.50 amounts', () => {
+    const csv = `﻿${EXPORT_HEADER}\n${exportRow({ disbursementDate: '11/18/2026', donationDate: '10/13/2026', donation: '"1,234.50"', match: '0.00' })}\n,,,,\n`;
+    const [result] = parseBenevityReport(csv) as [ParsedBlock];
+    expect(result.headerError).toBeNull();
+    expect(result.periodEnding).toBe('2026-11-18');
+    expect(result.rows[0]!.donationDate).toBe('2026-10-13');
+    expect(result.reportedGrossTotal).toBe(1234.5);
+  });
+
+  it('records a header error for an export missing a required column', () => {
+    const csv = exportFile().replace('"Donor Email"', '"Email Address"');
+    const blocks = parseBenevityReport(csv);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]!.headerError).toMatch(/Donor Email/);
+    expect(blocks[0]!.rows).toEqual([]);
+  });
+
+  it('records a header error for an export with a header row and no rows', () => {
+    const [result] = parseBenevityReport(`${EXPORT_HEADER}\n`) as [ParsedBlock];
+    expect(result.headerError).toMatch(/no rows/);
+  });
+
+  it('refuses a block whose row has an unusable Transaction ID, without quoting it', () => {
+    const [result] = parseBenevityReport(exportFile(exportRow({ transactionId: '=HYPERLINK(1)' }))) as [ParsedBlock];
+    expect(result.headerError).toMatch(/row 1 has a Transaction ID that starts with/);
+    expect(result.headerError).not.toContain('HYPERLINK');
+    expect(result.rows).toEqual([]);
+  });
+
+  it('refuses a disbursement whose rows give two different Disbursement Dates', () => {
+    const csv = exportFile(exportRow({ transactionId: 'TXN001' }), exportRow({ transactionId: 'TXN002', disbursementDate: '2026-11-19T00:00:00Z' }));
+    const [result] = parseBenevityReport(csv) as [ParsedBlock];
+    expect(result.headerError).toMatch(/2 different Disbursement Dates/);
+  });
+
+  it('refuses rows with no Disbursement ID, and still reads the other disbursements', () => {
+    const csv = exportFile(exportRow({ disbursementId: 'DISB01' }), exportRow({ disbursementId: '', transactionId: 'TXN002' }));
+    const blocks = parseBenevityReport(csv);
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0]!.headerError).toBeNull();
+    expect(blocks[1]!.headerError).toMatch(/no "Disbursement ID"/);
+  });
+
+  it('refuses a Disbursement Date that is not a date', () => {
+    const [result] = parseBenevityReport(exportFile(exportRow({ disbursementDate: 'Not available' }))) as [ParsedBlock];
+    expect(result.headerError).toMatch(/Disbursement Date/);
+  });
+
+  it('passes a non-USD row through for the consumer to send to the worklist', () => {
+    const [result] = parseBenevityReport(exportFile(exportRow({ currency: 'EUR' }))) as [ParsedBlock];
+    expect(result.rows[0]!.currency).toBe('EUR');
   });
 });
 

@@ -46,8 +46,8 @@ can't resolve on a worklist instead of guessing.
 
 ```
 Benevity Causes Portal
-  │  staff download the disbursement report (CSV), roughly monthly — may bundle
-  │  several disbursements in one file (see Input format)
+  │  staff export the disbursement report (CSV) from Reports → Export → Exports —
+  │  disbursements now come about weekly; one file may hold several (see Input format)
   ▼
 Monday "Benevity Uploads" board — staff drop the file in a file column          (see Trigger)
   │  Monday webhook on item create/file change
@@ -226,6 +226,12 @@ redelivers; queued messages retry with backoff.
 
 ## Input format
 
+The Worker reads two layouts of the same report: the **disbursement export** that the Causes
+Portal has produced since its 2026-12 redesign (below, under *The Causes Portal export*), and the
+original **Donations Report**, described first. A file is recognised as a report when its first
+line (after any byte-order mark or comma-only lines) is either `Donations Report` or the export's
+header row; anything else is ignored.
+
 The Benevity disbursement ("Donation") report is a CSV with a preamble block above the column
 header row, then one row per donation or match, then a trailer. **Verified against a real SVBC
 export 2026-09-15** (structure only — the sample is not stored anywhere in this repo, real donor
@@ -275,6 +281,51 @@ the name or email columns as *no person*: the row still produces its Donations i
 Anonymous Donor checked and no Donor link. Roughly a third of SVBC's history is like this and
 always will be. Some companies also elect to appear under an alias — that's still the Company
 string, resolved through the alias table like any other.
+
+### The Causes Portal export
+
+Since the Causes Portal's 2026-12 redesign, the per-disbursement "Download Detailed Report" is
+gone. Staff open **Reports**, tick the disbursement, press **Export**, then download the file from
+**Exports** once its status reads Ready (it expires after 7 days). The file is
+`DisbursementReport-<export id>-<timestamp>.csv`. **Verified against a real SVBC export
+2026-12-11** (structure only; nothing from it is stored in this repo): for one November
+disbursement it held the same 27 Transaction IDs, names, emails, amounts and fees as the original
+report, and parses to the same block (gross 1,498.40, net 1,498.16).
+
+* **One header row of 36 columns, then one row per donation or match.** No preamble, no `Totals`
+  row, no trailer. Columns are read by name.
+* **The disbursement is on every row:** `Disbursement ID`, `Disbursement Date`, `Payment Method`,
+  `Nonprofit Name`. One export can hold several disbursements; the parser groups rows by
+  `Disbursement ID`, in the order each first appears, into one block each, and a block's
+  workbook is the header row and that disbursement's rows. Rows that give one disbursement two
+  different `Disbursement Date`s, or no `Disbursement ID`, refuse that block.
+* **`Disbursement Date` is the original report's `Period Ending`** (both were 2026-11-18 for the
+  verification disbursement), so it becomes `Benevity Disbursement Date` and the cutoff reads it.
+* **No reported totals.** The block's gross is the sum of `Donation Amount` and `Match Amount`; its
+  net is the gross less `Cause Support Fee`, `Merchant Fee` and `Check Fee`. With nothing to check
+  the rows against, `sumMismatch` is always false, so a file cut short in transit can't be caught
+  the way a trailer would catch it.
+* **Real donation dates.** Each row's `Donation Date` is the gift's own date (2026-09-08 to
+  2026-11-16 in the verification export). A report resaved from Numbers had written the
+  download's date into every row, so the workbook name, which uses the latest Donation Date, can
+  differ from the one the resaved file gave (`261116 Benevity 1498.16.xlsx`, not `261130 …`).
+* A resaved export is accepted as the original report is: byte-order mark, comma-only lines,
+  `M/D/YYYY` dates and `1,234.50` amounts. The download itself is still the safer file to upload.
+
+| Original report column | Export column |
+|---|---|
+| Company | Company Name |
+| Email | Donor Email |
+| Total Donation to be Acknowledged | Donation Amount |
+| Currency (row-level) | Donation Currency |
+| Comment / Reason / Source | Donor Comment / Donation Type / Donation Method |
+| Project / Project Remote ID | Project Name / Project External ID |
+| Activity | *(none)* |
+| *(preamble)* Period Ending, Disbursement ID, Payment Method, Charity Name | Disbursement Date, Disbursement ID, Payment Method, Nonprofit Name |
+
+`Donor First Name`, `Donor Last Name`, `Donation Date`, `Transaction ID`, `Donation Frequency`,
+`Match Amount`, `Cause Support Fee` and `Merchant Fee` keep their names. `ParsedRow.notes` uses the
+original column names as labels, so it reads the same from either file.
 
 ## Splitting a row into gifts
 

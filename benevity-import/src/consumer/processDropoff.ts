@@ -4,7 +4,7 @@ import type { MondayClient } from '../monday/client';
 import { AmbiguousWriteError, MondayApiError } from '../monday/graphql';
 import { isMondayOutage } from '../monday/outage';
 import { ensureWorklistItem } from '../matching/worklist';
-import { parseBenevityReport, splitCsvLine, type ParsedBlock } from '../parse/report';
+import { isBenevityReport, parseBenevityReport, splitCsvLine, type ParsedBlock } from '../parse/report';
 import { workbookName } from '../workbook/name';
 import { buildWorkbook } from '../workbook/xlsx';
 import { sendInBatches } from '../util/sendBatch';
@@ -203,16 +203,6 @@ export async function processDropoff(msg: DropoffMessage, deps: DropoffDeps): Pr
 // never counts as newer.
 function isNewerVersion(currentVersionId: string, messageVersionId: string): boolean {
   return currentVersionId !== '' && currentVersionId !== messageVersionId;
-}
-
-// The parser's own test (parseBenevityReport): the first non-blank line, after any byte-order
-// mark, starts "Donations Report". A spreadsheet's padding (",,,") counts as blank.
-function isBenevityReport(text: string): boolean {
-  const first = text
-    .replace(/^﻿/, '')
-    .split(/\r\n|\n/)
-    .find((line) => !/^[,\s]*$/.test(line));
-  return first !== undefined && /^Donations Report\b/i.test(first);
 }
 
 function parsePlan(workbooks: string): WorkbookEntry[] {
