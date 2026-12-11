@@ -41,7 +41,7 @@
   "programs": ["Public", "Private", "Group Rides", "Volunteering", "Bike Parking", "Fundraiser"],
   "access": {
     "teamDomain": "https://bikesiliconvalley.cloudflareaccess.com",
-    "aud": "",
+    "aud": "cc8cc65404dcf7fdd2614e489fa115df0679a1c937d447d9ec38e39d40cacd8b",
     "allowedEmailDomain": "bikesiliconvalley.org"
   }
 }
