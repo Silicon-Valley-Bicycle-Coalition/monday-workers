@@ -6,6 +6,7 @@ import type { AttendeeRow } from '../types';
 import { fakeAttendeeStore } from '../test/fakeStores';
 import { mondayItem } from '../test/mondayItem';
 import { testConfig } from '../test/testConfig';
+import { PLACEHOLDER_COLUMN_ID } from '../config';
 
 const config = testConfig();
 const rc = config.attendeeSync.registrations;
@@ -31,8 +32,8 @@ describe('loadRoster', () => {
     const d = deps([ledger('a1', '10'), ledger('a2', '11'), ledger('a3', '10')], [reg('11', 'Bo Two'), reg('10', 'Al One')]);
     const roster = await loadRoster('e1', d.deps);
     expect(roster).toEqual([
-      { registrationId: '10', attendance: 'Registered', role: 'Participant', email: '10@x.org', firstName: 'F10', name: 'Al One' },
-      { registrationId: '11', attendance: 'Registered', role: 'Participant', email: '11@x.org', firstName: 'F11', name: 'Bo Two' },
+      { registrationId: '10', attendance: 'Registered', role: 'Participant', email: '10@x.org', firstName: 'F10', name: 'Al One', shift: '', start: null, end: null },
+      { registrationId: '11', attendance: 'Registered', role: 'Participant', email: '11@x.org', firstName: 'F11', name: 'Bo Two', shift: '', start: null, end: null },
     ]);
     expect(d.attendeeStore.listByEvent).toHaveBeenCalledWith('e1');
     expect(d.getItems).toHaveBeenCalledWith(333, ['10', '11'], [rc.attendanceColumn, rc.roleColumn, rc.attendeeEmailColumn, rc.firstNameColumn]);
@@ -85,13 +86,32 @@ describe('loadRoster for a volunteer event', () => {
       vol('20', 'Ann Lee Smith', 'RSVP'), vol('21', 'Bob Jones', 'Completed'), vol('22', 'Cy Park', 'Canceled'), vol('23', 'Di Wu', 'Confirmed'),
     ]);
     const roster = await loadRoster('e1', d.deps, 'Volunteer');
-    expect(d.getItems).toHaveBeenCalledWith(666, ['20', '21', '22', '23'], [vc.statusColumn, vc.attendeeEmailColumn, vc.attendeeNameColumn]);
+    expect(d.getItems).toHaveBeenCalledWith(666, ['20', '21', '22', '23'], [vc.statusColumn, vc.attendeeEmailColumn, vc.attendeeNameColumn, vc.ticketTypeColumn, vc.startTimeColumn, vc.endTimeColumn]);
     expect(roster).toEqual([
-      { registrationId: '20', attendance: 'Registered', role: 'Volunteer', email: '20@v.org', firstName: 'Ann', name: 'Ann Lee Smith' },
-      { registrationId: '21', attendance: 'Attended', role: 'Volunteer', email: '21@v.org', firstName: 'Bob', name: 'Bob Jones' },
-      { registrationId: '22', attendance: 'Canceled', role: 'Volunteer', email: '22@v.org', firstName: 'Cy', name: 'Cy Park' },
-      { registrationId: '23', attendance: '', role: 'Volunteer', email: '23@v.org', firstName: 'Di', name: 'Di Wu' },
+      { registrationId: '20', attendance: 'Registered', role: 'Volunteer', email: '20@v.org', firstName: 'Ann', name: 'Ann Lee Smith', shift: '', start: null, end: null },
+      { registrationId: '21', attendance: 'Attended', role: 'Volunteer', email: '21@v.org', firstName: 'Bob', name: 'Bob Jones', shift: '', start: null, end: null },
+      { registrationId: '22', attendance: 'Canceled', role: 'Volunteer', email: '22@v.org', firstName: 'Cy', name: 'Cy Park', shift: '', start: null, end: null },
+      { registrationId: '23', attendance: '', role: 'Volunteer', email: '23@v.org', firstName: 'Di', name: 'Di Wu', shift: '', start: null, end: null },
     ]);
+  });
+
+  it('carries each row\'s Shift and times', async () => {
+    const timed = mondayItem('40', 'Ann Lee', { [vc.statusColumn]: 'RSVP', [vc.attendeeEmailColumn]: 'a@v.org', [vc.attendeeNameColumn]: 'Ann Lee', [vc.ticketTypeColumn]: ' Morning ' },
+      { values: { [vc.startTimeColumn]: '{"hour":8,"minute":0}', [vc.endTimeColumn]: '{"hour":12,"minute":30}' } });
+    const [entry] = await loadRoster('e1', deps([ledger('a1', '40')], [timed]).deps, 'Volunteer');
+    expect(entry).toMatchObject({ shift: 'Morning', start: { hour: 8, minute: 0 }, end: { hour: 12, minute: 30 } });
+  });
+
+  it('reads nothing from placeholder Shift and time columns', async () => {
+    const cfg = testConfig();
+    const cols = cfg.attendeeSync.volunteers;
+    cols.ticketTypeColumn = PLACEHOLDER_COLUMN_ID;
+    cols.startTimeColumn = PLACEHOLDER_COLUMN_ID;
+    cols.endTimeColumn = PLACEHOLDER_COLUMN_ID;
+    const d = deps([ledger('a1', '20')], [vol('20', 'Ann Lee', 'RSVP')], cfg);
+    const [entry] = await loadRoster('e1', d.deps, 'Volunteer');
+    expect(d.getItems).toHaveBeenCalledWith(666, ['20'], [vc.statusColumn, vc.attendeeEmailColumn, vc.attendeeNameColumn]);
+    expect(entry).toMatchObject({ shift: '', start: null, end: null });
   });
 
   it('takes the first name from the name column, and leaves it blank when that is blank', async () => {

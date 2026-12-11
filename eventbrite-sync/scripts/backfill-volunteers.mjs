@@ -39,7 +39,7 @@ import {
 
 const PLACEHOLDER_COLUMN_ID = 'REPLACE_WITH_COLUMN_ID';
 // Optional columns only the Worker writes: their placeholder is no reason to refuse.
-const UNWRITTEN_COLUMN_KEYS = new Set(['ticketTypeColumn', 'attendeePhoneColumn', 'shiftTimeColumn']);
+const UNWRITTEN_COLUMN_KEYS = new Set(['ticketTypeColumn', 'attendeePhoneColumn', 'shiftTimeColumn', 'startTimeColumn', 'endTimeColumn']);
 const SKIP_REASONS = ['no-attendee-id', 'not-a-volunteering-event', 'already-moved'];
 
 // Paginates a board's items with the given column fields.

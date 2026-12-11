@@ -3,6 +3,7 @@
 // the whole event, every volunteer listing with the same name and date, earliest start to latest end,
 // capped per Pacific day. Reads ids and times only; never names or addresses.
 import { volunteerHours } from '../src/mapping/volunteerHours.ts';
+import { parseHourValue, rowShiftHours } from '../src/mapping/rowShift.ts';
 
 export const SKIP_REASONS = ['no-listing', 'listing-not-on-events-board', 'no-times'];
 
@@ -35,6 +36,8 @@ export function eventListingIds(listingItemId, events, volunteerPrograms) {
 
 /**
  * times: Map<eventbriteId, { startsAt, endsAt } | null>, null for a listing Eventbrite no longer has.
+ * A row with both Start and End Time set (rows: `start`/`end`, Monday's stored Hour JSON) is credited its
+ * own shift on its listing's date, as the Worker does; any other row gets the whole event.
  * Returns { writes: [{ itemId, hours }], skipped: { reason: itemIds[] } }.
  */
 export function planHours(rows, events, times, { volunteerPrograms, capPerDay }) {
@@ -48,6 +51,14 @@ export function planHours(rows, events, times, { volunteerPrograms, capPerDay })
     const ids = eventListingIds(row.listingItemId, events, volunteerPrograms);
     if (ids === null) {
       skipped['listing-not-on-events-board'].push(row.itemId);
+      continue;
+    }
+    const own = events.get(row.listingItemId);
+    const rowStart = parseHourValue(row.start ?? null);
+    const rowEnd = parseHourValue(row.end ?? null);
+    const listingStart = own === undefined ? null : times.get(own.eventbriteId)?.startsAt ?? null;
+    if (rowStart !== null && rowEnd !== null && listingStart !== null) {
+      writes.push({ itemId: row.itemId, hours: rowShiftHours(listingStart, rowStart, rowEnd, capPerDay) });
       continue;
     }
     const hours = volunteerHours(ids.map((id) => times.get(id)).filter((t) => t != null), capPerDay);

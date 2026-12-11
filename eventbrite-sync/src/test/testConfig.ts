@@ -61,6 +61,8 @@ export function testConfig(
         eventColumn: 'vol_event_col', listingColumn: 'vol_listing_col', ticketTypeColumn: 'vol_ticket_col',
         attendeePhoneColumn: 'vol_phone_col',
         shiftTimeColumn: 'vol_time_col',
+        startTimeColumn: 'vol_start_col',
+        endTimeColumn: 'vol_end_col',
         hoursColumn: 'vol_hours_col',
       },
       volunteerHoursCapPerDay: 8,

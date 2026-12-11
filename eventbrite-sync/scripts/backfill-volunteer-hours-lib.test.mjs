@@ -42,6 +42,36 @@ describe('eventListingIds', () => {
   });
 });
 
+describe('planHours with row times', () => {
+  const hour = (h, m = 0) => JSON.stringify({ hour: h, minute: m });
+
+  it('credits the row its own shift on its listing date, capped per day', () => {
+    const rows = [
+      row('1', { start: hour(8), end: hour(10, 30) }),
+      row('2', { listingItemId: '901', start: hour(12), end: hour(23) }),
+      row('3', { listingItemId: '901', start: hour(20), end: hour(0, 30) }),
+    ];
+    expect(planHours(rows, events, times, opts).writes).toEqual([
+      { itemId: '1', hours: 2.5 }, { itemId: '2', hours: 8 }, { itemId: '3', hours: 4.5 },
+    ]);
+  });
+
+  it('uses the whole event when either time is missing or unreadable', () => {
+    const rows = [
+      row('1', { start: hour(8), end: null }), row('2', { start: null, end: hour(10) }), row('3', { start: 'junk', end: hour(10) }),
+      row('4', { start: undefined, end: undefined }),
+    ];
+    expect(planHours(rows, events, times, opts).writes.map((w) => w.hours)).toEqual([8, 8, 8, 8]);
+  });
+
+  it('uses the whole-event rule when the listing start is unknown', () => {
+    const noStart = new Map([...times, ['101', { startsAt: null, endsAt: '2026-04-18T19:00:00Z' }]]);
+    const plan = planHours([row('1', { start: hour(8), end: hour(10) })], events, noStart, opts);
+    expect(plan.writes).toEqual([{ itemId: '1', hours: 4 }]); // the other shift alone: 12-4 PM
+    expect(plan.skipped['no-times']).toEqual([]);
+  });
+});
+
 describe('planHours', () => {
   it('plans the whole event for each sign-up and lists every skip by reason', () => {
     const rows = [row('1'), row('2', { listingItemId: '901' }), row('3', { listingItemId: '904' }), row('4', { listingItemId: null }), row('5', { listingItemId: '999' }), row('6', { listingItemId: '903' })];

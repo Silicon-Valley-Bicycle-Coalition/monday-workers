@@ -23,6 +23,10 @@ export const VOLUNTEER_COLUMN_SPECS = [
   { key: 'attendeePhoneColumn', title: 'Phone Number', type: 'text' },
   // When the listing runs: two same-named listings on one date are two shifts of an event (#5).
   { key: 'shiftTimeColumn', title: 'Shift Time', type: 'text' },
+  // The coordinator's times for the row's role (Shift), set by staff and copied to new sign-ups of the
+  // same listing and Shift. Never the listing's own times: the sync doesn't write those here.
+  { key: 'startTimeColumn', title: 'Start Time', type: 'hour' },
+  { key: 'endTimeColumn', title: 'End Time', type: 'hour' },
 ];
 
 // Columns Monday works out from the linked event, in the order they must be created. No Worker
@@ -142,7 +146,7 @@ export function upcomingColumnOrder(volunteersColumns) {
   };
   const sendLink = volunteersColumns.find((c) => bareTitle(c.title) === SEND_LINK && c.type === 'mirror');
   return [
-    'name', ...(sendLink ? [sendLink.id] : []), id('Shift', 'text'), id('Shift Time', 'text'), id('Attendee Email', 'email'), id('Phone Number', 'text'),
+    'name', ...(sendLink ? [sendLink.id] : []), id('Shift', 'text'), id('Eventbrite Listing', 'board_relation'), id('Start Time', 'hour'), id('End Time', 'hour'), id('Shift Time', 'text'), id('Attendee Email', 'email'), id('Phone Number', 'text'),
     id('Status', 'status'), id(SHIFT_LEAD, 'mirror'), id(SHIFT_LEAD_EMAIL, 'mirror'),
   ];
 }

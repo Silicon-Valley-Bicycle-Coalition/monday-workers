@@ -192,6 +192,14 @@ describe('validateConfig', () => {
       expect(() => validateConfig(cfg)).not.toThrow();
     });
 
+    it.each(['startTimeColumn', 'endTimeColumn'])('requires attendeeSync.volunteers.%s (the placeholder opts out)', (key) => {
+      const cfg = valid();
+      delete cfg.attendeeSync.volunteers[key];
+      expect(() => validateConfig(cfg)).toThrow(`config: "attendeeSync.volunteers.${key}" must be a Monday column id string`);
+      cfg.attendeeSync.volunteers[key] = PLACEHOLDER_COLUMN_ID;
+      expect(() => validateConfig(cfg)).not.toThrow();
+    });
+
     it('requires attendeeSync.volunteers.hoursColumn (the placeholder opts out)', () => {
       const cfg = valid();
       delete cfg.attendeeSync.volunteers.hoursColumn;
@@ -267,6 +275,14 @@ describe('validateConfig', () => {
     it('ignores Shift Time: its placeholder only means the time is not written', () => {
       const cfg = testConfig();
       cfg.attendeeSync.volunteers.shiftTimeColumn = PLACEHOLDER_COLUMN_ID;
+      expect(volunteerBoardMode(cfg)).toBe('ready');
+      expect(volunteerBoardMode(withPlaceholders(NEW_VOLUNTEER_COLUMN_KEYS))).toBe('legacy');
+    });
+
+    it('ignores Start Time and End Time: their placeholders only mean the times are not written', () => {
+      const cfg = testConfig();
+      cfg.attendeeSync.volunteers.startTimeColumn = PLACEHOLDER_COLUMN_ID;
+      cfg.attendeeSync.volunteers.endTimeColumn = PLACEHOLDER_COLUMN_ID;
       expect(volunteerBoardMode(cfg)).toBe('ready');
       expect(volunteerBoardMode(withPlaceholders(NEW_VOLUNTEER_COLUMN_KEYS))).toBe('legacy');
     });

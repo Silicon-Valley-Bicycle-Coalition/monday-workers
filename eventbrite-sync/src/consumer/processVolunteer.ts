@@ -4,6 +4,7 @@ import { realEmail, realName } from '../eventbrite/placeholder';
 import { attendanceFromEventbrite, mergeAttendance } from '../mapping/attendee';
 import { mapEvent } from '../mapping/event';
 import { mapVolunteer, toAttendance } from '../mapping/volunteer';
+import { agreedTimes, hourValueJson, parseHourValue, rowShiftHours, type HourValue, type ShiftRow } from '../mapping/rowShift';
 import { nameParts } from '../matching/names';
 import { matchPerson, peopleNameColumns } from '../matching/people';
 import { isActive, statusText } from '../monday/client';
@@ -22,12 +23,47 @@ export interface VolunteerContext {
   eventRow: EventRow;
 }
 
+type SiblingDeps = Pick<ProcessBatchDeps, 'attendeeStore' | 'mondayClient' | 'config'>;
+
+/**
+ * The Start/End the active sign-ups of one Shift on this listing agree on, or null when there are none
+ * or they differ. Reads Monday (the record), not the ledger, for everything but which items belong to
+ * the listing. `excludeAttendeeId` keeps the sign-up being created out of its own sample.
+ */
+export async function siblingShiftTimes(
+  eventId: string,
+  shift: string,
+  deps: SiblingDeps,
+  excludeAttendeeId?: string,
+): Promise<{ start: HourValue; end: HourValue } | null> {
+  const { attendeeStore, mondayClient, config } = deps;
+  const boardId = config.monday.boards.volunteers;
+  const cols = config.attendeeSync.volunteers;
+  if (boardId === null) return null;
+  const rows = await attendeeStore.listByEvent(eventId);
+  const itemIds = [...new Set(rows.filter((r) => r.attendeeId !== excludeAttendeeId).map((r) => r.mondayItemId).filter((id): id is string => id !== null))];
+  if (itemIds.length === 0) return null;
+  const items = await mondayClient.getItems(boardId, itemIds, [cols.ticketTypeColumn, cols.statusColumn, cols.startTimeColumn, cols.endTimeColumn]);
+  const shiftRows: ShiftRow[] = items
+    .filter(isActive)
+    .filter((item) => (item.columns[cols.ticketTypeColumn] ?? '').trim() === shift)
+    .map((item) => ({
+      shift,
+      status: statusText(item, cols.statusColumn),
+      start: parseHourValue(item.values[cols.startTimeColumn] ?? null),
+      end: parseHourValue(item.values[cols.endTimeColumn] ?? null),
+    }));
+  const agreement = agreedTimes(shiftRows);
+  return agreement.kind === 'agreed' ? { start: agreement.start, end: agreement.end } : null;
+}
+
 // A sign-up on a volunteer event becomes a Volunteers board item (never an Event Registrations row).
 // Same shape as processAttendee: adopt before create, only an active item is written, and the status
 // is merged with what staff set. On create the item's Event and Eventbrite Listing both point at the
 // listing's Events item; later updates leave Event alone (staff re-point it by hand) and never rewrite
 // Historical (staff and the 📜 load own it). Hours is written once, when a Completed sign-up's Hours is
-// blank, and never overwritten (#182).
+// blank, and never overwritten (#182): the row's own Start/End when both are set, else the whole event.
+// A new item copies the Start/End its Shift's other sign-ups agree on; an existing item's are never written.
 export async function processVolunteer(message: AttendeeQueueMessage, ctx: VolunteerContext, deps: ProcessBatchDeps): Promise<void> {
   const { attendeeStore, mondayClient, config } = deps;
   const { attendeeId, eventId } = message;
@@ -67,8 +103,14 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
   let staffOwnedStatus = false;
   let linkAlreadySet = false;
   let hoursAlreadySet = false;
+  const hasTimeColumns = cols.startTimeColumn !== PLACEHOLDER_COLUMN_ID && cols.endTimeColumn !== PLACEHOLDER_COLUMN_ID;
+  let rowTimes: { start: HourValue; end: HourValue } | null = null;
   if (mondayItemId !== null) {
-    const readColumns = [cols.statusColumn, cols.volunteerLinkColumn, ...(writesHours ? [cols.hoursColumn] : [])];
+    const readColumns = [
+      cols.statusColumn, cols.volunteerLinkColumn,
+      ...(writesHours ? [cols.hoursColumn] : []),
+      ...(writesHours && hasTimeColumns ? [cols.startTimeColumn, cols.endTimeColumn] : []),
+    ];
     const [current] = await mondayClient.getItems(boardId, [mondayItemId], readColumns);
     if (!isActive(current)) {
       await markGone(mondayItemId);
@@ -83,6 +125,11 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
     linkAlreadySet = (current.columns[cols.volunteerLinkColumn] ?? '').trim() !== '';
     // Monday is the record: any Hours already there, a staff correction or a 0 included, stays.
     hoursAlreadySet = writesHours && (current.columns[cols.hoursColumn] ?? '').trim() !== '';
+    if (writesHours && hasTimeColumns) {
+      const start = parseHourValue(current.values[cols.startTimeColumn] ?? null);
+      const end = parseHourValue(current.values[cols.endTimeColumn] ?? null);
+      if (start !== null && end !== null) rowTimes = { start, end };
+    }
   }
 
   const attendance = mergeAttendance(currentAttendance, incoming);
@@ -112,9 +159,26 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
     columnValues[cols.volunteerLinkColumn] = { item_ids: [linkedItemId(personItemId)] };
   }
 
-  // Hours (#182): the whole event's scheduled length, once, on a Completed sign-up whose Hours is blank.
+  // A new sign-up takes the times its Shift's other sign-ups agree on. Never the listing's own time.
+  if (mondayItemId === null && hasTimeColumns && cols.ticketTypeColumn !== PLACEHOLDER_COLUMN_ID) {
+    const shift = attendee.ticket_class_name?.trim() ?? '';
+    if (shift !== '') {
+      const copied = await siblingShiftTimes(eventId, shift, deps, attendeeId);
+      if (copied !== null) {
+        rowTimes = copied;
+        columnValues[cols.startTimeColumn] = hourValueJson(copied.start);
+        columnValues[cols.endTimeColumn] = hourValueJson(copied.end);
+      }
+    }
+  }
+
+  // Hours (#182): the row's own shift when it has both times, else the whole event's scheduled length,
+  // once, on a Completed sign-up whose Hours is blank.
   if (writesHours && attendance === 'Attended' && !hoursAlreadySet) {
-    const hours = await eventHours(event, deps);
+    const startsAt = event.start?.utc;
+    const hours = rowTimes !== null && startsAt
+      ? rowShiftHours(startsAt, rowTimes.start, rowTimes.end, config.attendeeSync.volunteerHoursCapPerDay)
+      : await eventHours(event, deps);
     if (hours !== null) columnValues[cols.hoursColumn] = String(hours);
   }
 

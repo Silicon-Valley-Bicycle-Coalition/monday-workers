@@ -68,6 +68,25 @@ Gmail, then posts results. `result` queues per-recipient follow-ups: a timeline 
 a missed-you, the People link for a thank-you. A claimed recipient is never handed out twice;
 `release` frees failed ones, and claimed ones after 10 minutes.
 
+**Emailing one role of a volunteer event.** A Bike Parking listing sells a ticket type per role, shown in
+the **Shift** column. To give each role its own times and duties:
+
+1. In **Upcoming by event**, filter the event's section by **Eventbrite Listing** and **Shift** (some events have
+   one listing per shift, merged into one section, so filter both). Select that role's rows and batch-set
+   **Start Time** and **End Time**. Repeat for each role. Don't set times without filtering by listing: another
+   listing's rows would get them.
+2. Write one Gmail draft per role, with that role's duties. `{{Start Time}}`, `{{End Time}}` and `{{Arrival Time}}` still work.
+3. On the send page, pick the **Shift** (default **All shifts**, which sends as before), check the recipients and
+   times, choose the draft, test, send. Repeat per Shift. Changing the Shift resets the test.
+
+Rows with no times, or only one, get the Shift's agreed times and the page counts them so they can be filled
+in. If rows of one Shift have different times the page names them and the send is refused until they match. A
+person on two roles gets an email for each. A reminder is refused once that Shift has started, a thank-you
+until it has ended, using the Shift's times when it has them. Times set after sign-ups come in are copied to
+new sign-ups only; edit the earlier rows by hand. **Hours** for a Completed row with both times is End − Start
+(at most 8 hours); without them it is the whole event as before, and Hours already written is never changed.
+Design: [per-shift volunteer emails](../../../docs/superpowers/specs/2026-12-10-volunteer-shift-emails-design.md).
+
 **Cron jobs:**
 
 - **Ended-event sweep:** re-queues events from the last 30 days that ended while last seen `live`
@@ -95,7 +114,7 @@ Ids live in `config/svbc.json` (production) and `config/sandbox.json`.
 | People | Personal Email (match), First Name, Last Name (new people only) | Read; create |
 | Events | Eventbrite ID, Date, End, Venue, Address, City, Program, Event Status, Source, URL, Send event email link (`attendeeSync.events`) | Write |
 | Event Registrations | Eventbrite Attendee ID, Attendee Name, Attendee Email, Attendee Phone, First Name, Attendance, Source, Role, Event, Attendee (People link), Class Date, Class Day, Class Location, Home Zip, Home County, Registrants link (`attendeeSync.registrations`) | Write |
-| Volunteers | Event, Eventbrite Listing, Eventbrite Attendee ID, Attendee Name, Attendee Email, Shift, Phone Number, Shift Time, Hours (once, when blank), Job, Date, Status, Historical, Volunteer | Write |
+| Volunteers | Event, Eventbrite Listing, Eventbrite Attendee ID, Attendee Name, Attendee Email, Shift, Phone Number, Shift Time, Start Time and End Time (staff set; copied to new sign-ups when the Shift agrees), Hours (once, when blank), Job, Date, Status, Historical, Volunteer | Write |
 | Bike Education Lifecycle Tracker | CRM Event, Date, Status, Funder; Registered, Checked in Attendees, No-shows (`attendeeSync.tracker`) | Read; write a blank CRM Event and the last three |
 | Pledge to Ride | The columns in `pledge.columns`: attendee id, year, status, date, email, Details, zip, County, consent, Other Answers and the pledge's own answers | Write (creates missing labels) |
 
@@ -259,6 +278,7 @@ migration `0003`) first, so the binding resolves. See [CI and deploy](../06-ci-a
   [grant report](../../../docs/superpowers/specs/2026-11-04-eventbrite-grant-report-design.md),
   [Pledge to Ride board](../../../docs/superpowers/specs/2026-11-05-pledge-to-ride-board-design.md),
   [Volunteers board](../../../docs/superpowers/specs/2026-11-11-volunteers-board-eventbrite-design.md),
+  [per-shift volunteer emails](../../../docs/superpowers/specs/2026-12-10-volunteer-shift-emails-design.md),
   [employer answers](../../../docs/superpowers/specs/2026-11-17-eventbrite-employer-answers-design.md),
   [write switch](../../../docs/superpowers/specs/2026-10-26-write-switch-design.md)
 - [impact-attribution/README.md](../../../impact-attribution/README.md): the receiving side of

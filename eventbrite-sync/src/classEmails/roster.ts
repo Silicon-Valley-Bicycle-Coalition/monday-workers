@@ -5,6 +5,8 @@ import type { AttendeeStore } from '../db/attendees';
 import { isActive, statusText, type MondayClient } from '../monday/client';
 import type { EventbriteSyncConfig } from '../types';
 import { toAttendance } from '../mapping/volunteer';
+import { parseHourValue } from '../mapping/rowShift';
+import { PLACEHOLDER_COLUMN_ID } from '../config';
 import { audienceSource } from './audienceSource';
 import type { AudienceRole, Recipient, RosterEntry } from './plan';
 
@@ -29,8 +31,11 @@ export async function loadRoster(eventId: string, deps: RosterDeps, audience: Au
   const itemIds = [...new Set((await deps.attendeeStore.listByEvent(eventId)).map((a) => a.mondayItemId).filter((id): id is string => id !== null))];
   if (itemIds.length === 0) return [];
   const onVolunteersBoard = source.boardName === 'volunteers';
+  const vc = config.attendeeSync.volunteers;
+  // A placeholder column is not configured yet: read nothing from it.
+  const configured = (id: string): string[] => (id === PLACEHOLDER_COLUMN_ID ? [] : [id]);
   const columns = onVolunteersBoard
-    ? [source.statusColumn, source.emailColumn, source.firstNameColumn]
+    ? [source.statusColumn, source.emailColumn, source.firstNameColumn, ...configured(vc.ticketTypeColumn), ...configured(vc.startTimeColumn), ...configured(vc.endTimeColumn)]
     : [rc.attendanceColumn, rc.roleColumn, rc.attendeeEmailColumn, rc.firstNameColumn];
   const fetched = await deps.mondayClient.getItems(source.board, itemIds, columns);
   // items(ids:) also returns archived and deleted items, and omits purged ones: all are gone.
@@ -43,6 +48,9 @@ export async function loadRoster(eventId: string, deps: RosterDeps, audience: Au
       return [{
         registrationId: item.id, attendance: toAttendance(statusText(item, source.statusColumn)) ?? '', role: 'Volunteer', email,
         firstName: source.firstNameOf(item.columns[source.firstNameColumn] ?? ''), name: item.name,
+        shift: configured(vc.ticketTypeColumn).length === 0 ? '' : (item.columns[vc.ticketTypeColumn] ?? '').trim(),
+        start: configured(vc.startTimeColumn).length === 0 ? null : parseHourValue(item.values[vc.startTimeColumn] ?? null),
+        end: configured(vc.endTimeColumn).length === 0 ? null : parseHourValue(item.values[vc.endTimeColumn] ?? null),
       }];
     }
     return [{
@@ -52,6 +60,9 @@ export async function loadRoster(eventId: string, deps: RosterDeps, audience: Au
       email,
       firstName: (item.columns[rc.firstNameColumn] ?? '').trim(),
       name: item.name,
+      shift: '',
+      start: null,
+      end: null,
     }];
   });
 }

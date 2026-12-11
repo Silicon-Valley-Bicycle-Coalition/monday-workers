@@ -11,7 +11,7 @@ const AFTER = new Date('2026-11-11T12:00:00.000Z');
 const facts: ClassFacts = { startsAt: STARTS, endsAt: ENDS, eventbriteStatus: 'live' };
 
 function entry(id: string, attendance: string, over: Partial<RosterEntry> = {}): RosterEntry {
-  return { registrationId: id, attendance, role: 'Participant', email: `${id}@x.org`, firstName: `F${id}`, name: `F${id} L`, ...over };
+  return { registrationId: id, attendance, role: 'Participant', email: `${id}@x.org`, firstName: `F${id}`, name: `F${id} L`, shift: '', start: null, end: null, ...over };
 }
 
 function row(id: string, status: ClassEmailRow['status'], kind: ClassEmailRow['kind'] = 'reminder', round = 0): ClassEmailRow {
@@ -275,6 +275,89 @@ describe('planKind', () => {
     const roster = [entry('a', 'Registered', { firstName: '' })];
     const plan = planKind('reminder', facts, roster, [], BEFORE);
     expect(plan.recipients).toEqual([{ registrationId: 'a', email: 'a@x.org', firstName: '', name: 'Fa L' }]);
+  });
+
+  describe('per Shift', () => {
+    const vf: ClassFacts = { ...facts, audienceRole: 'Volunteer' };
+    const v = (id: string, attendance: string, shift: string, over: Partial<RosterEntry> = {}) => entry(id, attendance, { role: 'Volunteer', shift, ...over });
+
+    it('facts.shift limits recipients to that Shift', () => {
+      const roster = [v('a', 'Registered', 'AM'), v('b', 'Registered', 'PM')];
+      expect(ids(planKind('reminder', { ...vf, shift: 'AM' }, roster, [], BEFORE))).toEqual(['a']);
+      expect(ids(planKind('reminder', vf, roster, [], BEFORE))).toEqual(['a', 'b']);
+    });
+
+    it('the same address on two Shifts gets one recipient per Shift', () => {
+      const roster = [v('a', 'Registered', 'AM', { email: 'x@x.org' }), v('b', 'Registered', 'PM', { email: 'x@x.org' })];
+      const ledger = [row('a', 'sent')];
+      expect(ids(planKind('reminder', { ...vf, shift: 'PM' }, roster, ledger, BEFORE))).toEqual(['b']);
+      expect(planKind('reminder', { ...vf, shift: 'PM' }, roster, ledger, BEFORE).sent).toBe(0);
+      expect(planKind('reminder', { ...vf, shift: 'AM' }, roster, ledger, BEFORE).sent).toBe(1);
+    });
+
+    it('checkedIn and the nobody-checked-in refusal count only that Shift', () => {
+      const roster = [v('a', 'Attended', 'AM'), v('b', 'Registered', 'PM')];
+      const am = planKind('thank-you', { ...vf, shift: 'AM' }, roster, [], AFTER);
+      expect(am.checkedIn).toBe(1);
+      expect(am.refusal).toBeNull();
+      const pm = planKind('thank-you', { ...vf, shift: 'PM' }, roster, [], AFTER);
+      expect(pm.checkedIn).toBe(0);
+      expect(pm.refusal).toBe('Nobody has been checked in for this shift, so this email cannot be sent.');
+    });
+
+    it('missed-you still skips an address that attended on another Shift', () => {
+      const roster = [v('a', 'Attended', 'AM', { email: 'x@x.org' }), v('b', 'Registered', 'PM', { email: 'x@x.org' }), v('c', 'Registered', 'PM')];
+      // PM has nobody checked in, so use a PM attendee too.
+      roster.push(v('d', 'Attended', 'PM'));
+      expect(ids(planKind('missed-you', { ...vf, shift: 'PM' }, roster, [], AFTER))).toEqual(['c']);
+    });
+
+    it('a shiftConflict is the refusal and nobody is planned', () => {
+      const roster = [v('a', 'Registered', 'AM')];
+      const plan = planKind('reminder', { ...vf, shift: 'AM', shiftConflict: 'Shift "AM" has different times.' }, roster, [], BEFORE);
+      expect(plan.refusal).toBe('Shift "AM" has different times.');
+      expect(plan.recipients).toEqual([]);
+    });
+
+    it('timing refusals name the shift, not the event', () => {
+      const roster = [v('a', 'Registered', 'AM'), v('b', 'Attended', 'AM')];
+      const am = { ...vf, shift: 'AM' };
+      expect(planKind('reminder', am, roster, [], DURING).refusal).toBe('This shift has already started, so the reminder can no longer be sent.');
+      expect(planKind('thank-you', am, roster, [], DURING).refusal).toBe('This shift has not ended yet, so this email cannot be sent.');
+      expect(planKind('update', am, roster, [row('a', 'sent')], new Date(ENDS), 1).refusal).toBe('This shift has ended, so an update can no longer be sent.');
+      expect(planKind('reminder', vf, roster, [], DURING).refusal).toBe('This event has already started, so the reminder can no longer be sent.');
+      expect(planKind('thank-you', vf, roster, [], DURING).refusal).toBe('This event has not ended yet, so this email cannot be sent.');
+    });
+
+    it('an update reaches only that Shift\'s reminded people', () => {
+      const roster = [v('a', 'Registered', 'AM'), v('b', 'Registered', 'AM'), v('c', 'Registered', 'PM')];
+      const ledger = [row('a', 'sent'), row('c', 'sent')];
+      expect(ids(planKind('update', { ...vf, shift: 'AM' }, roster, ledger, BEFORE, 1))).toEqual(['a']);
+      expect(ids(planKind('update', { ...vf, shift: 'PM' }, roster, ledger, BEFORE, 1))).toEqual(['c']);
+      expect(ids(planKind('update', vf, roster, ledger, BEFORE, 1))).toEqual(['a', 'c']);
+    });
+
+    it('another Shift can send the same update round, and its counts are its own', () => {
+      const roster = [v('a', 'Registered', 'AM'), v('c', 'Registered', 'PM')];
+      const ledger = [row('a', 'sent'), row('c', 'sent'), row('a', 'sent', 'update', 1)];
+      const pm = planKind('update', { ...vf, shift: 'PM' }, roster, ledger, BEFORE, 1);
+      expect(ids(pm)).toEqual(['c']);
+      expect(pm.sent).toBe(0);
+      expect(planKind('update', { ...vf, shift: 'AM' }, roster, ledger, BEFORE, 1)).toMatchObject({ recipients: [], sent: 1 });
+    });
+
+    it('a person reminded on another Shift is not sent this Shift\'s update', () => {
+      const roster = [v('a', 'Registered', 'AM', { email: 'x@x.org' }), v('b', 'Registered', 'PM', { email: 'x@x.org' })];
+      expect(ids(planKind('update', { ...vf, shift: 'PM' }, roster, [row('a', 'sent')], BEFORE, 1))).toEqual([]);
+    });
+
+    it('without a shift, plans as before', () => {
+      const roster = [entry('a', 'Registered'), entry('b', 'Registered', { email: 'a@x.org' })];
+      const plain = planKind('reminder', facts, roster, [row('zz', 'sent')], BEFORE);
+      expect(ids(plain)).toEqual(['a']);
+      expect(plain.sent).toBe(1);
+      expect(planKind('reminder', { ...facts, shiftConflict: null }, roster, [], BEFORE).refusal).toBeNull();
+    });
   });
 });
 

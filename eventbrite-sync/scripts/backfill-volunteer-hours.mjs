@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Fills Hours on past Completed volunteer sign-ups (#182), as the Worker now does for new ones: the whole
-// event's scheduled length (every volunteer listing with the same name and date, earliest start to latest
-// end), capped at attendeeSync.volunteerHoursCapPerDay for each Pacific day it spans.
+// Fills Hours on past Completed volunteer sign-ups (#182), as the Worker now does for new ones: a row
+// with both Start and End Time is credited its own shift, at most attendeeSync.volunteerHoursCapPerDay;
+// any other row, the whole event's scheduled length (every volunteer listing with the same name and
+// date, earliest start to latest end), capped at that for each Pacific day it spans.
 //
 // Only Eventbrite sign-ups (an attendee id) that are Completed, not Historical, with Hours blank. Anything
 // already in Hours, a staff correction or a 0, stays: Monday is the record. Each item's Hours is read
@@ -86,7 +87,9 @@ export async function run({ argv, config, monday, eventbrite, io }) {
   }
   const { volunteerPrograms, volunteerHoursCapPerDay: capPerDay } = config.attendeeSync;
 
-  const rows = (await readBoard(monday, volunteersBoard, [vc.statusColumn, vc.hoursColumn, vc.historicalColumn, vc.attendeeIdColumn, vc.listingColumn])).map((item) => {
+  const hasTimes = ![vc.startTimeColumn, vc.endTimeColumn].some((c) => c === undefined || c === PLACEHOLDER_COLUMN_ID);
+  const timeColumns = hasTimes ? [vc.startTimeColumn, vc.endTimeColumn] : [];
+  const rows = (await readBoard(monday, volunteersBoard, [vc.statusColumn, vc.hoursColumn, vc.historicalColumn, vc.attendeeIdColumn, vc.listingColumn, ...timeColumns])).map((item) => {
     const status = cell(item, vc.statusColumn);
     return {
       itemId: String(item.id),
@@ -94,6 +97,8 @@ export async function run({ argv, config, monday, eventbrite, io }) {
       hours: cellText(item, vc.hoursColumn),
       historical: isChecked(cell(item, vc.historicalColumn).value),
       attendeeId: cellText(item, vc.attendeeIdColumn),
+      start: hasTimes ? cell(item, vc.startTimeColumn).value : null,
+      end: hasTimes ? cell(item, vc.endTimeColumn).value : null,
       listingItemId: (cell(item, vc.listingColumn).linked_item_ids ?? []).map(String)[0] ?? null,
     };
   });

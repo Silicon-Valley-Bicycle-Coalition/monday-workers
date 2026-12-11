@@ -379,6 +379,106 @@ describe('volunteer hours (#182)', () => {
   });
 });
 
+describe('volunteer shift times', () => {
+  const hour = (h: number, m = 0) => JSON.stringify({ hour: h, minute: m });
+  const sibling = (id: string, cols: Record<string, string>, values: Record<string, string | null> = {}, opts = {}) =>
+    mondayItem(id, 'Sib', { vol_ticket_col: 'Valet', vol_status_col: 'Completed', ...cols }, { values, ...opts });
+  const noon = { vol_start_col: hour(12), vol_end_col: hour(16) };
+  const withSiblings = (items: ReturnType<typeof sibling>[], rowsOverride?: AttendeeRow[]) => {
+    const ctx = setup({ att: attendee({ ticket_class_name: 'Valet' }), monday: { getItems: vi.fn().mockResolvedValue(items) } });
+    (ctx.deps.attendeeStore.listByEvent as Mock).mockResolvedValue(
+      rowsOverride ?? items.map((i) => attendeeRow({ attendeeId: `s-${i.id}`, mondayItemId: i.id, status: 'written' }))
+    );
+    return ctx;
+  };
+  const created = (mondayClient: MondayClient) => (mondayClient.createItem as Mock).mock.calls.at(-1)![2];
+
+  it('new item copies agreed sibling times', async () => {
+    const { deps, mondayClient } = withSiblings([sibling('s1', {}, noon), sibling('s2', {}, noon)]);
+    await processAttendee(message, deps);
+    expect(created(mondayClient)).toMatchObject({ vol_start_col: { hour: 12, minute: 0 }, vol_end_col: { hour: 16, minute: 0 } });
+    expect(mondayClient.getItems).toHaveBeenCalledWith(666, ['s1', 's2'], expect.arrayContaining(['vol_ticket_col', 'vol_status_col', 'vol_start_col', 'vol_end_col']));
+  });
+
+  it('skips a Canceled sibling and an inactive one', async () => {
+    const { deps, mondayClient } = withSiblings([
+      sibling('s1', {}, noon),
+      sibling('s2', { vol_status_col: 'Canceled' }, { vol_start_col: hour(9), vol_end_col: hour(10) }),
+      sibling('s3', {}, { vol_start_col: hour(7), vol_end_col: hour(8) }, { state: 'archived' }),
+    ]);
+    await processAttendee(message, deps);
+    expect(created(mondayClient)).toMatchObject({ vol_start_col: { hour: 12, minute: 0 } });
+  });
+
+  it.each([
+    ['siblings disagree', [sibling('s1', {}, noon), sibling('s2', {}, { vol_start_col: hour(8), vol_end_col: hour(12) })]],
+    ['siblings have no times', [sibling('s1', {}), sibling('s2', {})]],
+    ['siblings are another Shift', [sibling('s1', { vol_ticket_col: 'Setup' }, noon)]],
+  ])('new item gets no times when %s', async (_n, items) => {
+    const { deps, mondayClient } = withSiblings(items);
+    await processAttendee(message, deps);
+    expect(created(mondayClient)).not.toHaveProperty('vol_start_col');
+    expect(created(mondayClient)).not.toHaveProperty('vol_end_col');
+  });
+
+  it('new item without a ticket class reads no siblings', async () => {
+    const { deps, mondayClient } = setup();
+    await processAttendee(message, deps);
+    expect(deps.attendeeStore.listByEvent).not.toHaveBeenCalled();
+    expect(created(mondayClient)).not.toHaveProperty('vol_start_col');
+  });
+
+  it('existing item never gets Start/End, even when siblings agree', async () => {
+    const mine = volItem({ vol_status_col: 'RSVP' });
+    const { deps, mondayClient } = setup({ ...existing, att: attendee({ ticket_class_name: 'Valet' }), monday: { getItems: vi.fn().mockResolvedValue([mine, sibling('s1', {}, noon)]) } });
+    await processAttendee(message, deps);
+    const written = (mondayClient.changeColumnValues as Mock).mock.calls[0]![2];
+    expect(written).not.toHaveProperty('vol_start_col');
+    expect(written).not.toHaveProperty('vol_end_col');
+    expect(deps.attendeeStore.listByEvent).not.toHaveBeenCalled();
+  });
+
+  it('placeholder time keys: no sibling read and no extra columns requested', async () => {
+    const cfg = testConfig();
+    cfg.attendeeSync.volunteers.startTimeColumn = PLACEHOLDER_COLUMN_ID;
+    cfg.attendeeSync.volunteers.endTimeColumn = PLACEHOLDER_COLUMN_ID;
+    const fresh = setup({ config: cfg, att: attendee({ ticket_class_name: 'Valet' }) });
+    await processAttendee(message, fresh.deps);
+    expect(fresh.deps.attendeeStore.listByEvent).not.toHaveBeenCalled();
+    expect(created(fresh.mondayClient)).not.toHaveProperty(PLACEHOLDER_COLUMN_ID);
+
+    const old = setup({ ...existing, config: cfg, att: attendee({ checked_in: true }), monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP' })]) } });
+    await processAttendee(message, old.deps);
+    expect(old.mondayClient.getItems).toHaveBeenCalledWith(666, ['vol-9'], expect.not.arrayContaining([PLACEHOLDER_COLUMN_ID]));
+    expect(old.mondayClient.getItems).toHaveBeenCalledWith(666, ['vol-9'], expect.not.arrayContaining(['vol_start_col', 'vol_end_col']));
+  });
+
+  describe('Hours', () => {
+    const checkedIn = { ...existing, att: attendee({ checked_in: true }) };
+    it('come from the row times, not the whole event', async () => {
+      const item = volItem({ vol_status_col: 'RSVP', vol_person_col: 'Someone', vol_hours_col: '' }, { values: { vol_start_col: hour(20), vol_end_col: hour(0, 30) } });
+      const { deps, mondayClient } = setup({ ...checkedIn, monday: { getItems: vi.fn().mockResolvedValue([item]) } });
+      await processAttendee(message, deps);
+      expect((mondayClient.changeColumnValues as Mock).mock.calls[0]![2]).toMatchObject({ vol_hours_col: '4.5' });
+      expect(mondayClient.findItemsByColumnValues).not.toHaveBeenCalled();
+    });
+
+    it('fall back to the whole event when a row time is missing', async () => {
+      const item = volItem({ vol_status_col: 'RSVP', vol_person_col: 'Someone', vol_hours_col: '' }, { values: { vol_start_col: hour(20) } });
+      const { deps, mondayClient } = setup({ ...checkedIn, monday: { getItems: vi.fn().mockResolvedValue([item]) } });
+      await processAttendee(message, deps);
+      expect((mondayClient.changeColumnValues as Mock).mock.calls[0]![2]).toMatchObject({ vol_hours_col: '2' });
+    });
+
+    it('on a new item created already Attended use the copied sibling times', async () => {
+      const ctx = withSiblings([sibling('s1', {}, noon)]);
+      (ctx.deps.eventbriteClient.getAttendee as Mock).mockResolvedValue(attendee({ ticket_class_name: 'Valet', checked_in: true }));
+      await processAttendee(message, ctx.deps);
+      expect(created(ctx.mondayClient)).toMatchObject({ vol_start_col: { hour: 12, minute: 0 }, vol_hours_col: '4' });
+    });
+  });
+});
+
 describe('volunteer newsletter opt-in', () => {
   const QUESTION = 'Send me SVBC news by email';
   const OPT_IN_ANSWER = { question_id: '40', question: QUESTION, type: 'checkbox', answer: 'Yes' };
