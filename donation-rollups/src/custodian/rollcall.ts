@@ -66,7 +66,7 @@ export async function rollCallGifts(deps: CustodianDeps, cfg: RollCallConfig, cu
     if (!counted(g.status, g.giftType, year, cents)) continue;
     inLedger.add(g.mondayItemId);
     if (row !== undefined && row.credit !== null) continue;
-    gifts.push({ giftItemId: g.mondayItemId, fiscalYear: year, cents,
+    gifts.push({ giftItemId: g.mondayItemId, fiscalYear: year, cents, giftType: g.giftType,
       credit: `item:${g.ownerItemId}`, unmatchedMatch: row?.unmatchedMatch ?? false, ...moved(year, g.fiscalYear) });
   }
   let pendingLedger = 0;
@@ -76,7 +76,7 @@ export async function rollCallGifts(deps: CustodianDeps, cfg: RollCallConfig, cu
       continue;
     }
     const year = yearOf(r, r.fiscalYear);
-    gifts.push({ giftItemId: r.giftItemId, fiscalYear: year, cents: r.amountCents, credit: r.credit,
+    gifts.push({ giftItemId: r.giftItemId, fiscalYear: year, cents: r.amountCents, credit: r.credit, giftType: r.giftType,
       unmatchedMatch: r.unmatchedMatch, ...moved(year, r.fiscalYear) });
   }
   gifts.sort((a, b) => (a.giftItemId < b.giftItemId ? -1 : a.giftItemId > b.giftItemId ? 1 : 0));
@@ -144,7 +144,7 @@ export async function runRollCall(deps: CustodianDeps, now: Date, opts: { force?
   const currentFY = currentFiscalYear(now, deps.config.fiscalYear);
   const { summary: credits, rows: creditRows } = await refreshCreditsWithRows(deps, cfg, now.toISOString(), currentFY);
   const { gifts, pendingLedger } = await rollCallGifts(deps, cfg, currentFY, creditRows);
-  const { rows, unplaced } = buildRollCall(gifts, await readDonors(deps, cfg));
+  const { rows, unplaced } = buildRollCall(gifts, await readDonors(deps, cfg), cfg.lists);
 
   // Distinct by id: a paging race can repeat an item, which must neither delete it nor raise
   // the guard's 10% limit.

@@ -18,12 +18,15 @@ export interface BoardItem { id: string; name: string; groupId: string; cells: M
 export type SyncOp = { op: 'create'; row: RollCallRow } | { op: 'update'; itemId: string; row: RollCallRow; values: Record<string, unknown> }
   | { op: 'move'; itemId: string; fiscalYear: number } | { op: 'delete'; itemId: string; reason: 'gone' | 'duplicate' };
 
-const STATUS = ['tier', 'type', 'listed'] as const;
+const STATUS = ['tier', 'type', 'listed', 'list'] as const;
 const CONNECT = ['people', 'organization'] as const;
 
 export function boardItemFrom(item: ItemColumns, cols: Columns): BoardItem {
   const cells = new Map(item.text);
-  for (const c of STATUS) if (cells.has(cols[c])) cells.set(cols[c], statusLabel(item.text.get(cols[c]), item.values.get(cols[c])));
+  for (const c of STATUS) {
+    const id = cols[c];
+    if (id !== undefined && cells.has(id)) cells.set(id, statusLabel(item.text.get(id), item.values.get(id)));
+  }
   for (const c of CONNECT) {
     if (!cells.has(cols[c])) continue;
     const ids = [...(item.linkedIds?.get(cols[c]) ?? [])].sort();
@@ -59,6 +62,7 @@ export function columnValuesFor(row: RollCallRow, cols: Columns): Record<string,
     // The item's Name again, as a cell that survives exports and sorting (spec §10.2).
     ...(cols.householdName !== undefined ? { [cols.householdName]: row.name } : {}),
     ...(cols.mailingAddress !== undefined ? { [cols.mailingAddress]: row.mailingAddress } : {}),
+    ...(cols.list !== undefined ? { [cols.list]: { label: row.list } } : {}),
   };
 }
 
@@ -84,6 +88,7 @@ function expectedCells(row: RollCallRow, cols: Columns): [keyof Columns, string 
     ['reviewNote', blank(row.reviewNote)],
     ...(cols.householdName !== undefined ? [['householdName', blank(row.name)] as [keyof Columns, string | null]] : []),
     ...(cols.mailingAddress !== undefined ? [['mailingAddress', blank(row.mailingAddress)] as [keyof Columns, string | null]] : []),
+    ...(cols.list !== undefined ? [['list', row.list] as [keyof Columns, string | null]] : []),
   ];
 }
 

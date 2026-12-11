@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRollCall, tierFor, type CountedGift, type DonorRecord } from './compute';
+import { buildRollCall, DEFAULT_RECOGNITION_LISTS, tierFor, type CountedGift, type DonorRecord } from './compute';
 
 const gift = (o: Partial<CountedGift> = {}): CountedGift => ({
   giftItemId: 'g', fiscalYear: 2026, cents: 10_000, credit: 'item:p10', unmatchedMatch: false, ...o,
@@ -234,5 +234,57 @@ describe('buildRollCall', () => {
     ], donors());
     expect(rows.map((r) => r.name)).toEqual(['Amazon', 'Amazon', 'Pat Lee', 'Sam Lee']);
     expect(rows.map((r) => r.fiscalYear)).toEqual([2027, 2026, 2026, 2026]);
+  });
+});
+
+describe('buildRollCall recognition lists (spec §12)', () => {
+  const org = (name: string): DonorRecord => ({ kind: 'organization', name, recognitionName: '', householdId: '', householdEmail: '',
+    doNotSolicit: false, dontList: false, mailingAddress: '', doNotMail: false });
+  const ds = () => new Map<string, DonorRecord>([...donors(), ['o91', org('County of Santa Clara')], ['o92', org('Apple')], ['o93', org('Western Wheelers')]]);
+  const listOf = (gifts: CountedGift[], name: string, lists = DEFAULT_RECOGNITION_LISTS) =>
+    buildRollCall(gifts, ds(), lists).rows.find((r) => r.name === name)!;
+
+  it('puts people, households and the anonymous row on the individuals list, whatever the gift type', () => {
+    const { rows } = buildRollCall([
+      gift({ giftItemId: 'a', credit: 'item:p10', giftType: 'Sponsorship' }),
+      gift({ giftItemId: 'b', credit: 'item:p12', giftType: 'Donation' }),
+      gift({ giftItemId: 'c', credit: 'anonymous', giftType: 'Grants' }),
+    ], ds());
+    expect(rows.map((r) => [r.type, r.list]).sort()).toEqual([
+      ['Anonymous', 'Individual Donors'], ['Household', 'Individual Donors'], ['Individual', 'Individual Donors'],
+    ]);
+  });
+
+  it('labels an organization by its gift types: sponsorship, matching, grant, outright donation', () => {
+    expect(listOf([gift({ credit: 'item:o90', giftType: 'Sponsorship' })], 'Amazon').list).toBe('Corporate Sponsors');
+    expect(listOf([gift({ credit: 'item:o90', giftType: 'In Kind Donation / Sponsorship' })], 'Amazon').list).toBe('Corporate Sponsors');
+    expect(listOf([gift({ credit: 'item:o92', giftType: 'Matching Donation' })], 'Apple').list).toBe('Corporate Sponsors');
+    expect(listOf([gift({ credit: 'item:o91', giftType: 'Grants' })], 'County of Santa Clara').list).toBe('Grants & Institutional Support');
+    expect(listOf([gift({ credit: 'item:o91', giftType: 'Government Grant' })], 'County of Santa Clara').list).toBe('Grants & Institutional Support');
+    expect(listOf([gift({ credit: 'item:o93', giftType: 'Donation' })], 'Western Wheelers').list).toBe('Grants & Institutional Support');
+    expect(listOf([gift({ credit: 'item:o93', giftType: null })], 'Western Wheelers').list).toBe('Grants & Institutional Support');
+  });
+
+  it('puts a mixed organization on the list with the most money, and says so in the Review Note', () => {
+    const row = listOf([
+      gift({ giftItemId: 'a', credit: 'item:o90', cents: 500_000, giftType: 'Sponsorship' }),
+      gift({ giftItemId: 'b', credit: 'item:o90', cents: 1_000_000, giftType: 'Grants' }),
+    ], 'Amazon');
+    expect(row).toMatchObject({ list: 'Grants & Institutional Support', totalCents: 1_500_000 });
+    expect(row.reviewNote).toBe('gifts fall under more than one list ($10000.00 Grants & Institutional Support, $5000.00 Corporate Sponsors); listed under Grants & Institutional Support');
+  });
+
+  it('breaks a tie by the configured order, so the row never flips between runs', () => {
+    const gifts = [
+      gift({ giftItemId: 'a', credit: 'item:o90', giftType: 'Grants' }),
+      gift({ giftItemId: 'b', credit: 'item:o90', giftType: 'Sponsorship' }),
+    ];
+    expect(listOf(gifts, 'Amazon').list).toBe('Corporate Sponsors');
+    expect(listOf([...gifts].reverse(), 'Amazon').list).toBe('Corporate Sponsors');
+  });
+
+  it('follows a configured mapping: matching gifts on a list of their own', () => {
+    const lists = { ...DEFAULT_RECOGNITION_LISTS, byStream: { ...DEFAULT_RECOGNITION_LISTS.byStream, 'Matching Donations': 'Matching Gift Companies' } };
+    expect(listOf([gift({ credit: 'item:o92', giftType: 'Matching Donation' })], 'Apple', lists).list).toBe('Matching Gift Companies');
   });
 });

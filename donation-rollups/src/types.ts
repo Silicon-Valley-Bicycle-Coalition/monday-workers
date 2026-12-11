@@ -133,6 +133,17 @@ export interface RecurringGiftsConfig {
   activeStatusLabel: string;
 }
 
+// The printed report's lists (roll call spec §12, 2026-12-11): people, households and the
+// anonymous row go on one list; an organization goes on the list its gifts' Funding Streams
+// (rollups/classify.ts) put the most money on.
+export interface RecognitionLists {
+  individuals: string;
+  // Funding Stream -> list, for an organization's gifts.
+  byStream: Record<string, string>;
+  // An organization's gift whose stream byStream doesn't name (an outright Donation, say).
+  organizationsDefault: string;
+}
+
 // The Donor Roll Call board the nightly `rollcall` duty maintains: one row per donor per fiscal
 // year, derived from Donations. Null = duty off. `people` is keyed by People / People (Historical)
 // board id, each with its own column-id namespace.
@@ -148,7 +159,11 @@ export interface RollCallConfig {
     householdName?: string;
     // Optional (spec §11): turns mailing addresses on. Absent = the address columns below aren't read.
     mailingAddress?: string;
+    // Optional (spec §12): a status column for the row's recognition list. Absent = not written.
+    list?: string;
   };
+  // Optional (spec §12): which list each row goes on. Absent = DEFAULT_RECOGNITION_LISTS.
+  lists?: RecognitionLists;
   donations: {
     boardId: number;
     columns: {

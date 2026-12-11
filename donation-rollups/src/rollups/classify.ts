@@ -79,8 +79,13 @@ export function fiscalYearEnding(dateISO: string | null, fiscalYearStartMonth: n
   return date ? String(fiscalYearFromDate(date, fiscalYearStartMonth)) : null;
 }
 
+// A Gift Type's Funding Stream; blank or unknown types are Individual Giving.
+export function fundingStreamFor(giftType: string | null): string {
+  return (giftType && STREAM_BY_TYPE.get(norm(giftType))) || 'Individual Giving';
+}
+
 export function classifyGift(g: GiftFacts, fiscalYearStartMonth: number): GiftClassification {
-  const fundingStream = (g.giftType && STREAM_BY_TYPE.get(norm(g.giftType))) || 'Individual Giving';
+  const fundingStream = fundingStreamFor(g.giftType);
   const date = validDate(g.dateISO);
   let fiscalQuarter = '', giftFiscalYear = '';
   if (date) {

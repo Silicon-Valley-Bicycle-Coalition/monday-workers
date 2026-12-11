@@ -12,7 +12,7 @@ const COLS: RollCallConfig['columns'] = {
 const GROUPS = new Map([['g26', 2026], ['g27', 2027]]);
 
 function row(over: Partial<RollCallRow> & { key: string }): RollCallRow {
-  return { fiscalYear: Number(over.key.slice(0, 4)), name: 'Ada Lovelace', tier: '$1,000+', type: 'Individual', listed: 'Listed',
+  return { fiscalYear: Number(over.key.slice(0, 4)), name: 'Ada Lovelace', tier: '$1,000+', type: 'Individual', list: 'Individual Donors', listed: 'Listed',
     totalCents: 125050, gifts: 3, personIds: ['101'], organizationId: null, reviewNote: '', mailingAddress: '', ...over };
 }
 
@@ -275,5 +275,30 @@ describe('applySync', () => {
     const { deps, calls } = fake([{ id: 'g27', title: 'FY2027 (in progress)' }, { id: 'g26', title: 'FY2026' }]);
     expect(await applySync(deps, CFG, [], 2027)).toEqual({ applied: 0, remaining: 0 });
     expect(calls()).toEqual([]);
+  });
+});
+
+describe('List column (spec §12)', () => {
+  const WITH = { ...COLS, list: 'lst' };
+  it('writes the list as a status label only when the column is configured', () => {
+    const r = row({ key: '2026|item:900', type: 'Organization', list: 'Corporate Sponsors', personIds: [], organizationId: '900' });
+    expect(columnValuesFor(r, WITH)).toMatchObject({ lst: { label: 'Corporate Sponsors' } });
+    expect(columnValuesFor(r, COLS)).not.toHaveProperty('lst');
+  });
+
+  it('updates only the List cell when the label differs, and nothing when it matches', () => {
+    const r = row({ key: '2026|item:900', type: 'Organization', list: 'Corporate Sponsors', personIds: [], organizationId: '900' });
+    const stale = itemFor(r, '1', { lst: 'Grants & Institutional Support' });
+    expect(planSync([r], [stale], WITH, new Set(), GROUPS)).toEqual([
+      { op: 'update', itemId: '1', row: r, values: { lst: { label: 'Corporate Sponsors' } } },
+    ]);
+    expect(planSync([r], [itemFor(r, '1', { lst: 'Corporate Sponsors' })], WITH, new Set(), GROUPS)).toEqual([]);
+  });
+
+  it('fills a blank List cell on an existing row (the first run after the column is added)', () => {
+    const r = row({ key: '2026|household:H1' });
+    expect(planSync([r], [itemFor(r, '1', { lst: null })], WITH, new Set(), GROUPS)).toEqual([
+      { op: 'update', itemId: '1', row: r, values: { lst: { label: 'Individual Donors' } } },
+    ]);
   });
 });

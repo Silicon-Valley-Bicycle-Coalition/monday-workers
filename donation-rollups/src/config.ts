@@ -1,4 +1,5 @@
-import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, RollCallConfig, SponsorshipsConfig } from './types';
+import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, RollCallConfig, SponsorshipsConfig, RecognitionLists } from './types';
+import { FUNDING_STREAMS } from './rollups/classify';
 
 const REQUIRED_DONATION_COLUMNS = ['donorLink', 'amount', 'date', 'status'] as const;
 const REQUIRED_OWNER_COLUMNS = [
@@ -293,6 +294,30 @@ function validateSponsorships(raw: unknown, ownerBoardIds: string[]): Sponsorshi
   };
 }
 
+// Roll call spec §12: list names are status labels on the board, so each must be non-blank, and
+// a stream key must be one classify can produce, or a typo would silently fall to the default.
+function validateRecognitionLists(raw: unknown, path: string): RecognitionLists | undefined {
+  if (raw === undefined) return undefined;
+  const l = obj(raw);
+  const label = (x: unknown, at: string): string => {
+    if (typeof x !== 'string' || x.trim() === '') throw new Error(`config: ${at} must be a non-empty list name`);
+    return x;
+  };
+  const rawByStream = obj(l.byStream);
+  const byStream: Record<string, string> = {};
+  for (const [stream, name] of Object.entries(rawByStream)) {
+    if (!(FUNDING_STREAMS as readonly string[]).includes(stream)) {
+      throw new Error(`config: ${path}.byStream has "${stream}", which isn't a Funding Stream (${FUNDING_STREAMS.join(', ')})`);
+    }
+    byStream[stream] = label(name, `${path}.byStream["${stream}"]`);
+  }
+  return {
+    individuals: label(l.individuals, `${path}.individuals`),
+    byStream,
+    organizationsDefault: label(l.organizationsDefault, `${path}.organizationsDefault`),
+  };
+}
+
 function validateRollCall(raw: unknown): RollCallConfig | null {
   if (raw === undefined || raw === null) return null;
   const path = 'donationRollups.rollCall';
@@ -334,6 +359,8 @@ function validateRollCall(raw: unknown): RollCallConfig | null {
   const oc = obj(o.columns);
   const householdName = optional(c.householdName, `${path}.columns.householdName`);
   const mailingAddress = optional(c.mailingAddress, `${path}.columns.mailingAddress`);
+  const list = optional(c.list, `${path}.columns.list`);
+  const lists = validateRecognitionLists(v.lists, `${path}.lists`);
   const orgAddress = optional(oc.address, `${path}.organizations.columns.address`);
   const inKindValue = optional(dc.inKindValue, `${path}.donations.columns.inKindValue`);
   const recognitionFiscalYear = optional(dc.recognitionFiscalYear, `${path}.donations.columns.recognitionFiscalYear`);
@@ -347,7 +374,9 @@ function validateRollCall(raw: unknown): RollCallConfig | null {
       gifts: col('gifts'), people: col('people'), organization: col('organization'), reviewNote: col('reviewNote'), rowKey: col('rowKey'),
       ...(householdName !== undefined ? { householdName } : {}),
       ...(mailingAddress !== undefined ? { mailingAddress } : {}),
+      ...(list !== undefined ? { list } : {}),
     },
+    ...(lists !== undefined ? { lists } : {}),
     donations: {
       boardId: d.boardId,
       columns: {

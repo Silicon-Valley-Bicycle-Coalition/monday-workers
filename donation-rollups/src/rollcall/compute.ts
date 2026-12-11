@@ -3,6 +3,8 @@
 // year's total sorted into the report's recognition tiers. A port of monday-migration's
 // scripts/donor-roll-call.mjs, in integer cents. Pure: the reads and writes live elsewhere.
 import { formatCents } from '../money';
+import { fundingStreamFor } from '../rollups/classify';
+import type { RecognitionLists } from '../types';
 
 // The report outline's tiers (2025-26 Annual Report Outline, section 11), highest first.
 export const TIERS_CENTS: readonly number[] = [5_000_000, 2_500_000, 1_000_000, 500_000, 250_000, 100_000, 50_000, 10_000];
@@ -23,6 +25,35 @@ export interface CountedGift {
   unmatchedMatch: boolean;
   // Set when a Recognition Fiscal Year moved the gift here: the year it was dated (spec §10.1).
   ownFiscalYear?: number;
+  // The gift's Gift Type, which decides an organization row's recognition list (spec §12).
+  giftType?: string | null;
+}
+
+// The printed report's lists (spec §12): RecognitionLists in types.ts says how they're chosen.
+export const DEFAULT_RECOGNITION_LISTS: RecognitionLists = {
+  individuals: 'Individual Donors',
+  byStream: {
+    'Sponsorships': 'Corporate Sponsors',
+    'Matching Donations': 'Corporate Sponsors',
+    'Grants & Contracts': 'Grants & Institutional Support',
+    'Foundation & Corporate Gifts': 'Grants & Institutional Support',
+    'Donor Advised Funds': 'Grants & Institutional Support',
+  },
+  organizationsDefault: 'Grants & Institutional Support',
+};
+
+// An organization's list: the one its gifts put the most money on. A tie goes to the list named
+// first in the config (byStream's order, then the default), so a row never flips between runs.
+function organizationList(centsByList: Map<string, number>, lists: RecognitionLists): { list: string; note: string } {
+  const order = [...new Set([...Object.values(lists.byStream), lists.organizationsDefault])];
+  const rank = (l: string) => { const i = order.indexOf(l); return i === -1 ? order.length : i; };
+  const ranked = [...centsByList].filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1] || rank(a[0]) - rank(b[0]));
+  if (ranked.length === 0) return { list: lists.organizationsDefault, note: '' };
+  const list = ranked[0]![0];
+  const note = ranked.length > 1
+    ? `gifts fall under more than one list (${ranked.map(([l, c]) => `$${formatCents(c)} ${l}`).join(', ')}); listed under ${list}`
+    : '';
+  return { list, note };
 }
 
 export interface DonorRecord {
@@ -45,6 +76,8 @@ export interface RollCallRow {
   name: string;
   tier: string;
   type: 'Household' | 'Individual' | 'Organization' | 'Anonymous';
+  // The recognition list the row prints under (spec §12).
+  list: string;
   listed: 'Listed' | "Don't list";
   totalCents: number;
   gifts: number;
@@ -88,10 +121,10 @@ function mailingFor(members: { name: string; mailingAddress: string; doNotMail: 
 const sortedIds = (ids: Iterable<string>): string[] =>
   [...ids].sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
 
-interface Group { fiscalYear: number; totalCents: number; gifts: number; unmatchedCents: number; ids: Set<string> }
+interface Group { fiscalYear: number; totalCents: number; gifts: number; unmatchedCents: number; ids: Set<string>; centsByList: Map<string, number> }
 
 export function buildRollCall(
-  gifts: CountedGift[], donors: Map<string, DonorRecord>,
+  gifts: CountedGift[], donors: Map<string, DonorRecord>, lists: RecognitionLists = DEFAULT_RECOGNITION_LISTS,
 ): { rows: RollCallRow[]; unplaced: { gifts: number; cents: number } } {
   const unplaced = { gifts: 0, cents: 0 };
   const groupKey = (id: string, d: DonorRecord): string =>
@@ -109,13 +142,17 @@ export function buildRollCall(
     const key = `${g.fiscalYear}|${donor === undefined ? 'anonymous' : groupKey(id!, donor)}`;
     let group = groups.get(key);
     if (group === undefined) {
-      group = { fiscalYear: g.fiscalYear, totalCents: 0, gifts: 0, unmatchedCents: 0, ids: new Set() };
+      group = { fiscalYear: g.fiscalYear, totalCents: 0, gifts: 0, unmatchedCents: 0, ids: new Set(), centsByList: new Map() };
       groups.set(key, group);
     }
     group.totalCents += g.cents;
     group.gifts++;
     if (g.unmatchedMatch) group.unmatchedCents += g.cents;
     if (id !== null) group.ids.add(id);
+    if (donor?.kind === 'organization') {
+      const list = lists.byStream[fundingStreamFor(g.giftType ?? null)] ?? lists.organizationsDefault;
+      group.centsByList.set(list, (group.centsByList.get(list) ?? 0) + g.cents);
+    }
   }
   // Every person sharing a Household ID belongs on the household row, even one who didn't give
   // that year, so the row links the whole household. Indexed once: scanning every donor per
@@ -149,7 +186,7 @@ export function buildRollCall(
   for (const [key, group] of groups) {
     const base = { key, fiscalYear: group.fiscalYear, tier: tierFor(group.totalCents), totalCents: group.totalCents, gifts: group.gifts };
     if (group.ids.size === 0) {
-      rows.push({ ...base, name: 'Anonymous', type: 'Anonymous', listed: 'Listed', personIds: [], organizationId: null, reviewNote: '', mailingAddress: '' });
+      rows.push({ ...base, name: 'Anonymous', type: 'Anonymous', list: lists.individuals, listed: 'Listed', personIds: [], organizationId: null, reviewNote: '', mailingAddress: '' });
       continue;
     }
     const ids = sortedIds(group.ids);
@@ -157,9 +194,13 @@ export function buildRollCall(
     const notes: string[] = [];
     let name: string;
     let type: RollCallRow['type'];
+    let list = lists.individuals;
     if (members[0]!.kind === 'organization') {
       name = oneLine(members[0]!.recognitionName) || oneLine(members[0]!.name);
       type = 'Organization';
+      const chosen = organizationList(group.centsByList, lists);
+      list = chosen.list;
+      if (chosen.note) notes.push(chosen.note);
     } else {
       const greetings = [...new Set(members.map((m) => oneLine(m.recognitionName)).filter(Boolean))];
       if (greetings.length > 1) notes.push(`members' Household Greetings differ: ${greetings.join(' / ')}`);
@@ -184,7 +225,7 @@ export function buildRollCall(
     notes.push(...mailing.notes);
     const isOrg = type === 'Organization';
     rows.push({
-      ...base, name, type,
+      ...base, name, type, list,
       // Do Not Solicit carries Salesforce's Do Not Contact, so it also keeps the row off the
       // printed list (decided 2026-11-02); the Review Note still says why.
       listed: members.some((m) => m.dontList || m.doNotSolicit) ? "Don't list" : 'Listed',
