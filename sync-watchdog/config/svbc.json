@@ -31,6 +31,7 @@
     "svbc-calendars": { "script": "svbc-calendars", "expectedWrites": null, "crons": [{ "cron": "0 13 * * *", "maxGapHours": 48 }] }
   },
   "notLive": {
+    "dashboard-feed": "built, not deployed (KV namespaces pending, see dashboard-feed/README.md Provisioning)",
     "dtd-sync": "not deployed to production",
     "nearby-search": "not deployed to production (sandbox only so far)",
     "quickbooks-sync": "sandbox only, postponed indefinitely",
@@ -61,6 +62,8 @@
   "domains": {
     "zone": "bikesiliconvalley.org",
     "customDomains": {
+      "attendance.bikesiliconvalley.org": "svbc-attendance-report",
+      "attendance.sandbox.bikesiliconvalley.org": "svbc-attendance-report-sandbox",
       "committees.bikesiliconvalley.org": "svbc-calendars",
       "email.bikesiliconvalley.org": "svbc-mailchimp-sync",
       "events.bikesiliconvalley.org": "svbc-calendars",
@@ -76,6 +79,14 @@
     },
     "routes": {},
     "pending": {
+      "dashboard-feed.bikesiliconvalley.org": {
+        "script": "svbc-dashboard-feed",
+        "reason": "dashboard-feed is built, not deployed; move to customDomains after the first deploy"
+      },
+      "dashboard-feed.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-dashboard-feed-sandbox",
+        "reason": "dashboard-feed sandbox is built, not deployed; move to customDomains after the first deploy"
+      },
       "signature.bikesiliconvalley.org": {
         "script": "svbc-email-signature",
         "reason": "email-signature (#317) deploys on merge; move to customDomains after the first deploy"
