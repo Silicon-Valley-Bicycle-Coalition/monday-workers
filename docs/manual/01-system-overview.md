@@ -55,7 +55,7 @@ of a dedicated integration user. No Worker holds a Monday token of its own.
 | [`status-page`](workers/status-page.md) | Serve | HTTP (staff) | Staff status page: SVBC syncs, Cloudflare and SaaS vendor status |
 | [`monday-auth`](workers/monday-auth.md) | Platform | Service binding, cron | Monday OAuth token broker for every other Worker |
 | [`svbc-calendars`](workers/svbc-calendars.md) | Website | HTTP (public), cron | Events widget and committee and event `.ics` calendar feeds |
-| [`tracker-list`](workers/tracker-list.md) | Website | HTTP (public), weekly cron | Public list of the trackers and third-party services the website loads. **Not deployed** |
+| [`tracker-list`](workers/tracker-list.md) | Website | HTTP (public), weekly cron | Public list of the trackers and third-party services the website loads. **Sandbox only** |
 | [`svbc-bike-lanes`](workers/svbc-bike-lanes.md) | Serve | HTTP (staff), weekly build | Staff-only tracker of bike lane miles by county, city and class |
 | [`quickbooks-sync`](workers/quickbooks-sync.md) | Ingest | Webhooks | QuickBooks invoices and customers. **Postponed indefinitely**, so its writes stay off. |
 | [`salesforce-import`](workers/salesforce-import.md) | One-time | Local CLI | The Salesforce → Monday migration pipeline, kept for reference and re-runs |
