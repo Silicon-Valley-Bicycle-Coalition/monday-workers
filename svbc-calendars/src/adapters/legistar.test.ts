@@ -78,7 +78,10 @@ describe('fetchLegistarEvents', () => {
     await fetchLegistarEvents(SOURCE, new Date('2026-01-01T00:00:00.000Z'));
 
     const headers = new Headers(fetchMock.mock.calls[0]![1]?.headers);
-    expect(headers.get('User-Agent')).toMatch(/^svbc-calendars\/\S+ \(\+https:\/\/github\.com\/Silicon-Valley-Bicycle-Coalition\/monday-workers\)$/);
+    const userAgent = headers.get('User-Agent');
+    expect(userAgent).toMatch(/^svbc-calendars\/\S+$/);
+    // Legistar's edge answers 403 to a User-Agent that holds a web address (GitHub #310).
+    expect(userAgent).not.toMatch(/https?:|www\.|\.(com|org|net)\b/i);
     expect(headers.get('Accept')).toBe('application/json');
   });
 

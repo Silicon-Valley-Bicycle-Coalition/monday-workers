@@ -120,8 +120,10 @@ pnpm exec wrangler secret put LEGISTAR_TOKENS   # e.g. {"sanjose":"…","cuperti
 
 A client missing from the object is fetched without a token, so tokens can be added one client at a
 time. If the secret isn't valid JSON of that shape, every Legistar source fails (and alerts) rather
-than quietly fetching without its token. Every Legistar request also sends a `User-Agent` naming
-this Worker and the repo (`SOURCE_USER_AGENT` in `src/util/userAgent.ts`), as does every iQM2 request.
+than quietly fetching without its token. Every Legistar request also sends a short `User-Agent`
+naming this Worker (`SOURCE_USER_AGENT` in `src/util/userAgent.ts`), as does every iQM2 request. Keep
+any web address out of it: since about 2026-12-08 Legistar's edge answers `403 Access Denied` to a
+`User-Agent` that holds one (GitHub #310).
 
 ## Deploy
 
