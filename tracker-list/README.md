@@ -4,8 +4,9 @@ A public page that lists the tracking tags and third-party services bikesiliconv
 for the privacy policy to link to. A weekly scan keeps it current, so a tag someone adds in
 Squarespace shows up on the list without anyone editing a page.
 
-Status: **built, not deployed.** `.github/workers.json` lists it for tests only until its KV
-namespaces exist and the sandbox Worker has had its first hand deploy ([Provisioning](#provisioning)).
+Status: **built, not deployed.** Its KV namespaces exist (2026-12-14). `.github/workers.json`
+lists it for tests only until the sandbox Worker has had its first hand deploy
+([Provisioning](#provisioning)).
 Production has **no route**: nothing here changes the live site until [Going live](#going-live).
 
 ## How it works
@@ -41,9 +42,8 @@ GET /privacy/trackers.json ──► the same list as JSON
 
 ## Provisioning
 
-1. Create the KV namespaces and put their ids in `wrangler.jsonc`:
-   `pnpm exec wrangler kv namespace create tracker-list-reports` and
-   `pnpm exec wrangler kv namespace create tracker-list-reports-sandbox`.
+1. ✓ Done 2026-12-14: KV namespaces `tracker-list-reports` and `tracker-list-reports-sandbox`,
+   with their ids in `wrangler.jsonc`.
 2. Deploy the sandbox once by hand from this directory: `pnpm run deploy:sandbox`. It serves on
    `trackers.sandbox.bikesiliconvalley.org`. The first visit shows "We are checking our pages now"
    and starts a scan; reload after a minute.

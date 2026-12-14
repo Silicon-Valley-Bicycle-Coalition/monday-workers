@@ -10,8 +10,8 @@
   // plus a `production` entry in .github/workers.json. See README "Going live".
   "workers_dev": false,
   "routes": [],
-  // `report:latest` (the last scan) and `scan:lock`. Operator creates it (README "Provisioning").
-  "kv_namespaces": [{ "binding": "REPORTS", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }],
+  // `report:latest` (the last scan) and `scan:lock`. KV namespace tracker-list-reports.
+  "kv_namespaces": [{ "binding": "REPORTS", "id": "8776aaaf305942e99a64439d629755a0" }],
   // Traffic/cost guardrails — see the root README "Reliability: traffic and cost limits".
   "ratelimits": [{ "name": "REQUEST_RATE_LIMITER", "namespace_id": "2115", "simple": { "limit": 60, "period": 60 } }],
   // A scan fetches up to config/site.json maxPages (40) pages, six at a time.
@@ -29,7 +29,7 @@
       "vars": { "ENVIRONMENT": "sandbox" },
       "workers_dev": false,
       "routes": [{ "pattern": "trackers.sandbox.bikesiliconvalley.org", "custom_domain": true }],
-      "kv_namespaces": [{ "binding": "REPORTS", "id": "REPLACE_WITH_SANDBOX_KV_NAMESPACE_ID" }],
+      "kv_namespaces": [{ "binding": "REPORTS", "id": "c709416346c24f1f8df44b2aeb415054" }],
       "ratelimits": [{ "name": "REQUEST_RATE_LIMITER", "namespace_id": "2116", "simple": { "limit": 60, "period": 60 } }],
       "limits": { "cpu_ms": 10000 },
       "triggers": {
