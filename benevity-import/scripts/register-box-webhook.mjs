@@ -76,6 +76,12 @@ export function createRequest(box, address) {
   };
 }
 
+// The token endpoint answers with error/error_description; the API answers with code/message.
+// Neither carries a secret, and without them a 400 gives no hint of what to fix.
+export function boxErrorReason(body) {
+  return [body?.code ?? body?.error, body?.message ?? body?.error_description].filter(Boolean).join(': ');
+}
+
 async function boxFetch(url, init) {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
   const text = await res.text();
@@ -85,7 +91,10 @@ async function boxFetch(url, init) {
   } catch {
     // not JSON: report the status only
   }
-  if (!res.ok) throw new Error(`Box ${init.method ?? 'GET'} ${new URL(url).pathname}: HTTP ${res.status}${body?.code ? ` ${body.code}` : ''}`);
+  if (!res.ok) {
+    const reason = boxErrorReason(body);
+    throw new Error(`Box ${init.method ?? 'GET'} ${new URL(url).pathname}: HTTP ${res.status}${reason ? ` ${reason}` : ''}`);
+  }
   return body;
 }
 
