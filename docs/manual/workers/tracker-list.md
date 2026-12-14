@@ -2,7 +2,7 @@
 
 [Appendix A](../reference/tracker-list.md) lists this Worker's routes, crons, storage and bindings.
 
-`tracker-list` runs as the Cloudflare Worker `svbc-tracker-list` (sandbox: `svbc-tracker-list-sandbox` on `trackers.sandbox.bikesiliconvalley.org`). **Built, not deployed:** `.github/workers.json` lists it for tests only until its KV namespaces exist. Production has no route yet.
+`tracker-list` runs as the Cloudflare Worker `svbc-tracker-list` (sandbox: `svbc-tracker-list-sandbox` on `trackers.sandbox.bikesiliconvalley.org`). **Built, not deployed:** `.github/workers.json` lists it for tests only until the sandbox Worker's first hand deploy. Production has no route yet.
 
 ## What it does
 
