@@ -3,14 +3,15 @@ import type { PendingStore } from '../db/pending';
 import type { VolunteerActivityStore } from '../db/volunteerActivity';
 import type { OwnerRecomputesStore } from '../db/ownerRecomputes';
 import type { RollCallCreditsStore } from '../db/rollCallCredits';
-import type { RegistrationRecord, HistoricalShiftRecord, RecurringGiftRecord, DonationCreditRecord, ItemColumns } from '../monday/client';
+import type { RegistrationRecord, HistoricalShiftRecord, RecurringGiftRecord, DonationCreditRecord, GrantRecord, ItemColumns } from '../monday/client';
 import type { DonationRollupsConfig, FiscalYearConfig, RecomputeQueueMessage, VolunteerBoardConfig,
-  HistoricalVolunteerBoardConfig, RecurringGiftsConfig, RollCallConfig, SponsorshipsConfig } from '../types';
+  HistoricalVolunteerBoardConfig, RecurringGiftsConfig, GrantGiftsConfig, RollCallConfig, SponsorshipsConfig } from '../types';
 import { currentFiscalYear, localDateParts } from '../rollups/compute';
 import { parseGiftLedgerJson } from '../projections/giftHistory';
 import { runClassify } from './classify';
 import { runMembership, type MembershipDetail } from './membership';
 import { runRecurring } from './recurring';
+import { runGrants } from './grants';
 import { runRollCall } from './rollcall';
 import { runSponsorshipsBackfill } from './sponsorships';
 import { sharedBoardReads, sharedReadPlan } from './boardReads';
@@ -47,6 +48,8 @@ export interface CustodianMondayClient {
   pageHistoricalShifts(board: HistoricalVolunteerBoardConfig, cursor: string | null): Promise<{ items: HistoricalShiftRecord[]; cursor: string | null }>;
   getItemsBoardIds(itemIds: string[]): Promise<Map<string, string>>;
   pageRecurringGifts(board: RecurringGiftsConfig, cursor: string | null): Promise<{ items: RecurringGiftRecord[]; cursor: string | null }>;
+  // The grants duty's read of Grants & Contracts. Throws when Monday returns no such board.
+  pageGrants(board: GrantGiftsConfig, cursor: string | null): Promise<{ items: GrantRecord[]; cursor: string | null }>;
   // Throws when Monday returns no such board. fiscalYearStartMonth derives a blank Fiscal Year
   // Ending from the Date, as getDonationsByIds does.
   pageDonationCredits(cfg: RollCallConfig['donations'], cursor: string | null, fiscalYearStartMonth: number):
@@ -79,7 +82,7 @@ export interface CustodianDeps {
 
 export interface DutyReport { ok: boolean; summary: string; detail?: unknown }
 
-export const DUTIES = ['archive', 'capacity', 'sweep', 'reconcile', 'requeue', 'classify', 'membership', 'recurring', 'rollcall', 'sponsorships'] as const;
+export const DUTIES = ['archive', 'capacity', 'sweep', 'reconcile', 'requeue', 'classify', 'membership', 'recurring', 'rollcall', 'sponsorships', 'grants'] as const;
 // force: rollcall only, past its mass-delete guard.
 export interface DutyOptions { all?: boolean; since?: string; force?: boolean }
 export type Duty = (typeof DUTIES)[number];
@@ -103,8 +106,9 @@ export function dutiesForDate(
 ): Duty[] {
   const { year, month, day } = localDateParts(now, fiscalYear.timeZone);
   // requeue: fix 5; classify: chartable labels; membership: 13-month anniversaries; recurring: Has
-  // Active Recurring Gift; rollcall: the Donor Roll Call board — all nightly
-  const duties: Duty[] = ['reconcile', 'requeue', 'classify', 'membership', 'recurring', 'rollcall'];
+  // Active Recurring Gift; rollcall: the Donor Roll Call board; grants: awarded grants with no
+  // gift on Donations — all nightly
+  const duties: Duty[] = ['reconcile', 'requeue', 'classify', 'membership', 'recurring', 'rollcall', 'grants'];
   // sponsorships: backfills per-gift sponsorship facts; its January 1 sweep (calendar year
   // basis only) rolls the Sponsorships section's window over to the new year.
   if (sponsorships !== null) duties.push('sponsorships');
@@ -157,6 +161,7 @@ export async function runDuty(duty: Duty, deps: CustodianDeps, opts: DutyOptions
       : duty === 'requeue' ? await runRequeue(deps, now)
       : duty === 'classify' ? await runClassify(deps.mondayClient, deps.config, deps.writeBudget)
       : duty === 'recurring' ? await runRecurring(deps)
+      : duty === 'grants' ? await runGrants(deps, now)
       : duty === 'sponsorships' ? await runSponsorshipsBackfill(deps, now)
       : duty === 'rollcall' ? await runRollCall(deps, now, { force: opts.force ?? false })
       : duty === 'membership' ? await runMembership(deps, now, { all: opts.all ?? false, since: opts.since ?? null },

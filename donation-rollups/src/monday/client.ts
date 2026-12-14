@@ -3,7 +3,7 @@ import { parseAmountCents } from '../money';
 import { parseHours } from '../membership/volunteer';
 import type { BoardMembership } from '../membership/derive';
 import type { EmployerAffiliation } from '../affiliations/employer';
-import type { EmployerSyncConfig, OwnerMembershipColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, RecurringGiftsConfig, RollCallConfig } from '../types';
+import type { EmployerSyncConfig, OwnerMembershipColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, RecurringGiftsConfig, GrantGiftsConfig, RollCallConfig } from '../types';
 import {
   AmbiguousWriteError, MONDAY_API_VERSION, MondayApiError, MondayGraphQL,
   type MondayErrorDetails, type MondayGraphQLOptions, type RequestOptions, type TokenProvider,
@@ -87,6 +87,16 @@ export interface RegistrationRecord {
   // consumer refuses one that isn't the board the webhook named, or doesn't say. Paged reads,
   // already scoped to a board, leave it unset.
   boardId?: string;
+}
+
+// One Grants & Contracts item, as the `grants` duty reads it.
+export interface GrantRecord {
+  id: string;
+  name: string;
+  statusLabel: string | null;
+  fiscalYearLabel: string | null;
+  amountCents: number | null;
+  donationItemIds: string[];
 }
 
 export interface RecurringGiftRecord {
@@ -626,6 +636,25 @@ export class HttpMondayClient implements DonationRollupsMondayClient {
     };
   }
 
+  // The grants duty's only read. A board Monday doesn't return is an error, not empty: an empty
+  // read would report every grant as fine. linked_item_ids, not text: a relation's text can be
+  // null even when items are linked.
+  async pageGrants(board: GrantGiftsConfig, cursor: string | null): Promise<{ items: GrantRecord[]; cursor: string | null }> {
+    const c = board.columns;
+    const data: { boards: { items_page: { cursor: string | null; items: { id: string; name: string; column_values: ColumnValue[] }[] } }[] } =
+      await this.graphql(
+        `query ($boardId: [ID!], $columnIds: [String!], $cursor: String) {
+          boards(ids: $boardId) {
+            items_page(limit: 500, cursor: $cursor) { cursor items { id name column_values(ids: $columnIds) { id text value ... on BoardRelationValue { linked_item_ids } } } }
+          }
+        }`,
+        { boardId: [board.boardId], columnIds: [c.status, c.fiscalYear, c.donations, c.amount], cursor },
+      );
+    const page = data.boards[0]?.items_page;
+    if (page === undefined) throw new Error(`monday API: board ${board.boardId} not returned (deleted, or not visible to this token)`);
+    return { cursor: page.cursor, items: page.items.map((item) => grantFrom(item, board)) };
+  }
+
   // The rollcall duty's only read of Donations: an empty read would resolve every stored credit
   // through getItemsState, so a board Monday doesn't return is an error, not empty (requireBoard).
   async pageDonationCredits(cfg: RollCallConfig['donations'], cursor: string | null, fiscalYearStartMonth: number) {
@@ -932,4 +961,18 @@ export class HttpMondayClient implements DonationRollupsMondayClient {
       { idempotent: false },
     );
   }
+}
+
+export function grantFrom(item: { id: string; name: string; column_values: ColumnValue[] }, board: GrantGiftsConfig): GrantRecord {
+  const c = board.columns;
+  const byId = new Map(item.column_values.map((cv) => [cv.id, cv]));
+  const status = byId.get(c.status);
+  const fy = byId.get(c.fiscalYear);
+  return {
+    id: item.id, name: item.name,
+    statusLabel: statusLabel(status?.text, status?.value),
+    fiscalYearLabel: statusLabel(fy?.text, fy?.value),
+    amountCents: parseAmountCents(byId.get(c.amount)?.text),
+    donationItemIds: byId.get(c.donations)?.linked_item_ids ?? [],
+  };
 }

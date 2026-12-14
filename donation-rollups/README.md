@@ -620,7 +620,7 @@ so the ledger self-heals. Bootstrap: `scripts/bootstrap-gifts-from-artifacts.mjs
 loaded 2026-08-31; 32,739 Received, 33,541 archived).
 
 The **custodian** runs its duties (listed below) from one daily cron (09:00 UTC; `dutiesForDate` gates them)
-and mirrors each as an authenticated route — `POST /custodian/run/{archive|capacity|sweep|reconcile|requeue|classify|membership|recurring|rollcall|sponsorships}`
+and mirrors each as an authenticated route — `POST /custodian/run/{archive|capacity|sweep|reconcile|requeue|classify|membership|recurring|rollcall|sponsorships|grants}`
 and `GET /custodian/status` (last run per duty, from `custodian_runs`), each with
 `Authorization: Bearer <CUSTODIAN_SECRET>` (issue [GL#63](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/63) — its own secret, never the webhook's,
 which sits in Monday's webhook URL; a `?secret=` query parameter is ignored; unset = every
@@ -682,6 +682,15 @@ hand over HTTP reads for itself and keeps only its own cap.
   flagged People board, and writes only the cells that disagree, at most 500 a run (the rest
   next night). Off until `donationRollups.recurringGifts` is configured. `salesforce-import`
   seeds the column at migration, so the first night writes little.
+* **grants** (nightly + on demand) — lists every grant on **Grants & Contracts** whose Status is
+  in `grantGifts.statusLabels` (Awarded, Completed) and whose **FY Secured** is the current fiscal
+  year or one of the `fiscalYearsBack` before it, and that no Donations gift links to (its
+  Donations column, the two-way twin of Donations' **Opportunity (Grants)**). The Donor Roll Call
+  board is built from Donations only, so such a grant is missing from it (Felicia, 2026-12-14). It
+  reads one board and writes nothing. It alerts only when a grant is newly missing since the last
+  run, and on Mondays while any are still missing; every run lists them all in `detail.missing`.
+  To clear one, add the gift on Donations and link it in the grant's Donations column. Off until
+  `donationRollups.grantGifts` is configured.
 * **rollcall** (nightly + on demand) — maintains the **Donor Roll Call** board (see "Donor Roll Call
   board" below) from the D1 ledger and the donor boards. Off until `donationRollups.rollCall` is
   configured; `rollCall: null` turns it off.
@@ -1261,6 +1270,11 @@ sandbox gets rebuilt before cutover:
   one `ownerColumnsByBoard` entry then needs `hasActiveRecurringGift`: the People board's
   **Has Active Recurring Gift** checkbox column id (People and People (Historical); Organizations
   has none). No webhook.
+* `donationRollups.grantGifts` — `null` or omitted keeps the `grants` duty off. Otherwise
+  `{ boardId, columns: { status, fiscalYear, donations, amount }, statusLabels, fiscalYearsBack }`:
+  the Grants & Contracts board, its Status, FY Secured (labels like `FY2026`), Donations connect and
+  Grant Amount columns, the Status labels that mean the money is coming, and how many fiscal years
+  before the current one to check (optional, 0-10, default 1). No webhook.
 * `affiliations` — `null` until the Affiliations board exists (every affiliation-model behavior is off); otherwise `{ boardId, columns: { personLink, attributedGiving, attributedGiftCount, lastAttributedGift } }` — the Person connect column and the three rollup columns on the Affiliations board (`scripts/setup-affiliation-columns.mjs` prints the block). When set, every `donationBoards[]` entry must have `columns.actingForLink` (the Donations board's "Acting for" connect column).
 * `donationRollups.ownerColumnsByBoard["<board id>"].organizationalGiving` — optional, People boards only; an owner board without it (Organizations, or a People board before the setup script has run) is skipped with a `console.warn` naming the board — the consumer never retries over it, and reconcile leg 6 skips those persons.
 

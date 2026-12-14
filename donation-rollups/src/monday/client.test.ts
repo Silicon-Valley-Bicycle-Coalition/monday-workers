@@ -538,6 +538,26 @@ describe('status columns read by stored value (label id 5)', () => {
     const client = clientReturning({ data: { boards: [] } });
     await expect(client.pageDonationCredits(CREDITS_CFG, null, 7)).rejects.toThrow(/board 9/);
   });
+  const GRANTS_CFG = { boardId: 7, columns: { status: 'st', fiscalYear: 'fy', donations: 'dn', amount: 'am' },
+    statusLabels: ['Awarded'], fiscalYearsBack: 1 };
+  it('pageGrants reads name, status and FY labels, amount and linked gifts by id, not by text', async () => {
+    const client = clientReturning({ data: { boards: [{ items_page: { cursor: 'next', items: [
+      { id: 'a1', name: 'Lyft outreach', column_values: [{ id: 'st', text: 'Awarded', value: '{"index":1}' },
+        { id: 'fy', text: 'FY2026', value: '{"index":3}' }, { id: 'am', text: '8000' }, { id: 'dn', text: null, linked_item_ids: ['d1'] }] },
+      { id: 'a2', name: 'Blank', column_values: [{ id: 'st', text: 'Awarded', value: null }, { id: 'fy', text: 'FY2026', value: null },
+        { id: 'am', text: '' }, { id: 'dn', text: '' }] }] } }] } });
+    const page = await client.pageGrants(GRANTS_CFG, null);
+    expect(page).toEqual({ cursor: 'next', items: [
+      { id: 'a1', name: 'Lyft outreach', statusLabel: 'Awarded', fiscalYearLabel: 'FY2026', amountCents: 800000, donationItemIds: ['d1'] },
+      { id: 'a2', name: 'Blank', statusLabel: null, fiscalYearLabel: null, amountCents: null, donationItemIds: [] }] });
+    const body = JSON.parse((vi.mocked(fetch).mock.calls[0]![1] as RequestInit).body as string) as { query: string; variables: { columnIds: string[] } };
+    expect(body.variables.columnIds).toEqual(['st', 'fy', 'dn', 'am']);
+    expect(body.query).toMatch(/items \{ id name column_values/);
+  });
+  it('pageGrants throws, naming the board, when Monday returns no board', async () => {
+    const client = clientReturning({ data: { boards: [] } });
+    await expect(client.pageGrants(GRANTS_CFG, null)).rejects.toThrow(/board 7/);
+  });
   it('pageItemsColumnsText with requireBoard throws, naming the board, when Monday returns no board', async () => {
     const client = clientReturning({ data: { boards: [] } });
     expect(await client.pageItemsColumnsText(5, ['a'], null)).toEqual({ items: [], cursor: null });

@@ -1,4 +1,4 @@
-import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, RollCallConfig, SponsorshipsConfig, RecognitionLists } from './types';
+import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, GrantGiftsConfig, RollCallConfig, SponsorshipsConfig, RecognitionLists } from './types';
 import { FUNDING_STREAMS } from './rollups/classify';
 
 const REQUIRED_DONATION_COLUMNS = ['donorLink', 'amount', 'date', 'status'] as const;
@@ -258,6 +258,28 @@ function validateRecurringGifts(raw: unknown): RecurringGiftsConfig | null {
   };
 }
 
+function validateGrantGifts(raw: unknown): GrantGiftsConfig | null {
+  if (raw === undefined || raw === null) return null;
+  const path = 'donationRollups.grantGifts';
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`config: "${path}" must be an object or null`);
+  const v = raw as Record<string, unknown>;
+  if (typeof v.boardId !== 'number') throw new Error(`config: ${path}.boardId must be a number`);
+  const c = (typeof v.columns === 'object' && v.columns !== null ? v.columns : {}) as Record<string, unknown>;
+  const back = v.fiscalYearsBack ?? 1;
+  if (typeof back !== 'number' || !Number.isInteger(back) || back < 0 || back > 10) {
+    throw new Error(`config: ${path}.fiscalYearsBack must be an integer from 0 to 10`);
+  }
+  return {
+    boardId: v.boardId,
+    columns: {
+      status: columnId(c.status, `${path}.columns.status`), fiscalYear: columnId(c.fiscalYear, `${path}.columns.fiscalYear`),
+      donations: columnId(c.donations, `${path}.columns.donations`), amount: columnId(c.amount, `${path}.columns.amount`),
+    },
+    statusLabels: nonEmptyLabels(v.statusLabels, `${path}.statusLabels`),
+    fiscalYearsBack: back,
+  };
+}
+
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
 
 function validateSponsorships(raw: unknown, ownerBoardIds: string[]): SponsorshipsConfig | null {
@@ -473,6 +495,7 @@ export function validateConfig(raw: unknown): DonationRollupsConfig {
   const historicalVolunteerBoards = validateHistoricalVolunteerBoards(dr.historicalVolunteerBoards, membership !== null);
   const donorLevel = validateDonorLevel(dr.donorLevel);
   const recurringGifts = validateRecurringGifts(dr.recurringGifts);
+  const grantGifts = validateGrantGifts(dr.grantGifts);
   const rollCall = validateRollCall(dr.rollCall);
   const sponsorships = validateSponsorships(dr.sponsorships, boardIds);
   if (recurringGifts !== null && !Object.values(ownerColumnsByBoard).some((o) => o.hasActiveRecurringGift)) {
@@ -497,7 +520,7 @@ export function validateConfig(raw: unknown): DonationRollupsConfig {
     fiscalYear: validateFiscalYear(cfg.fiscalYear),
     custodian: validateCustodian(cfg.custodian),
     affiliations,
-    donationRollups: { donationBoards, receivedStatusLabel: dr.receivedStatusLabel, ownerColumnsByBoard, membership, donorLevel, volunteerBoards, historicalVolunteerBoards, recurringGifts, rollCall, sponsorships },
+    donationRollups: { donationBoards, receivedStatusLabel: dr.receivedStatusLabel, ownerColumnsByBoard, membership, donorLevel, volunteerBoards, historicalVolunteerBoards, recurringGifts, grantGifts, rollCall, sponsorships },
   };
 }
 
