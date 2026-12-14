@@ -4,6 +4,14 @@ import type { Resource, ScanReport, SiteConfig, TagId, Vendor } from './types';
 
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
+// A loop, not /\/+$/: that regex backtracks quadratically on a long run of slashes followed by
+// another character (CodeQL), and sitemap paths come from outside.
+export function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return value.slice(0, end);
+}
+
 const USER_AGENT = 'svbc-tracker-list (SVBC privacy page scanner)';
 const BATCH = 6;
 
@@ -26,7 +34,7 @@ export async function pagesToScan(config: SiteConfig, fetchFn: FetchFn): Promise
   const seen = new Set<string>();
   const out: string[] = [];
   const add = (p: string) => {
-    const path = p.length > 1 ? p.replace(/\/+$/, '') : p;
+    const path = p.length > 1 ? trimTrailingSlashes(p) || '/' : p;
     if (!seen.has(path) && out.length < config.maxPages) {
       seen.add(path);
       out.push(path);

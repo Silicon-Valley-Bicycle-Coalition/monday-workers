@@ -30,6 +30,13 @@ describe('extractFromHtml', () => {
     expect(idText).toContain("fbq('init', '1083265620371606')");
   });
 
+  it('reads inline scripts whose end tag has a space, and decodes entities once', () => {
+    const html = `<script>fbq('init', '1');</script ><img src="https://x.example/a&amp;quot;b">`;
+    const { idText, urls } = extractFromHtml(html, PAGE);
+    expect(idText).toContain("fbq('init', '1')");
+    expect(urls[0]!.pathname).toBe('/a&quot;b');
+  });
+
   it('resolves relative sources against the page', () => {
     const { urls } = extractFromHtml('<script src="/s/site.js"></script>', PAGE);
     expect(urls[0]!.href).toBe('https://bikesiliconvalley.org/s/site.js');

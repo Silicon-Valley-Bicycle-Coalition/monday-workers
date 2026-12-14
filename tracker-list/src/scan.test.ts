@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import site from '../config/site.json';
 import vendorsJson from '../config/vendors.json';
 import { classify } from './classify';
-import { pagesToScan, scanSite, type FetchFn } from './scan';
+import { pagesToScan, scanSite, trimTrailingSlashes, type FetchFn } from './scan';
 import type { SiteConfig, Vendor } from './types';
 
 const vendors = vendorsJson.vendors as Vendor[];
@@ -31,7 +31,7 @@ describe('scanSite + classify', () => {
     const report = await scanSite(config, vendors, fetchFn, new Date('2026-12-14T12:00:00Z'));
     expect(report.pages).toEqual(['/', '/events']);
     expect(report.failedPages).toEqual([]);
-    expect(report.resources.some((r) => r.host.endsWith('squarespace.com'))).toBe(false);
+    expect(report.resources.map((r) => r.host)).not.toContain('static1.squarespace.com');
 
     const list = classify(report, vendors);
     const tracking = Object.fromEntries(list.tracking.map((r) => [r.vendor.id, r]));
@@ -55,6 +55,14 @@ describe('scanSite + classify', () => {
     const report = await scanSite(config, vendors, fakeFetch({ '/': HEAD }), new Date());
     expect(report.pages).toEqual(['/']);
     expect(report.failedPages).toEqual(['/events']);
+  });
+});
+
+describe('trimTrailingSlashes', () => {
+  it('drops only trailing slashes', () => {
+    expect(trimTrailingSlashes('/events///')).toBe('/events');
+    expect(trimTrailingSlashes('/a/b')).toBe('/a/b');
+    expect(trimTrailingSlashes('///')).toBe('');
   });
 });
 

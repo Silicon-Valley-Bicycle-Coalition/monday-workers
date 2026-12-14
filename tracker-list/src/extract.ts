@@ -3,7 +3,8 @@
 // inline scripts (where the Meta and Reddit pixel snippets load their code).
 
 const TAG = /<(script|iframe|img|link|source|embed)\b([^>]*)>/gi;
-const INLINE_SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+// The end tag may carry spaces or junk before its `>` (`</script >`), as browsers allow.
+const INLINE_SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
 const ATTR = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
 // A quoted URL to a .js file inside inline script text (absolute or protocol-relative).
 const SCRIPT_URL = /["'`]((?:https?:)?\/\/[^"'`\s]+?\.js(?:\?[^"'`\s]*)?)["'`]/gi;
@@ -24,8 +25,9 @@ function attrs(raw: string): Map<string, string> {
   return out;
 }
 
+// &amp; last, so "&amp;quot;" decodes once to "&quot;" and not on to a quote (CodeQL).
 function decodeEntities(s: string): string {
-  return s.replace(/&amp;/g, '&').replace(/&#x2F;/gi, '/').replace(/&#47;/g, '/').replace(/&quot;/g, '"');
+  return s.replace(/&#x2F;/gi, '/').replace(/&#47;/g, '/').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 }
 
 function resolve(raw: string, base: URL): URL | null {
