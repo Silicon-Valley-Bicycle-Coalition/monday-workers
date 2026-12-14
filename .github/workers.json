@@ -167,5 +167,8 @@
   {
     "dir": "dashboard-feed"
   },
-  { "dir": "tracker-list" }
+  {
+    "dir": "tracker-list",
+    "sandbox": {}
+  }
 ]

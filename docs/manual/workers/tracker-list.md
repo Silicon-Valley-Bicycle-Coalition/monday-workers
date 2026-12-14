@@ -2,7 +2,7 @@
 
 [Appendix A](../reference/tracker-list.md) lists this Worker's routes, crons, storage and bindings.
 
-`tracker-list` runs as the Cloudflare Worker `svbc-tracker-list` (sandbox: `svbc-tracker-list-sandbox` on `trackers.sandbox.bikesiliconvalley.org`). **Built, not deployed:** `.github/workers.json` lists it for tests only until the sandbox Worker's first hand deploy. Production has no route yet.
+`tracker-list` runs as the Cloudflare Worker `svbc-tracker-list` (sandbox: `svbc-tracker-list-sandbox` on `trackers.sandbox.bikesiliconvalley.org`). **Sandbox only:** the sandbox had its first hand deploy on 2026-12-14, and `.github/workers.json` now deploys it to the sandbox on merge. Production has no route yet.
 
 ## What it does
 
@@ -41,7 +41,7 @@ None. It writes only its own KV namespace, and only reads the public website.
 
 ## Operator scripts
 
-None. `pnpm run deploy:sandbox` deploys the sandbox by hand.
+None. Merges deploy the sandbox through CI; `pnpm run deploy:sandbox` still deploys it by hand.
 
 ## Changing it
 

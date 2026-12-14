@@ -4,9 +4,8 @@ A public page that lists the tracking tags and third-party services bikesiliconv
 for the privacy policy to link to. A weekly scan keeps it current, so a tag someone adds in
 Squarespace shows up on the list without anyone editing a page.
 
-Status: **built, not deployed.** Its KV namespaces exist (2026-12-14). `.github/workers.json`
-lists it for tests only until the sandbox Worker has had its first hand deploy
-([Provisioning](#provisioning)).
+Status: **sandbox only.** The sandbox Worker had its first hand deploy on 2026-12-14, and
+`.github/workers.json` now deploys it to the sandbox on merge ([Provisioning](#provisioning)).
 Production has **no route**: nothing here changes the live site until [Going live](#going-live).
 
 ## How it works
@@ -44,10 +43,10 @@ GET /privacy/trackers.json ──► the same list as JSON
 
 1. ✓ Done 2026-12-14: KV namespaces `tracker-list-reports` and `tracker-list-reports-sandbox`,
    with their ids in `wrangler.jsonc`.
-2. Deploy the sandbox once by hand from this directory: `pnpm run deploy:sandbox`. It serves on
+2. ✓ Done 2026-12-14: deploy the sandbox once by hand from this directory: `pnpm run deploy:sandbox`. It serves on
    `trackers.sandbox.bikesiliconvalley.org`. The first visit shows "We are checking our pages now"
    and starts a scan; reload after a minute.
-3. Add `svbc-tracker-list-sandbox` to the `sandbox` and `sandbox-pr` deploy tokens' Workers policy
+3. ✓ Done 2026-12-14: add `svbc-tracker-list-sandbox` to the `sandbox` and `sandbox-pr` deploy tokens' Workers policy
    (`docs/manual/06-ci-and-deploy.md`, "The sandbox deploy token"), then give the roster entry a
    `"sandbox": {}`.
 
