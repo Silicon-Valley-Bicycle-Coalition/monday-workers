@@ -56,11 +56,13 @@ No secrets, no Monday access, no write switch.
 
 All of these need a yes from the IT volunteer; none happen on merge.
 
-1. Check every link in `config/vendors.json` and fill the `null` ones you want.
+1. ✓ Done 2026-12-14: every service in `config/vendors.json` has a privacy policy link, each
+   checked on the vendor's own site. Mailchimp and Squarespace have no opt-out link: Mailchimp's
+   is the unsubscribe link in each email, and Squarespace offers none to site visitors.
 2. In Squarespace, add a page at `/privacy/trackers-shell` (unlisted, not in navigation) with a
    Code Block holding `<div id="svbc-tracker-list"></div>`, and the page heading and intro text.
 3. Add the route `bikesiliconvalley.org/privacy/trackers*` (zone `bikesiliconvalley.org`) to the
-   top level of `wrangler.jsonc`, create the production KV id, and add a `production` entry to
+   top level of `wrangler.jsonc` (its production KV id is already there), and add a `production` entry to
    `.github/workers.json`. The Worker answers only that path; the rest of the site is untouched.
 4. Link `/privacy/trackers` from the privacy policy.
 
