@@ -1,0 +1,24 @@
+{
+  "name": "tracker-list",
+  "version": "0.1.0",
+  "description": "Public list of the tracking tags and third-party services bikesiliconvalley.org loads, kept current by a weekly scan.",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "wrangler dev",
+    "dev:sandbox": "wrangler dev --env sandbox",
+    "deploy:sandbox": "wrangler deploy --env sandbox",
+    "typecheck": "wrangler types --include-runtime=false && tsc --noEmit"
+  },
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.3",
+    "@cloudflare/workers-types": "^5.20261202.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
+  },
+  "packageManager": "pnpm@12.25.1"
+}

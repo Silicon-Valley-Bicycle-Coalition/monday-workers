@@ -1,0 +1,288 @@
+{
+  "_comment": "Known third parties on bikesiliconvalley.org. `match` entries are a host (matches it and its subdomains) or host/path-prefix. `idPatterns` are regexes run over script sources and inline script text; the first capture group (or the whole match) is the tag ID. `signals` are regexes over the same text that show a vendor is there when its script URL is built at run time (Funraise's loader) or loaded by Squarespace itself (reCAPTCHA). `alwaysPresent` lists a vendor even when the HTML scan can't see it (Cloudflare injects its beacon at the edge; Squarespace's own analytics is built in). Check every link before the page goes live.",
+  "vendors": [
+    {
+      "id": "google-analytics",
+      "name": "Google Analytics",
+      "kind": "tracking",
+      "purpose": "Counts visits and shows us which pages people use.",
+      "match": [
+        "googletagmanager.com",
+        "google-analytics.com",
+        "analytics.google.com"
+      ],
+      "idPatterns": [
+        "\\b(G-[A-Z0-9]{6,12})\\b"
+      ],
+      "optOut": "Install Google's opt-out browser add-on.",
+      "optOutUrl": "https://tools.google.com/dlpage/gaoptout",
+      "policyUrl": "https://policies.google.com/privacy"
+    },
+    {
+      "id": "google-ads",
+      "name": "Google Ads",
+      "kind": "tracking",
+      "purpose": "Measures whether our Google ads lead to donations or sign-ups.",
+      "match": [
+        "googleadservices.com",
+        "googleads.g.doubleclick.net",
+        "doubleclick.net"
+      ],
+      "idPatterns": [
+        "\\b(AW-[0-9]{6,12})\\b"
+      ],
+      "optOut": "Turn off personalized ads in your Google account.",
+      "optOutUrl": "https://myadcenter.google.com/",
+      "policyUrl": "https://policies.google.com/privacy"
+    },
+    {
+      "id": "meta-pixel",
+      "name": "Meta Pixel (Facebook and Instagram)",
+      "kind": "tracking",
+      "purpose": "Measures whether our Facebook and Instagram ads lead to visits and donations.",
+      "match": [
+        "connect.facebook.net",
+        "facebook.com/tr"
+      ],
+      "idPatterns": [
+        "fbq\\(\\s*['\"]init['\"]\\s*,\\s*['\"]([0-9]{6,20})['\"]"
+      ],
+      "optOut": "Change your ad preferences in your Meta account.",
+      "optOutUrl": "https://www.facebook.com/adpreferences/",
+      "policyUrl": "https://www.facebook.com/privacy/policy/"
+    },
+    {
+      "id": "reddit-pixel",
+      "name": "Reddit Pixel",
+      "kind": "tracking",
+      "purpose": "Measures whether our Reddit ads lead to visits.",
+      "match": [
+        "redditstatic.com",
+        "alb.reddit.com"
+      ],
+      "idPatterns": [
+        "rdt\\(\\s*['\"]init['\"]\\s*,\\s*['\"](a2_[a-z0-9]+)['\"]"
+      ],
+      "optOut": "Change your privacy settings in your Reddit account.",
+      "optOutUrl": "https://www.reddit.com/settings/privacy",
+      "policyUrl": "https://www.reddit.com/policies/privacy-policy"
+    },
+    {
+      "id": "mailchimp",
+      "name": "Mailchimp (Intuit)",
+      "kind": "tracking",
+      "purpose": "Runs our newsletter sign-up forms and links site visits to email sign-ups.",
+      "match": [
+        "chimpstatic.com",
+        "list-manage.com",
+        "form-assets.mailchimp.com",
+        "mcf-prod.a.intuit.com"
+      ],
+      "idPatterns": [],
+      "optOut": "Use the unsubscribe link in any SVBC email.",
+      "optOutUrl": null,
+      "policyUrl": "https://www.intuit.com/privacy/statement/"
+    },
+    {
+      "id": "cloudflare-web-analytics",
+      "name": "Cloudflare Web Analytics",
+      "kind": "tracking",
+      "purpose": "Counts page views without cookies.",
+      "match": [
+        "cloudflareinsights.com"
+      ],
+      "idPatterns": [],
+      "alwaysPresent": true,
+      "optOut": "Sets no cookies, so there is nothing to opt out of.",
+      "optOutUrl": null,
+      "policyUrl": "https://www.cloudflare.com/privacypolicy/"
+    },
+    {
+      "id": "squarespace",
+      "name": "Squarespace",
+      "kind": "tracking",
+      "purpose": "Hosts our website and counts visits for its built-in reports.",
+      "match": [
+        "performance.squarespace.com"
+      ],
+      "idPatterns": [],
+      "alwaysPresent": true,
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": "https://www.squarespace.com/privacy"
+    },
+    {
+      "id": "funraise",
+      "name": "Funraise",
+      "kind": "service",
+      "purpose": "Runs our donation and membership forms.",
+      "match": [
+        "funraise.io",
+        "funraise.org"
+      ],
+      "idPatterns": [],
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": null,
+      "signals": [
+        "data:\\s*['\"]funraise['\"]",
+        "funraiseScript"
+      ]
+    },
+    {
+      "id": "recaptcha",
+      "name": "Google reCAPTCHA",
+      "kind": "service",
+      "purpose": "Stops spam on our forms.",
+      "match": [
+        "www.google.com/recaptcha",
+        "www.gstatic.com/recaptcha",
+        "recaptcha.net"
+      ],
+      "idPatterns": [],
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": "https://policies.google.com/privacy",
+      "signals": [
+        "recaptchaEnterpriseContext"
+      ]
+    },
+    {
+      "id": "google-search",
+      "name": "Google Programmable Search",
+      "kind": "service",
+      "purpose": "Powers the search box on our site.",
+      "match": [
+        "cse.google.com"
+      ],
+      "idPatterns": [],
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": "https://policies.google.com/privacy"
+    },
+    {
+      "id": "google-translate",
+      "name": "Google Translate",
+      "kind": "service",
+      "purpose": "Translates our pages into other languages.",
+      "match": [
+        "translate.google.com",
+        "translate.googleapis.com",
+        "translate-pa.googleapis.com"
+      ],
+      "idPatterns": [],
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": "https://policies.google.com/privacy"
+    },
+    {
+      "id": "google-fonts",
+      "name": "Google Fonts",
+      "kind": "service",
+      "purpose": "Supplies some of the fonts on our pages.",
+      "match": [
+        "fonts.googleapis.com",
+        "fonts.gstatic.com"
+      ],
+      "idPatterns": [],
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": "https://policies.google.com/privacy"
+    },
+    {
+      "id": "google-forms",
+      "name": "Google Forms",
+      "kind": "service",
+      "purpose": "Collects sign-ups for some group rides.",
+      "match": [
+        "docs.google.com/forms"
+      ],
+      "idPatterns": [],
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": "https://policies.google.com/privacy"
+    },
+    {
+      "id": "candid",
+      "name": "Candid (GuideStar)",
+      "kind": "service",
+      "purpose": "Shows our nonprofit transparency seal.",
+      "match": [
+        "guidestar.org",
+        "candid.org"
+      ],
+      "idPatterns": [],
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": null
+    },
+    {
+      "id": "monday-forms",
+      "name": "monday.com forms",
+      "kind": "service",
+      "purpose": "Runs our contact form.",
+      "match": [
+        "forms.monday.com"
+      ],
+      "idPatterns": [],
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": null
+    },
+    {
+      "id": "events-calendar",
+      "name": "Events Calendar",
+      "kind": "service",
+      "purpose": "Shows our events calendar.",
+      "match": [
+        "eventscalendar.co"
+      ],
+      "idPatterns": [],
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": null
+    },
+    {
+      "id": "canva",
+      "name": "Canva",
+      "kind": "service",
+      "purpose": "Shows designs we made in Canva.",
+      "match": [
+        "canva.com"
+      ],
+      "idPatterns": [],
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": null
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "kind": "service",
+      "purpose": "Plays videos on our pages.",
+      "match": [
+        "youtube.com",
+        "youtube-nocookie.com",
+        "ytimg.com"
+      ],
+      "idPatterns": [],
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": "https://policies.google.com/privacy"
+    },
+    {
+      "id": "vimeo",
+      "name": "Vimeo",
+      "kind": "service",
+      "purpose": "Plays videos on our pages.",
+      "match": [
+        "vimeo.com",
+        "vimeocdn.com"
+      ],
+      "idPatterns": [],
+      "optOut": null,
+      "optOutUrl": null,
+      "policyUrl": null
+    }
+  ]
+}
