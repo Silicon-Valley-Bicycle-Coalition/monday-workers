@@ -166,5 +166,6 @@
   },
   {
     "dir": "dashboard-feed"
-  }
+  },
+  { "dir": "tracker-list" }
 ]

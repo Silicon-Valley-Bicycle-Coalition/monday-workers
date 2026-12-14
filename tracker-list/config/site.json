@@ -1,0 +1,28 @@
+{
+  "origin": "https://bikesiliconvalley.org",
+  "pages": [
+    "/",
+    "/join-and-support",
+    "/about",
+    "/about/contact",
+    "/events",
+    "/events/btwd",
+    "/learn-ride/group-rides",
+    "/biketivism/take-action"
+  ],
+  "sitemap": true,
+  "maxPages": 40,
+  "fetchTimeoutMs": 8000,
+  "shellPath": "/privacy/trackers-shell",
+  "placeholderId": "svbc-tracker-list",
+  "staleAfterDays": 10,
+  "firstPartyHosts": [
+    "bikesiliconvalley.org",
+    "www.bikesiliconvalley.org",
+    "static1.squarespace.com",
+    "assets.squarespace.com",
+    "images.squarespace-cdn.com",
+    "definitions.sqspcdn.com"
+  ],
+  "timezone": "America/Los_Angeles"
+}
