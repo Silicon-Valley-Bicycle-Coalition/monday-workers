@@ -20,7 +20,7 @@
   "dependencies": {
     "@turf/bbox": "^7.5.1",
     "@turf/boolean-point-in-polygon": "^7.5.1",
-    "hono": "^4.13.23",
+    "hono": "^5.0.1",
     "jose": "^6"
   },
   "devDependencies": {
