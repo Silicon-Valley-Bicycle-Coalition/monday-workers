@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { WEBHOOK_PATH, checkAddress, createRequest, loadBoxConfig, parseArgs } from './register-box-webhook.mjs';
+import { WEBHOOK_PATH, boxErrorReason, checkAddress, createRequest, loadBoxConfig, parseArgs } from './register-box-webhook.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -34,4 +34,10 @@ test('checkAddress takes only https URLs on the Box route', () => {
 test('createRequest registers FILE.UPLOADED on the folder', () => {
   const request = createRequest({ apiUrl: 'https://api.box.com/2.0', folderId: '1' }, 'https://x.example/a');
   assert.deepEqual(request.body, { target: { id: '1', type: 'folder' }, address: 'https://x.example/a', triggers: ['FILE.UPLOADED'] });
+});
+
+test('boxErrorReason reads both the token endpoint and the API error shapes', () => {
+  assert.equal(boxErrorReason({ error: 'invalid_grant', error_description: 'Grant credentials are invalid' }), 'invalid_grant: Grant credentials are invalid');
+  assert.equal(boxErrorReason({ code: 'conflict', message: 'Webhook already exists' }), 'conflict: Webhook already exists');
+  assert.equal(boxErrorReason(null), '');
 });
