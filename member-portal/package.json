@@ -21,7 +21,7 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "hono": "^4.13.23",
+    "hono": "^5.0.1",
     "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
