@@ -169,7 +169,7 @@ production Workers:
 
 | Policy | Permission | Why |
 |---|---|---|
-| Workers → Specified Workers | **Individual Workers Editor** on each Worker with a `production` entry in `.github/workers.json` (16 Workers, listed below) | Uploads the script. |
+| Workers → Specified Workers | **Individual Workers Editor** on each Worker with a `production` entry in `.github/workers.json` (17 Workers, listed below) | Uploads the script. |
 | Entire account | **Queues: Write** | `wrangler deploy` updates queue consumers. |
 | Zone `bikesiliconvalley.org` | **Workers Routes: Write** | `wrangler deploy` re-checks custom domains. |
 | Entire account | **D1: Read** | The pending-migrations check reads each database's `d1_migrations` table. Read is enough: D1 refuses writes without Edit ([release notes, 2025-02-04 and 2025-05-02](https://developers.cloudflare.com/d1/platform/release-notes/)). |
@@ -192,7 +192,7 @@ file):
 `svbc-impact-attribution`, `svbc-mailchimp-sync`, `svbc-member-map`, `svbc-member-portal`,
 `svbc-member-portal-writer` (from `member-portal/wrangler.writer.jsonc`), `svbc-monday-auth`,
 `svbc-people-reclassification`, `svbc-report-digests`, `svbc-status-page`,
-`svbc-sync-watchdog`.
+`svbc-sync-watchdog`, `svbc-tracker-list` (added 2026-12-14).
 
 A Worker missing from the policy fails its `deploy-production` job at `wrangler deploy` with
 *"A request to the Cloudflare API (/accounts/…/workers/services/svbc-<worker>) failed. No access

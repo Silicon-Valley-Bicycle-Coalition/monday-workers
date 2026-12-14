@@ -169,6 +169,7 @@
   },
   {
     "dir": "tracker-list",
-    "sandbox": {}
+    "sandbox": {},
+    "production": {}
   }
 ]

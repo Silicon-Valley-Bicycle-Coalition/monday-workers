@@ -5,11 +5,13 @@
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
   "upload_source_maps": true,
-  // Production has NO route yet. Going live means adding, after review:
-  //   "routes": [{ "pattern": "bikesiliconvalley.org/privacy/trackers*", "zone_name": "bikesiliconvalley.org" }]
-  // plus a `production` entry in .github/workers.json. See README "Going live".
   "workers_dev": false,
-  "routes": [],
+  // Exact paths only, so the Squarespace shell page at /privacy/trackers-shell (config/site.json
+  // shellPath) and the rest of the site never reach this Worker. See README "Going live".
+  "routes": [
+    { "pattern": "bikesiliconvalley.org/privacy/trackers", "zone_name": "bikesiliconvalley.org" },
+    { "pattern": "bikesiliconvalley.org/privacy/trackers.json", "zone_name": "bikesiliconvalley.org" }
+  ],
   // `report:latest` (the last scan) and `scan:lock`. KV namespace tracker-list-reports.
   "kv_namespaces": [{ "binding": "REPORTS", "id": "8776aaaf305942e99a64439d629755a0" }],
   // Traffic/cost guardrails — see the root README "Reliability: traffic and cost limits".

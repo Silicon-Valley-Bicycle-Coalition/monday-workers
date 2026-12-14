@@ -2,7 +2,7 @@
 
 [Appendix A](../reference/tracker-list.md) lists this Worker's routes, crons, storage and bindings.
 
-`tracker-list` runs as the Cloudflare Worker `svbc-tracker-list` (sandbox: `svbc-tracker-list-sandbox` on `trackers.sandbox.bikesiliconvalley.org`). **Sandbox only:** the sandbox had its first hand deploy on 2026-12-14, and `.github/workers.json` now deploys it to the sandbox on merge. Production has no route yet.
+`tracker-list` runs as the Cloudflare Worker `svbc-tracker-list` (sandbox: `svbc-tracker-list-sandbox` on `trackers.sandbox.bikesiliconvalley.org`). **Live** at `bikesiliconvalley.org/privacy/trackers` and `/privacy/trackers.json` (exact-path routes). `.github/workers.json` deploys it to the sandbox and production on merge.
 
 ## What it does
 
@@ -45,7 +45,7 @@ None. Merges deploy the sandbox through CI; `pnpm run deploy:sandbox` still depl
 
 ## Changing it
 
-Add or edit vendors in `config/vendors.json` (a `match` entry is a host or host/path-prefix). Add pages in `config/site.json`. Going live (a route on `bikesiliconvalley.org/privacy/trackers*`) is in the [README](../../../tracker-list/README.md#going-live) and needs the IT volunteer's yes.
+Add or edit vendors in `config/vendors.json` (a `match` entry is a host or host/path-prefix). Add pages in `config/site.json`. The go-live steps, including the Squarespace shell page and the privacy policy link, are in the [README](../../../tracker-list/README.md#going-live).
 
 ## Further reading
 
