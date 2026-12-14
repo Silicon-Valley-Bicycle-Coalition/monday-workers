@@ -120,6 +120,7 @@ export interface DonationRollupsConfig {
     volunteerBoards: VolunteerBoardConfig[];
     historicalVolunteerBoards: HistoricalVolunteerBoardConfig[];
     recurringGifts: RecurringGiftsConfig | null;
+    grantGifts: GrantGiftsConfig | null;
     rollCall: RollCallConfig | null;
     sponsorships: SponsorshipsConfig | null;
   };
@@ -131,6 +132,19 @@ export interface RecurringGiftsConfig {
   boardId: number;
   columns: { donorLink: string; status: string };
   activeStatusLabel: string;
+}
+
+// The Grants & Contracts board the nightly `grants` duty reads to find awarded grants that no
+// Donations gift links to, so the Donor Roll Call board doesn't silently miss them (Felicia,
+// 2026-12-14). Its Donations column is the two-way twin of Donations' Opportunity (Grants), so
+// this one board read shows which grants have a gift. Null = duty off.
+export interface GrantGiftsConfig {
+  boardId: number;
+  columns: { status: string; fiscalYear: string; donations: string; amount: string };
+  // Status labels that mean the money is (or was) coming, e.g. Awarded, Completed.
+  statusLabels: string[];
+  // How many fiscal years before the current one to check (FY Secured labels like "FY2026").
+  fiscalYearsBack: number;
 }
 
 // The printed report's lists (roll call spec §12, 2026-12-11): people, households and the

@@ -40,7 +40,7 @@ const config: DonationRollupsConfig = {
     donorLevel: null,
     volunteerBoards: [],
     historicalVolunteerBoards: [],
-    recurringGifts: null, rollCall: null, sponsorships: null,
+    recurringGifts: null, grantGifts: null, rollCall: null, sponsorships: null,
   },
 };
 
@@ -62,7 +62,7 @@ const membershipEnabled: DonationRollupsConfig = {
     membership: membershipConfig,
     volunteerBoards: [],
     historicalVolunteerBoards: [],
-    recurringGifts: null, rollCall: null, sponsorships: null,
+    recurringGifts: null, grantGifts: null, rollCall: null, sponsorships: null,
   },
 };
 

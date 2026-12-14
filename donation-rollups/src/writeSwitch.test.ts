@@ -33,7 +33,7 @@ const config: DonationRollupsConfig = {
     donorLevel: null,
     volunteerBoards: [],
     historicalVolunteerBoards: [],
-    recurringGifts: null, rollCall: null, sponsorships: null,
+    recurringGifts: null, grantGifts: null, rollCall: null, sponsorships: null,
   },
 };
 

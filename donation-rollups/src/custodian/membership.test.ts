@@ -34,7 +34,7 @@ function config(): DonationRollupsConfig {
       membership: { fromISO: '2026-10-16', eligibleGiftTypes: ['Donation'], minAmountCents: 100, termMonths: 13, lifetimeThresholdCents: 100000,
         statusLabels: { active: 'Active', lapsed: 'Lapsed' }, tierLabels: { member: 'Member', lifetime: 'Lifetime' },
         typeLabels: { new: 'New', continuing: 'Continuing', lapsedRenewal: 'Lapsed renewal', lifetime: 'Lifetime' } },
-      donorLevel: null, volunteerBoards: [VOL_BOARD], historicalVolunteerBoards: [HIST_BOARD], recurringGifts: null, rollCall: null, sponsorships: null,
+      donorLevel: null, volunteerBoards: [VOL_BOARD], historicalVolunteerBoards: [HIST_BOARD], recurringGifts: null, grantGifts: null, rollCall: null, sponsorships: null,
     },
   };
 }
@@ -71,6 +71,7 @@ function fakeClient(f: Fake): CustodianMondayClient {
     async pageHistoricalShifts() { return { items: (f.shifts ?? []).map((x) => ({ historical: false, ...x })), cursor: null }; },
     async getItemsBoardIds(ids) { return new Map(ids.flatMap((id) => (f.boardOf?.[id] ? [[id, f.boardOf[id]!] as [string, string]] : []))); },
     async pageRecurringGifts() { return { items: [], cursor: null }; },
+    async pageGrants() { return { items: [], cursor: null }; },
     async pageDonationCredits() { return { items: [], cursor: null }; },
     async getItemsState() { return new Map(); },
     async listGroups() { return []; }, async createGroup() { return 'g'; }, async updateGroupTitle() {},

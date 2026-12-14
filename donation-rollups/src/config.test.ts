@@ -395,6 +395,32 @@ describe('validateConfig — recurringGifts block (monday-migration docs/35 §3.
   });
 });
 
+describe('validateConfig — grantGifts block (the nightly grants duty)', () => {
+  const grantGifts = { boardId: 70, columns: { status: 'st', fiscalYear: 'fy', donations: 'dn', amount: 'am' },
+    statusLabels: ['Awarded', 'Completed'], fiscalYearsBack: 1 };
+  const withGrants = (g: unknown) => ({ ...base, donationRollups: { ...base.donationRollups, grantGifts: g } });
+
+  it('defaults to null (duty off) when omitted', () => {
+    expect(validateConfig(base).donationRollups.grantGifts).toBeNull();
+  });
+
+  it('accepts the board, its four columns and the status labels', () => {
+    expect(validateConfig(withGrants(grantGifts)).donationRollups.grantGifts).toEqual(grantGifts);
+  });
+
+  it('defaults fiscalYearsBack to 1', () => {
+    const { fiscalYearsBack: _, ...rest } = grantGifts;
+    expect(validateConfig(withGrants(rest)).donationRollups.grantGifts!.fiscalYearsBack).toBe(1);
+  });
+
+  it('rejects a missing column, empty labels, or a bad fiscalYearsBack', () => {
+    for (const bad of [{ ...grantGifts, columns: { status: 'st', fiscalYear: 'fy', amount: 'am' } }, { ...grantGifts, statusLabels: [] },
+      { ...grantGifts, fiscalYearsBack: -1 }, { ...grantGifts, fiscalYearsBack: 1.5 }, { ...grantGifts, boardId: '70' }, []]) {
+      expect(() => validateConfig(withGrants(bad))).toThrow(/grantGifts/);
+    }
+  });
+});
+
 describe('validateConfig — rollCall block', () => {
   const rollCall = {
     boardId: 60, firstFiscalYear: 2026, excludedGiftTypes: ['Contracts', 'In-kind'], writesPerRun: 100,

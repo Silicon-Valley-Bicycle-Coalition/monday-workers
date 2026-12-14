@@ -171,6 +171,17 @@
       },
       "activeStatusLabel": "Active"
     },
+    "grantGifts": {
+      "boardId": 18439568066,
+      "columns": {
+        "status": "status",
+        "fiscalYear": "color_mknyq6wa",
+        "donations": "board_relation_mm90v3pk",
+        "amount": "numbers"
+      },
+      "statusLabels": ["Awarded", "Completed"],
+      "fiscalYearsBack": 1
+    },
     "rollCall": {
       "boardId": 18438156633,
       "firstFiscalYear": 2026,

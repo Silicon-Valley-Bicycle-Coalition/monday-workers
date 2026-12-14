@@ -67,6 +67,12 @@ describe('config split: board ids', () => {
     }
   });
 
+  it('grants: sandbox reads Grants & Contracts (sandbox v4); production reads a different board', () => {
+    expect(sandbox.donationRollups.grantGifts.boardId).toBe(18439568066);
+    expect(production.donationRollups.grantGifts.boardId).not.toBe(sandbox.donationRollups.grantGifts.boardId);
+    expect(production.donationRollups.grantGifts.columns.donations).not.toBe(sandbox.donationRollups.grantGifts.columns.donations);
+  });
+
   it('custodian ids are real in sandbox; production is a placeholder or a different id', () => {
     expect(sandbox.custodian.workspaceId).toBe(18210301);
     expect(sandbox.custodian.annualSummaryBoardId).toBe(18437530607);
