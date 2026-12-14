@@ -4,9 +4,9 @@ A public page that lists the tracking tags and third-party services bikesiliconv
 for the privacy policy to link to. A weekly scan keeps it current, so a tag someone adds in
 Squarespace shows up on the list without anyone editing a page.
 
-Status: **sandbox only.** The sandbox Worker had its first hand deploy on 2026-12-14, and
-`.github/workers.json` now deploys it to the sandbox on merge ([Provisioning](#provisioning)).
-Production has **no route**: nothing here changes the live site until [Going live](#going-live).
+Status: **live** at `https://bikesiliconvalley.org/privacy/trackers` (and `/privacy/trackers.json`).
+`.github/workers.json` deploys it to the sandbox and production on merge.
+The Worker answers only those two paths; the rest of the site is untouched.
 
 ## How it works
 
@@ -61,9 +61,11 @@ All of these need a yes from the IT volunteer; none happen on merge.
    is the unsubscribe link in each email, and Squarespace offers none to site visitors.
 2. In Squarespace, add a page at `/privacy/trackers-shell` (unlisted, not in navigation) with a
    Code Block holding `<div id="svbc-tracker-list"></div>`, and the page heading and intro text.
-3. Add the route `bikesiliconvalley.org/privacy/trackers*` (zone `bikesiliconvalley.org`) to the
-   top level of `wrangler.jsonc` (its production KV id is already there), and add a `production` entry to
-   `.github/workers.json`. The Worker answers only that path; the rest of the site is untouched.
+3. ✓ Done 2026-12-14: the production routes `bikesiliconvalley.org/privacy/trackers` and
+   `/privacy/trackers.json` are in `wrangler.jsonc`, and `.github/workers.json` has a `production`
+   entry. Exact paths, not `trackers*`, so the shell page at `/privacy/trackers-shell` never reaches
+   the Worker. Before that merge, `svbc-tracker-list` had to exist (a dashboard placeholder) and be
+   on the `github-production-deploy` token ([06-ci-and-deploy](../docs/manual/06-ci-and-deploy.md#the-production-deploy-token)).
 4. Link `/privacy/trackers` from the privacy policy.
 
 ## Development
