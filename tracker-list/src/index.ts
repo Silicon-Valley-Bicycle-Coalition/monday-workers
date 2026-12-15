@@ -2,9 +2,9 @@ import siteJson from '../config/site.json';
 import vendorsJson from '../config/vendors.json';
 import { classify } from './classify';
 import { renderFragment, standalonePage } from './render';
-import { scanSite, USER_AGENT, type FetchFn } from './scan';
+import { getText, scanSite, type FetchFn } from './scan';
 import { injectFragment } from './shell';
-import { isStale, readReport, takeScanLock, writeReport } from './store';
+import { isStale, readReport, readShell, takeScanLock, writeReport, writeShell } from './store';
 import type { SiteConfig, Vendor } from './types';
 
 export interface Env {
@@ -21,7 +21,6 @@ export interface Deps {
 }
 
 const PAGE_CACHE_SECONDS = 3600;
-const SHELL_CACHE_SECONDS = 3600;
 
 export async function runScan(env: Env, deps: Required<Deps>): Promise<boolean> {
   const report = await scanSite(deps.site, deps.vendors, deps.fetch, deps.now());
@@ -75,7 +74,7 @@ export function createHandler(overrides: Deps = {}) {
       }
 
       const fragment = renderFragment(list, deps.site.timezone);
-      const page = await inShell(deps, fragment);
+      const page = await inShell(deps, env, ctx, fragment);
       const headers = new Headers({
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': list ? `public, max-age=${PAGE_CACHE_SECONDS}` : 'no-store',
@@ -90,27 +89,22 @@ export function createHandler(overrides: Deps = {}) {
   };
 }
 
-// The Squarespace shell page gives the list the site's own header, footer and fonts. Its HTML is
-// fetched without the visitor's cookies, and nothing from the shell's response headers is passed
-// on, so no Squarespace session cookie ends up in the edge cache.
-async function inShell(deps: Required<Deps>, fragment: string): Promise<string> {
-  try {
-    // Squarespace turns away requests that carry no User-Agent, so send the scanner's.
-    // Only a good shell is cached, so one failed fetch doesn't stick for an hour.
-    const res = await deps.fetch(deps.site.origin + deps.site.shellPath, {
-      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
-      signal: AbortSignal.timeout(deps.site.fetchTimeoutMs),
-      cf: { cacheTtlByStatus: { '200-299': SHELL_CACHE_SECONDS, '300-599': 0 }, cacheEverything: true },
-    } as RequestInit);
-    if (!res.ok) {
-      console.warn(`tracker-list: shell page returned ${res.status}; serving the standalone page`);
-    } else {
-      const merged = injectFragment(await res.text(), deps.site.placeholderId, fragment);
-      if (merged) return merged;
-      console.warn('tracker-list: shell page has no placeholder; serving the standalone page');
-    }
-  } catch (err) {
-    console.warn(`tracker-list: shell fetch failed (${err instanceof Error ? err.name : 'error'}); serving the standalone page`);
+// The Squarespace shell page gives the list the site's own header, footer and fonts. It is
+// fetched exactly as the scan fetches pages (the scan's requests reach Squarespace; a request
+// through the edge cache with cacheEverything got 403), without the visitor's cookies, and only
+// its HTML is kept, in KV for an hour, so no Squarespace session cookie is stored.
+async function inShell(deps: Required<Deps>, env: Env, ctx: ExecutionContext, fragment: string): Promise<string> {
+  let shell = await readShell(env.REPORTS);
+  if (!shell) {
+    shell = await getText(deps.fetch, deps.site.origin + deps.site.shellPath, deps.site.fetchTimeoutMs, (why) =>
+      console.warn(`tracker-list: shell page fetch failed (${why}); serving the standalone page`),
+    );
+    if (shell && shell.includes(deps.site.placeholderId)) ctx.waitUntil(writeShell(env.REPORTS, shell));
+  }
+  if (shell) {
+    const merged = injectFragment(shell, deps.site.placeholderId, fragment);
+    if (merged) return merged;
+    console.warn('tracker-list: shell page has no placeholder; serving the standalone page');
   }
   return standalonePage(fragment);
 }
