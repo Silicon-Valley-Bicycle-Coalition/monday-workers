@@ -7,13 +7,18 @@
 // (bareTitle), so Workers, configs and the idempotent setup scripts keep naming the bare title.
 // Renaming keeps the column id and its values (change_column_title), so nothing else moves.
 //
-//   # dry run (default): print the renames, listed columns a board lacks, and stray markers
+// It also gives each marked column a description (COLUMN_DESCRIPTIONS below; GitHub #297): what
+// writes a 🔒 column, from what and when, and where to edit instead. A description is set only when
+// it is empty or holds text this repo's tooling wrote (EARLIER_DESCRIPTIONS); text a person wrote is
+// left alone and printed as "description differs" for someone to reconcile by hand.
+//
+//   # dry run (default): print the renames and descriptions, listed columns a board lacks, and stray markers
 //   MONDAY_API_TOKEN=... node scripts/mark-read-only-columns.mjs --workspace 123
 //   # a sandbox workspace whose boards are named "People (Sandbox)" etc.
 //   MONDAY_API_TOKEN=... node scripts/mark-read-only-columns.mjs --workspace 456 --suffix " (Sandbox)"
 //   # apply, then re-read and confirm
 //   MONDAY_API_TOKEN=... node scripts/mark-read-only-columns.mjs --workspace 123 --apply
-//   # undo: strip every marker from the listed boards
+//   # undo: strip every marker from the listed boards (descriptions are left as they are)
 //   MONDAY_API_TOKEN=... node scripts/mark-read-only-columns.mjs --workspace 123 --remove --apply
 //
 // Rename both People boards in the same run (the list below marks them identically): Monday's
@@ -21,14 +26,15 @@
 // across the two boards (it ignores markers, Monday does not). A "not on board" line for only one of
 // them means moves are stopped: run people-reclassification/scripts/match-people-columns.mjs.
 //
-// --apply retries each rename on a transient Monday failure (a 5xx, throttling, or the HTTP-200
-// DOWNSTREAM_SERVICE_ERROR that stopped the first production run on 2026-11-02, after 109 of 160),
-// logs each rename as it lands, and if one still fails stops with how many landed. Re-running is
-// always safe: the plan is re-read, so only still-unmarked columns are renamed.
+// --apply retries each rename and description on a transient Monday failure (a 5xx, throttling, or
+// the HTTP-200 DOWNSTREAM_SERVICE_ERROR that stopped the first production run on 2026-11-02, after
+// 109 of 160), logs each as it lands, and if one still fails stops with how many landed. Re-running
+// is always safe: the plan is re-read, so only still-unmarked columns are renamed and only empty or
+// earlier descriptions are set.
 //
-// Exit 0: nothing left to rename. Exit 1: --apply left a column unrenamed. Exit 2: usage or API
-// error, including a rename that failed after retries. Dry run writes nothing; --apply writes only
-// change_column_title.
+// Exit 0: nothing left to rename or describe. Exit 1: --apply left a column unrenamed or
+// undescribed. Exit 2: usage or API error, including a write that failed after retries. Dry run
+// writes nothing; --apply writes only change_column_title and change_column_metadata (description).
 
 import { fileURLToPath } from 'node:url';
 import { MONDAY_API_VERSION } from '../monday-backup/src/monday/graphql.ts';
@@ -135,6 +141,254 @@ export const MARKED_COLUMNS = {
   'Activities': { locked: [], history: [...SALESFORCE, 'Owner'] },
 };
 
+// Column descriptions (GitHub #297). The 🔒 alone didn't stop a staff member typing into Contacts on
+// 2026-12-02, and Monday's column permissions don't bind board owners, so every 🔒 column also gets a
+// description (staff see it on hovering the title): what writes it, from what, when, and what happens
+// to a hand edit, with where to make the change instead when staff have somewhere. Facts come from
+// each Worker's README and code; keep them true when a Worker changes. Board name → bare title →
+// text. A test holds every `locked` entry above to having one here.
+const ROLLUP = 'Computed automatically from Donations by the donation-rollups integration. Edits are overwritten.';
+const OWNER_ROLLUP_DESCRIPTIONS = {
+  ...Object.fromEntries(OWNER_ROLLUPS.map((t) => [t, ROLLUP])),
+  'Donor Level': `Leadership ($5,000+ lifetime), Major ($500+ lifetime or a single gift of $200+), or Donor. ${ROLLUP}`,
+};
+const FROM_MEMBERSHIP = 'Set by the donation-rollups integration from qualifying gifts and volunteer hours.';
+const MEMBERSHIP_DESCRIPTIONS = {
+  'Membership Status': 'Active or Lapsed; blank for people who have never been members. Flips to Lapsed ' +
+    `automatically when Member Until passes. ${FROM_MEMBERSHIP} Edits are overwritten.`,
+  'Membership Tier': 'Member, or Lifetime for lifetime members (a single qualifying gift of $1,000 or more). Set by ' +
+    'the donation-rollups integration. It never downgrades, so a Lifetime set by hand is kept.',
+  'Member Since': `When this person first became a member. ${FROM_MEMBERSHIP} It only moves earlier, so an earlier ` +
+    'date set by hand is kept.',
+  'Member Until': 'When the current membership ends: 13 months after the latest qualifying gift or volunteer ' +
+    'activity; blank for Lifetime. Set by the donation-rollups integration. It only moves later, so a later date ' +
+    'set by hand (a comp) is kept.',
+  'Current Term Start': `When the current unbroken membership began. ${FROM_MEMBERSHIP} Edits are overwritten.`,
+  'Member Type': 'New, Continuing or Lapsed renewal, worked out from Current Term Start and earlier lapses. Set by ' +
+    'the donation-rollups integration on each gift and nightly. Edits are overwritten.',
+  'Lapse Count': `How many earlier memberships lapsed before the current one. ${FROM_MEMBERSHIP} Edits are overwritten.`,
+  'Last Lapsed': `When the last earlier membership ended; blank when Lapse Count is 0. ${FROM_MEMBERSHIP} ` +
+    'Edits are overwritten.',
+};
+const MAILCHIMP_CONSENT = 'Set hourly by the mailchimp-sync integration from Mailchimp. Change the subscription ' +
+  'in Mailchimp, not here. Edits are overwritten.';
+const IMPORT_CONSENT = 'Mailchimp subscription state for that address, loaded from Mailchimp (the consent system of ' +
+  'record), not Salesforce. Consent belongs to the address, so the two columns can differ.';
+// The People columns a Worker writes on People and nowhere else: People (Historical) only keeps the
+// value a person had when they were last on People.
+const PEOPLE_ONLY = {
+  'DTD Company': ['The employer Double the Donation found for this donor.', 'dtd-sync'],
+  'Last Journey Email': ['Date of the latest Mailchimp Customer Journey email delivered to this person.', 'mailchimp-sync'],
+  'Mailchimp Profile': ["Opens this person's contact in Mailchimp.", 'mailchimp-sync'],
+  'Email Preferences': ["This person's page on Mailchimp's preferences form, where they can unsubscribe or " +
+    'untick Renewal Reminders.', 'mailchimp-sync'],
+  'Stewardship Email': ['The last membership email (welcome, renewal reminder or lapsed) sent to this person; it ' +
+    'decides which one is due next.', 'mailchimp-sync'],
+  'Last Phone Contact': ['Date of the latest answered Zoom Phone call or text between staff and this person.', 'zoom-phone-sync'],
+};
+const PEOPLE_DESCRIPTIONS = {
+  ...OWNER_ROLLUP_DESCRIPTIONS,
+  ...MEMBERSHIP_DESCRIPTIONS,
+  'Organizational Giving': 'Total of the gifts this person drove for the organizations they are affiliated with ' +
+    '(gifts whose Acting for names one of their affiliations). Recomputed by the donation-rollups integration ' +
+    'whenever one of those gifts changes. Edits are overwritten.',
+  'Has Active Recurring Gift': 'Checked while this person has an Active item on Recurring Gifts. Set nightly by the ' +
+    'donation-rollups integration; edits are overwritten. The Postal appeal list leaves these donors out.',
+  'Funraise Profile': "The donor's supporter record in Funraise. Set at migration, or by the funraise-sync " +
+    'integration when an online gift creates the person; funraise-sync matches online gifts to People by it. ' +
+    "Don't edit it.",
+  'Promoted On': 'The day this person was last promoted with Promote to People. Written by the ' +
+    'people-reclassification integration, and counted as activity when it decides who stays on People. To bring ' +
+    'someone back, set Promote to People to Promote instead of editing this date.',
+  'DTD Company ID': "Legacy: a Double the Donation company id from an earlier dtd-sync build. DTD's export no " +
+    'longer carries it, so nothing writes it now. Reference only.',
+  'DTD match link': "Legacy: a link to this donor in Double the Donation from an earlier dtd-sync build. DTD's " +
+    'export no longer carries it, so nothing writes it now. Reference only.',
+  'Personal Email Consent': `${IMPORT_CONSENT} ${MAILCHIMP_CONSENT}`,
+  'Household Email Consent': `${IMPORT_CONSENT} ${MAILCHIMP_CONSENT}`,
+  'DTD Company': `${PEOPLE_ONLY['DTD Company'][0]} Written by the dtd-sync integration from the weekly DTD export ` +
+    'staff drop on the DTD Sync board. Edits are overwritten.',
+  'Last Journey Email': `${PEOPLE_ONLY['Last Journey Email'][0]} Written hourly by the mailchimp-sync ` +
+    "integration's Journey send log, when that is on. Edits are overwritten.",
+  'Mailchimp Profile': `${PEOPLE_ONLY['Mailchimp Profile'][0]} Kept hourly by the mailchimp-sync integration from ` +
+    'Mailchimp, and cleared when the address leaves the audience. Edits are overwritten.',
+  'Email Preferences': `${PEOPLE_ONLY['Email Preferences'][0]} Kept hourly by the mailchimp-sync integration from ` +
+    'Mailchimp. Edits are overwritten.',
+  'Stewardship Email': `${PEOPLE_ONLY['Stewardship Email'][0]} Set by the mailchimp-sync integration's daily run ` +
+    "when it sends one, and cleared when the person renews. Don't edit it: a change can skip an email or send one " +
+    'again. To stop these emails, tick Member Emails Off.',
+  'Last Phone Contact': `${PEOPLE_ONLY['Last Phone Contact'][0]} Moved forward by the zoom-phone-sync integration ` +
+    "with each new one, from Zoom Phone. Don't edit it.",
+};
+const PEOPLE_HISTORICAL_DESCRIPTIONS = {
+  ...PEOPLE_DESCRIPTIONS,
+  ...Object.fromEntries(Object.entries(PEOPLE_ONLY).map(([title, [lead, worker]]) => [title,
+    `${lead} The ${worker} integration keeps it on People only; here it holds the value from when this person ` +
+    "was last on People. Don't edit it."])),
+};
+const contactsDescription = (role, orgColumn) => `People with the ${role} role at the organization in ${orgColumn}: ` +
+  'written every 10 minutes by the contact-roles integration from Current affiliations on the Affiliations board. ' +
+  "To change who's listed, edit SVBC Roles on the person's affiliation. Edits are overwritten.";
+// contact-roles' rule for these boards is off (contact-roles/README.md, "Which boards are on"; Leads
+// left its config on 2026-12-10), so nothing writes their Contacts now; the column is held for it.
+const reservedContacts = (rolePhrase) => `Kept for the contact-roles integration, which lists the people with ${rolePhrase} ` +
+  "at this item's organization, from Current affiliations on the Affiliations board, while its rule for this board " +
+  "is on (it is off now). To change who's listed, edit SVBC Roles on the person's affiliation, not this column.";
+const FUNRAISE_SUBSCRIPTION = 'Updated by the funraise-sync integration whenever the subscription changes in ' +
+  'Funraise (checked hourly). Edits are overwritten.';
+const FROM_EVENTBRITE = 'Written by the eventbrite-sync integration from Eventbrite each time the attendee changes ' +
+  'there. Edits are overwritten.';
+const EVENTBRITE_ATTENDEE_ID = 'The Eventbrite attendee behind this item. The eventbrite-sync integration uses it to ' +
+  "keep the item in step with Eventbrite. Don't edit it.";
+const PLEDGE = `From this pledge's Eventbrite attendee and answers. ${FROM_EVENTBRITE}`;
+const MATCHING_GIFT_PROGRAM = 'Recomputed nightly by the dtd-sync integration from Donations and the latest Double ' +
+  'the Donation export, one item per fiscal year. Edits are overwritten.';
+const EMAIL_RESULTS = 'Recomputed daily by the mailchimp-sync integration from its membership email sends, Donations ' +
+  'and Event Registrations, for this month and the six before it. Edits are overwritten.';
+const ANNUAL_SUMMARY = 'Written by the donation-rollups integration from its gift ledger when a fiscal year closes ' +
+  "(July 15), and rewritten, with Restated stamped, if that year's totals change. Don't edit it.";
+const ATTRIBUTED = 'From the gifts made on behalf of this affiliation (gifts whose Acting for names it). Recomputed by ' +
+  'the donation-rollups integration whenever one of those gifts changes. Edits are overwritten.';
+
+export const COLUMN_DESCRIPTIONS = {
+  'People': PEOPLE_DESCRIPTIONS,
+  'People (Historical)': PEOPLE_HISTORICAL_DESCRIPTIONS,
+  'Organizations': OWNER_ROLLUP_DESCRIPTIONS,
+  'Donations': {
+    'Funding Stream': 'Which line of revenue the gift belongs to (individual giving, membership, sponsorship, ' +
+      'grant…). Set nightly by the donation-rollups integration from Gift Type, Amount, and Date. Edits are overwritten.',
+    'Gift Size': 'The size band of the gift amount, for reporting. Set nightly by the donation-rollups integration ' +
+      'from Gift Type, Amount, and Date. Edits are overwritten.',
+    'Fiscal Quarter': 'The July–June fiscal quarter the gift date falls in, e.g. FY26 Q2. Set nightly by the ' +
+      'donation-rollups integration from Gift Type, Amount, and Date. Edits are overwritten.',
+    'Gift Fiscal Year': 'The fiscal year the gift date falls in, e.g. FY2026. Set nightly by the donation-rollups ' +
+      'integration from Gift Type, Amount, and Date. Edits are overwritten.',
+    'Matched By Company': "The matching company's name, copied nightly from Matched By by the donation-rollups " +
+      'integration so charts can group matching gifts by company. Change Matched By instead. Edits are overwritten.',
+    'Funraise ID': 'The transaction in Funraise. Blank for non-Funraise gifts. Set by the funraise-sync integration, ' +
+      "which finds the gift by it so a transaction is never entered twice. Don't edit it.",
+    'Eventbrite Order ID': 'The Eventbrite order behind an Event Ticket gift, set by the eventbrite-sync integration ' +
+      '(and carried over from Salesforce on migrated tickets) so an order is never entered twice. Don\'t edit it.',
+    'Benevity Transaction ID': 'Set by the benevity-import integration so a Benevity report row is never entered ' +
+      "twice. Blank on migrated history. Don't edit it.",
+    'Match Status': "Double the Donation's matching-gift stage for this gift; Matched once its matching gift is " +
+      'paired. Written by the dtd-sync integration from the weekly DTD export staff drop on the DTD Sync board. ' +
+      'Edits are overwritten.',
+    'DTD Status (raw)': "Double the Donation's matching-gift stage exactly as its export gave it. Written by the " +
+      'dtd-sync integration from the weekly DTD export. Edits are overwritten.',
+    'Match Company': "The employer Double the Donation found for the donor. Written by the dtd-sync integration from " +
+      'the weekly DTD export. Edits are overwritten.',
+    'Sent to DTD': 'Legacy: when an earlier dtd-sync build sent this gift to Double the Donation. Nothing sets it ' +
+      'now. Reference only.',
+    'Match Prompt Sent': "When the dtd-sync integration's post-gift matching-gift email about this gift went to the " +
+      "donor (that email is off). It keeps a donor from being emailed twice. Don't edit it.",
+    'Contacts': contactsDescription('Donation Matching', 'Matched By'),
+  },
+  'Sponsorships': { 'Contacts': reservedContacts('the Sponsorship role') },
+  '2027 PROSPECTING - Sponsorships': { 'Contacts': contactsDescription('Sponsorship', 'Sponsor (Organization)') },
+  'Grants & Contracts': { 'Contacts': reservedContacts('the Grants role') },
+  'BP Request Form': { 'Contacts': reservedContacts('the Bike Parking role') },
+  'Bike Education Lifecycle Tracker': { 'Contacts': reservedContacts('the Classes role') },
+  'Leads': { 'Contacts': reservedContacts("the role matching this lead's Type") },
+  'Matching Gift Program': Object.fromEntries(MARKED_COLUMNS['Matching Gift Program'].locked.map((t) => [t, MATCHING_GIFT_PROGRAM])),
+  'Member Email Results': Object.fromEntries(MARKED_COLUMNS['Member Email Results'].locked.map((t) => [t, EMAIL_RESULTS])),
+  'Recurring Gifts': {
+    'Funraise ID': 'The subscription in Funraise. The funraise-sync integration finds this item by it, so a ' +
+      "subscription is never entered twice. Don't edit it.",
+    'Installment Amount': `What hits the card each cycle. ${FUNRAISE_SUBSCRIPTION}`,
+    'Annualized Value': 'Installment × frequency. Use this for stewardship-tier reporting, not Installment Amount. ' +
+      FUNRAISE_SUBSCRIPTION,
+    'Frequency': FUNRAISE_SUBSCRIPTION,
+    'Status': 'Redacted means payment details were removed under data-retention rules — not a failure. ' +
+      FUNRAISE_SUBSCRIPTION,
+    'Next Payment': FUNRAISE_SUBSCRIPTION,
+    'Designation': FUNRAISE_SUBSCRIPTION,
+    'Company Match': 'The donor said an employer match applies; the match itself arrives via Benevity as a ' +
+      `separate gift. ${FUNRAISE_SUBSCRIPTION}`,
+    'Match Employer': 'The donor said an employer match applies; the match itself arrives via Benevity as a ' +
+      `separate gift. ${FUNRAISE_SUBSCRIPTION}`,
+  },
+  'Affiliations': {
+    'Attributed Giving': ATTRIBUTED,
+    'Attributed Gift Count': ATTRIBUTED,
+    'Last Attributed Gift': ATTRIBUTED,
+    'Proposed status': 'What the impact-attribution integration proposes for this Draft (Current or Former), from ' +
+      'matching gifts, an email domain or an Eventbrite employer answer. To confirm, set Status to it; otherwise ' +
+      "delete the Draft. Don't edit it.",
+    'Work Email Consent': `Mailchimp subscription state for Work Email. ${MAILCHIMP_CONSENT}`,
+  },
+  'Annual Giving Summary': Object.fromEntries(MARKED_COLUMNS['Annual Giving Summary'].locked.map((t) => [t, ANNUAL_SUMMARY])),
+  'Pledge to Ride': {
+    ...Object.fromEntries(MARKED_COLUMNS['Pledge to Ride'].locked.map((t) => [t, PLEDGE])),
+    'Eventbrite Attendee ID': EVENTBRITE_ATTENDEE_ID,
+    'Details': `Buyer only when Eventbrite withheld the attendee's details and the buyer's were used. ${FROM_EVENTBRITE}`,
+    'County': `From the zip answer: Outside when on neither county's list, Unknown when blank or malformed. ${FROM_EVENTBRITE}`,
+  },
+  'Events': {
+    'Eventbrite ID': "The event in Eventbrite. The eventbrite-sync integration uses it to keep this item in step " +
+      "with Eventbrite. Don't edit it.",
+    'Send event email': 'Opens the page that emails everyone registered for this event. Filled in by the Eventbrite ' +
+      "integration for every Eventbrite event; don't edit it.",
+    'Registrants': 'The registrations for this event: the other side of Registrants link on Event Registrations, ' +
+      "which the eventbrite-sync integration writes. Don't edit it here.",
+    'Grant': 'The funder this class reports to. Set hourly by the eventbrite-sync integration from Funder on the ' +
+      "class's row in the Bike Education Lifecycle Tracker; change Funder there instead. Edits are overwritten while " +
+      'a tracker row links to this event.',
+  },
+  'Event Registrations': {
+    'Eventbrite Attendee ID': EVENTBRITE_ATTENDEE_ID,
+    'Attendee Phone': `The phone the attendee typed on Eventbrite's order form. ${FROM_EVENTBRITE}`,
+    'First Name': FROM_EVENTBRITE,
+    'Class Date': "The event's start date, from Eventbrite. Blank on registrations from before the Eventbrite " +
+      `integration. ${FROM_EVENTBRITE}`,
+    'Class Day': FROM_EVENTBRITE,
+    'Class Location': FROM_EVENTBRITE,
+    'Registrants link': 'A second link to this registration\'s event, so it shows under Registrants on the event. ' +
+      FROM_EVENTBRITE,
+    'Home Zip': `The 5-digit zip the attendee gave on Eventbrite, for funder reports. ${FROM_EVENTBRITE}`,
+    'Home County': 'The county of Home Zip, for funder reports. Written with Home Zip by the eventbrite-sync ' +
+      'integration once its county lists are set up. Edits are overwritten.',
+  },
+  'Volunteers': {
+    'Eventbrite Listing': `The Events item of the Eventbrite listing this sign-up came from. ${FROM_EVENTBRITE}`,
+    'Eventbrite Attendee ID': EVENTBRITE_ATTENDEE_ID,
+    'Attendee Name': FROM_EVENTBRITE,
+    'Attendee Email': FROM_EVENTBRITE,
+    'Shift': `The Eventbrite ticket type this person signed up for. ${FROM_EVENTBRITE}`,
+    'Phone Number': `The phone the volunteer typed on Eventbrite's order form. ${FROM_EVENTBRITE}`,
+    'Shift Time': `When this sign-up's own listing runs, Pacific time. ${FROM_EVENTBRITE}`,
+  },
+};
+
+// 📜 columns get a short note too, but only where they have none: many already carry the migration's
+// own description of the column, which says more. Wealth Screening's came from Windfall.
+export function historyDescription(boardName) {
+  return `Loaded once from ${boardName === 'Wealth Screening' ? 'Windfall' : 'Salesforce'}; reference only.`;
+}
+
+// Descriptions this repo's own tooling wrote before this script did, so replacing one loses nothing a
+// person wrote: the setup scripts' stubs and salesforce-import's configure text (src/configure/spec.ts)
+// for columns whose text above grew. Anything else that differs is left alone and reported. When a
+// text above changes, add the old text here so the next run updates it.
+export const EARLIER_DESCRIPTIONS = new Set([
+  'Written by dtd-sync',
+  'Written by eventbrite-sync',
+  'Current membership term. Each membership payment on Donations carries its own Term Start / Term End.',
+  'Active or Lapsed; blank for people who have never been members. Flips to Lapsed automatically when Member Until passes.',
+  'Member, or Lifetime for lifetime members. Salesforce held no membership levels, so this launches flat.',
+  IMPORT_CONSENT,
+  "The donor's supporter record in Funraise.",
+  'The transaction in Funraise. Blank for non-Funraise gifts.',
+  'Set by the benevity-import integration so a Benevity report row is never entered twice. Blank on migrated history.',
+  'The Eventbrite order behind an Event Ticket gift, set by the eventbrite-sync integration (and carried over from ' +
+    'Salesforce on migrated tickets) so an order is never entered twice.',
+  'What hits the card each cycle.',
+  'Installment × frequency. Use this for stewardship-tier reporting, not Installment Amount.',
+  'Redacted means payment details were removed under data-retention rules — not a failure.',
+  'The donor said an employer match applies; the match itself arrives via Benevity as a separate gift.',
+  "The event's start date, from Eventbrite. Blank on registrations from before the Eventbrite integration.",
+]);
+
 const USAGE =
   'usage: MONDAY_API_TOKEN=... node scripts/mark-read-only-columns.mjs --workspace <id> [--suffix <text>] [--remove] [--apply]';
 
@@ -185,6 +439,57 @@ export function planRenames(boards, spec = MARKED_COLUMNS, { suffix = '', remove
     if (!remove) for (const t of want.keys()) if (!present.has(t)) missing.push({ boardName: b.name, title: t });
   }
   return { renames, missing, unmarked };
+}
+
+// Which column descriptions to set on `boards` (columns: { id, title, description }). Pure. A 🔒
+// column gets its COLUMN_DESCRIPTIONS text, and a 📜 column historyDescription(), when the current
+// description is empty or one EARLIER_DESCRIPTIONS lists. A person's text is never replaced: on a 🔒
+// column it is reported in `differs`; on a 📜 column, whose note is optional, it is just kept.
+// `undescribed`: a 🔒 column with no text to set (a test keeps this empty).
+export function planDescriptions(boards, spec = MARKED_COLUMNS, descriptions = COLUMN_DESCRIPTIONS,
+  { suffix = '', earlier = EARLIER_DESCRIPTIONS } = {}) {
+  const sets = [];
+  const differs = [];
+  const undescribed = [];
+  for (const b of boards) {
+    const base = suffix && b.name.endsWith(suffix) ? b.name.slice(0, -suffix.length) : b.name;
+    const lists = spec[base];
+    if (!lists) continue;
+    for (const c of b.columns) {
+      const bare = bareTitle(c.title);
+      const locked = lists.locked.includes(bare);
+      if (!locked && !lists.history.includes(bare)) continue;
+      const want = locked ? descriptions[base]?.[bare] : historyDescription(base);
+      if (!want) {
+        undescribed.push({ boardName: b.name, title: c.title });
+        continue;
+      }
+      const current = (c.description ?? '').trim();
+      if (current === want) continue;
+      if (current === '' || earlier.has(current)) {
+        sets.push({ boardId: b.id, boardName: b.name, columnId: c.id, title: c.title, from: current, to: want });
+      } else if (locked) {
+        differs.push({ boardName: b.name, title: c.title, current, want });
+      }
+    }
+  }
+  return { sets, differs, undescribed };
+}
+
+export function formatDescriptionPlan(plan, { apply }) {
+  const lines = [];
+  for (const s of plan.sets) {
+    lines.push(`${apply ? 'will describe' : 'would describe'}  ${s.boardName}: "${s.title}"${s.from ? ' (replacing earlier text)' : ''}`);
+    lines.push(`    ${s.to}`);
+  }
+  if (plan.sets.length === 0) lines.push('no description to set');
+  for (const d of plan.differs) {
+    lines.push(`description differs  ${d.boardName}: "${d.title}" has text the script didn't write (left as-is)`);
+    lines.push(`    now:  ${d.current}`);
+    lines.push(`    ours: ${d.want}`);
+  }
+  for (const u of plan.undescribed) lines.push(`no description  ${u.boardName}: "${u.title}" has no text in COLUMN_DESCRIPTIONS`);
+  return lines.join('\n');
 }
 
 // True when no suffix was given, or at least one board name ends with it.
@@ -243,17 +548,32 @@ export async function withRetry(fn, { delaysMs = [2_000, 10_000, 30_000], sleep 
 // Applies renames one at a time, logging each as it lands, so a run that stops part-way shows
 // exactly how far it got. Stops at the first rename that still fails after retries.
 export async function applyRenames(renames, rename, { log = console.log, retry = {} } = {}) {
+  const { done, failed } = await applyInTurn(renames, rename, {
+    log, retry, name: (r) => `"${r.from}"`, landed: (r) => `renamed  ${r.boardName}: "${r.from}" → "${r.to}"`,
+  });
+  return { done, failed: failed && { rename: failed.item, error: failed.error } };
+}
+
+// The same for planDescriptions' sets.
+export async function applyDescriptions(sets, describe, { log = console.log, retry = {} } = {}) {
+  const { done, failed } = await applyInTurn(sets, describe, {
+    log, retry, name: (s) => `"${s.title}" description`, landed: (s) => `described  ${s.boardName}: "${s.title}"`,
+  });
+  return { done, failed: failed && { set: failed.item, error: failed.error } };
+}
+
+async function applyInTurn(items, write, { log, retry, name, landed }) {
   let done = 0;
-  for (const r of renames) {
+  for (const item of items) {
     try {
-      await withRetry(() => rename(r), {
+      await withRetry(() => write(item), {
         ...retry,
-        onRetry: (error, ms) => log(`retrying     ${r.boardName}: "${r.from}" in ${ms / 1000}s (${error.message})`),
+        onRetry: (error, ms) => log(`retrying     ${item.boardName}: ${name(item)} in ${ms / 1000}s (${error.message})`),
       });
     } catch (error) {
-      return { done, failed: { rename: r, error } };
+      return { done, failed: { item, error } };
     }
-    log(`renamed  ${r.boardName}: "${r.from}" → "${r.to}"`);
+    log(landed(item));
     done++;
   }
   return { done, failed: null };
@@ -283,7 +603,7 @@ async function listBoards(token, workspace) {
     const data = await query(
       token,
       `query ($ws: [ID!], $limit: Int, $page: Int) {
-         boards(workspace_ids: $ws, limit: $limit, page: $page, state: active) { id name columns { id title } }
+         boards(workspace_ids: $ws, limit: $limit, page: $page, state: active) { id name columns { id title description } }
        }`,
       { ws: [workspace], limit: PAGE_SIZE, page },
     );
@@ -317,28 +637,56 @@ async function main() {
   }
   const plan = planRenames(boards, MARKED_COLUMNS, options);
   console.log(formatPlan(plan, args));
+  // --remove strips markers only; descriptions stay, as text a person may have read or edited.
+  const describe = !args.remove;
+  const descriptions = describe ? planDescriptions(boards, MARKED_COLUMNS, COLUMN_DESCRIPTIONS, options) : null;
+  if (descriptions) console.log(formatDescriptionPlan(descriptions, args));
   if (!args.apply) return 0;
 
-  const { done, failed } = await applyRenames(plan.renames, (r) => query(
+  const renamed = await applyRenames(plan.renames, (r) => query(
     token,
     `mutation ($board: ID!, $column: String!, $title: String!) {
        change_column_title(board_id: $board, column_id: $column, title: $title) { id }
      }`,
     { board: r.boardId, column: r.columnId, title: r.to },
   ));
-  if (failed) {
-    console.error(`stopped after ${done} of ${plan.renames.length} rename(s): ${failed.rename.boardName}: ` +
-      `"${failed.rename.from}" failed: ${failed.error.message}`);
+  if (renamed.failed) {
+    console.error(`stopped after ${renamed.done} of ${plan.renames.length} rename(s): ${renamed.failed.rename.boardName}: ` +
+      `"${renamed.failed.rename.from}" failed: ${renamed.failed.error.message}`);
     console.error('Re-running is safe: it renames only what is still unmarked.');
     return 2;
   }
-  const left = planRenames(await listBoards(token, args.workspace), MARKED_COLUMNS, options).renames;
-  if (left.length > 0) {
-    console.error(`${left.length} column(s) still need renaming after --apply:`);
-    console.error(formatPlan({ renames: left, missing: [], unmarked: [] }, { apply: false }));
+  if (descriptions) {
+    const described = await applyDescriptions(descriptions.sets, (d) => query(
+      token,
+      `mutation ($board: ID!, $column: String!, $value: String!) {
+         change_column_metadata(board_id: $board, column_id: $column, column_property: description, value: $value) { id }
+       }`,
+      { board: d.boardId, column: d.columnId, value: d.to },
+    ));
+    if (described.failed) {
+      console.error(`stopped after ${described.done} of ${descriptions.sets.length} description(s): ` +
+        `${described.failed.set.boardName}: "${described.failed.set.title}" failed: ${described.failed.error.message}`);
+      console.error('Re-running is safe: it sets only descriptions that are still empty or earlier text.');
+      return 2;
+    }
+  }
+  const after = await listBoards(token, args.workspace);
+  const left = planRenames(after, MARKED_COLUMNS, options).renames;
+  const undescribed = describe ? planDescriptions(after, MARKED_COLUMNS, COLUMN_DESCRIPTIONS, options).sets : [];
+  if (left.length > 0 || undescribed.length > 0) {
+    if (left.length > 0) {
+      console.error(`${left.length} column(s) still need renaming after --apply:`);
+      console.error(formatPlan({ renames: left, missing: [], unmarked: [] }, { apply: false }));
+    }
+    if (undescribed.length > 0) {
+      console.error(`${undescribed.length} column(s) still need a description after --apply:`);
+      console.error(formatDescriptionPlan({ sets: undescribed, differs: [], undescribed: [] }, { apply: false }));
+    }
     return 1;
   }
-  console.log(`applied ${plan.renames.length} rename(s); re-read confirms nothing left to rename`);
+  console.log(`applied ${plan.renames.length} rename(s)` +
+    `${describe ? ` and ${descriptions.sets.length} description(s)` : ''}; re-read confirms nothing left to apply`);
   return 0;
 }
 
