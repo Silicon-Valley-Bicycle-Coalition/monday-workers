@@ -65,7 +65,7 @@ What it watches is `config/svbc.json` (production) and `config/sandbox.json`:
 | `watched` | Each live Worker: production `script` name, `expectedWrites` (`on`, `off`, or `null` for Workers without a switch), and `crons` with `maxGapHours` |
 | `notLive` | Workers with production crons that are not live yet, each with a reason |
 | `queues` | Production main queues and `maxBacklogAgeHours` |
-| `domains` | The zone, its expected `customDomains` (hostname → script, production and sandbox), `routes` (pattern → script; none today) and `pending` hostnames (declared, not deployed yet: fine absent or on their script). Production config only |
+| `domains` | The zone, its expected `customDomains` (hostname → script, production and sandbox), `routes` (pattern → script; today only `tracker-list`'s two `/privacy/trackers` routes) and `pending` hostnames (declared, not deployed yet: fine absent or on their script). Production config only |
 
 `config/coverage.test.ts` fails CI when any Worker's `wrangler.jsonc` gains, loses or changes a
 production cron that this config does not match, so every cron is either watched or explained.

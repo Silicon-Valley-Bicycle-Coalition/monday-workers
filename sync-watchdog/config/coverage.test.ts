@@ -127,7 +127,7 @@ describe('watchdog coverage', () => {
     for (const host of declaredDomains.keys()) expect(host.endsWith(`.${cfg.domains.zone}`), host).toBe(true);
   });
 
-  it('domains.routes matches the plain routes in wrangler files (none today)', () => {
+  it('domains.routes matches the plain routes in wrangler files', () => {
     expect(Object.keys(cfg.domains.routes).sort()).toEqual([...declaredRoutes].sort());
   });
 });
