@@ -28,7 +28,8 @@
     },
     "people-reclassification": { "script": "svbc-people-reclassification", "expectedWrites": "on", "crons": [{ "cron": "0 10 * * *", "maxGapHours": 48 }] },
     "report-digests": { "script": "svbc-report-digests", "expectedWrites": "on", "crons": [{ "cron": "0 * * * *", "maxGapHours": 3 }] },
-    "svbc-calendars": { "script": "svbc-calendars", "expectedWrites": null, "crons": [{ "cron": "0 13 * * *", "maxGapHours": 48 }] }
+    "svbc-calendars": { "script": "svbc-calendars", "expectedWrites": null, "crons": [{ "cron": "0 13 * * *", "maxGapHours": 48 }] },
+    "tracker-list": { "script": "svbc-tracker-list", "expectedWrites": null, "crons": [{ "cron": "0 14 * * 1", "maxGapHours": 192 }] }
   },
   "notLive": {
     "dashboard-feed": "built, not deployed (KV namespaces pending, see dashboard-feed/README.md Provisioning)",
@@ -75,9 +76,13 @@
       "nearby.bikesiliconvalley.org": "svbc-nearby-search",
       "nearby.sandbox.bikesiliconvalley.org": "svbc-nearby-search-sandbox",
       "status.bikesiliconvalley.org": "svbc-status-page",
-      "status.sandbox.bikesiliconvalley.org": "svbc-status-page-sandbox"
+      "status.sandbox.bikesiliconvalley.org": "svbc-status-page-sandbox",
+      "trackers.sandbox.bikesiliconvalley.org": "svbc-tracker-list-sandbox"
     },
-    "routes": {},
+    "routes": {
+      "bikesiliconvalley.org/privacy/trackers": "svbc-tracker-list",
+      "bikesiliconvalley.org/privacy/trackers.json": "svbc-tracker-list"
+    },
     "pending": {
       "dashboard-feed.bikesiliconvalley.org": {
         "script": "svbc-dashboard-feed",

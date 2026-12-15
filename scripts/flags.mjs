@@ -45,6 +45,7 @@ export const QUEUES = {
   'funraise-sync': ['funraise-sync-writes'],
   'impact-attribution': [], // cron-only: no queues to pause
   'mailchimp-sync': ['mailchimp-sync-outbound', 'mailchimp-sync-inbound'],
+  'member-list': ['member-list-requests'],
   'member-portal': ['member-portal-change-requests', 'member-portal-letter-emails'],
   'monday-backup': [],
   'nearby-search': ['nearby-search-writes'],

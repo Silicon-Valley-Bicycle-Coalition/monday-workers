@@ -43,6 +43,7 @@ export const EXPECTED = {
   'sync-watchdog': 'ReadOnlyToken',
   'nearby-search': 'SyncToken',
   'zoom-phone-sync': 'SyncToken',
+  'member-list': 'SyncToken',
 };
 
 // Each Worker's Wrangler config file, keyed like EXPECTED.

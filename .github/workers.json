@@ -65,6 +65,11 @@
     "production": {}
   },
   {
+    "dir": "member-list",
+    "extraPaths": ["donation-rollups/migrations/**"],
+    "sandbox": {}
+  },
+  {
     "dir": "monday-backup",
     "sandbox": {}
   },

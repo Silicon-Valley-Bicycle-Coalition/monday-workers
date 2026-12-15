@@ -1,0 +1,31 @@
+{
+  "monday": { "accountId": 26331880 },
+  "requestsBoard": null,
+  "peopleBoards": [
+    {
+      "boardId": 18437909781,
+      "columns": {
+        "firstName": "text_mm8scaqj",
+        "lastName": "text_mm8ssty4",
+        "personalEmail": "email_mm8nx6qg",
+        "householdEmail": "email_mm8n2wzk",
+        "tier": "color_mm8n5hh8",
+        "since": "date_mm8nemca",
+        "until": "date_mm8n6xgb"
+      }
+    },
+    {
+      "boardId": 18437909784,
+      "columns": {
+        "firstName": "text_mm8sqhx6",
+        "lastName": "text_mm8smtxd",
+        "personalEmail": "email_mm8nfyfc",
+        "householdEmail": "email_mm8np26g",
+        "tier": "color_mm8nfy0c",
+        "since": "date_mm8n545j",
+        "until": "date_mm8n2hvv"
+      }
+    }
+  ],
+  "lifetimeTierLabel": "Lifetime"
+}
