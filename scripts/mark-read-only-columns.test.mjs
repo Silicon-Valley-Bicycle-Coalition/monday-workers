@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MARKED_COLUMNS, MondayError, applyRenames, isTransient, parseArgs, planRenames, suffixMatchesAny, withRetry,
+  COLUMN_DESCRIPTIONS, EARLIER_DESCRIPTIONS, MARKED_COLUMNS, MondayError, applyDescriptions, applyRenames,
+  formatDescriptionPlan, historyDescription, isTransient, parseArgs, planDescriptions, planRenames,
+  suffixMatchesAny, withRetry,
 } from './mark-read-only-columns.mjs';
 import { WINDFALL_TITLES } from './lib/windfall-board.mjs';
 
@@ -137,6 +139,128 @@ describe('Wealth Screening', () => {
   });
 });
 
+describe('planDescriptions', () => {
+  const spec = { People: { locked: ['Lifetime Giving'], history: ['Salesforce ID'] } };
+  const texts = { People: { 'Lifetime Giving': 'Computed by donation-rollups. Edits are overwritten.' } };
+  const ours = texts.People['Lifetime Giving'];
+  const earlier = new Set(['Written by donation-rollups']);
+  const dcol = (id, title, description) => ({ id, title, type: 'text', description });
+  const plan = (columns, opts = {}) => planDescriptions([board('1', 'People', columns)], spec, texts, { earlier, ...opts });
+
+  it('sets the description of a 🔒 column that has none, matching the title through bareTitle', () => {
+    for (const empty of [null, '', '  ']) {
+      const p = plan([dcol('a', '🔒 Lifetime Giving', empty)]);
+      assert.deepEqual(p.sets, [{ boardId: '1', boardName: 'People', columnId: 'a', title: '🔒 Lifetime Giving', from: '', to: ours }]);
+      assert.deepEqual(p.differs, []);
+    }
+  });
+
+  it('leaves a description staff wrote alone and reports it', () => {
+    const p = plan([dcol('a', '🔒 Lifetime Giving', 'Ask Felicia before changing this')]);
+    assert.deepEqual(p.sets, []);
+    assert.deepEqual(p.differs, [{ boardName: 'People', title: '🔒 Lifetime Giving', current: 'Ask Felicia before changing this', want: ours }]);
+    assert.match(formatDescriptionPlan(p, { apply: false }), /description differs {2}People: "🔒 Lifetime Giving"/);
+  });
+
+  it("replaces text the script or the repo's setup scripts wrote earlier", () => {
+    const p = plan([dcol('a', 'Lifetime Giving', 'Written by donation-rollups')]);
+    assert.deepEqual(p.sets.map((x) => [x.from, x.to]), [['Written by donation-rollups', ours]]);
+    assert.match(formatDescriptionPlan(p, { apply: true }), /will describe {2}People: "Lifetime Giving" \(replacing earlier text\)/);
+  });
+
+  it('does nothing when the description is already right', () => {
+    const p = plan([dcol('a', '🔒 Lifetime Giving', ours), dcol('b', '📜 Salesforce ID', historyDescription('People'))]);
+    assert.deepEqual(p, { sets: [], differs: [], undescribed: [] });
+    assert.equal(formatDescriptionPlan(p, { apply: false }), 'no description to set');
+  });
+
+  it('gives an empty 📜 column the history note, and keeps any text it already has without reporting it', () => {
+    const p = plan([dcol('b', '📜 Salesforce ID', ''), dcol('c', 'Salesforce Debug', 'x')]);
+    assert.deepEqual(p.sets.map((x) => [x.columnId, x.to]), [['b', 'Loaded once from Salesforce; reference only.']]);
+    const kept = plan([dcol('b', '📜 Salesforce ID', 'The Contact id in Salesforce.')]);
+    assert.deepEqual([kept.sets, kept.differs], [[], []]);
+  });
+
+  it('skips unlisted columns and boards, and matches boards after stripping the suffix', () => {
+    const p = planDescriptions([
+      board('1', 'People (sandbox v4)', [dcol('a', 'Lifetime Giving', ''), dcol('x', 'Personal Email', '')]),
+      board('2', 'Letter Settings (sandbox v4)', [dcol('y', 'Lifetime Giving', '')]),
+    ], spec, texts, { suffix: ' (sandbox v4)', earlier });
+    assert.deepEqual(p.sets.map((x) => x.columnId), ['a']);
+  });
+
+  it('reports a 🔒 column with no text to set', () => {
+    const p = planDescriptions([board('1', 'People', [dcol('a', 'Lifetime Giving', '')])], spec, {}, { earlier });
+    assert.deepEqual(p.undescribed, [{ boardName: 'People', title: 'Lifetime Giving' }]);
+  });
+
+  it('says Windfall, not Salesforce, for the Wealth Screening history', () => {
+    assert.equal(historyDescription('Wealth Screening'), 'Loaded once from Windfall; reference only.');
+  });
+});
+
+describe('COLUMN_DESCRIPTIONS', () => {
+  it('describes every 🔒 column, and nothing that is not one', () => {
+    for (const [name, { locked }] of Object.entries(MARKED_COLUMNS)) {
+      const texts = COLUMN_DESCRIPTIONS[name] ?? {};
+      for (const title of locked) assert.ok(texts[title]?.trim(), `${name}: "${title}" has no description`);
+      for (const title of Object.keys(texts)) assert.ok(locked.includes(title), `${name}: "${title}" is not a 🔒 column`);
+    }
+    for (const name of Object.keys(COLUMN_DESCRIPTIONS)) assert.ok(MARKED_COLUMNS[name], name);
+  });
+
+  it('leaves no 🔒 column of a full workspace without a description', () => {
+    const boards = Object.entries(MARKED_COLUMNS).map(([name, { locked }], i) =>
+      board(String(i), name, locked.map((t, j) => ({ id: `c${j}`, title: `🔒 ${t}`, description: '' }))));
+    const p = planDescriptions(boards);
+    assert.deepEqual(p.undescribed, []);
+    assert.equal(p.sets.length, Object.values(MARKED_COLUMNS).reduce((n, { locked }) => n + locked.length, 0));
+  });
+
+  it('keeps each description one short paragraph (salesforce-import set texts up to 482 characters)', () => {
+    for (const [name, texts] of Object.entries(COLUMN_DESCRIPTIONS)) {
+      for (const [title, text] of Object.entries(texts)) {
+        assert.ok(text.length <= 400, `${name}: "${title}" is ${text.length} characters`);
+        assert.ok(!text.includes('\n') && text === text.trim() && /[.)]$/.test(text), `${name}: "${title}"`);
+      }
+    }
+  });
+
+  it('says what happens to a hand edit, in the house style where an edit is overwritten', () => {
+    const endings = /(Edits are overwritten\.|Edits are overwritten while .*\.|edits are overwritten\. .*\.|Don't edit it( here)?\.|is kept\.|Reference only\.|instead of editing this date\.|not this column\.|tick Member Emails Off\.|don't edit it\.)$/;
+    for (const [name, texts] of Object.entries(COLUMN_DESCRIPTIONS)) {
+      for (const [title, text] of Object.entries(texts)) assert.match(text, endings, `${name}: "${title}"`);
+    }
+    // The donation-rollups columns on Donations kept the text that set the house style (#297).
+    for (const title of ['Funding Stream', 'Gift Size', 'Fiscal Quarter', 'Gift Fiscal Year']) {
+      assert.match(COLUMN_DESCRIPTIONS.Donations[title], /from Gift Type, Amount, and Date\. Edits are overwritten\.$/);
+    }
+  });
+
+  it('names contact-roles and where to edit on every Contacts column', () => {
+    for (const [name, texts] of Object.entries(COLUMN_DESCRIPTIONS)) {
+      if (!texts.Contacts) continue;
+      assert.match(texts.Contacts, /contact-roles integration/, name);
+      assert.match(texts.Contacts, /edit SVBC Roles on the person's affiliation/, name);
+    }
+    assert.match(COLUMN_DESCRIPTIONS['2027 PROSPECTING - Sponsorships'].Contacts, /Sponsorship role .*Edits are overwritten\.$/);
+    assert.match(COLUMN_DESCRIPTIONS.Donations.Contacts, /Donation Matching role at the organization in Matched By/);
+  });
+
+  it('never replaces one of its own current texts as "earlier", which would flip it back and forth', () => {
+    for (const texts of Object.values(COLUMN_DESCRIPTIONS))
+      for (const text of Object.values(texts)) assert.ok(!EARLIER_DESCRIPTIONS.has(text), text);
+  });
+
+  it('on People (Historical), does not claim a People-only Worker overwrites edits', () => {
+    for (const title of ['DTD Company', 'Stewardship Email', 'Mailchimp Profile', 'Email Preferences', 'Last Journey Email', 'Last Phone Contact']) {
+      assert.match(COLUMN_DESCRIPTIONS['People (Historical)'][title], /keeps it on People only/, title);
+      assert.doesNotMatch(COLUMN_DESCRIPTIONS['People (Historical)'][title], /Edits are overwritten/, title);
+    }
+    assert.equal(COLUMN_DESCRIPTIONS['People (Historical)']['Lifetime Giving'], COLUMN_DESCRIPTIONS.People['Lifetime Giving']);
+  });
+});
+
 describe('isTransient', () => {
   it('retries Monday server errors, rate limits and HTTP 5xx/429', () => {
     // The real 2026-11-02 production failure: HTTP 200 carrying a GraphQL 500.
@@ -207,6 +331,21 @@ describe('applyRenames', () => {
       'renamed  People: "T1" → "🔒 T1"',
       'retrying     People: "T2" in 0.001s (down)',
     ]);
+  });
+});
+
+describe('applyDescriptions', () => {
+  const d = (n) => ({ boardId: '1', boardName: 'People', columnId: `c${n}`, title: `T${n}`, from: '', to: 'x' });
+  const noWait = { delaysMs: [1], sleep: async () => {} };
+
+  it('logs each description as it lands, and stops at one that keeps failing', async () => {
+    const lines = [];
+    const err = new MondayError('down', 200, ['DOWNSTREAM_SERVICE_ERROR']);
+    const out = await applyDescriptions([d(1), d(2), d(3)], async (x) => { if (x.columnId === 'c2') throw err; },
+      { log: (l) => lines.push(l), retry: noWait });
+    assert.equal(out.done, 1);
+    assert.equal(out.failed.set.columnId, 'c2');
+    assert.deepEqual(lines, ['described  People: "T1"', 'retrying     People: "T2" description in 0.001s (down)']);
   });
 });
 

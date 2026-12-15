@@ -210,7 +210,10 @@ by title must compare through `bareTitle()` in
 [`scripts/lib/column-titles.mjs`](../../scripts/lib/column-titles.mjs). A plain
 `title === "Lifetime Giving"` misses the marked column, and an idempotent setup script would
 then create a duplicate. When a Worker starts writing a new column, add it to `MARKED_COLUMNS`
-in `scripts/mark-read-only-columns.mjs` and run that script.
+in `scripts/mark-read-only-columns.mjs`, give it a description in `COLUMN_DESCRIPTIONS` there, and
+run that script. The script also sets each marked column's Monday description (shown when staff
+hover the title), but only where it is empty or holds text the repo's own tooling wrote; a
+description a person wrote is reported, never replaced.
 
 ## Guardrails on cost and abuse
 

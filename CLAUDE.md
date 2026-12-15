@@ -188,7 +188,9 @@ name the *bare* title. Anything that finds a Monday column by title must compare
 `bareTitle` from `scripts/lib/column-titles.mjs`, never `c.title === title`. Otherwise a marked
 column reads as missing, and an idempotent setup script creates a duplicate under the bare title.
 A Worker that imports the module adds `scripts/lib/**` to its `extraPaths` in `.github/workers.json`, as `monday-auth` does.
-When a Worker starts writing a new column, add it to `MARKED_COLUMNS` and re-run the script.
+When a Worker starts writing a new column, add it to `MARKED_COLUMNS`, give it a description in
+`COLUMN_DESCRIPTIONS` beside it (who writes it, from what, when, and where to edit instead; a test
+requires one), and re-run the script.
 
 **A column added to People also goes on People (Historical).** Same title and type, and for a status
 the same label ids. `people-reclassification` refuses every move while the boards differ. That stopped
