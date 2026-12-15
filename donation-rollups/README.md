@@ -610,6 +610,52 @@ owner was fetched since, it is coalesced with no Monday call; and each webhook i
   longer read and its per-owner reset runbook line is gone. The table stays; dropping it is a
   separate migration, not worth a deploy.
 
+## Membership periods and the Membership Terms board (plan "Membership on any date", Dec 2026)
+
+People keeps one membership period per person: the latest. To answer "who was a member on date D"
+(a board election list, a grant report), every recompute of a People owner also stores **all** of
+that owner's periods ("runs") in D1 `membership_runs` (migration 0016) and mirrors each onto the
+**Membership Terms** board, one item per run. `svbc-member-list` reads the table.
+
+* **The rule** (`runsWithBoard` in `src/membership/derive.ts`) is the activity rule above, run over
+  the whole history: activities 13 months or less apart join into one run; a gap starts the next.
+  The first run is New, later ones Lapsed renewal. Three merges with the People board keep the
+  runs in step with what People shows:
+  * a board Member Since earlier than any activity counts as one more activity on that date (one
+    13-month term, not a bridge to the first gift);
+  * a board Member Until later than the last run's end extends the last run;
+  * a Lifetime owner's Lifetime run starts at the earlier of the run holding the first lifetime gift
+    and the last run that began on or before `membership.fromISO`; later runs fold into it and its
+    End is empty.
+
+  Checked on production data (Dec 15, 2026): Nov 16, 2026 gives the same 1,682 people as the board
+  election list (1,643 with email, 39 without).
+* **Writes.** After the People write and the gift term stamps, `replaceForOwner` makes the stored
+  runs exactly the derived ones: new rows inserted, changed rows updated, missing rows marked
+  `removed_at`. Then `mirrorOwnerRuns` creates or updates each run's Terms item (name "Person,
+  start", Person link, Start, End, Kind, Activities, Run key) and archives the item of a removed
+  run. A mirror write that fails is logged and retried on the owner's next recompute; it never fails
+  the recompute. A create whose answer was lost is found again by Run key before trying a second
+  create. At most 10 board writes per recompute (production's most is 7 runs for one person).
+* **Gate.** Nothing is stored or mirrored until `donationRollups.membershipTerms` is set:
+  ```jsonc
+  "membershipTerms": {
+    "boardId": 0,
+    "columns": { "person": "…", "start": "…", "end": "…", "kind": "…", "activities": "…", "runKey": "…" },
+    "kindLabels": { "new": "New", "lapsedRenewal": "Lapsed renewal", "lifetime": "Lifetime" }
+  }
+  ```
+  It needs the `membership` block. Run key must be a text column (the lost-create lookup searches it).
+* **Order.** Apply `0016_membership_runs.sql` first (`pnpm exec wrangler d1 migrations apply
+  svbc-donation-rollups[-sandbox] [--env sandbox] --remote`); the production deploy refuses to run
+  until it is applied. Then set `membershipTerms`, deploy, and run the `membership` duty with
+  `all=true&since=<the deploy time>` (so owners recomputed before the deploy are done again) to
+  fill every owner's runs (about 9,000 Terms items on production, a few nights at the
+  duty's enqueue rate). An owner with no qualifying activity has no runs; `svbc-member-list` falls
+  back to their People dates.
+* **Write switch.** A dry run leaves `membership_runs` as the last live run left it and records the
+  Terms board writes it would make.
+
 ## Ledger v2 + the custodian (docs/20 §5.1/§5.3)
 
 D1 is the **authoritative gift ledger**, not just a reverse index: `gifts` (one row per gift —

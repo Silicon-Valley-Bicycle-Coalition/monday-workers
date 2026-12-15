@@ -121,6 +121,7 @@ export interface DonationRollupsConfig {
     historicalVolunteerBoards: HistoricalVolunteerBoardConfig[];
     recurringGifts: RecurringGiftsConfig | null;
     grantGifts: GrantGiftsConfig | null;
+    membershipTerms: MembershipTermsConfig | null;
     rollCall: RollCallConfig | null;
     sponsorships: SponsorshipsConfig | null;
   };
@@ -132,6 +133,16 @@ export interface RecurringGiftsConfig {
   boardId: number;
   columns: { donorLink: string; status: string };
   activeStatusLabel: string;
+}
+
+// The Membership Terms board (plan "Membership on any date"): one item per membership run, mirrored
+// from membership_runs by the recompute that writes them. Staff read it; nothing reads it back.
+// Null = runs are still kept in D1, just not shown on a board. Needs donationRollups.membership.
+export interface MembershipTermsConfig {
+  boardId: number;
+  // person: connect column to People and People (Historical). runKey: text, "<person id>:<start>".
+  columns: { person: string; start: string; end: string; kind: string; activities: string; runKey: string };
+  kindLabels: { new: string; lapsedRenewal: string; lifetime: string };
 }
 
 // The Grants & Contracts board the nightly `grants` duty reads to find awarded grants that no

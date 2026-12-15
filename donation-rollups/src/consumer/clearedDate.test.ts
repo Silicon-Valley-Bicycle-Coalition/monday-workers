@@ -27,7 +27,7 @@ const config: DonationRollupsConfig = {
       largestGift: 'lag', smallestGift: 'smg', averageGift: 'avg', lastGiftDate: 'lgd', lastGiftAmount: 'lga',
       organizationalGiving: 'og' } },
     membership: null, donorLevel: null, volunteerBoards: [], historicalVolunteerBoards: [],
-    recurringGifts: null, grantGifts: null, rollCall: null, sponsorships: null,
+    recurringGifts: null, grantGifts: null, membershipTerms: null, rollCall: null, sponsorships: null,
   },
 };
 

@@ -147,6 +147,22 @@
         "lifetime": "Lifetime"
       }
     },
+    "membershipTerms": {
+      "boardId": 18444317688,
+      "columns": {
+        "person": "person",
+        "start": "start_date",
+        "end": "end_date",
+        "kind": "kind",
+        "activities": "activities",
+        "runKey": "run_key"
+      },
+      "kindLabels": {
+        "new": "New",
+        "lapsedRenewal": "Lapsed renewal",
+        "lifetime": "Lifetime"
+      }
+    },
     "volunteerBoards": [],
     "historicalVolunteerBoards": [
       {

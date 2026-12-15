@@ -34,7 +34,7 @@ function testConfig(over: Partial<DonationRollupsConfig['custodian']> = {}): Don
       donorLevel: null,
       volunteerBoards: [],
       historicalVolunteerBoards: [],
-      recurringGifts: null, grantGifts: null, rollCall: null, sponsorships: null,
+      recurringGifts: null, grantGifts: null, membershipTerms: null, rollCall: null, sponsorships: null,
     },
   };
 }

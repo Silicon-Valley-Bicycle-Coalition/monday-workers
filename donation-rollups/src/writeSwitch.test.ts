@@ -11,7 +11,8 @@ import { D1OwnerRecomputesStore } from './db/ownerRecomputes';
 import { D1RollCallCreditsStore } from './db/rollCallCredits';
 import { D1AffiliationsStore } from './db/affiliations';
 import { DEFAULT_PII_KEYS, type WriteMode } from './flags';
-import { custodianDepsFor, type BatchSkipContext } from './writeSwitch';
+import { custodianDepsFor, dryRunConsumerDeps, type BatchSkipContext } from './writeSwitch';
+import { D1MembershipRunsStore } from './db/membershipRuns';
 import type { DonationRollupsMondayClient } from './monday/client';
 import type { DonationRollupsConfig, RecomputeQueueMessage } from './types';
 
@@ -33,7 +34,7 @@ const config: DonationRollupsConfig = {
     donorLevel: null,
     volunteerBoards: [],
     historicalVolunteerBoards: [],
-    recurringGifts: null, grantGifts: null, rollCall: null, sponsorships: null,
+    recurringGifts: null, grantGifts: null, membershipTerms: null, rollCall: null, sponsorships: null,
   },
 };
 
@@ -153,5 +154,26 @@ describe('custodianDepsFor dry run: roll call board writes', () => {
     for (const fn of Object.values(live)) expect(fn).not.toHaveBeenCalled();
     expect(log.mock.calls.map(([line]) => JSON.parse(line as string).operation))
       .toEqual(['createGroup', 'createItemInGroup', 'updateGroupTitle', 'moveItemToGroup', 'deleteItem']);
+  });
+});
+
+describe('dryRunConsumerDeps: membership periods and the Membership Terms board', () => {
+  it('leaves stored periods as they were and records the board writes without sending them', async () => {
+    const runsStore = new D1MembershipRunsStore(env.DB);
+    await runsStore.replaceForOwner('dry-owner', 'people', [{ start: '2026-11-03', end: '2027-12-03', kind: 'new', activities: 1 }], '2026-12-15T00:00:00Z');
+    const live = { createItem: vi.fn(), archiveItem: vi.fn(), changeColumnValues: vi.fn() };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const dry = dryRunConsumerDeps({ ...consumerDeps(), runsStore, mondayClient: live as unknown as DonationRollupsMondayClient },
+      { ...gate('off'), deliveryId: 'dry:test' });
+
+    expect(await dry.runsStore!.replaceForOwner('dry-owner', 'people', [], '2026-12-16T00:00:00Z')).toEqual({ changed: 0 });
+    await dry.runsStore!.markMirrored('dry-owner', '2026-11-03', 't', 'h');
+    await dry.runsStore!.forget('dry-owner', '2026-11-03');
+    expect(await runsStore.forOwner('dry-owner')).toMatchObject([{ start: '2026-11-03', removed: false, termItemId: null }]);
+
+    expect(await dry.mondayClient.createItem(77, 'Ada, 2026-11-03', {})).toBe('dry-run-1');
+    expect(await dry.mondayClient.archiveItem('9')).toBeUndefined();
+    for (const fn of Object.values(live)) expect(fn).not.toHaveBeenCalled();
+    expect(log.mock.calls.map(([line]) => JSON.parse(line as string).operation)).toEqual(['createItem', 'archiveItem']);
   });
 });
