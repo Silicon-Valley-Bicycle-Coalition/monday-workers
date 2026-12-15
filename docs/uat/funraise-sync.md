@@ -11,7 +11,7 @@ move arrived on its own nine seconds after it was made.
 When someone gives on Funraise, this adds the gift to the **Donations** board within seconds,
 linked to the donor's People item, and creates the People item if the donor is new. Once an hour
 it also copies every Funraise recurring-giving plan onto the **Recurring Gifts** board and keeps
-it current: new plans appear, cancellations mark the plan Cancelled. It replaces the Funraise →
+it current: new plans appear, cancellations mark the plan Canceled. It replaces the Funraise →
 Salesforce sync that posts Opportunities today.
 
 ## Where it runs, and why real gifts show up here
@@ -47,7 +47,7 @@ to Monday. It sends no email and touches nothing in Funraise.
    **Active** tab, sorted by Next Payment. A new monthly or yearly donor's plan should appear
    within about an hour of being created in Funraise, with Installment Amount, **Annualized
    Value** (monthly × 12, quarterly × 4), Frequency, Status, Next Payment, Designation, and the
-   Donor link. Cancelling a plan in Funraise turns Status to **Cancelled** and clears Next Payment
+   Donor link. Cancelling a plan in Funraise turns Status to **Canceled** and clears Next Payment
    on the next hourly pass. If very many plans changed at once it can take more than one hourly pass,
    since each pass handles about 200.
 6. **A refund.** Refunding a gift in Funraise should flip its Donations item to Status

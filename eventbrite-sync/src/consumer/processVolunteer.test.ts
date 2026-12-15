@@ -136,13 +136,13 @@ describe('processAttendee on a volunteer event', () => {
     expect((mondayClient.changeColumnValues as ReturnType<typeof vi.fn>).mock.calls[0]![2]).not.toHaveProperty('vol_person_col');
   });
 
-  it('keeps a staff No-Show when Eventbrite still says Registered', async () => {
+  it('keeps a staff No-show when Eventbrite still says Registered', async () => {
     const { deps, mondayClient } = setup({
       ...existing,
-      monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'No-Show' })]) },
+      monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'No-show' })]) },
     });
     await processAttendee(message, deps);
-    expect((mondayClient.changeColumnValues as ReturnType<typeof vi.fn>).mock.calls[0]![2]).toMatchObject({ vol_status_col: 'No-Show' });
+    expect((mondayClient.changeColumnValues as ReturnType<typeof vi.fn>).mock.calls[0]![2]).toMatchObject({ vol_status_col: 'No-show' });
   });
 
   it('leaves a staff Confirmed status alone on a Registered delivery', async () => {

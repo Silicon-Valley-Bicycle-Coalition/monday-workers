@@ -146,10 +146,10 @@ describe('processAttendee', () => {
     expect(mondayClient.changeColumnValues).not.toHaveBeenCalledWith(42, expect.anything(), expect.anything());
   });
 
-  it('current No Show + incoming checked in becomes Attended and linked', async () => {
+  it('current No-show + incoming checked in becomes Attended and linked', async () => {
     const { deps, mondayClient } = setup({
-      ...existing, att: attendee({ checked_in: true }), current: 'No Show',
-      monday: { getItems: vi.fn().mockResolvedValue([mondayItem('reg-9', 'Pat', { att_attendance_col: 'No Show' })]), findItemByColumnValue: vi.fn().mockResolvedValue({ id: '777' }) },
+      ...existing, att: attendee({ checked_in: true }), current: 'No-show',
+      monday: { getItems: vi.fn().mockResolvedValue([mondayItem('reg-9', 'Pat', { att_attendance_col: 'No-show' })]), findItemByColumnValue: vi.fn().mockResolvedValue({ id: '777' }) },
     });
     await processAttendee(message, deps);
     expect(mondayClient.getItems).toHaveBeenCalledWith(333, ['reg-9'], ['att_attendance_col', 'att_person_col', 'att_registrants_col']);
@@ -183,11 +183,11 @@ describe('processAttendee', () => {
     expect(values.att_person_col).toEqual({ item_ids: [777] });
   });
 
-  it('current No Show + incoming Registered keeps No Show and does not link', async () => {
-    const { deps, mondayClient } = setup({ ...existing, current: 'No Show' });
+  it('current No-show + incoming Registered keeps No-show and does not link', async () => {
+    const { deps, mondayClient } = setup({ ...existing, current: 'No-show' });
     await processAttendee(message, deps);
     const values = (mondayClient.changeColumnValues as ReturnType<typeof vi.fn>).mock.calls[0]![2];
-    expect(values.att_attendance_col).toBe('No Show');
+    expect(values.att_attendance_col).toBe('No-show');
     expect(values.att_person_col).toBeUndefined();
     expect(mondayClient.findItemByColumnValue).not.toHaveBeenCalled();
   });
@@ -245,14 +245,14 @@ describe('processAttendee', () => {
     const { deps, mondayClient } = setup({
       monday: {
         findItemByColumnValue: vi.fn().mockResolvedValue({ id: 'staff-3' }),
-        getItems: vi.fn().mockResolvedValue([mondayItem('staff-3', 'Pat', { att_attendance_col: 'No Show' })]),
+        getItems: vi.fn().mockResolvedValue([mondayItem('staff-3', 'Pat', { att_attendance_col: 'No-show' })]),
       },
     });
     await processAttendee(message, deps);
     expect(mondayClient.createItem).not.toHaveBeenCalled();
     const [, id, values] = (mondayClient.changeColumnValues as ReturnType<typeof vi.fn>).mock.calls[0]!;
     expect(id).toBe('staff-3');
-    expect(values.att_attendance_col).toBe('No Show');
+    expect(values.att_attendance_col).toBe('No-show');
     expect(deps.attendeeStore.updateStatus).toHaveBeenLastCalledWith('a1', 'written', expect.objectContaining({ mondayItemId: 'staff-3' }));
   });
 

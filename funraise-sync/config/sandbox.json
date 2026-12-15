@@ -67,7 +67,7 @@
       "matchEmployer": "text_mm8hjgnj"
     },
     "frequencyMultiplier": { "Monthly": 12, "Quarterly": 4, "Yearly": 1 },
-    "statusLabelMap": { "Active": "Active", "Cancelled": "Cancelled", "Failed": "Failed", "Redacted": "Redacted" },
+    "statusLabelMap": { "Active": "Active", "Cancelled": "Canceled", "Failed": "Failed", "Redacted": "Redacted" },
     "funraiseLinkBase": "https://platform.funraise.io/transaction/",
     "maxPagesPerRun": 20
   },

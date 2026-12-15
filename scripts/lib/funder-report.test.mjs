@@ -5,7 +5,7 @@ import { buildReport, countyOf, parseQuarter, renderReport } from './funder-repo
 const QUARTER = parseQuarter('2026-Q4');
 const TODAY = '2026-11-24';
 const FUNDER = { label: 'VTA', tracker: 'VTA', survey: 'VTA' };
-const OPTIONS = { clinicEvents: ['Repair Clinic'], skipStatuses: ['Cancelled'], homeCounties: ['Santa Clara', 'San Mateo', 'SMC or SCC'] };
+const OPTIONS = { clinicEvents: ['Repair Clinic'], skipStatuses: ['Canceled'], homeCounties: ['Santa Clara', 'San Mateo', 'SMC or SCC'] };
 
 const row = (over = {}) => ({
   id: 'r1', name: 'Class', date: '2026-11-16', status: 'Done', funder: 'VTA', eventType: 'Class (presentation only)', event: 'Smart Cycling',
@@ -50,7 +50,7 @@ describe('attendance', () => {
   it('leaves out other funders, other quarters, canceled classes and ones not yet held', () => {
     const { attendance } = build({ rows: [
       row(), row({ id: 'a', funder: 'SMC' }), row({ id: 'b', date: '2026-09-30' }), row({ id: 'c', date: '2027-01-01' }),
-      row({ id: 'd', status: 'Cancelled' }), row({ id: 'e', date: TODAY }), row({ id: 'f', date: '2026-12-03' }),
+      row({ id: 'd', status: 'Canceled' }), row({ id: 'e', date: TODAY }), row({ id: 'f', date: '2026-12-03' }),
     ] });
     assert.equal(attendance.held, 1);
     assert.equal(attendance.canceledClasses, 1);
@@ -120,7 +120,7 @@ describe('county', () => {
   });
 
   it('flags a class whose Tracker Registered differs from its registration list', () => {
-    const { gaps } = build({ county, rows: [row({ registered: 3 })], registrations: [reg('95112'), reg('94010'), reg('', 'Canceled'), reg('95112', 'No Show')] });
+    const { gaps } = build({ county, rows: [row({ registered: 3 })], registrations: [reg('95112'), reg('94010'), reg('', 'Canceled'), reg('95112', 'No-show')] });
     assert.ok(gaps.some((g) => g.includes('Tracker says 3 registrants') && g.includes('list has 4')));
   });
 

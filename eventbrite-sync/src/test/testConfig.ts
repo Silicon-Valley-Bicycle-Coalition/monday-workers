@@ -80,7 +80,7 @@ export function testConfig(
 export function withTracker(config: EventbriteSyncConfig): EventbriteSyncConfig {
   config.attendeeSync.tracker = {
     boardId: 777, crmEventColumn: 'tr_event_col', registeredColumn: 'tr_reg_col', checkedInColumn: 'tr_in_col', noShowColumn: 'tr_no_col',
-    dateColumn: 'tr_date_col', statusColumn: 'tr_status_col', funderColumn: 'tr_funder_col', skipStatusLabels: ['Cancelled'],
+    dateColumn: 'tr_date_col', statusColumn: 'tr_status_col', funderColumn: 'tr_funder_col', skipStatusLabels: ['Canceled'],
     grantByFunder: { VTA: 'VTA', SMC: 'SMCTA' }, startDate: '2026-11-01', grantStartDate: '2026-11-01',
   };
   return config;

@@ -64,7 +64,7 @@ numbered event `update` (a change of location or weather plan, for people alread
 the event ends),
 claims the recipients the sender left checked (recorded in D1 `class_email_recipients` before the
 page sends) plus anyone added by hand (not recorded; named in the update instead), sends from
-Gmail, then posts results. `result` queues per-recipient follow-ups: a timeline entry, No Show for
+Gmail, then posts results. `result` queues per-recipient follow-ups: a timeline entry, No-show for
 a missed-you, the People link for a thank-you. A claimed recipient is never handed out twice;
 `release` frees failed ones, and claimed ones after 10 minutes.
 
@@ -123,7 +123,7 @@ Labels and types that must be right:
 - Donations Status `Received` and `Refunded` (shared with `funraise-sync`; both exist in
   production and sandbox as of 2026-11-19). A refund write fails without `Refunded`.
 - **Attendee Email** must be an Email column, not text.
-- Volunteers Status: RSVP, Completed, Canceled (staff-set No-Show, Prospect and Confirmed are kept).
+- Volunteers Status: RSVP, Completed, Canceled (staff-set No-show, Prospect and Confirmed are kept).
 
 Config placeholders that switch features off: `homeCountyColumn` (`REPLACE_WITH_COLUMN_ID` in
 both, so Home County isn't written), and in the sandbox `orderIdColumn` and

@@ -17,7 +17,7 @@ describe('toVolunteerStatus', () => {
     ['Registered', 'RSVP'],
     ['Attended', 'Completed'],
     ['Canceled', 'Canceled'],
-    ['No Show', 'No-Show'],
+    ['No-show', 'No-show'],
   ])('maps %s to %s', (attendance, status) => expect(toVolunteerStatus(attendance)).toBe(status));
 
   it('treats an unknown attendance as RSVP', () => expect(toVolunteerStatus('Whatever')).toBe('RSVP'));
@@ -28,7 +28,7 @@ describe('toAttendance', () => {
     ['RSVP', 'Registered'],
     ['Completed', 'Attended'],
     ['Canceled', 'Canceled'],
-    ['No-Show', 'No Show'],
+    ['No-show', 'No-show'],
   ])('maps %s to %s', (status, attendance) => expect(toAttendance(status)).toBe(attendance));
 
   it('returns null for Prospect, Confirmed and unknown labels', () => {
@@ -37,8 +37,8 @@ describe('toAttendance', () => {
     expect(toAttendance('Other')).toBeNull();
   });
 
-  it('keeps a staff-set No-Show against a Registered signal', () => {
-    expect(mergeAttendance(toAttendance('No-Show'), 'Registered')).toBe('No Show');
+  it('keeps a staff-set No-show against a Registered signal', () => {
+    expect(mergeAttendance(toAttendance('No-show'), 'Registered')).toBe('No-show');
   });
 });
 

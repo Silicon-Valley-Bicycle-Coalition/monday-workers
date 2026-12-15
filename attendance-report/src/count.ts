@@ -32,7 +32,7 @@ export interface CountResult {
 }
 
 const ATTENDED = 'Attended';
-const REGISTRANT_LABELS = new Set(['Registered', 'Attended', 'No Show']);
+const REGISTRANT_LABELS = new Set(['Registered', 'Attended', 'No-show']);
 const VOLUNTEER_ROLE = 'Volunteer';
 
 export function normalizeName(name: string | null): string {

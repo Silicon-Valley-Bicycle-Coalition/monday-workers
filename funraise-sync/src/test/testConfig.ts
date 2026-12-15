@@ -57,7 +57,7 @@ export function testConfig(
         matchEmployer: 'rg_match_employer',
       },
       frequencyMultiplier: { Monthly: 12, Quarterly: 4, Yearly: 1 },
-      statusLabelMap: { Active: 'Active', Cancelled: 'Cancelled', Failed: 'Failed' },
+      statusLabelMap: { Active: 'Active', Cancelled: 'Canceled', Failed: 'Failed' },
       funraiseLinkBase: 'https://platform.funraise.io/transaction/',
       maxPagesPerRun: 200,
       ...subscriptionsPoll,

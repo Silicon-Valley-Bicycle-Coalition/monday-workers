@@ -55,7 +55,7 @@ No write switch. The Worker never writes to Monday. Only the operator script `ba
 |---|---|---|
 | Every request returns 403 | `access.aud` is empty (Access not set up) or doesn't match the application, or the user isn't on `bikesiliconvalley.org`. | Put the application's Audience tag in config and deploy. |
 | "Monday could not be read just now" (502) | Monday outage, a broker token problem, or a column id that no longer exists. Logs show `attendance-report: count failed: <error name>`. | Retry. For auth errors see the `monday-auth` chapter; for a column change, update config. |
-| A class is missing from "Events counted" | Its tracker row isn't linked to the Events item, has another Funder, or Status Cancelled; or the event's Date is outside the range or blank. | Fix the tracker row's CRM Event link or Funder. |
+| A class is missing from "Events counted" | Its tracker row isn't linked to the Events item, has another Funder, or Status Canceled; or the event's Date is outside the range or blank. | Fix the tracker row's CRM Event link or Funder. |
 | A class shows registrants but no attendees | Nobody took check-in in Eventbrite. | Expected: attended means checked in. |
 | Counts before 2025-10-23 are near zero | Those events aren't on the Events board. | Needs an import first. |
 

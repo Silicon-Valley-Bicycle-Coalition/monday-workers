@@ -30,13 +30,13 @@ export function audienceSource(config: EventbriteSyncConfig, audience: AudienceR
     const v = config.attendeeSync.volunteers;
     return {
       board: config.monday.boards.volunteers, boardName: 'volunteers', statusColumn: v.statusColumn, emailColumn: v.attendeeEmailColumn,
-      linkColumn: v.volunteerLinkColumn, nameColumn: v.attendeeNameColumn, firstNameColumn: v.attendeeNameColumn, firstNameOf: firstWord, signedUpStatus: 'RSVP', noShowStatus: 'No-Show',
+      linkColumn: v.volunteerLinkColumn, nameColumn: v.attendeeNameColumn, firstNameColumn: v.attendeeNameColumn, firstNameOf: firstWord, signedUpStatus: 'RSVP', noShowStatus: 'No-show',
     };
   }
   const r = config.attendeeSync.registrations;
   return {
     board: config.monday.boards['event-registrations'], boardName: 'event-registrations', statusColumn: r.attendanceColumn, emailColumn: r.attendeeEmailColumn,
-    linkColumn: r.attendeeLinkColumn, nameColumn: r.attendeeNameColumn, firstNameColumn: r.firstNameColumn, firstNameOf: (text) => text.trim(), signedUpStatus: 'Registered', noShowStatus: 'No Show',
+    linkColumn: r.attendeeLinkColumn, nameColumn: r.attendeeNameColumn, firstNameColumn: r.firstNameColumn, firstNameOf: (text) => text.trim(), signedUpStatus: 'Registered', noShowStatus: 'No-show',
   };
 }
 

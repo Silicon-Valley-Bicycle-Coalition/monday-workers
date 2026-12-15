@@ -27,7 +27,7 @@ describe('planBackfill', () => {
   });
 
   it.each([
-    ['Registered', 'RSVP'], ['Attended', 'Completed'], ['Canceled', 'Canceled'], ['No Show', 'No-Show'],
+    ['Registered', 'RSVP'], ['Attended', 'Completed'], ['Canceled', 'Canceled'], ['No-show', 'No-show'],
   ])('maps Attendance %s to Status %s through the shared mapping', (attendance, status) => {
     expect(planBackfill([reg('1', { attendance })], listings, new Set()).create[0].status).toBe(status);
   });
@@ -86,10 +86,10 @@ describe('planBackfill', () => {
 
 describe('volunteerColumnValues', () => {
   it('writes every column, Historical unchecked, both relations to the Events item', () => {
-    const [plan] = planBackfill([reg('1', { personItemId: '77', attendance: 'No Show' })], listings, new Set()).create;
+    const [plan] = planBackfill([reg('1', { personItemId: '77', attendance: 'No-show' })], listings, new Set()).create;
     expect(volunteerColumnValues(plan, vc)).toEqual({
       [vc.attendeeIdColumn]: 'a1',
-      [vc.statusColumn]: 'No-Show',
+      [vc.statusColumn]: 'No-show',
       [vc.jobColumn]: 'Trail Work Day',
       [vc.historicalColumn]: { checked: 'false' },
       [vc.dateColumn]: { date: '2026-10-30' },
@@ -190,7 +190,7 @@ describe('moves from the ledger', () => {
 
 describe('statusLabel', () => {
   it('reads the label only when the stored value has an index', () => {
-    expect(statusLabel('No Show', '{"index":2}')).toBe('No Show');
+    expect(statusLabel('No-show', '{"index":2}')).toBe('No-show');
     expect(statusLabel('Registered', null)).toBe('');
     expect(statusLabel('Registered', '{}')).toBe('');
     expect(statusLabel('Registered', 'not json')).toBe('');

@@ -19,5 +19,5 @@
     { "label": "VTA", "tracker": "VTA", "survey": "VTA" },
     { "label": "SMCTA", "tracker": "SMC", "survey": "SMC" }
   ],
-  "options": { "clinicEvents": ["Sunnyvale Bike Repair Clinic"], "skipStatuses": ["Cancelled"], "homeCounties": ["Santa Clara", "San Mateo", "SMC or SCC"] }
+  "options": { "clinicEvents": ["Sunnyvale Bike Repair Clinic"], "skipStatuses": ["Canceled"], "homeCounties": ["Santa Clara", "San Mateo", "SMC or SCC"] }
 }

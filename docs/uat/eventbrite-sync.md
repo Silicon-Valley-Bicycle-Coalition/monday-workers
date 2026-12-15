@@ -87,7 +87,7 @@ Wherever a step below says to click **Send event email**, open that address inst
    **Attended** for those two. The third stays Registered.
 6. **After the class ends.** Open the page again. Thank-you should list the two who checked in.
    Missed-you should say 1 person will get it and 2 checked in. Send both, testing each first. The
-   third person's Attendance becomes **No Show**, and the two who came get linked to People.
+   third person's Attendance becomes **No-show**, and the two who came get linked to People.
 7. **Nobody checked in.** Repeat with a second test class and check in nobody. After it ends,
    Thank-you and Missed-you should both be refused, with no send button. A volunteer checked in
    doesn't count.
@@ -129,7 +129,7 @@ Wherever a step below says to click **Send event email**, open that address inst
 
 ## Grant report: don't report these
 
-- No Show stays blank until staff or the class email page mark it. It isn't automatic.
+- No-show stays blank until staff or the class email page mark it. It isn't automatic.
 - Home County stays empty until it's turned on, and for a zip outside the listed counties.
 - Zip is empty when someone left it blank or typed something that isn't a zip.
 - A zip corrected in Eventbrite after registering doesn't reach Monday on its own: editing an answer
@@ -174,7 +174,7 @@ People. Posting faster than the rate limiter (60/min) got HTTP 429 and needed a 
 backfill script's `--pause-ms` covers this.
 
 **Follow-ups.** With Class Type set and Follow-ups blank, the 03:00Z hourly run labelled 36
-registrations Thank-you and 38 Missed-you (Attendance set to No Show), set Follow-ups to Sent, and
+registrations Thank-you and 38 Missed-you (Attendance set to No-show), set Follow-ups to Sent, and
 labelled no address twice. The 46 unlabelled Attended/Registered registrations all shared an
 address with a labelled one (family registrations); no address with a check-in got a missed-you.
 

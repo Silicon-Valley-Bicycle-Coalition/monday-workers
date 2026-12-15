@@ -137,7 +137,7 @@
       "statusColumn": "color_mm9esdak",
       "funderColumn": "color_mm9eatgc",
       "skipStatusLabels": [
-        "Cancelled"
+        "Canceled"
       ],
       "grantByFunder": {
         "VTA": "VTA",

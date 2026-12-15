@@ -22,7 +22,7 @@ const ids = (p: { recipients: { registrationId: string }[] }) => p.recipients.ma
 
 describe('planKind', () => {
   it('reminder goes to Registered participants', () => {
-    const roster = [entry('a', 'Registered'), entry('b', 'Attended'), entry('c', 'No Show'), entry('d', 'Canceled')];
+    const roster = [entry('a', 'Registered'), entry('b', 'Attended'), entry('c', 'No-show'), entry('d', 'Canceled')];
     const plan = planKind('reminder', facts, roster, [], BEFORE);
     expect(plan.refusal).toBeNull();
     expect(ids(plan)).toEqual(['a']);
@@ -71,7 +71,7 @@ describe('planKind', () => {
   });
 
   it('thank-you and missed-you refused before the class ends', () => {
-    const roster = [entry('a', 'Attended'), entry('b', 'No Show')];
+    const roster = [entry('a', 'Attended'), entry('b', 'No-show')];
     for (const kind of ['thank-you', 'missed-you'] as const) {
       for (const now of [BEFORE, DURING]) {
         const plan = planKind(kind, facts, roster, [], now);
@@ -83,7 +83,7 @@ describe('planKind', () => {
   });
 
   it('thank-you and missed-you refused when nobody Attended', () => {
-    const roster = [entry('a', 'Registered'), entry('b', 'No Show')];
+    const roster = [entry('a', 'Registered'), entry('b', 'No-show')];
     for (const kind of ['thank-you', 'missed-you'] as const) {
       const plan = planKind(kind, facts, roster, [], AFTER);
       expect(plan.refusal).toContain('checked in');
@@ -121,19 +121,19 @@ describe('planKind', () => {
   });
 
   it('thank-you goes to Attended only', () => {
-    const roster = [entry('a', 'Attended'), entry('b', 'Registered'), entry('c', 'No Show'), entry('d', 'Canceled')];
+    const roster = [entry('a', 'Attended'), entry('b', 'Registered'), entry('c', 'No-show'), entry('d', 'Canceled')];
     expect(ids(planKind('thank-you', facts, roster, [], AFTER))).toEqual(['a']);
   });
 
-  it('missed-you goes to Registered and No Show', () => {
-    const roster = [entry('a', 'Attended'), entry('b', 'Registered'), entry('c', 'No Show'), entry('d', 'Canceled')];
+  it('missed-you goes to Registered and No-show', () => {
+    const roster = [entry('a', 'Attended'), entry('b', 'Registered'), entry('c', 'No-show'), entry('d', 'Canceled')];
     const plan = planKind('missed-you', facts, roster, [], AFTER);
     expect(plan.refusal).toBeNull();
     expect(ids(plan)).toEqual(['b', 'c']);
   });
 
   it('canceled or deleted event refuses every kind', () => {
-    const roster = [entry('a', 'Attended'), entry('b', 'Registered'), entry('c', 'No Show')];
+    const roster = [entry('a', 'Attended'), entry('b', 'Registered'), entry('c', 'No-show')];
     for (const eventbriteStatus of ['canceled', 'deleted']) {
       for (const kind of ['reminder', 'thank-you', 'missed-you'] as const) {
         const plan = planKind(kind, { ...facts, eventbriteStatus }, roster, [], kind === 'reminder' ? BEFORE : AFTER);
@@ -197,7 +197,7 @@ describe('planKind', () => {
     const roster = [
       entry('a', 'Attended', { email: 'sam@x.org' }),
       entry('b', 'Registered', { email: 'Sam@x.org' }),
-      entry('c', 'No Show', { email: 'other@x.org' }),
+      entry('c', 'No-show', { email: 'other@x.org' }),
     ];
     expect(ids(planKind('thank-you', facts, roster, [], AFTER))).toEqual(['a']);
     expect(ids(planKind('missed-you', facts, roster, [], AFTER))).toEqual(['c']);

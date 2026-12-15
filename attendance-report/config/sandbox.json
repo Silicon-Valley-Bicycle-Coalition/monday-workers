@@ -28,7 +28,7 @@
     "funderColumn": "color_mm9eatgc",
     "statusColumn": "color_mm9esdak",
     "skipStatusLabels": [
-      "Cancelled"
+      "Canceled"
     ],
     "backfill": {
       "groupId": "topics",

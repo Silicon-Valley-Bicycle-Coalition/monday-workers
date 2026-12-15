@@ -54,7 +54,7 @@ const validConfig = {
       matchEmployer: null,
     },
     frequencyMultiplier: { Monthly: 12, Quarterly: 4, Yearly: 1 },
-    statusLabelMap: { Active: 'Active', Cancelled: 'Cancelled' },
+    statusLabelMap: { Active: 'Active', Cancelled: 'Canceled' },
     funraiseLinkBase: 'https://platform.funraise.io/transaction/',
     maxPagesPerRun: 1,
   },

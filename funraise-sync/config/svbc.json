@@ -75,7 +75,7 @@
     },
     "statusLabelMap": {
       "Active": "Active",
-      "Cancelled": "Cancelled",
+      "Cancelled": "Canceled",
       "Failed": "Failed",
       "Redacted": "Redacted"
     },

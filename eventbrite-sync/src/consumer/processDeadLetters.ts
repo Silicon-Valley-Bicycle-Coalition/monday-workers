@@ -97,7 +97,7 @@ export async function processDeadLetters(messages: QueueMessageLike<WriteQueueMe
       `eventbrite-sync: ${dead.length} message${dead.length === 1 ? '' : 's'} dead-lettered after exhausting retries — ` +
         `${dead.join(', ')}. Not on the board (or not updated there). ` +
         (redrive ? `See each ledger row's error; once the cause is fixed, re-drive ${redrive}. ` : '') +
-        (followUpDead ? 'A dead class email step was never applied: add that timeline entry, No Show or People link by hand.' : '')
+        (followUpDead ? 'A dead class email step was never applied: add that timeline entry, No-show or People link by hand.' : '')
     );
   }
 }

@@ -182,7 +182,7 @@ describe('ensureBoards', () => {
     expect(JSON.parse(defaultsByTitle['Program']!).labels).toEqual(
       { 0: 'Public', 1: 'Volunteering', 2: 'Bike Parking', 3: 'Group Rides', 4: 'Private', 6: 'Fundraiser' });
     expect(JSON.parse(defaultsByTitle['Attendance']!).labels).toEqual(
-      { 0: 'Registered', 1: 'Attended', 2: 'No Show', 3: 'Canceled' });
+      { 0: 'Registered', 1: 'Attended', 2: 'No-show', 3: 'Canceled' });
     expect(JSON.parse(defaultsByTitle['Role']!).labels).toEqual({ 0: 'Participant', 1: 'Volunteer' });
     // Plain columns exist too (would throw "no COLUMN_TYPES entry" otherwise).
     expect(defaultsByTitle).toHaveProperty('Eventbrite URL');

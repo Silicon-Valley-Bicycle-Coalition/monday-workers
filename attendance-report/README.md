@@ -15,7 +15,7 @@ Status: **built, not deployed.** Needs the Access applications (below) before an
 Pick From / To dates and either
 
 * **Classes on the Education Tracker**, with funder checkboxes (VTA, SMCTA, SRP, Lyft, Other or
-  none). A class is an Events item linked from a tracker row (Status not Cancelled); its funder is
+  none). A class is an Events item linked from a tracker row (Status not Canceled); its funder is
   the row's Funder. All funders checked = the whole Bike Education program.
 * **Events by Program** (Public, Private, Group Rides, …), for counts beyond classes.
 

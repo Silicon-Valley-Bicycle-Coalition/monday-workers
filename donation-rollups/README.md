@@ -1324,7 +1324,7 @@ sandbox gets rebuilt before cutover:
   is **no webhook**, so new Eventbrite volunteering (a `Completed` row, dated by its Date column)
   counts by the next morning's run, up to a day later, not per webhook; a manual
   `all=true` remains the full recompute. Under write switch `off` the nightly load only computes
-  and logs; under `hold` the duties are skipped. Canceled, RSVP and No-Show rows, and rows with no Volunteer link, add
+  and logs; under `hold` the duties are skipped. Canceled, RSVP and No-show rows, and rows with no Volunteer link, add
   nothing; several same-day rows extend a term once. With `columns.historical` (the Historical
   checkbox) configured, a row that is not Historical qualifies on status + Volunteer link + date
   with no Hours (Eventbrite has none), while a Historical row (the migrated 2014–2020 shifts)

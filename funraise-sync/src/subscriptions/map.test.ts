@@ -71,7 +71,7 @@ describe('mapSubscriptionToColumns', () => {
     };
     const { columnValues } = mapSubscriptionToColumns(cancelled, poll);
 
-    expect(columnValues.rg_status).toEqual({ label: 'Cancelled' });
+    expect(columnValues.rg_status).toEqual({ label: 'Canceled' });
     expect(columnValues.rg_next_payment).toEqual({});
     expect(columnValues.rg_company_match).toEqual({});
     expect(columnValues.rg_match_employer).toBe('');

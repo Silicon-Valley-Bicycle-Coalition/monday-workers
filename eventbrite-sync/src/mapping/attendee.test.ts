@@ -26,7 +26,7 @@ describe('mergeAttendance', () => {
     null: { Registered: 'Registered', Attended: 'Attended', Canceled: 'Canceled' },
     Registered: { Registered: 'Registered', Attended: 'Attended', Canceled: 'Canceled' },
     Attended: { Registered: 'Attended', Attended: 'Attended', Canceled: 'Attended' },
-    'No Show': { Registered: 'No Show', Attended: 'Attended', Canceled: 'Canceled' },
+    'No-show': { Registered: 'No-show', Attended: 'Attended', Canceled: 'Canceled' },
     Canceled: { Registered: 'Canceled', Attended: 'Attended', Canceled: 'Canceled' },
   };
   for (const [current, row] of Object.entries(table)) {

@@ -21,7 +21,7 @@ function ev(over: Partial<LinkCandidate> = {}): LinkCandidate {
 function input(rows: LinkInput['rows'], events: LinkCandidate[], over: Partial<LinkInput> = {}): LinkInput {
   const candidatesByDate = new Map<string, LinkCandidate[]>();
   for (const e of events) candidatesByDate.set(e.date, [...(candidatesByDate.get(e.date) ?? []), e]);
-  return { rows, candidatesByDate, linkedBefore: new Set(), skipStatusLabels: ['Cancelled'], volunteerPrograms: ['Volunteering'], startDate: '2026-11-24', now: NOW, ...over };
+  return { rows, candidatesByDate, linkedBefore: new Set(), skipStatusLabels: ['Canceled'], volunteerPrograms: ['Volunteering'], startDate: '2026-11-24', now: NOW, ...over };
 }
 
 describe('words', () => {
@@ -127,11 +127,11 @@ describe('planLinks', () => {
 });
 
 describe('wantsLink', () => {
-  const base = { linkedBefore: new Set<string>(), skipStatusLabels: ['Cancelled'], startDate: '2026-11-24', now: NOW };
+  const base = { linkedBefore: new Set<string>(), skipStatusLabels: ['Canceled'], startDate: '2026-11-24', now: NOW };
   it('takes a blank, dated, recent row', () => expect(wantsLink(row(), base)).toBe(true));
   it('leaves a linked row', () => expect(wantsLink(row({ eventItemIds: ['9'] }), base)).toBe(false));
   it('leaves a row a person unlinked', () => expect(wantsLink(row(), { ...base, linkedBefore: new Set(['1']) })).toBe(false));
-  it('leaves a Cancelled row', () => expect(wantsLink(row({ status: 'Cancelled' }), base)).toBe(false));
+  it('leaves a Canceled row', () => expect(wantsLink(row({ status: 'Canceled' }), base)).toBe(false));
   it('leaves a row before startDate', () => expect(wantsLink(row({ date: '2026-11-21' }), base)).toBe(false));
   it('leaves a frozen row', () => expect(wantsLink(row({ date: '2026-11-24' }), { ...base, now: new Date('2027-01-10T20:00:00Z') })).toBe(false));
   it('leaves a row more than 60 days out', () => expect(wantsLink(row({ date: '2027-02-10' }), base)).toBe(false));

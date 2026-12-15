@@ -16,7 +16,7 @@ const fakeMonday = (fail = false): ReportMondayClient => ({
     if (fail) throw new Error('boom pat@example.org');
     return [
       { id: 'r1', eventId: '1', attendance: 'Attended', role: 'Participant', personId: '9', email: 'pat@example.org', name: 'Pat Lee', zip: '95112' },
-      { id: 'r2', eventId: '1', attendance: 'No Show', role: 'Participant', personId: null, email: 'sam@example.org', name: 'Sam', zip: null },
+      { id: 'r2', eventId: '1', attendance: 'No-show', role: 'Participant', personId: null, email: 'sam@example.org', name: 'Sam', zip: null },
     ];
   },
 });

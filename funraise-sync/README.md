@@ -194,7 +194,7 @@ too — see "Rebuilt boards: remap, re-bootstrap, re-verify".)
 | `subscriptionsPoll.columns.installmentAmount` | Recurring Gifts → Installment Amount (numbers) | `numeric_mm8hg1w7` | per-installment, per docs/03 |
 | `subscriptionsPoll.columns.annualizedValue` | Recurring Gifts → Annualized Value (numbers) | `numeric_mm8h96hn` | computed: amount × `frequencyMultiplier[frequency]` (Monthly 12, Quarterly 4, Yearly 1) |
 | `subscriptionsPoll.columns.frequency` | Recurring Gifts → Frequency (status) | `color_mm8hv1sa` | labels: Monthly / Yearly / Quarterly; a frequency missing from `frequencyMultiplier` leaves this and Annualized Value unset, with a warning |
-| `subscriptionsPoll.columns.status` | Recurring Gifts → Status (status) | `color_mm8hk16a` | labels: Redacted / Active / Cancelled / Failed; via `statusLabelMap`, unmapped → unset with a warning |
+| `subscriptionsPoll.columns.status` | Recurring Gifts → Status (status) | `color_mm8hk16a` | labels: Redacted / Active / Canceled / Failed; via `statusLabelMap`, unmapped → unset with a warning |
 | `subscriptionsPoll.columns.nextPayment` | Recurring Gifts → Next Payment (date) | `date_mm8hnmya` | epoch ms in; cleared when the subscription has none (cancelled) |
 | `subscriptionsPoll.columns.designation` | Recurring Gifts → Designation (text) | `text_mm8ht6a9` | from the subscription's `form.name` |
 | `subscriptionsPoll.columns.companyMatch` / `.matchEmployer` | Recurring Gifts → Company Match (checkbox) / Match Employer (text) | `boolean_mm8htq0v` / `text_mm8hjgnj` | from `companyMatch.companyName` |

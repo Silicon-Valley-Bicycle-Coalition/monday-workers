@@ -25,7 +25,7 @@
     "dateColumn": "date_mm7q7jqv",
     "funderColumn": "color_mm7nbsn0",
     "statusColumn": "status",
-    "skipStatusLabels": ["Cancelled"],
+    "skipStatusLabels": ["Canceled"],
     "backfill": {
       "groupId": "group_mm7q2kn",
       "doneStatusLabel": "Done"

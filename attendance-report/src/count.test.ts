@@ -58,7 +58,7 @@ describe('countUnique', () => {
   it('attendees are Attended only; registrants add Registered and No Show; Canceled and volunteers never count', () => {
     const rows = [
       reg('a', 'Attended', { email: 'a@e.org', name: 'A' }),
-      reg('a', 'No Show', { email: 'b@e.org', name: 'B' }),
+      reg('a', 'No-show', { email: 'b@e.org', name: 'B' }),
       reg('a', 'Registered', { email: 'c@e.org', name: 'C' }),
       reg('a', 'Canceled', { email: 'd@e.org', name: 'D' }),
       reg('a', 'Attended', { email: 'v@e.org', name: 'V', role: 'Volunteer' }),
@@ -94,7 +94,7 @@ describe('countUnique', () => {
 
   it('lists events with their check-ins and registrations, by date', () => {
     const events = [{ ...ev('b'), date: '2026-11-01' }, { ...ev('a'), date: '2026-10-01' }];
-    const rows = [reg('a', 'Attended', { email: 'a@e.org', name: 'A' }), reg('a', 'No Show', { email: 'b@e.org', name: 'B' })];
+    const rows = [reg('a', 'Attended', { email: 'a@e.org', name: 'A' }), reg('a', 'No-show', { email: 'b@e.org', name: 'B' })];
     const r = countUnique(events, rows);
     expect(r.events.map((e) => [e.id, e.attended, e.registered])).toEqual([['a', 1, 2], ['b', 0, 0]]);
   });
