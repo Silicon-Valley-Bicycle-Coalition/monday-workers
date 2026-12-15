@@ -15,16 +15,26 @@ export function trimTrailingSlashes(value: string): string {
 export const USER_AGENT = 'svbc-tracker-list (SVBC privacy page scanner)';
 const BATCH = 6;
 
-async function getText(fetchFn: FetchFn, url: string, timeoutMs: number): Promise<string | null> {
+/** Fetches a page of the site the way the scan does. Returns null on any failure. */
+export async function getText(
+  fetchFn: FetchFn,
+  url: string,
+  timeoutMs: number,
+  onFail?: (why: string) => void,
+): Promise<string | null> {
   try {
     const res = await fetchFn(url, {
       headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xml;q=0.9' },
       redirect: 'follow',
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      onFail?.(`status ${res.status} from ${res.headers.get('server') ?? 'unknown server'}`);
+      return null;
+    }
     return await res.text();
-  } catch {
+  } catch (err) {
+    onFail?.(err instanceof Error ? err.name : 'error');
     return null;
   }
 }

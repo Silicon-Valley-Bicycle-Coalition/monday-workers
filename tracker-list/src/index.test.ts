@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import site from '../config/site.json';
 import { createHandler, type Env } from './index';
-import { REPORT_KEY } from './store';
+import { REPORT_KEY, SHELL_KEY } from './store';
 import type { ScanReport, SiteConfig } from './types';
 
 class FakeKV {
@@ -35,7 +35,7 @@ function setup(opts: { report?: ScanReport; shell?: string; limited?: boolean } 
       headersSeen.set(new URL(input).pathname, new Headers(init?.headers));
       const path = new URL(input).pathname;
       if (path === '/privacy/trackers-shell') {
-        return opts.shell ? new Response(opts.shell) : new Response('missing', { status: 404 });
+        return opts.shell ? new Response(opts.shell) : new Response('forbidden', { status: 403 });
       }
       return new Response('<script src="https://connect.facebook.net/en_US/fbevents.js"></script>');
     },
@@ -62,8 +62,23 @@ describe('fetch', () => {
     expect(html.startsWith('<html><div id="svbc-tracker-list"><section class="svbc-trackers">')).toBe(true);
     expect(html).toContain('Meta Pixel');
     expect(res.headers.get('Cache-Control')).toBe('public, max-age=3600');
-    expect(t.waits).toHaveLength(0); // fresh list: no scan
     expect(t.headersSeen.get('/privacy/trackers-shell')?.get('User-Agent')).toMatch(/^svbc-tracker-list/);
+    await Promise.all(t.waits);
+    expect(t.kv.data.get(SHELL_KEY)).toContain('svbc-tracker-list');
+
+    // The next visit uses the kept shell and fetches nothing.
+    const before = t.fetched.length;
+    const again = await (await t.handler.fetch(new Request('https://x/privacy/trackers'), t.env, t.ctx)).text();
+    expect(again).toContain('Meta Pixel');
+    expect(t.fetched.length).toBe(before);
+  });
+
+  it('keeps no shell that lacks the placeholder', async () => {
+    const t = setup({ report: REPORT, shell: '<html><p>no placeholder</p></html>' });
+    const html = await (await t.handler.fetch(new Request('https://x/privacy/trackers'), t.env, t.ctx)).text();
+    expect(html).toMatch(/^<!doctype html>/);
+    await Promise.all(t.waits);
+    expect(t.kv.data.has(SHELL_KEY)).toBe(false);
   });
 
   it('falls back to a standalone page without the shell', async () => {
