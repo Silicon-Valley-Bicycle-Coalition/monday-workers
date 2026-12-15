@@ -66,7 +66,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           status=0
-          roster="benevity-import/src/mondayJwt.ts dtd-sync/src/mondayJwt.ts mailchimp-sync/src/mondayJwt.ts people-reclassification/src/mondayJwt.ts quickbooks-sync/src/mondayJwt.ts"
+          roster="benevity-import/src/mondayJwt.ts dtd-sync/src/mondayJwt.ts mailchimp-sync/src/mondayJwt.ts member-list/src/mondayJwt.ts people-reclassification/src/mondayJwt.ts quickbooks-sync/src/mondayJwt.ts"
           for copy in $roster; do
             cmp donation-rollups/src/mondayJwt.ts "$copy" || { echo "$copy differs from donation-rollups/src/mondayJwt.ts"; status=1; }
           done
