@@ -13,6 +13,14 @@ on:
     types: [opened, synchronize, reopened, labeled, unlabeled, closed]
   push:
     branches: [main]
+  # Deploy named Workers from `main` by hand (Actions > workers > Run workflow), when a push didn't
+  # deploy them. It tests them, then runs the same deploy jobs with the same skip rules.
+  workflow_dispatch:
+    inputs:
+      workers:
+        description: 'Worker directories to test and deploy from main, space- or comma-separated'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -40,10 +48,13 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           EVENT: ${{ github.event_name }}
           HEAD_SHA: ${{ github.event.action == 'closed' && github.event.pull_request.head.sha || github.sha }}
+          ONLY: ${{ inputs.workers }}
         run: |
           # A PR diffs from the merge-base, so commits that landed on the base branch don't count.
           args=(--base "$BASE" --head "$HEAD_SHA")
           if [ "$EVENT" = pull_request ]; then args+=(--merge-base); fi
+          # A manual run picks the Workers it names instead of diffing.
+          if [ "$EVENT" = workflow_dispatch ]; then args=(--only "$ONLY"); fi
           node scripts/ci-changed-workers.mjs "${args[@]}"
 
   test:
@@ -116,7 +127,7 @@ jobs:
     needs: [changes, test]
     # Runs when some tests failed too: each entry deploys only if its own Worker's test passed
     # (the `tested` step), so one Worker's failing test doesn't hold every other Worker's deploy.
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy != '[]' && (needs.test.result == 'success' || needs.test.result == 'failure') }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy != '[]' && (needs.test.result == 'success' || needs.test.result == 'failure') }}
     name: deploy-sandbox (${{ matrix.worker.dir }}${{ matrix.worker.sandbox.config && format(' {0}', matrix.worker.sandbox.config) || '' }})
     runs-on: ubuntu-latest
     environment: sandbox
@@ -232,7 +243,7 @@ jobs:
   deploy-production:
     needs: [changes, test, deploy-sandbox]
     # Like deploy-sandbox, it runs when some tests failed, and each entry checks its own Worker's.
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.production != '[]' && (needs.test.result == 'success' || needs.test.result == 'failure') && (needs.deploy-sandbox.result == 'success' || needs.deploy-sandbox.result == 'skipped') }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.production != '[]' && (needs.test.result == 'success' || needs.test.result == 'failure') && (needs.deploy-sandbox.result == 'success' || needs.deploy-sandbox.result == 'skipped') }}
     name: deploy-production (${{ matrix.worker.dir }}${{ matrix.worker.production.config && format(' {0}', matrix.worker.production.config) || '' }})
     runs-on: ubuntu-latest
     environment: production

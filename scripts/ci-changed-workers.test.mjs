@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { changedFiles, changedWorkers, lockfileProblems, optionValue } from './ci-changed-workers.mjs';
+import { changedFiles, changedWorkers, lockfileProblems, onlyWorkers, optionValue } from './ci-changed-workers.mjs';
 
 const workers = [
   { dir: 'alpha', sandbox: {}, production: {} },
@@ -114,5 +114,24 @@ describe('lockfileProblems', () => {
       'alpha: package-lock.json found (this repo uses pnpm; delete it)',
       'beta: no pnpm-lock.yaml (run pnpm install there)',
     ]);
+  });
+});
+
+describe('onlyWorkers', () => {
+  it('picks the named Workers, with every sandbox and production entry, in roster order', () => {
+    const r = onlyWorkers('prod-only, member-portal', workers, allDirs);
+    assert.deepEqual(dirs(r.test), ['member-portal', 'prod-only']);
+    assert.deepEqual(r.deploy.map((w) => w.sandbox.config ?? ''), ['', 'wrangler.writer.jsonc']);
+    assert.deepEqual(dirs(r.production), ['member-portal', 'prod-only']);
+    assert.deepEqual(r.unlisted, []);
+  });
+  it('takes spaces or commas and ignores repeats', () => {
+    assert.deepEqual(dirs(onlyWorkers(' alpha  alpha,', workers, allDirs).test), ['alpha']);
+  });
+  it('refuses an empty list', () => {
+    assert.throws(() => onlyWorkers(' , ', workers, allDirs), /names no Worker/);
+  });
+  it('refuses a name that is not in the roster', () => {
+    assert.throws(() => onlyWorkers('alpha gamma', workers, allDirs), /not in .*gamma/);
   });
 });

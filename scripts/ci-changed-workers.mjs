@@ -6,6 +6,7 @@
 // exact path).
 //
 //   node scripts/ci-changed-workers.mjs --base <sha> --head <sha> [--merge-base]
+//   node scripts/ci-changed-workers.mjs --only "<dir> <dir> ..."
 //
 // Writes `test=<json>`, `deploy=<json>` (sandbox entries) and `production=<json>` (entries with a
 // `production` key, the opt-in for deploy-production) to $GITHUB_OUTPUT (stdout when unset). Exits
@@ -13,7 +14,9 @@
 // can't skip CI, or when one lacks a pnpm-lock.yaml or holds a package-lock.json (CI installs with
 // `pnpm install --frozen-lockfile`; an `npm install` left behind would otherwise ride along). A
 // base that is all zeros or not in the clone means "everything changed". --merge-base diffs
-// from the merge-base (`base...head`, for pull requests) instead of `base..head`.
+// from the merge-base (`base...head`, for pull requests) instead of `base..head`. --only (the
+// manual `workflow_dispatch` run) skips the diff and picks the named Workers, space- or
+// comma-separated; it exits 1 on an empty list or a name that isn't in the roster.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -40,6 +43,16 @@ export function changedWorkers(files, workers, allDirs) {
 }
 
 // Lockfile problems for each Worker directory; `has(dir, file)` says whether the file exists.
+// The roster entries for the directories named in `only` ("a b" or "a,b"), as if their files had
+// changed. Throws on an empty list or an unknown name, so a typo can't quietly deploy nothing.
+export function onlyWorkers(only, workers, allDirs) {
+  const names = [...new Set(only.split(/[\s,]+/).filter(Boolean))];
+  if (names.length === 0) throw new Error('--only names no Worker');
+  const unknown = names.filter((n) => !workers.some((w) => w.dir === n));
+  if (unknown.length) throw new Error(`not in .github/workers.json: ${unknown.join(', ')}`);
+  return changedWorkers(null, workers.filter((w) => names.includes(w.dir)), allDirs.filter((d) => names.includes(d)));
+}
+
 export function lockfileProblems(allDirs, has) {
   return allDirs.flatMap((d) => [
     ...(has(d, 'pnpm-lock.yaml') ? [] : [`${d}: no pnpm-lock.yaml (run pnpm install there)`]),
@@ -76,8 +89,19 @@ function main(argv) {
     .filter((e) => e.isDirectory() && existsSync(join(root, e.name, 'package.json')))
     .map((e) => e.name)
     .sort();
-  const files = changedFiles(optionValue(argv, '--base', ''), optionValue(argv, '--head', 'HEAD'), argv.includes('--merge-base'), root);
-  const { test, deploy, production, unlisted } = changedWorkers(files, workers, allDirs);
+  let picked;
+  if (argv.includes('--only')) {
+    try {
+      picked = onlyWorkers(optionValue(argv, '--only', ''), workers, allDirs);
+    } catch (err) {
+      console.error(err.message);
+      return 1;
+    }
+  } else {
+    const files = changedFiles(optionValue(argv, '--base', ''), optionValue(argv, '--head', 'HEAD'), argv.includes('--merge-base'), root);
+    picked = changedWorkers(files, workers, allDirs);
+  }
+  const { test, deploy, production, unlisted } = picked;
   const out = `test=${JSON.stringify(test)}\ndeploy=${JSON.stringify(deploy)}\nproduction=${JSON.stringify(production)}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
