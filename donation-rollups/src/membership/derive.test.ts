@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   addMonths, isQualifyingGift, activitiesFor, buildRuns, memberTypeFor, deriveMembership, mergeWithBoard,
-  statusFor, membershipColumnValues, termColumnValues, runsWithBoard,
+  statusFor, membershipColumnValues, termColumnValues, runsWithBoard, runsFromPeople, LIFETIME_UNKNOWN_START,
   type MembershipActivity, type MembershipGift, type OwnerMembershipState, type BoardMembership,
 } from './derive';
 import type { MembershipConfig } from '../types';
@@ -267,5 +267,27 @@ describe('runsWithBoard', () => {
     expect(runsWithBoard(acts, 13, CUTOVER, merged({ tier: 'lifetime' }))).toEqual([
       { start: '2015-01-01', end: null, kind: 'lifetime', activities: 2 },
     ]);
+  });
+});
+
+describe('runsFromPeople (no qualifying activity)', () => {
+  it('makes one run from Member Since to Member Until', () => {
+    expect(runsFromPeople({ since: '2018-04-01', until: '2027-04-01', tier: 'member' }))
+      .toEqual([{ start: '2018-04-01', end: '2027-04-01', kind: 'fromPeople', activities: 0 }]);
+  });
+  it('counts a blank Tier like Member', () => {
+    expect(runsFromPeople({ since: '2018-04-01', until: '2019-04-01', tier: null })).toHaveLength(1);
+  });
+  it('makes a Lifetime run with no end, from Since or from the earliest date', () => {
+    expect(runsFromPeople({ since: '2010-05-05', until: null, tier: 'lifetime' }))
+      .toEqual([{ start: '2010-05-05', end: null, kind: 'fromPeople', activities: 0 }]);
+    expect(runsFromPeople({ since: null, until: '2020-01-01', tier: 'lifetime' }))
+      .toEqual([{ start: LIFETIME_UNKNOWN_START, end: null, kind: 'fromPeople', activities: 0 }]);
+  });
+  it('makes no run when a date is missing or Until is before Since', () => {
+    expect(runsFromPeople({ since: '2018-04-01', until: null, tier: 'member' })).toEqual([]);
+    expect(runsFromPeople({ since: null, until: '2027-04-01', tier: 'member' })).toEqual([]);
+    expect(runsFromPeople({ since: '2027-04-01', until: '2018-04-01', tier: 'member' })).toEqual([]);
+    expect(runsFromPeople({ since: null, until: null, tier: null })).toEqual([]);
   });
 });

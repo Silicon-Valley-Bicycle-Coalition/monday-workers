@@ -155,12 +155,31 @@
         "end": "end_date",
         "kind": "kind",
         "activities": "activities",
-        "runKey": "run_key"
+        "runKey": "run_key",
+        "coversUntil": "covers_until",
+        "firstName": "first_name",
+        "lastName": "last_name",
+        "voterEmail": "voter_email"
       },
       "kindLabels": {
         "new": "New",
         "lapsedRenewal": "Lapsed renewal",
-        "lifetime": "Lifetime"
+        "lifetime": "Lifetime",
+        "fromPeople": "From People"
+      },
+      "contactColumnsByBoard": {
+        "18437342592": {
+          "firstName": "text_mm8sz56r",
+          "lastName": "text_mm8s4jbf",
+          "personalEmail": "email_mm8h4kkb",
+          "householdEmail": "email_mm8hj3f8"
+        },
+        "18437342607": {
+          "firstName": "text_mm8s32b6",
+          "lastName": "text_mm8sp263",
+          "personalEmail": "email_mm8h8jbh",
+          "householdEmail": "email_mm8hzsdg"
+        }
       }
     },
     "volunteerBoards": [],
@@ -310,8 +329,14 @@
         "primary": "boolean_mm8hz6xj"
       },
       "ownerColumnsByBoard": {
-        "18437342592": { "employerName": "text_mm8hdpm", "affiliationsLink": "board_relation_mm966ap8" },
-        "18437342607": { "employerName": "text_mm8h2x1t", "affiliationsLink": "board_relation_mm963mdt" }
+        "18437342592": {
+          "employerName": "text_mm8hdpm",
+          "affiliationsLink": "board_relation_mm966ap8"
+        },
+        "18437342607": {
+          "employerName": "text_mm8h2x1t",
+          "affiliationsLink": "board_relation_mm963mdt"
+        }
       }
     }
   }

@@ -105,8 +105,10 @@ const documentedMembershipBlock = {
 describe('validateConfig — membershipTerms block', () => {
   const terms = {
     boardId: 77,
-    columns: { person: 'p', start: 's', end: 'e', kind: 'k', activities: 'a', runKey: 'rk' },
-    kindLabels: { new: 'New', lapsedRenewal: 'Lapsed renewal', lifetime: 'Lifetime' },
+    columns: { person: 'p', start: 's', end: 'e', kind: 'k', activities: 'a', runKey: 'rk',
+      coversUntil: 'cu', firstName: 'fn', lastName: 'ln', voterEmail: 've' },
+    kindLabels: { new: 'New', lapsedRenewal: 'Lapsed renewal', lifetime: 'Lifetime', fromPeople: 'From People' },
+    contactColumnsByBoard: { '2': { firstName: 'first', lastName: 'last', personalEmail: 'pe', householdEmail: 'he' } },
   };
   const withTerms = (t: unknown, m: unknown = membership) => ({ ...base, donationRollups: { ...base.donationRollups, membership: m, membershipTerms: t } });
 
@@ -124,6 +126,11 @@ describe('validateConfig — membershipTerms block', () => {
     ['boardId', { ...terms, boardId: '77' }, /membershipTerms.boardId must be a number/],
     ['a column', { ...terms, columns: { ...terms.columns, runKey: '' } }, /membershipTerms.columns.runKey/],
     ['a kind label', { ...terms, kindLabels: { ...terms.kindLabels, lifetime: '' } }, /kindLabels.lifetime must be a non-empty label/],
+    ['a missing From People label', { ...terms, kindLabels: { ...terms.kindLabels, fromPeople: undefined } }, /kindLabels.fromPeople/],
+    ['a missing Covers until column', { ...terms, columns: { ...terms.columns, coversUntil: undefined } }, /columns.coversUntil/],
+    ['missing contact columns', { ...terms, contactColumnsByBoard: undefined }, /contactColumnsByBoard must be an object/],
+    ['a bad contact column', { ...terms, contactColumnsByBoard: { '2': { ...terms.contactColumnsByBoard['2'], householdEmail: '' } } },
+      /contactColumnsByBoard\["2"\].householdEmail/],
   ])('rejects a bad %s', (_what, bad, pattern) => {
     expect(() => validateConfig(withTerms(bad))).toThrow(pattern);
   });

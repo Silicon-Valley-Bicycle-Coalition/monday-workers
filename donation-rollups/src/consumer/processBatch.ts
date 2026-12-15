@@ -21,8 +21,8 @@ import { isMondayOutage } from '../monday/outage';
 import { logDebug, messageDisposition, retryDelaySeconds } from '../flags';
 import { dryRunConsumerDeps, type BatchSkipContext } from '../writeSwitch';
 import {
-  activitiesFor, deriveMembership, mergeWithBoard, runsWithBoard, statusFor, tierFromLabel,
-  membershipColumnValues, termColumnValues, type MembershipGift, type MembershipRun,
+  activitiesFor, deriveMembership, mergeWithBoard, runsFromPeople, runsWithBoard, statusFor, tierFromLabel,
+  membershipColumnValues, termColumnValues, type MembershipGift, type MembershipRun, type PersonContact,
 } from '../membership/derive';
 import type { MembershipRunsStore } from '../db/membershipRuns';
 import { mirrorOwnerRuns } from '../membership/termsMirror';
@@ -638,12 +638,12 @@ async function recomputeOwnerLeased(
   const membershipColumns = ownerColumns.membership;
   let membershipValues: Record<string, unknown> = {};
   const giftTermWrites: { boardId: number; itemId: string; values: Record<string, unknown> }[] = [];
-  let membershipRuns: { runs: MembershipRun[]; ownerName: string | null } | null = null;
+  let membershipRuns: { runs: MembershipRun[]; ownerName: string | null; contact: PersonContact | null } | null = null;
   if (membership !== null && membershipColumns !== undefined) {
-    const step = await planMembershipWrites(deps, ownerItemId, membershipColumns, membership, perBoard, history);
+    const step = await planMembershipWrites(deps, ownerItemId, ownerBoardId, membershipColumns, membership, perBoard, history);
     membershipValues = step.ownerValues;
     giftTermWrites.push(...step.giftWrites);
-    membershipRuns = { runs: step.runs, ownerName: step.ownerName };
+    membershipRuns = { runs: step.runs, ownerName: step.ownerName, contact: step.contact };
   }
 
   // Gift-history projections (docs/20 §5.5) ride the same write: the JSON column goes into
@@ -685,7 +685,7 @@ async function recomputeOwnerLeased(
   const termsCfg = config.donationRollups.membershipTerms;
   if (membershipRuns !== null && deps.runsStore !== undefined && termsCfg !== null) {
     await deps.runsStore.replaceForOwner(ownerItemId, ownerBoardId, membershipRuns.runs, new Date().toISOString());
-    await mirrorOwnerRuns(deps.runsStore, mondayClient, termsCfg, ownerItemId, membershipRuns.ownerName ?? ownerItemId);
+    await mirrorOwnerRuns(deps.runsStore, mondayClient, termsCfg, ownerItemId, membershipRuns.ownerName ?? ownerItemId, membershipRuns.contact);
   }
   // Gift-history's own "Driven for organizations" section (docs/20 §5.5 addendum): when this
   // owner is a Person who drives giving for one or more organizations, show what their acting-for
@@ -751,13 +751,13 @@ function localISODate(now: Date, timeZone: string): string {
 }
 
 async function planMembershipWrites(
-  deps: ProcessBatchDeps, ownerItemId: string,
+  deps: ProcessBatchDeps, ownerItemId: string, ownerBoardId: string,
   columns: OwnerMembershipColumns, membership: MembershipConfig,
   perBoard: { board: DonationBoardConfig; items: DonationRecord[] }[],
   history: GiftHistoryRow[],
 ): Promise<{
   ownerValues: Record<string, unknown>; giftWrites: { boardId: number; itemId: string; values: Record<string, unknown> }[];
-  runs: MembershipRun[]; ownerName: string | null;
+  runs: MembershipRun[]; ownerName: string | null; contact: PersonContact | null;
 }> {
   const { mondayClient, volunteerStore, config } = deps;
   const todayISO = (deps.now ?? new Date()).toISOString().slice(0, 10);
@@ -771,12 +771,25 @@ async function planMembershipWrites(
   }));
   const volunteers = await volunteerStore.forOwner(ownerItemId);
   const derived = deriveMembership(gifts, volunteers, membership, config.donationRollups.receivedStatusLabel, todayISO);
+  // The Membership Terms board shows each run with the person's name and email, read with the
+  // membership columns. Without the board, nothing extra is read.
+  const termsCfg = config.donationRollups.membershipTerms;
+  const contactColumns = termsCfg?.contactColumnsByBoard[ownerBoardId];
   // No qualifying activity anywhere: never rewrite a hand-set membership or flip Status here —
   // Status on the calendar is the custodian membership duty's nightly lapse.
-  // Its stored periods go too: with no activity left, a list falls back to the board's dates.
-  if (derived.state === null) return { ownerValues: {}, giftWrites: [], runs: [], ownerName: null };
+  // With the Terms board, the person still gets People's dates as one run (runsFromPeople), so a
+  // date filter on the board finds every member. Without it, there is nothing to read or store.
+  if (derived.state === null) {
+    if (termsCfg === null) return { ownerValues: {}, giftWrites: [], runs: [], ownerName: null, contact: null };
+    const board = await mondayClient.getOwnerMembership(ownerItemId, columns, contactColumns);
+    return {
+      ownerValues: {}, giftWrites: [],
+      runs: runsFromPeople({ since: board.since, until: board.until, tier: tierFromLabel(board.tierLabel, membership) }),
+      ownerName: board.name ?? null, contact: board.contact ?? null,
+    };
+  }
 
-  const board = await mondayClient.getOwnerMembership(ownerItemId, columns);
+  const board = await mondayClient.getOwnerMembership(ownerItemId, columns, termsCfg !== null ? contactColumns : undefined);
   const merged = mergeWithBoard(derived.state, { since: board.since, until: board.until, tier: tierFromLabel(board.tierLabel, membership) });
   const ownerValues = membershipColumnValues(merged, statusFor(merged, todayISO), board, columns, membership);
   const runs = runsWithBoard(activitiesFor(gifts, volunteers, membership, config.donationRollups.receivedStatusLabel),
@@ -804,7 +817,7 @@ async function planMembershipWrites(
     console.log(`donation-rollups: owner ${ownerItemId} has ${giftWrites.length - MAX_GIFT_TERM_WRITES_PER_RECOMPUTE} more gift term stamps pending; continuing on the next recompute`);
     giftWrites.length = MAX_GIFT_TERM_WRITES_PER_RECOMPUTE;
   }
-  return { ownerValues, giftWrites, runs, ownerName: board.name ?? null };
+  return { ownerValues, giftWrites, runs, ownerName: board.name ?? null, contact: board.contact ?? null };
 }
 
 // Same alerting path as the custodian's failed duties (custodian/custodian.ts alert()):

@@ -225,6 +225,18 @@ describe('getOwnerMembership (eight columns)', () => {
       statusLabel: 'Active', tierLabel: 'Member', since: '2015-01-01', until: '2027-12-03',
       currentTermStart: '2026-11-03', memberTypeLabel: 'New', lapseCount: 2, lastLapsed: null });
   });
+  it('with contact columns, also returns the name and the emails from their value JSON', async () => {
+    const client = clientReturning(itemsResponse([{ id: 'o1',
+      cells: { ms: 'Active', mt: 'Member', msince: '2015-01-01', muntil: '2027-12-03', mcts: '', mtype: '', mlc: '', mll: '',
+        fn: ' Ada ', ln: 'Lovelace', pe: 'Ada at home', he: null },
+      values: { pe: '{"email":"ada@example.org","text":"Ada at home"}', he: null } }]));
+    const read = await client.getOwnerMembership('o1', OWNER, { firstName: 'fn', lastName: 'ln', personalEmail: 'pe', householdEmail: 'he' });
+    expect(read.contact).toEqual({ firstName: 'Ada', lastName: 'Lovelace', personalEmail: 'ada@example.org', householdEmail: '' });
+  });
+  it('without contact columns, returns no contact', async () => {
+    const client = clientReturning(itemsResponse([{ id: 'o1', cells: { ms: 'Active' } }]));
+    expect(await client.getOwnerMembership('o1', OWNER)).not.toHaveProperty('contact');
+  });
   it('a missing item reads as all null rather than throwing', async () => {
     const client = clientReturning(itemsResponse([]));
     expect(await client.getOwnerMembership('gone', OWNER)).toEqual({

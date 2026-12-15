@@ -615,7 +615,11 @@ owner was fetched since, it is coalesced with no Monday call; and each webhook i
 People keeps one membership period per person: the latest. To answer "who was a member on date D"
 (a board election list, a grant report), every recompute of a People owner also stores **all** of
 that owner's periods ("runs") in D1 `membership_runs` (migration 0016) and mirrors each onto the
-**Membership Terms** board, one item per run. `svbc-member-list` reads the table.
+**Membership Terms** board, one item per run. Staff answer the question on that board alone
+(the board-only way, chosen Dec 15, 2026): a saved view "Members on a date" filters **Start on or
+before D** and **Covers until on or after D**, and its item count is the member count, because
+one person has at most one run that covers a date. Exported to Excel, the view gives the
+Election Runner list (`name,voter_identifier,voter_key,email,vote_weight`).
 
 * **The rule** (`runsWithBoard` in `src/membership/derive.ts`) is the activity rule above, run over
   the whole history: activities 13 months or less apart join into one run; a gap starts the next.
@@ -628,31 +632,46 @@ that owner's periods ("runs") in D1 `membership_runs` (migration 0016) and mirro
     and the last run that began on or before `membership.fromISO`; later runs fold into it and its
     End is empty.
 
+  A person with **no** qualifying activity gets one run from People's own dates
+  (`runsFromPeople`, Kind **From People**, Activities 0): Member Since to Member Until, or Member
+  Since onward for Lifetime. A Lifetime member with no Member Since starts on 1900-01-01, so every
+  date finds them. No run when a non-Lifetime person lacks either date. People's membership
+  columns are still never rewritten for these people.
+
   Checked on production data (Dec 15, 2026): Nov 16, 2026 gives the same 1,682 people as the board
-  election list (1,643 with email, 39 without).
+  election list (1,643 with email, 39 without), 135 of them by People's dates alone.
 * **Writes.** After the People write and the gift term stamps, `replaceForOwner` makes the stored
   runs exactly the derived ones: new rows inserted, changed rows updated, missing rows marked
   `removed_at`. Then `mirrorOwnerRuns` creates or updates each run's Terms item (name "Person,
   start", Person link, Start, End, Kind, Activities, Run key) and archives the item of a removed
-  run. A mirror write that fails is logged and retried on the owner's next recompute; it never fails
+  run. Each item also gets **Covers until** (End, or 2999-12-31 for Lifetime, so the view needs no
+  OR filter), **First name** and **Last name**, and **Voter email** (Personal Email, else Household
+  Email), read from People with the membership columns. A change on People shows on the Terms
+  board after the person's next recompute. A mirror write that fails is logged and retried on the owner's next recompute; it never fails
   the recompute. A create whose answer was lost is found again by Run key before trying a second
   create. At most 10 board writes per recompute (production's most is 7 runs for one person).
 * **Gate.** Nothing is stored or mirrored until `donationRollups.membershipTerms` is set:
   ```jsonc
   "membershipTerms": {
     "boardId": 0,
-    "columns": { "person": "…", "start": "…", "end": "…", "kind": "…", "activities": "…", "runKey": "…" },
-    "kindLabels": { "new": "New", "lapsedRenewal": "Lapsed renewal", "lifetime": "Lifetime" }
+    "columns": { "person": "…", "start": "…", "end": "…", "kind": "…", "activities": "…", "runKey": "…",
+                 "coversUntil": "…", "firstName": "…", "lastName": "…", "voterEmail": "…" },
+    "kindLabels": { "new": "New", "lapsedRenewal": "Lapsed renewal", "lifetime": "Lifetime", "fromPeople": "From People" },
+    // Per People board: where the name and emails are read.
+    "contactColumnsByBoard": { "<People board id>": { "firstName": "…", "lastName": "…", "personalEmail": "…", "householdEmail": "…" } }
   }
   ```
-  It needs the `membership` block. Run key must be a text column (the lost-create lookup searches it).
+  It needs the `membership` block. Run key must be a text column (the lost-create lookup searches it);
+  Covers until a date column; Voter email an email column. Without the block, an owner with no
+  qualifying activity costs no extra People read.
 * **Order.** Apply `0016_membership_runs.sql` first (`pnpm exec wrangler d1 migrations apply
   svbc-donation-rollups[-sandbox] [--env sandbox] --remote`); the production deploy refuses to run
   until it is applied. Then set `membershipTerms`, deploy, and run the `membership` duty with
   `all=true&since=<the deploy time>` (so owners recomputed before the deploy are done again) to
   fill every owner's runs (about 9,000 Terms items on production, a few nights at the
-  duty's enqueue rate). An owner with no qualifying activity has no runs; `svbc-member-list` falls
-  back to their People dates.
+  duty's enqueue rate). With `membershipTerms` set, that pass also pages People and enqueues
+  everyone with a Member Since or a Lifetime tier, so members by People's dates alone get their
+  From People run.
 * **Write switch.** A dry run leaves `membership_runs` as the last live run left it and records the
   Terms board writes it would make.
 

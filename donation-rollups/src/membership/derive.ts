@@ -44,7 +44,10 @@ export interface BoardMembership {
   statusLabel: string | null; tierLabel: string | null; since: string | null; until: string | null;
   currentTermStart: string | null; memberTypeLabel: string | null; lapseCount: number | null; lastLapsed: string | null;
   name?: string;   // the owner item's name, for the Membership Terms board
+  contact?: PersonContact;   // read only when the Membership Terms board is configured
 }
+
+export interface PersonContact { firstName: string; lastName: string; personalEmail: string; householdEmail: string }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -233,7 +236,8 @@ export function termColumnValues(
 
 // Every run, kept (plan "Membership on any date"): what membership_runs and the Membership Terms
 // board hold. end null = Lifetime.
-export type RunKind = 'new' | 'lapsedRenewal' | 'lifetime';
+// fromPeople: the person has no qualifying activity, so the run is People's own dates.
+export type RunKind = 'new' | 'lapsedRenewal' | 'lifetime' | 'fromPeople';
 export interface MembershipRun { start: string; end: string | null; kind: RunKind; activities: number }
 
 // The derived runs, folded with the People board the way the owner columns are (mergeWithBoard),
@@ -277,4 +281,21 @@ export function runsWithBoard(
     if (merged.until !== null && merged.until > last.end!) last.end = merged.until;
   }
   return runs;
+}
+
+// A Lifetime member whose Member Since is empty was a member on every date (the fallback rule the
+// Nov 16, 2026 list used), so their run starts before any date staff will ask about.
+export const LIFETIME_UNKNOWN_START = '1900-01-01';
+
+// The one run of a person with no qualifying activity (plan "Membership on any date", board-only
+// way): People's Member Since to Member Until, or Since onward for Lifetime. Without it these
+// people (135 of the 1,682 on Nov 16, 2026) are members only by People's dates, which a Terms board
+// filter can't see. No run when the dates don't make a period: a non-Lifetime person needs both
+// dates, in order. Pure.
+export function runsFromPeople(board: { since: string | null; until: string | null; tier: Tier | null }): MembershipRun[] {
+  if (board.tier === 'lifetime') {
+    return [{ start: board.since ?? LIFETIME_UNKNOWN_START, end: null, kind: 'fromPeople', activities: 0 }];
+  }
+  if (board.since === null || board.until === null || board.until < board.since) return [];
+  return [{ start: board.since, end: board.until, kind: 'fromPeople', activities: 0 }];
 }

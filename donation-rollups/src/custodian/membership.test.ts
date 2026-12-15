@@ -230,6 +230,26 @@ describe('membership duty — all=true (the post-cutover recompute)', () => {
     expect(report.detail).toMatchObject({ phase: 'enqueue', remaining: 0, enqueued: 3 });
   });
 
+  it('phase 3, with the Membership Terms board, also enqueues people who are members only by People\'s dates', async () => {
+    const sent: RecomputeQueueMessage[] = [];
+    const d = deps({ pages: { '20': [
+      { id: 'q-since', text: { msince: '2018-04-01', mt: 'Member' } }, { id: 'q-life', text: { msince: null, mt: 'Lifetime' } },
+      { id: 'q-none', text: { msince: null, mt: null } }, { id: 'q-a', text: { msince: '2019-01-01', mt: 'Member' } } ] } }, sent);
+    d.config.donationRollups.membershipTerms = { boardId: 77,
+      columns: { person: 'p', start: 's', end: 'e', kind: 'k', activities: 'a', runKey: 'rk', coversUntil: 'cu', firstName: 'fn', lastName: 'ln', voterEmail: 've' },
+      kindLabels: { new: 'New', lapsedRenewal: 'Lapsed renewal', lifetime: 'Lifetime', fromPeople: 'From People' }, contactColumnsByBoard: {} };
+    await seedGifts([['q-a', '20']]);
+    await runMembership(d, d.now!, { all: false, since: null }, PASS);
+    expect(sent.map((m) => [m.ownerItemId, m.ownerBoardId]).sort()).toEqual([['q-a', '20'], ['q-life', '20'], ['q-since', '20']]);
+  });
+
+  it('phase 3, without the Membership Terms board, does not page People', async () => {
+    const sent: RecomputeQueueMessage[] = [];
+    const d = deps({ pages: { '20': [{ id: 'q-since', text: { msince: '2018-04-01', mt: 'Member' } }] } }, sent);
+    await runMembership(d, d.now!, { all: false, since: null }, PASS);
+    expect(sent.map((m) => m.ownerItemId)).not.toContain('q-since');
+  });
+
   it('loadedAtISO is the wall clock when phase 2 finishes, not the run start', async () => {
     const sent: RecomputeQueueMessage[] = [];
     const d = deps({}, sent);

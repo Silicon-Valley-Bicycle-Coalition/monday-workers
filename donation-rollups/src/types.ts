@@ -135,15 +135,25 @@ export interface RecurringGiftsConfig {
   activeStatusLabel: string;
 }
 
-// The Membership Terms board (plan "Membership on any date"): one item per membership run, mirrored
-// from membership_runs by the recompute that writes them. Staff read it; nothing reads it back.
+// The Membership Terms board (plan "Membership on any date", board-only way): one item per
+// membership run, mirrored from membership_runs by the recompute that writes them. Staff filter it
+// by date to count members and export the Election Runner list; nothing reads it back.
 // Null = runs are still kept in D1, just not shown on a board. Needs donationRollups.membership.
 export interface MembershipTermsConfig {
   boardId: number;
   // person: connect column to People and People (Historical). runKey: text, "<person id>:<start>".
-  columns: { person: string; start: string; end: string; kind: string; activities: string; runKey: string };
-  kindLabels: { new: string; lapsedRenewal: string; lifetime: string };
+  // coversUntil: date, the End or MEMBERSHIP_TERMS_LIFETIME_END for Lifetime, so a date view needs
+  // no OR filter. firstName, lastName: text. voterEmail: email, Personal Email else Household Email.
+  columns: {
+    person: string; start: string; end: string; kind: string; activities: string; runKey: string;
+    coversUntil: string; firstName: string; lastName: string; voterEmail: string;
+  };
+  kindLabels: { new: string; lapsedRenewal: string; lifetime: string; fromPeople: string };
+  // Per People board (keys as in ownerColumnsByBoard): where the name and emails are read.
+  contactColumnsByBoard: Record<string, PersonContactColumns>;
 }
+
+export interface PersonContactColumns { firstName: string; lastName: string; personalEmail: string; householdEmail: string }
 
 // The Grants & Contracts board the nightly `grants` duty reads to find awarded grants that no
 // Donations gift links to, so the Donor Roll Call board doesn't silently miss them (Felicia,
