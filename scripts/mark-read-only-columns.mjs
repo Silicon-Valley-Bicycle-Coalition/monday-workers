@@ -330,7 +330,8 @@ export const COLUMN_DESCRIPTIONS = {
     'Send event email': 'Opens the page that emails everyone registered for this event. Filled in by the Eventbrite ' +
       "integration for every Eventbrite event; don't edit it.",
     'Registrants': 'The registrations for this event: the other side of Registrants link on Event Registrations, ' +
-      "which the eventbrite-sync integration writes. Don't edit it here.",
+      "which the eventbrite-sync integration writes. Events too large for the link, such as Pledge to Ride, are left " +
+      "out: see Event Registrations for those. Don't edit it here.",
     'Grant': 'The funder this class reports to. Set hourly by the eventbrite-sync integration from Funder on the ' +
       "class's row in the Bike Education Lifecycle Tracker; change Funder there instead. Edits are overwritten while " +
       'a tracker row links to this event.',
@@ -344,6 +345,7 @@ export const COLUMN_DESCRIPTIONS = {
     'Class Day': FROM_EVENTBRITE,
     'Class Location': FROM_EVENTBRITE,
     'Registrants link': 'A second link to this registration\'s event, so it shows under Registrants on the event. ' +
+      "Blank for events too large for the link, such as Pledge to Ride; use Event for everything else. " +
       FROM_EVENTBRITE,
     'Home Zip': `The 5-digit zip the attendee gave on Eventbrite, for funder reports. ${FROM_EVENTBRITE}`,
     'Home County': 'The county of Home Zip, for funder reports. Written with Home Zip by the eventbrite-sync ' +
@@ -387,6 +389,21 @@ export const EARLIER_DESCRIPTIONS = new Set([
   'Redacted means payment details were removed under data-retention rules — not a failure.',
   'The donor said an employer match applies; the match itself arrives via Benevity as a separate gift.',
   "The event's start date, from Eventbrite. Blank on registrations from before the Eventbrite integration.",
+  // Texts set on production and sandbox columns before this list existed (dry run of 2026-12-15),
+  // by earlier setup scripts or by hand for the maintainer. Each is stale or thinner than the text above.
+  "Date of the latest Mailchimp Customer Journey email delivered (mailchimp-sync). Read-only.",
+  "For a matching gift, the people with the Donation Matching role at the Matched By company. Set by the contact-roles integration from SVBC Roles on the Affiliations board (Current affiliations only). Edits are overwritten.",
+  "From the registration form. Filled in by the Eventbrite sync; don't edit it.",
+  "Opens this contact in Mailchimp (mailchimp-sync). Read-only.",
+  "Rehearsal column: first name from Salesforce or Eventbrite.",
+  "Second link to the event, so its registrants show on the event's card. Written by the Eventbrite sync; don't edit it. Use the Event column for everything else. Pledge to Ride events are left out because they're too large for Monday's two-way link.",
+  "The company behind a matching gift, copied from Matched By so charts can group by it. Set nightly by the donation-rollups integration. Edits are overwritten.",
+  "The latest welcome or renewal email set for this person (mailchimp-sync, daily). Changing it enrolls the person in the Sequence of the same name, so don't edit it by hand.",
+  "The phone number from the Eventbrite order form, exactly as entered. Written by the Eventbrite sync; don't edit it.",
+  "This person's Mailchimp email preferences page (unsubscribe, Renewal Reminders). Linked from the stewardship Sequence emails so opt-outs land in Mailchimp. Set by mailchimp-sync. Read-only.",
+  "Which grant pays for this class. Filled in from the Funder column on the Education Tracker; change it there.",
+  "Who registered for this event. Filled in by the Eventbrite sync; don't edit it. Pledge to Ride is left out because it's too large; see Event Registrations for those.",
+  "Written by zoom-phone-sync: date of the last answered call or text with this person (Pacific).",
 ]);
 
 const USAGE =
