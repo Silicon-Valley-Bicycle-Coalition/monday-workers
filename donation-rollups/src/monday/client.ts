@@ -207,6 +207,12 @@ export interface DonationRollupsMondayClient {
   // Posts an update on an item — the consumer's alert path for oversized gift-ledger
   // projections (same Monday alert item the custodian duties use).
   createUpdate(itemId: number, body: string): Promise<void>;
+  // The Membership Terms board mirror (membership/termsMirror.ts): one item per membership run.
+  createItem(boardId: number, itemName: string, columnValues: Record<string, unknown>): Promise<string>;
+  archiveItem(itemId: string): Promise<void>;
+  // Items on a board whose text column holds exactly `value` — finds a run's item after a create
+  // whose response was lost.
+  findItemIdsByColumnText(boardId: number, columnId: string, value: string): Promise<string[]>;
 }
 
 // API-Version comes from the transport's single pin (MONDAY_API_VERSION in graphql.ts, GL#39).
@@ -518,9 +524,9 @@ export class HttpMondayClient implements DonationRollupsMondayClient {
   async getOwnerMembership(ownerItemId: string, columns: OwnerMembershipColumns): Promise<BoardMembership> {
     const ids = [columns.status, columns.tier, columns.since, columns.until,
       columns.currentTermStart, columns.memberType, columns.lapseCount, columns.lastLapsed];
-    const data = await this.graphql<{ items: { id: string; column_values: ColumnValue[] }[] }>(
+    const data = await this.graphql<{ items: { id: string; name?: string; column_values: ColumnValue[] }[] }>(
       `query ($ids: [ID!], $columnIds: [String!]) {
-        items(ids: $ids) { id column_values(ids: $columnIds) { id text value } }
+        items(ids: $ids) { id name column_values(ids: $columnIds) { id text value } }
       }`,
       { ids: [ownerItemId], columnIds: ids },
     );
@@ -534,6 +540,7 @@ export class HttpMondayClient implements DonationRollupsMondayClient {
       currentTermStart: date(columns.currentTermStart), memberTypeLabel: label(columns.memberType),
       lapseCount: count === null || !/^\d+$/.test(count.trim()) ? null : Number(count.trim()),
       lastLapsed: date(columns.lastLapsed),
+      ...(data.items[0]?.name ? { name: data.items[0].name } : {}),
     };
   }
 
@@ -907,6 +914,16 @@ export class HttpMondayClient implements DonationRollupsMondayClient {
         && (/ItemNotFound|InvalidItemId|ResourceNotFound/i.test(err.code ?? '') || /item.{0,20}not found/i.test(err.message))) return;
       throw err;
     }
+  }
+
+  async findItemIdsByColumnText(boardId: number, columnId: string, value: string): Promise<string[]> {
+    const data = await this.graphql<{ items_page_by_column_values: { items: { id: string }[] } }>(
+      `query ($boardId: ID!, $columnId: String!, $value: String!) {
+        items_page_by_column_values(board_id: $boardId, limit: 10, columns: [{ column_id: $columnId, column_values: [$value] }]) { items { id } }
+      }`,
+      { boardId: String(boardId), columnId, value },
+    );
+    return data.items_page_by_column_values.items.map((i) => i.id);
   }
 
   async archiveItem(itemId: string): Promise<void> {

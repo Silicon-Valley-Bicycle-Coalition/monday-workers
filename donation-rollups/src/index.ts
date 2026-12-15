@@ -8,6 +8,7 @@ import { D1PendingStore } from './db/pending';
 import { D1DonationLinksStore } from './db/links';
 import { D1GiftsStore } from './db/gifts';
 import { D1VolunteerActivityStore } from './db/volunteerActivity';
+import { D1MembershipRunsStore } from './db/membershipRuns';
 import { D1OwnerRecomputesStore } from './db/ownerRecomputes';
 import { D1RollCallCreditsStore } from './db/rollCallCredits';
 import { D1AffiliationsStore } from './db/affiliations';
@@ -140,6 +141,7 @@ export default {
       linksStore: new D1DonationLinksStore(env.DB),
       giftsStore: new D1GiftsStore(env.DB),
       volunteerStore: new D1VolunteerActivityStore(env.DB),
+      runsStore: new D1MembershipRunsStore(env.DB),
       recomputesStore: new D1OwnerRecomputesStore(env.DB),
       affiliationsStore: new D1AffiliationsStore(env.DB),
       mondayClient: new HttpMondayClient(config.monday.apiUrl, tokenProviderFor(env)),

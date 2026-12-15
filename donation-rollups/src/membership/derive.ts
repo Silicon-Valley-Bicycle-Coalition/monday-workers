@@ -43,6 +43,7 @@ export interface DerivedMembership {
 export interface BoardMembership {
   statusLabel: string | null; tierLabel: string | null; since: string | null; until: string | null;
   currentTermStart: string | null; memberTypeLabel: string | null; lapseCount: number | null; lastLapsed: string | null;
+  name?: string;   // the owner item's name, for the Membership Terms board
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -228,4 +229,52 @@ export function termColumnValues(
   const typeLabel = config.typeLabels[term.type];
   if (typeLabel !== current.membershipType) out[columns.membershipType] = typeLabel;
   return out;
+}
+
+// Every run, kept (plan "Membership on any date"): what membership_runs and the Membership Terms
+// board hold. end null = Lifetime.
+export type RunKind = 'new' | 'lapsedRenewal' | 'lifetime';
+export interface MembershipRun { start: string; end: string | null; kind: RunKind; activities: number }
+
+// The derived runs, folded with the People board the way the owner columns are (mergeWithBoard),
+// so the last run always agrees with People:
+// - A Member Since earlier than any activity is history the ledger doesn't hold (a Salesforce
+//   membership paid as a non-qualifying gift type, say). It counts as one activity on that date:
+//   one term, joined to the first run only if it reaches it.
+// - A Member Until later than the last run's end extends that run (Until only ever moves later).
+// - Lifetime never ends, and later runs fold into it. It starts at the run holding the lifetime
+//   gift. When only the board knows the person is Lifetime (Salesforce or staff granted it, so the
+//   date is unknown), it starts at the last run that began on or before the cutover (fromISO):
+//   Salesforce's Lifetime members were Lifetime at the cutover, whatever their gifts since. Both
+//   can apply (a migrated Lifetime who gives $1,000 again); the earlier start wins, because the
+//   board can't tell whether Salesforce made them Lifetime first. Checked against the Nov 16, 2026
+//   board election list: this rule gives the same 1,682 people.
+// Pure; [] when there is no qualifying activity.
+export function runsWithBoard(
+  activities: MembershipActivity[], termMonths: number, cutoverISO: string, merged: OwnerMembershipState,
+): MembershipRun[] {
+  if (activities.length === 0) return [];
+  const boardSince = merged.since !== null && merged.since < activities[0]!.dateISO ? merged.since : null;
+  const withSince: MembershipActivity[] = boardSince === null ? activities
+    : [{ id: 'board-since', kind: 'migrated-term', dateISO: boardSince, lifetime: false }, ...activities];
+  const runs: MembershipRun[] = buildRuns(withSince, termMonths)
+    .map((r, i) => ({ start: r.start, end: r.end, kind: i === 0 ? 'new' : 'lapsedRenewal', activities: r.activities }));
+  if (boardSince !== null) runs[0]!.activities -= 1;
+
+  if (merged.tier === 'lifetime') {
+    const giftAt = activities.find((a) => a.lifetime)?.dateISO;
+    const atGift = giftAt === undefined ? -1 : runs.findIndex((r) => r.start <= giftAt && giftAt <= r.end!);
+    let atCutover = -1;
+    for (let j = 0; j < runs.length; j++) if (runs[j]!.start <= cutoverISO) atCutover = j;
+    const i = atCutover >= 0 && (atGift < 0 || atCutover < atGift) ? atCutover : atGift >= 0 ? atGift : runs.length - 1;
+    const folded = runs.splice(i + 1);
+    const run = runs[i]!;
+    run.end = null;
+    run.kind = 'lifetime';
+    run.activities += folded.reduce((n, r) => n + r.activities, 0);
+  } else {
+    const last = runs.at(-1)!;
+    if (merged.until !== null && merged.until > last.end!) last.end = merged.until;
+  }
+  return runs;
 }

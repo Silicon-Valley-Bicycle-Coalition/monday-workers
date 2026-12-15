@@ -1,4 +1,4 @@
-import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, GrantGiftsConfig, RollCallConfig, SponsorshipsConfig, RecognitionLists } from './types';
+import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, GrantGiftsConfig, MembershipTermsConfig, RollCallConfig, SponsorshipsConfig, RecognitionLists } from './types';
 import { FUNDING_STREAMS } from './rollups/classify';
 
 const REQUIRED_DONATION_COLUMNS = ['donorLink', 'amount', 'date', 'status'] as const;
@@ -280,6 +280,30 @@ function validateGrantGifts(raw: unknown): GrantGiftsConfig | null {
   };
 }
 
+function validateMembershipTerms(raw: unknown, membershipOn: boolean): MembershipTermsConfig | null {
+  if (raw === undefined || raw === null) return null;
+  const path = 'donationRollups.membershipTerms';
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`config: "${path}" must be an object or null`);
+  if (!membershipOn) throw new Error(`config: "${path}" needs donationRollups.membership`);
+  const v = raw as Record<string, unknown>;
+  if (typeof v.boardId !== 'number') throw new Error(`config: ${path}.boardId must be a number`);
+  const c = (typeof v.columns === 'object' && v.columns !== null ? v.columns : {}) as Record<string, unknown>;
+  const k = (typeof v.kindLabels === 'object' && v.kindLabels !== null ? v.kindLabels : {}) as Record<string, unknown>;
+  const label = (x: unknown, key: string): string => {
+    if (typeof x !== 'string' || x === '') throw new Error(`config: ${path}.kindLabels.${key} must be a non-empty label`);
+    return x;
+  };
+  return {
+    boardId: v.boardId,
+    columns: {
+      person: columnId(c.person, `${path}.columns.person`), start: columnId(c.start, `${path}.columns.start`),
+      end: columnId(c.end, `${path}.columns.end`), kind: columnId(c.kind, `${path}.columns.kind`),
+      activities: columnId(c.activities, `${path}.columns.activities`), runKey: columnId(c.runKey, `${path}.columns.runKey`),
+    },
+    kindLabels: { new: label(k.new, 'new'), lapsedRenewal: label(k.lapsedRenewal, 'lapsedRenewal'), lifetime: label(k.lifetime, 'lifetime') },
+  };
+}
+
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
 
 function validateSponsorships(raw: unknown, ownerBoardIds: string[]): SponsorshipsConfig | null {
@@ -496,6 +520,7 @@ export function validateConfig(raw: unknown): DonationRollupsConfig {
   const donorLevel = validateDonorLevel(dr.donorLevel);
   const recurringGifts = validateRecurringGifts(dr.recurringGifts);
   const grantGifts = validateGrantGifts(dr.grantGifts);
+  const membershipTerms = validateMembershipTerms(dr.membershipTerms, membership !== null);
   const rollCall = validateRollCall(dr.rollCall);
   const sponsorships = validateSponsorships(dr.sponsorships, boardIds);
   if (recurringGifts !== null && !Object.values(ownerColumnsByBoard).some((o) => o.hasActiveRecurringGift)) {
@@ -520,7 +545,7 @@ export function validateConfig(raw: unknown): DonationRollupsConfig {
     fiscalYear: validateFiscalYear(cfg.fiscalYear),
     custodian: validateCustodian(cfg.custodian),
     affiliations,
-    donationRollups: { donationBoards, receivedStatusLabel: dr.receivedStatusLabel, ownerColumnsByBoard, membership, donorLevel, volunteerBoards, historicalVolunteerBoards, recurringGifts, grantGifts, rollCall, sponsorships },
+    donationRollups: { donationBoards, receivedStatusLabel: dr.receivedStatusLabel, ownerColumnsByBoard, membership, donorLevel, volunteerBoards, historicalVolunteerBoards, recurringGifts, grantGifts, membershipTerms, rollCall, sponsorships },
   };
 }
 

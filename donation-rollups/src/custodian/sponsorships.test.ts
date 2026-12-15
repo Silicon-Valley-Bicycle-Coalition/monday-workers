@@ -28,7 +28,7 @@ function config(s: SponsorshipsConfig | null): DonationRollupsConfig {
         { boardId: 101, columns: { donorLink: 'd', amount: 'a', date: 'dt', status: 's', fiscalYear: null, actingForLink: null, classification: null, sponsorshipCycle: 'cyc2', inKindValue: null } },
       ],
       receivedStatusLabel: 'Received', ownerColumnsByBoard: { b1: OWNER_COLS }, membership: null, donorLevel: null,
-      volunteerBoards: [], historicalVolunteerBoards: [], recurringGifts: null, grantGifts: null, rollCall: null, sponsorships: s,
+      volunteerBoards: [], historicalVolunteerBoards: [], recurringGifts: null, grantGifts: null, membershipTerms: null, rollCall: null, sponsorships: s,
     },
   };
 }

@@ -21,9 +21,11 @@ import { isMondayOutage } from '../monday/outage';
 import { logDebug, messageDisposition, retryDelaySeconds } from '../flags';
 import { dryRunConsumerDeps, type BatchSkipContext } from '../writeSwitch';
 import {
-  deriveMembership, mergeWithBoard, statusFor, tierFromLabel,
-  membershipColumnValues, termColumnValues, type MembershipGift,
+  activitiesFor, deriveMembership, mergeWithBoard, runsWithBoard, statusFor, tierFromLabel,
+  membershipColumnValues, termColumnValues, type MembershipGift, type MembershipRun,
 } from '../membership/derive';
+import type { MembershipRunsStore } from '../db/membershipRuns';
+import { mirrorOwnerRuns } from '../membership/termsMirror';
 import { attributedRollupFromTotals, attributedToColumnValues, organizationalGivingColumnValue } from '../rollups/attributed';
 import { formatCents } from '../money';
 import { buildSponsorshipsMarkdown } from '../projections/sponsorships';
@@ -55,6 +57,9 @@ export interface ProcessBatchDeps {
   // For the owner a moved gift left (issue GL#26). Optional so tests and forks without it still
   // run; production wires RECOMPUTE_QUEUE in index.ts.
   queue?: { send(message: RecomputeQueueMessage): Promise<void> };
+  // Membership periods (migration 0016) and their Membership Terms board mirror. Optional so
+  // tests and forks without the table still run; production wires it in index.ts.
+  runsStore?: MembershipRunsStore;
   now?: Date; // injectable for tests; defaults to the real current time
 }
 
@@ -633,10 +638,12 @@ async function recomputeOwnerLeased(
   const membershipColumns = ownerColumns.membership;
   let membershipValues: Record<string, unknown> = {};
   const giftTermWrites: { boardId: number; itemId: string; values: Record<string, unknown> }[] = [];
+  let membershipRuns: { runs: MembershipRun[]; ownerName: string | null } | null = null;
   if (membership !== null && membershipColumns !== undefined) {
     const step = await planMembershipWrites(deps, ownerItemId, membershipColumns, membership, perBoard, history);
     membershipValues = step.ownerValues;
     giftTermWrites.push(...step.giftWrites);
+    membershipRuns = { runs: step.runs, ownerName: step.ownerName };
   }
 
   // Gift-history projections (docs/20 §5.5) ride the same write: the JSON column goes into
@@ -670,6 +677,15 @@ async function recomputeOwnerLeased(
   // Worker's own webhook; the resulting recompute finds nothing changed and writes nothing.
   for (const w of giftTermWrites) {
     await mondayClient.changeColumnValues(w.boardId, w.itemId, w.values);
+  }
+  // Membership periods (plan "Membership on any date"): stored in the same recompute that wrote
+  // People, so a list for any date reads the same rule People shows. Gated on the Membership
+  // Terms board being configured, so a build without it writes no new rows. The board mirror is
+  // best-effort per run (termsMirror.ts); a run it misses is picked up on the owner's next recompute.
+  const termsCfg = config.donationRollups.membershipTerms;
+  if (membershipRuns !== null && deps.runsStore !== undefined && termsCfg !== null) {
+    await deps.runsStore.replaceForOwner(ownerItemId, ownerBoardId, membershipRuns.runs, new Date().toISOString());
+    await mirrorOwnerRuns(deps.runsStore, mondayClient, termsCfg, ownerItemId, membershipRuns.ownerName ?? ownerItemId);
   }
   // Gift-history's own "Driven for organizations" section (docs/20 §5.5 addendum): when this
   // owner is a Person who drives giving for one or more organizations, show what their acting-for
@@ -739,7 +755,10 @@ async function planMembershipWrites(
   columns: OwnerMembershipColumns, membership: MembershipConfig,
   perBoard: { board: DonationBoardConfig; items: DonationRecord[] }[],
   history: GiftHistoryRow[],
-): Promise<{ ownerValues: Record<string, unknown>; giftWrites: { boardId: number; itemId: string; values: Record<string, unknown> }[] }> {
+): Promise<{
+  ownerValues: Record<string, unknown>; giftWrites: { boardId: number; itemId: string; values: Record<string, unknown> }[];
+  runs: MembershipRun[]; ownerName: string | null;
+}> {
   const { mondayClient, volunteerStore, config } = deps;
   const todayISO = (deps.now ?? new Date()).toISOString().slice(0, 10);
 
@@ -754,11 +773,14 @@ async function planMembershipWrites(
   const derived = deriveMembership(gifts, volunteers, membership, config.donationRollups.receivedStatusLabel, todayISO);
   // No qualifying activity anywhere: never rewrite a hand-set membership or flip Status here —
   // Status on the calendar is the custodian membership duty's nightly lapse.
-  if (derived.state === null) return { ownerValues: {}, giftWrites: [] };
+  // Its stored periods go too: with no activity left, a list falls back to the board's dates.
+  if (derived.state === null) return { ownerValues: {}, giftWrites: [], runs: [], ownerName: null };
 
   const board = await mondayClient.getOwnerMembership(ownerItemId, columns);
   const merged = mergeWithBoard(derived.state, { since: board.since, until: board.until, tier: tierFromLabel(board.tierLabel, membership) });
   const ownerValues = membershipColumnValues(merged, statusFor(merged, todayISO), board, columns, membership);
+  const runs = runsWithBoard(activitiesFor(gifts, volunteers, membership, config.donationRollups.receivedStatusLabel),
+    membership.termMonths, membership.fromISO, merged);
   // Lifetime came from the board (migrated or staff-granted), not the ledger: the derivation
   // doesn't know, and would stamp New/Continuing terms on gifts to someone who is already a life
   // member. Keep only Lifetime stamps (Salesforce's "already a life member" exit).
@@ -782,7 +804,7 @@ async function planMembershipWrites(
     console.log(`donation-rollups: owner ${ownerItemId} has ${giftWrites.length - MAX_GIFT_TERM_WRITES_PER_RECOMPUTE} more gift term stamps pending; continuing on the next recompute`);
     giftWrites.length = MAX_GIFT_TERM_WRITES_PER_RECOMPUTE;
   }
-  return { ownerValues, giftWrites };
+  return { ownerValues, giftWrites, runs, ownerName: board.name ?? null };
 }
 
 // Same alerting path as the custodian's failed duties (custodian/custodian.ts alert()):

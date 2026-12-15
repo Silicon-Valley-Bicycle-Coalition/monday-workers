@@ -17,6 +17,7 @@ import type { OwnerRecomputesStore } from './db/ownerRecomputes';
 import type { AffiliationsStore } from './db/affiliations';
 import type { VolunteerActivityStore } from './db/volunteerActivity';
 import type { RollCallCreditsStore } from './db/rollCallCredits';
+import type { MembershipRunsStore } from './db/membershipRuns';
 
 // Everything a skip line needs except the delivery, which is per message (or per cron run).
 export type BatchSkipContext = Omit<SkipContext, 'deliveryId'>;
@@ -32,6 +33,7 @@ const RECOMPUTES_MUTATORS = ['record', 'acquireLease', 'releaseLease'] as const 
 const AFFILIATIONS_MUTATORS = ['upsert', 'bulkUpsert'] as const satisfies readonly (keyof AffiliationsStore)[];
 const ROLLCALL_MUTATORS = ['upsert', 'remove', 'markArchived'] as const satisfies readonly (keyof RollCallCreditsStore)[];
 const VOLUNTEER_MUTATORS = ['upsert', 'upsertMany', 'markRemoved'] as const satisfies readonly (keyof VolunteerActivityStore)[];
+const RUNS_MUTATORS = ['replaceForOwner', 'markMirrored', 'forget'] as const satisfies readonly (keyof MembershipRunsStore)[];
 
 // readOnlyProxy drops a write to `undefined`; a mutator whose caller reads its result gets a
 // stand-in result instead, so the recompute carries on to its Monday writes (and their skip
@@ -111,10 +113,19 @@ export function dryRunConsumerDeps(deps: ProcessBatchDeps, ctx: SkipContext): Pr
     recomputesStore: dryRunStore(deps.recomputesStore, RECOMPUTES_MUTATORS, { acquireLease: async () => true }),
     affiliationsStore: dryRunStore(deps.affiliationsStore, AFFILIATIONS_MUTATORS, { bulkUpsert: async () => 0 }),
     volunteerStore: dryRunVolunteerStore(deps.volunteerStore),
+    // The stored periods stay as the last live run left them; the Terms board mirror then reads
+    // those and records the writes it would make.
+    ...(deps.runsStore !== undefined
+      ? { runsStore: dryRunStore(deps.runsStore, RUNS_MUTATORS, { replaceForOwner: async () => ({ changed: 0 }) }) }
+      : {}),
     mondayClient: recordingProxy(deps.mondayClient, MONDAY_SINK, {
       changeColumnValues: undefined,
       setItemDescription: undefined,
       createUpdate: undefined,
+      createItem: function (): string {
+        return `dry-run-${this.n}`;
+      },
+      archiveItem: undefined,
     }, ctx),
     // The owner a moved gift left is recorded, not enqueued: a dry run must not fan out.
     queue: deps.queue && recordingProxy(deps.queue, QUEUE_SINK, { send: undefined }, ctx),

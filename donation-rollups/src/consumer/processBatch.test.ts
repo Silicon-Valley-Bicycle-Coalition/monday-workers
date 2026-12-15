@@ -13,8 +13,9 @@ import type { DonationRollupsConfig, OwnerColumns, RecomputeQueueMessage } from 
 import type { VolunteerActivityStore, VolunteerActivityRow } from '../db/volunteerActivity';
 import type { GiftHistoryRow } from '../projections/giftHistory';
 import type { BoardMembership } from '../membership/derive';
+import type { MembershipRunsStore, StoredRun } from '../db/membershipRuns';
 import type { OwnerRecomputesStore, OwnerRecompute } from '../db/ownerRecomputes';
-import type { MembershipConfig } from '../types';
+import type { MembershipConfig, MembershipTermsConfig } from '../types';
 
 const ownerColumns: OwnerColumns = {
   giftLedgerJson: 'glj', lifetimeGiving: 'lg', giftCount: 'gc', firstGift: 'fg',
@@ -40,7 +41,7 @@ const config: DonationRollupsConfig = {
     donorLevel: null,
     volunteerBoards: [],
     historicalVolunteerBoards: [],
-    recurringGifts: null, grantGifts: null, rollCall: null, sponsorships: null,
+    recurringGifts: null, grantGifts: null, membershipTerms: null, rollCall: null, sponsorships: null,
   },
 };
 
@@ -62,7 +63,7 @@ const membershipEnabled: DonationRollupsConfig = {
     membership: membershipConfig,
     volunteerBoards: [],
     historicalVolunteerBoards: [],
-    recurringGifts: null, grantGifts: null, rollCall: null, sponsorships: null,
+    recurringGifts: null, grantGifts: null, membershipTerms: null, rollCall: null, sponsorships: null,
   },
 };
 
@@ -167,6 +168,9 @@ function fakeMondayClient(overrides: Partial<DonationRollupsMondayClient> = {}):
     changeColumnValues: vi.fn().mockResolvedValue(undefined),
     setItemDescription: vi.fn().mockResolvedValue(undefined),
     createUpdate: vi.fn().mockResolvedValue(undefined),
+    createItem: vi.fn().mockResolvedValue('term-1'),
+    archiveItem: vi.fn().mockResolvedValue(undefined),
+    findItemIdsByColumnText: vi.fn().mockResolvedValue([]),
     getAffiliationSummary: vi.fn().mockResolvedValue(null),
     getPersonEmployerState: vi.fn().mockResolvedValue(null),
     getEmployerAffiliations: vi.fn().mockResolvedValue([]),
@@ -740,7 +744,7 @@ const ledgerGift = (over: Partial<GiftHistoryRow> = {}): GiftHistoryRow => ({
 describe('membership step (spec 2026-10-09 — full-history fold)', () => {
   function deps(over: {
     board?: Partial<BoardMembership>; history?: GiftHistoryRow[]; volunteers?: VolunteerActivityRow[];
-    donations?: unknown[]; ownerBoard?: string; cfg?: DonationRollupsConfig;
+    donations?: unknown[]; ownerBoard?: string; cfg?: DonationRollupsConfig; runsStore?: MembershipRunsStore;
   } = {}) {
     const changeColumnValues = vi.fn().mockResolvedValue(undefined);
     const giftsStore = fakeGiftsStore();
@@ -755,8 +759,67 @@ describe('membership step (spec 2026-10-09 — full-history fold)', () => {
     return { changeColumnValues, giftsStore, volunteerStore, mondayClient,
       run: () => processRecomputeBatch([fakeMessage('dn1')], {
         pendingStore: fakePendingStore(), linksStore: fakeLinksStore(), giftsStore, affiliationsStore: fakeAffiliationsStore(),
-        recomputesStore: fakeRecomputesStore(), volunteerStore, mondayClient, config: over.cfg ?? membershipEnabled, now: NOW }) };
+        recomputesStore: fakeRecomputesStore(), volunteerStore, mondayClient, config: over.cfg ?? membershipEnabled, now: NOW,
+        ...(over.runsStore ? { runsStore: over.runsStore } : {}) }) };
   }
+
+  function fakeRunsStore(stored: StoredRun[] = []): MembershipRunsStore {
+    return { forOwner: vi.fn().mockResolvedValue(stored), replaceForOwner: vi.fn().mockResolvedValue({ changed: 1 }),
+      markMirrored: vi.fn().mockResolvedValue(undefined), forget: vi.fn().mockResolvedValue(undefined) };
+  }
+  const termsCfg: MembershipTermsConfig = { boardId: 77,
+    columns: { person: 'p', start: 's', end: 'e', kind: 'k', activities: 'a', runKey: 'rk' },
+    kindLabels: { new: 'New', lapsedRenewal: 'Lapsed renewal', lifetime: 'Lifetime' } };
+  const withTerms: DonationRollupsConfig = { ...membershipEnabled, donationRollups: { ...membershipEnabled.donationRollups, membershipTerms: termsCfg } };
+
+  it('stores the owner\'s membership periods after People, including an earlier board Since as its own term', async () => {
+    const runsStore = fakeRunsStore();
+    const d = deps({ runsStore, cfg: withTerms, board: { since: '2015-01-01', until: '2016-02-01', tierLabel: 'Member', statusLabel: 'Lapsed' } });
+    await d.run();
+    expect(runsStore.replaceForOwner).toHaveBeenCalledWith('donor-1', '2', [
+      { start: '2015-01-01', end: '2016-02-01', kind: 'new', activities: 0 },
+      { start: '2026-11-05', end: '2027-12-05', kind: 'lapsedRenewal', activities: 1 },
+    ], expect.any(String));
+  });
+
+  it('without the Membership Terms board configured, stores and mirrors nothing', async () => {
+    const runsStore = fakeRunsStore();
+    const d = deps({ runsStore });
+    await d.run();
+    expect(runsStore.replaceForOwner).not.toHaveBeenCalled();
+    expect(d.mondayClient.createItem).not.toHaveBeenCalled();
+  });
+
+  it('clears the stored periods of an owner with no qualifying activity left', async () => {
+    const runsStore = fakeRunsStore();
+    const d = deps({ runsStore, cfg: withTerms, history: [ledgerGift({ amountCents: 50 })], donations: [{ ...renewalGift, amountCents: 50 }] });
+    await d.run();
+    expect(runsStore.replaceForOwner).toHaveBeenCalledWith('donor-1', '2', [], expect.any(String));
+  });
+
+  it('mirrors the stored periods onto the Membership Terms board when it is configured', async () => {
+    const runsStore = fakeRunsStore([{ ownerItemId: 'donor-1', ownerBoardId: '2', start: '2026-11-05', end: '2027-12-05', kind: 'new',
+      activities: 1, termItemId: null, mirroredHash: null, removed: false }]);
+    const d = deps({ runsStore, cfg: withTerms, board: { name: 'Ada Lovelace' } });
+    await d.run();
+    expect(d.mondayClient.createItem).toHaveBeenCalledWith(77, 'Ada Lovelace, 2026-11-05', expect.objectContaining({ rk: 'donor-1:2026-11-05' }));
+    expect(runsStore.markMirrored).toHaveBeenCalledWith('donor-1', '2026-11-05', 'term-1', expect.any(String));
+  });
+
+  it('an Organizations owner stores no periods', async () => {
+    const runsStore = fakeRunsStore();
+    const d = deps({ runsStore, cfg: withTerms, ownerBoard: '3' });
+    await d.run();
+    expect(runsStore.replaceForOwner).not.toHaveBeenCalled();
+  });
+
+  it('a failed People write stores no periods, so the retry starts clean', async () => {
+    const runsStore = fakeRunsStore();
+    const d = deps({ runsStore, cfg: withTerms });
+    d.changeColumnValues.mockRejectedValueOnce(new Error('monday API: HTTP 500'));
+    await d.run();
+    expect(runsStore.replaceForOwner).not.toHaveBeenCalled();
+  });
 
   it('a never-member with one gift: writes all eight owner columns and stamps the gift New', async () => {
     const d = deps();

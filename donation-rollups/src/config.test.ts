@@ -102,6 +102,33 @@ const documentedMembershipBlock = {
   typeLabels: { new: 'New', continuing: 'Continuing', lapsedRenewal: 'Lapsed renewal', lifetime: 'Lifetime' },
 };
 
+describe('validateConfig — membershipTerms block', () => {
+  const terms = {
+    boardId: 77,
+    columns: { person: 'p', start: 's', end: 'e', kind: 'k', activities: 'a', runKey: 'rk' },
+    kindLabels: { new: 'New', lapsedRenewal: 'Lapsed renewal', lifetime: 'Lifetime' },
+  };
+  const withTerms = (t: unknown, m: unknown = membership) => ({ ...base, donationRollups: { ...base.donationRollups, membership: m, membershipTerms: t } });
+
+  it('passes a full block through, and is off when missing or null', () => {
+    expect(validateConfig(withTerms(terms)).donationRollups.membershipTerms).toEqual(terms);
+    expect(validateConfig(withTerms(null)).donationRollups.membershipTerms).toBeNull();
+    expect(validateConfig(base).donationRollups.membershipTerms).toBeNull();
+  });
+
+  it('needs the membership block', () => {
+    expect(() => validateConfig(withTerms(terms, null))).toThrow(/membershipTerms" needs donationRollups.membership/);
+  });
+
+  it.each([
+    ['boardId', { ...terms, boardId: '77' }, /membershipTerms.boardId must be a number/],
+    ['a column', { ...terms, columns: { ...terms.columns, runKey: '' } }, /membershipTerms.columns.runKey/],
+    ['a kind label', { ...terms, kindLabels: { ...terms.kindLabels, lifetime: '' } }, /kindLabels.lifetime must be a non-empty label/],
+  ])('rejects a bad %s', (_what, bad, pattern) => {
+    expect(() => validateConfig(withTerms(bad))).toThrow(pattern);
+  });
+});
+
 describe('validateConfig — membership block', () => {
   it('accepts a full membership config and passes it through', () => {
     const cfg = validateConfig(base);

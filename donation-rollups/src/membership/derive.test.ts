@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   addMonths, isQualifyingGift, activitiesFor, buildRuns, memberTypeFor, deriveMembership, mergeWithBoard,
-  statusFor, membershipColumnValues, termColumnValues,
-  type MembershipGift, type OwnerMembershipState, type BoardMembership,
+  statusFor, membershipColumnValues, termColumnValues, runsWithBoard,
+  type MembershipActivity, type MembershipGift, type OwnerMembershipState, type BoardMembership,
 } from './derive';
 import type { MembershipConfig } from '../types';
 import type { VolunteerActivityRow } from '../db/volunteerActivity';
@@ -206,5 +206,66 @@ describe('termColumnValues', () => {
     expect(termColumnValues({ start: '2026-11-03', end: '2027-12-03', type: 'lapsedRenewal' }, { termStart: '2026-11-03', termEnd: null, membershipType: null }, cols, config))
       .toEqual({ te: { date: '2027-12-03' }, mty: 'Lapsed renewal' });
     expect(termColumnValues(undefined, { termStart: null, termEnd: null, membershipType: null }, cols, config)).toEqual({});
+  });
+});
+
+describe('runsWithBoard', () => {
+  const act = (dateISO: string, over: Partial<MembershipActivity> = {}): MembershipActivity =>
+    ({ id: `a-${dateISO}`, kind: 'gift', dateISO, lifetime: false, ...over });
+  const merged = (over: Partial<OwnerMembershipState> = {}): OwnerMembershipState => ({
+    since: null, currentTermStart: null, until: null, tier: 'member', lapseCount: 0, lastLapsed: null, memberType: 'new', ...over,
+  });
+  const CUTOVER = '2026-10-16';
+
+  it('gives no runs without activity', () => {
+    expect(runsWithBoard([], 13, CUTOVER, merged({ since: '2020-01-01' }))).toEqual([]);
+  });
+
+  it('splits at a gap: the first run is New, later ones Lapsed renewal', () => {
+    expect(runsWithBoard([act('2026-11-03'), act('2027-06-01'), act('2029-01-01')], 13, CUTOVER, merged())).toEqual([
+      { start: '2026-11-03', end: '2028-07-01', kind: 'new', activities: 2 },
+      { start: '2029-01-01', end: '2030-02-01', kind: 'lapsedRenewal', activities: 1 },
+    ]);
+  });
+
+  it('counts an earlier board Since as one 13-month term, not a bridge to the first activity', () => {
+    expect(runsWithBoard([act('2026-11-03')], 13, CUTOVER, merged({ since: '2020-01-01' }))).toEqual([
+      { start: '2020-01-01', end: '2021-02-01', kind: 'new', activities: 0 },
+      { start: '2026-11-03', end: '2027-12-03', kind: 'lapsedRenewal', activities: 1 },
+    ]);
+    // Close enough to join: the run simply starts at Since.
+    expect(runsWithBoard([act('2026-11-03')], 13, CUTOVER, merged({ since: '2026-01-01' }))).toEqual([
+      { start: '2026-01-01', end: '2027-12-03', kind: 'new', activities: 1 },
+    ]);
+  });
+
+  it('extends the last run to a later board Until', () => {
+    expect(runsWithBoard([act('2026-11-03')], 13, CUTOVER, merged({ until: '2028-06-30' })).at(-1))
+      .toEqual({ start: '2026-11-03', end: '2028-06-30', kind: 'new', activities: 1 });
+  });
+
+  it('makes the run holding a lifetime gift Lifetime and folds later runs into it', () => {
+    const acts = [act('2026-11-03'), act('2029-01-01', { lifetime: true }), act('2029-06-01'), act('2033-01-01')];
+    expect(runsWithBoard(acts, 13, CUTOVER, merged({ tier: 'lifetime' }))).toEqual([
+      { start: '2026-11-03', end: '2027-12-03', kind: 'new', activities: 1 },
+      { start: '2029-01-01', end: null, kind: 'lifetime', activities: 3 },
+    ]);
+  });
+
+  it('starts a board-only Lifetime at the last run that began by the cutover', () => {
+    const acts = [act('2015-01-01', { kind: 'migrated-term' }), act('2020-01-01', { kind: 'migrated-term' }), act('2027-03-01')];
+    expect(runsWithBoard(acts, 13, CUTOVER, merged({ tier: 'lifetime' }))).toEqual([
+      { start: '2015-01-01', end: '2016-02-01', kind: 'new', activities: 1 },
+      { start: '2020-01-01', end: null, kind: 'lifetime', activities: 2 },
+    ]);
+  });
+
+  // Lifetime on the board before the cutover can't be told apart from Lifetime earned by a later
+  // gift, so the earlier run wins; that is what matched the Nov 16, 2026 election list.
+  it('prefers the cutover run over a later lifetime gift', () => {
+    const acts = [act('2015-01-01', { kind: 'migrated-term' }), act('2027-03-01', { lifetime: true })];
+    expect(runsWithBoard(acts, 13, CUTOVER, merged({ tier: 'lifetime' }))).toEqual([
+      { start: '2015-01-01', end: null, kind: 'lifetime', activities: 2 },
+    ]);
   });
 });
