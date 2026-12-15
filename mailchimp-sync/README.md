@@ -898,7 +898,7 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
   renewal Journey on `MEMBUNTIL`, never on "joins a group".
 * **The `renewal-due` tag** (`mailchimp.renewalDue`, `src/renewalDue/`): the daily cron
   (`0 15 * * *`) tags every member tagged `active-member` whose Member Until is today or within
-  `daysBefore` (28) days, in Pacific time, and untags everyone else who has it: renewed (the date
+  `daysBefore` days (59 in production, 28 in the sandbox), in Pacific time, and untags everyone else who has it: renewed (the date
   moved out), lapsed or past. It reads the whole audience a page at a time and tries a page up to
   three times after a timeout, 429 or 5xx; a read that still fails writes nothing that day and the
   next day's run catches up. Mailchimp's own date trigger can't do this: it repeats every year on
@@ -908,6 +908,11 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
   renewal-due**, and check the tag is still there before the 2-week and day-of emails, so a member
   who renews mid-way stops getting them. A member first seen inside the window (a late import) is
   tagged that day and gets the 4-week email late. Follows the write switch; counts-only logs.
+  Why 59 days in production: Member Until is 13 months after the last gift or shift, and
+  Salesforce's membership ended at 12. Development chose on 2026-11-23 to keep Salesforce's
+  timing, so the tag goes on 28 days before the Salesforce end date (about 11 months after the
+  last gift), which is 59 days before Member Until. The Journey's own waits in Mailchimp set when
+  the 2-week and day-of emails go, so they must move with it.
 * Build the welcome-drip and renewal-reminder Customer Journeys, each gated on its corresponding
   Interest, triggered off `MEMBSINCE`/`MEMBUNTIL` respectively. Renewal cadence: 28 and 14 days
   before `MEMBUNTIL` and on the day itself, which is what Salesforce's `Scheduled_Membership_Emails`
