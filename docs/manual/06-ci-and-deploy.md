@@ -41,16 +41,20 @@ and forbids force-pushes.
    required check, so a red deploy-sandbox marks `main`'s commit without blocking pull requests.
    It deploys code only, never D1 migrations. An entry **skips itself, with a notice**, when `main`
    already has a newer change to the same Worker: that change's own run deploys it. Otherwise a
-   slow or re-run older run could put old code back (`scripts/ci-superseded.mjs`). If the newer
-   run's tests or deploy failed, the sandbox keeps its previous code until that run is fixed or
-   re-run.
+   slow or re-run older run could put old code back (`scripts/ci-superseded.mjs`). An entry also
+   **skips itself, with a warning**, unless its own Worker's `test` job passed in this run
+   (`scripts/ci-worker-tested.mjs`), so one Worker's failing test doesn't hold the others'
+   deploys. If the newer run's test for this Worker or its deploy failed, the sandbox keeps its
+   previous code until that run is fixed or re-run.
 4. **deploy-production:** only on pushes to `main`, after `deploy-sandbox`, for each changed
    Worker with a `production` entry in `.github/workers.json`, in roster order (`monday-auth`
    first). It uses the `CLOUDFLARE_API_TOKEN` secret of the `production` GitHub environment
    ([below](#the-production-deploy-token)) and has the same missing-token failure and
-   skip-when-superseded rule as the sandbox job. It runs only when every `test` passed and no
+   skip-when-superseded and own-test rules as the sandbox job. It runs only when no
    `deploy-sandbox` entry failed, so one failed sandbox deploy holds every production deploy in
-   that run. **Pending D1 migrations stop an entry before it deploys**
+   that run. A failed `test` holds only its own Worker. (Before December 2026 one failed test held
+   every deploy in the run; Dependabot's #349 left eleven production Workers behind `main`.)
+   **Pending D1 migrations stop an entry before it deploys**
    (`scripts/ci-pending-migrations.mjs`, a read-only check of the database's `d1_migrations`
    table): apply them by hand, then re-run the job. It never applies migrations or changes a write
    switch.

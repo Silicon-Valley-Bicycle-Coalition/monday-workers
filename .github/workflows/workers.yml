@@ -100,8 +100,10 @@ jobs:
   # skips when a newer commit touches the same Worker, whose own run deploys it
   # (scripts/ci-superseded.mjs). `queue: max` keeps every waiting entry: by default a newly queued
   # entry cancels the waiting one, so an older run could cancel the newest and then skip itself,
-  # and nothing would deploy. If the newer commit's tests or deploy fail, the Worker stays as it was
-  # until that run is fixed or re-run. member-portal appears twice, portal first, then the writer:
+  # and nothing would deploy. Each entry also skips unless its own Worker's test passed in this run
+  # (scripts/ci-worker-tested.mjs), so a failing test elsewhere in the run doesn't hold it. If the
+  # newer commit's test for this Worker or its deploy fails, the Worker stays as it was until that
+  # run is fixed or re-run. member-portal appears twice, portal first, then the writer:
   # Cloudflare Queues allows one consumer Worker per queue, and the sandbox portal consumed
   # member-portal-change-requests-sandbox until the consumer moved to member-portal-writer, so the
   # writer can't be published as its consumer while the portal still is. (wrangler deploy doesn't
@@ -112,10 +114,16 @@ jobs:
   # purpose.
   deploy-sandbox:
     needs: [changes, test]
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy != '[]' }}
+    # Runs when some tests failed too: each entry deploys only if its own Worker's test passed
+    # (the `tested` step), so one Worker's failing test doesn't hold every other Worker's deploy.
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy != '[]' && (needs.test.result == 'success' || needs.test.result == 'failure') }}
     name: deploy-sandbox (${{ matrix.worker.dir }}${{ matrix.worker.sandbox.config && format(' {0}', matrix.worker.sandbox.config) || '' }})
     runs-on: ubuntu-latest
     environment: sandbox
+    # actions: read lets the `tested` step list this run's jobs.
+    permissions:
+      contents: read
+      actions: read
     concurrency:
       group: sandbox-${{ matrix.worker.dir }}-${{ matrix.worker.sandbox.config || 'main' }}
       cancel-in-progress: false
@@ -159,7 +167,24 @@ jobs:
           # No dependency cache in a job that holds the deploy token: the test job runs install
           # scripts and could write to a cache this job would then restore.
           package-manager-cache: false
+      - id: tested
+        name: Skip unless this Worker's own test passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKER: ${{ matrix.worker.dir }}
+          CONFIG: ${{ matrix.worker.sandbox.config }}
+        run: |
+          node scripts/ci-worker-tested.mjs --dir "$WORKER"
+          if grep -qx 'tested=false' "$GITHUB_OUTPUT"; then
+            echo "::warning::$WORKER${CONFIG:+ ($CONFIG)}: not deployed to sandbox from ${GITHUB_SHA::8}, because its test job in this run didn't pass."
+            {
+              echo "### $WORKER${CONFIG:+ ($CONFIG)} was not deployed to sandbox from this commit"
+              echo
+              echo "Its \`test ($WORKER)\` job in this run didn't pass. Fix it; the fix's own run deploys it."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - id: order
+        if: steps.tested.outputs.tested == 'true'
         name: Skip if main has a newer change to this Worker
         env:
           WORKER: ${{ matrix.worker.dir }}
@@ -206,10 +231,15 @@ jobs:
   # rule too, so an older run can't put old code back.
   deploy-production:
     needs: [changes, test, deploy-sandbox]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.production != '[]' && needs.test.result == 'success' && (needs.deploy-sandbox.result == 'success' || needs.deploy-sandbox.result == 'skipped') }}
+    # Like deploy-sandbox, it runs when some tests failed, and each entry checks its own Worker's.
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.production != '[]' && (needs.test.result == 'success' || needs.test.result == 'failure') && (needs.deploy-sandbox.result == 'success' || needs.deploy-sandbox.result == 'skipped') }}
     name: deploy-production (${{ matrix.worker.dir }}${{ matrix.worker.production.config && format(' {0}', matrix.worker.production.config) || '' }})
     runs-on: ubuntu-latest
     environment: production
+    # actions: read lets the `tested` step list this run's jobs.
+    permissions:
+      contents: read
+      actions: read
     concurrency:
       group: production-${{ matrix.worker.dir }}-${{ matrix.worker.production.config || 'main' }}
       cancel-in-progress: false
@@ -249,7 +279,24 @@ jobs:
           # No dependency cache in a job that holds the deploy token: the test job runs install
           # scripts and could write to a cache this job would then restore.
           package-manager-cache: false
+      - id: tested
+        name: Skip unless this Worker's own test passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKER: ${{ matrix.worker.dir }}
+          CONFIG: ${{ matrix.worker.production.config }}
+        run: |
+          node scripts/ci-worker-tested.mjs --dir "$WORKER"
+          if grep -qx 'tested=false' "$GITHUB_OUTPUT"; then
+            echo "::warning::$WORKER${CONFIG:+ ($CONFIG)}: not deployed to production from ${GITHUB_SHA::8}, because its test job in this run didn't pass."
+            {
+              echo "### $WORKER${CONFIG:+ ($CONFIG)} was not deployed to production from this commit"
+              echo
+              echo "Its \`test ($WORKER)\` job in this run didn't pass. Fix it; the fix's own run deploys it."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - id: order
+        if: steps.tested.outputs.tested == 'true'
         name: Skip if main has a newer change to this Worker
         env:
           WORKER: ${{ matrix.worker.dir }}
