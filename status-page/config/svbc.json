@@ -108,6 +108,12 @@
       "description": "The events widget and committee calendars on bikesiliconvalley.org stay current.",
       "worker": "svbc-calendars",
       "queues": []
+    },
+    {
+      "label": "Website tracker list",
+      "description": "The list of trackers and outside services the website loads, at bikesiliconvalley.org/privacy/trackers, is rescanned weekly.",
+      "worker": "tracker-list",
+      "queues": []
     }
   ],
   "hiddenWorkers": {
