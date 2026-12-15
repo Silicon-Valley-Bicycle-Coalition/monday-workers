@@ -26,11 +26,13 @@ function setup(opts: { report?: ScanReport; shell?: string; limited?: boolean } 
     REQUEST_RATE_LIMITER: { limit: async () => ({ success: !opts.limited }) } as unknown as RateLimit,
   } satisfies Env;
   const fetched: string[] = [];
+  const headersSeen = new Map<string, Headers>();
   const handler = createHandler({
     site: { ...(site as SiteConfig), pages: ['/'], sitemap: false },
     now: () => new Date('2026-12-14T16:00:00Z'),
-    fetch: async (input) => {
+    fetch: async (input, init) => {
       fetched.push(input);
+      headersSeen.set(new URL(input).pathname, new Headers(init?.headers));
       const path = new URL(input).pathname;
       if (path === '/privacy/trackers-shell') {
         return opts.shell ? new Response(opts.shell) : new Response('missing', { status: 404 });
@@ -38,7 +40,7 @@ function setup(opts: { report?: ScanReport; shell?: string; limited?: boolean } 
       return new Response('<script src="https://connect.facebook.net/en_US/fbevents.js"></script>');
     },
   });
-  return { kv, ctx, env, handler, waits, fetched };
+  return { kv, ctx, env, handler, waits, fetched, headersSeen };
 }
 
 const REPORT: ScanReport = {
@@ -61,6 +63,7 @@ describe('fetch', () => {
     expect(html).toContain('Meta Pixel');
     expect(res.headers.get('Cache-Control')).toBe('public, max-age=3600');
     expect(t.waits).toHaveLength(0); // fresh list: no scan
+    expect(t.headersSeen.get('/privacy/trackers-shell')?.get('User-Agent')).toMatch(/^svbc-tracker-list/);
   });
 
   it('falls back to a standalone page without the shell', async () => {
