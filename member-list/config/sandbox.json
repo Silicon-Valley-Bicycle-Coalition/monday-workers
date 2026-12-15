@@ -1,0 +1,44 @@
+{
+  "monday": { "accountId": 26331880 },
+  "requestsBoard": {
+    "boardId": 18444317692,
+    "columns": {
+      "asOf": "as_of",
+      "status": "status",
+      "members": "members",
+      "withEmail": "with_email",
+      "withoutEmail": "without_email",
+      "files": "files",
+      "builtAt": "built_at",
+      "note": "note"
+    },
+    "statusLabels": { "build": "Build list", "building": "Building", "ready": "Ready", "failed": "Failed" }
+  },
+  "peopleBoards": [
+    {
+      "boardId": 18437342592,
+      "columns": {
+        "firstName": "text_mm8sz56r",
+        "lastName": "text_mm8s4jbf",
+        "personalEmail": "email_mm8h4kkb",
+        "householdEmail": "email_mm8hj3f8",
+        "tier": "color_mm8hg8eh",
+        "since": "date_mm8h79b2",
+        "until": "date_mm8hx0b7"
+      }
+    },
+    {
+      "boardId": 18437342607,
+      "columns": {
+        "firstName": "text_mm8s32b6",
+        "lastName": "text_mm8sp263",
+        "personalEmail": "email_mm8h8jbh",
+        "householdEmail": "email_mm8hzsdg",
+        "tier": "color_mm8h70wm",
+        "since": "date_mm8hpxph",
+        "until": "date_mm8hz9j9"
+      }
+    }
+  ],
+  "lifetimeTierLabel": "Lifetime"
+}
