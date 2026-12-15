@@ -62,6 +62,13 @@ and forbids force-pushes.
    ([below](#deploying-a-pull-request-to-the-sandbox)).
 6. **ci-ok:** the single required result. No deploy job is required.
 
+**Deploy by hand from `main`:** when a push didn't deploy a Worker (its run failed, or it skipped
+for a newer run that then failed), open Actions > workers > Run workflow on `main` and list the
+Worker directories, for example `donation-rollups member-portal`. The run tests those Workers, then
+runs `deploy-sandbox` and `deploy-production` for them with the same token, superseded, own-test and
+pending-migration rules as a push. A name that isn't in `.github/workers.json` fails the run. From
+a terminal: `gh workflow run workers.yml --ref main -f workers="donation-rollups member-portal"`.
+
 ## What deploys when
 
 | Worker | Production | Sandbox |
