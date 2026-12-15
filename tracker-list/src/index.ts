@@ -2,7 +2,7 @@ import siteJson from '../config/site.json';
 import vendorsJson from '../config/vendors.json';
 import { classify } from './classify';
 import { renderFragment, standalonePage } from './render';
-import { scanSite, type FetchFn } from './scan';
+import { scanSite, USER_AGENT, type FetchFn } from './scan';
 import { injectFragment } from './shell';
 import { isStale, readReport, takeScanLock, writeReport } from './store';
 import type { SiteConfig, Vendor } from './types';
@@ -95,17 +95,22 @@ export function createHandler(overrides: Deps = {}) {
 // on, so no Squarespace session cookie ends up in the edge cache.
 async function inShell(deps: Required<Deps>, fragment: string): Promise<string> {
   try {
+    // Squarespace turns away requests that carry no User-Agent, so send the scanner's.
+    // Only a good shell is cached, so one failed fetch doesn't stick for an hour.
     const res = await deps.fetch(deps.site.origin + deps.site.shellPath, {
-      headers: { Accept: 'text/html' },
+      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
       signal: AbortSignal.timeout(deps.site.fetchTimeoutMs),
-      cf: { cacheTtl: SHELL_CACHE_SECONDS, cacheEverything: true },
+      cf: { cacheTtlByStatus: { '200-299': SHELL_CACHE_SECONDS, '300-599': 0 }, cacheEverything: true },
     } as RequestInit);
-    if (res.ok) {
+    if (!res.ok) {
+      console.warn(`tracker-list: shell page returned ${res.status}; serving the standalone page`);
+    } else {
       const merged = injectFragment(await res.text(), deps.site.placeholderId, fragment);
       if (merged) return merged;
+      console.warn('tracker-list: shell page has no placeholder; serving the standalone page');
     }
-  } catch {
-    // Falls through to the standalone page.
+  } catch (err) {
+    console.warn(`tracker-list: shell fetch failed (${err instanceof Error ? err.name : 'error'}); serving the standalone page`);
   }
   return standalonePage(fragment);
 }

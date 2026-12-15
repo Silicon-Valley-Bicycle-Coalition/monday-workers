@@ -12,7 +12,7 @@ export function trimTrailingSlashes(value: string): string {
   return value.slice(0, end);
 }
 
-const USER_AGENT = 'svbc-tracker-list (SVBC privacy page scanner)';
+export const USER_AGENT = 'svbc-tracker-list (SVBC privacy page scanner)';
 const BATCH = 6;
 
 async function getText(fetchFn: FetchFn, url: string, timeoutMs: number): Promise<string | null> {
