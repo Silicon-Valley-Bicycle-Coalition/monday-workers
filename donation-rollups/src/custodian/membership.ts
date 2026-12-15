@@ -4,6 +4,7 @@
 // Status to Lapsed on anyone still Active the day after their Member Until. With all=true it is
 // also the post-cutover recompute: load volunteer activity, backfill migrated Term Starts, then
 // enqueue every owner with a gift on a membership board plus everyone with a qualifying check-in
+// (and, with the Membership Terms board, everyone People gives membership dates)
 // — sliced and cursored across runs like the sweep, continued by the next nightly trigger until
 // remaining is 0.
 import { addMonths } from '../membership/derive';
@@ -364,6 +365,24 @@ async function enqueueEveryone(
     }
     if (batch.length < 1000) break;
     after = batch.at(-1)!.ownerItemId;
+  }
+  // With the Membership Terms board, People's own dates are a run too (runsFromPeople), so someone
+  // who is a member only by Member Since, Member Until or a Lifetime tier needs a recompute as well:
+  // without one, a date filter on the board misses them (135 people on Nov 16, 2026).
+  if (deps.config.donationRollups.membershipTerms !== null) {
+    const lifetime = deps.config.donationRollups.membership!.tierLabels.lifetime;
+    for (const board of membershipBoards(deps)) {
+      const { since, tier } = board.columns;
+      let cursor: string | null = null;
+      do {
+        const page = await deps.mondayClient.pageItemsColumnsText(Number(board.boardId), [since, tier], cursor);
+        for (const item of page.items) {
+          const hasDates = (item.text.get(since) ?? null) !== null || item.text.get(tier) === lifetime;
+          if (hasDates && !owners.has(item.id)) owners.set(item.id, board.boardId);
+        }
+        cursor = page.cursor;
+      } while (cursor !== null);
+    }
   }
   const effective = since === null ? loadedAtISO : (loadedAtISO === null || since > loadedAtISO ? since : loadedAtISO);
   const covered = effective === null ? new Set<string>() : await deps.recomputes.writtenSince(effective);

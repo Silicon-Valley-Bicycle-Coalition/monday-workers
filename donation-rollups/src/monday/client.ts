@@ -3,7 +3,7 @@ import { parseAmountCents } from '../money';
 import { parseHours } from '../membership/volunteer';
 import type { BoardMembership } from '../membership/derive';
 import type { EmployerAffiliation } from '../affiliations/employer';
-import type { EmployerSyncConfig, OwnerMembershipColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, RecurringGiftsConfig, GrantGiftsConfig, RollCallConfig } from '../types';
+import type { EmployerSyncConfig, OwnerMembershipColumns, PersonContactColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, RecurringGiftsConfig, GrantGiftsConfig, RollCallConfig } from '../types';
 import {
   AmbiguousWriteError, MONDAY_API_VERSION, MondayApiError, MondayGraphQL,
   type MondayErrorDetails, type MondayGraphQLOptions, type RequestOptions, type TokenProvider,
@@ -142,6 +142,17 @@ export type DonationReadColumns = {
   sponsorshipCycle?: string | null; inKindValue?: string | null; sponsorshipPipelineLinks?: string[];
 };
 
+// An email column's address: its value JSON's "email" (its text can be a display label instead).
+function emailOf(cv: { value?: string | null } | undefined): string {
+  if (!cv?.value) return '';
+  try {
+    const parsed = JSON.parse(cv.value) as { email?: unknown };
+    return typeof parsed.email === 'string' ? parsed.email.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
 export interface DonationRollupsMondayClient {
   // Which board an item lives on — used to tell a Donor-owner from an Organization-owner
   // so the right ownerColumnsByBoard set gets written to.
@@ -176,7 +187,8 @@ export interface DonationRollupsMondayClient {
   // The eight membership columns on a People-type owner, as label/date text — the membership
   // step's "what does the board hold" read (spec §"Merge with the board"). A missing item
   // reads as all-null so a deleted owner degrades to "never a member", not a thrown recompute.
-  getOwnerMembership(ownerItemId: string, columns: OwnerMembershipColumns): Promise<BoardMembership>;
+  // contact: also read the name and email columns (for the Membership Terms board).
+  getOwnerMembership(ownerItemId: string, columns: OwnerMembershipColumns, contact?: PersonContactColumns): Promise<BoardMembership>;
   // A registration item (event attendance) with all its fields parsed and links resolved.
   getRegistration(itemId: string, board: VolunteerBoardConfig): Promise<RegistrationRecord | null>;
   // The start date of an event item, normalized to YYYY-MM-DD, or null if missing/blank.
@@ -521,9 +533,10 @@ export class HttpMondayClient implements DonationRollupsMondayClient {
     return out;
   }
 
-  async getOwnerMembership(ownerItemId: string, columns: OwnerMembershipColumns): Promise<BoardMembership> {
+  async getOwnerMembership(ownerItemId: string, columns: OwnerMembershipColumns, contact?: PersonContactColumns): Promise<BoardMembership> {
     const ids = [columns.status, columns.tier, columns.since, columns.until,
-      columns.currentTermStart, columns.memberType, columns.lapseCount, columns.lastLapsed];
+      columns.currentTermStart, columns.memberType, columns.lapseCount, columns.lastLapsed,
+      ...(contact ? [contact.firstName, contact.lastName, contact.personalEmail, contact.householdEmail] : [])];
     const data = await this.graphql<{ items: { id: string; name?: string; column_values: ColumnValue[] }[] }>(
       `query ($ids: [ID!], $columnIds: [String!]) {
         items(ids: $ids) { id name column_values(ids: $columnIds) { id text value } }
@@ -541,6 +554,12 @@ export class HttpMondayClient implements DonationRollupsMondayClient {
       lapseCount: count === null || !/^\d+$/.test(count.trim()) ? null : Number(count.trim()),
       lastLapsed: date(columns.lastLapsed),
       ...(data.items[0]?.name ? { name: data.items[0].name } : {}),
+      ...(contact ? {
+        contact: {
+          firstName: (text(contact.firstName) ?? '').trim(), lastName: (text(contact.lastName) ?? '').trim(),
+          personalEmail: emailOf(byId.get(contact.personalEmail)), householdEmail: emailOf(byId.get(contact.householdEmail)),
+        },
+      } : {}),
     };
   }
 

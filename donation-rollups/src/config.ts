@@ -1,4 +1,4 @@
-import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, GrantGiftsConfig, MembershipTermsConfig, RollCallConfig, SponsorshipsConfig, RecognitionLists } from './types';
+import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, GrantGiftsConfig, MembershipTermsConfig, PersonContactColumns, RollCallConfig, SponsorshipsConfig, RecognitionLists } from './types';
 import { FUNDING_STREAMS } from './rollups/classify';
 
 const REQUIRED_DONATION_COLUMNS = ['donorLink', 'amount', 'date', 'status'] as const;
@@ -293,14 +293,31 @@ function validateMembershipTerms(raw: unknown, membershipOn: boolean): Membershi
     if (typeof x !== 'string' || x === '') throw new Error(`config: ${path}.kindLabels.${key} must be a non-empty label`);
     return x;
   };
+  const col = (key: string): string => columnId(c[key], `${path}.columns.${key}`);
+  const contactRaw = v.contactColumnsByBoard;
+  if (typeof contactRaw !== 'object' || contactRaw === null || Array.isArray(contactRaw)) {
+    throw new Error(`config: ${path}.contactColumnsByBoard must be an object keyed by People board id`);
+  }
+  const contactColumnsByBoard: Record<string, PersonContactColumns> = {};
+  for (const [boardId, raw] of Object.entries(contactRaw as Record<string, unknown>)) {
+    const cc = obj(raw);
+    const at = (key: string): string => columnId(cc[key], `${path}.contactColumnsByBoard["${boardId}"].${key}`);
+    contactColumnsByBoard[boardId] = {
+      firstName: at('firstName'), lastName: at('lastName'), personalEmail: at('personalEmail'), householdEmail: at('householdEmail'),
+    };
+  }
   return {
     boardId: v.boardId,
     columns: {
-      person: columnId(c.person, `${path}.columns.person`), start: columnId(c.start, `${path}.columns.start`),
-      end: columnId(c.end, `${path}.columns.end`), kind: columnId(c.kind, `${path}.columns.kind`),
-      activities: columnId(c.activities, `${path}.columns.activities`), runKey: columnId(c.runKey, `${path}.columns.runKey`),
+      person: col('person'), start: col('start'), end: col('end'), kind: col('kind'), activities: col('activities'),
+      runKey: col('runKey'), coversUntil: col('coversUntil'), firstName: col('firstName'), lastName: col('lastName'),
+      voterEmail: col('voterEmail'),
     },
-    kindLabels: { new: label(k.new, 'new'), lapsedRenewal: label(k.lapsedRenewal, 'lapsedRenewal'), lifetime: label(k.lifetime, 'lifetime') },
+    kindLabels: {
+      new: label(k.new, 'new'), lapsedRenewal: label(k.lapsedRenewal, 'lapsedRenewal'), lifetime: label(k.lifetime, 'lifetime'),
+      fromPeople: label(k.fromPeople, 'fromPeople'),
+    },
+    contactColumnsByBoard,
   };
 }
 

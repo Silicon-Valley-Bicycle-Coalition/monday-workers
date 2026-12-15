@@ -46,7 +46,7 @@ describe('checkIds', () => {
 });
 
 it('IN_SCOPE names the seventeen Workers', () => {
-  assert.equal(IN_SCOPE.length, 17);
+  assert.equal(IN_SCOPE.length, 16);
   assert.ok(IN_SCOPE.includes('impact-attribution'));
   assert.ok(IN_SCOPE.includes('report-digests'));
   assert.ok(IN_SCOPE.includes('member-portal'));

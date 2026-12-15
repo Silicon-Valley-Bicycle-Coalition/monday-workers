@@ -768,8 +768,10 @@ describe('membership step (spec 2026-10-09 — full-history fold)', () => {
       markMirrored: vi.fn().mockResolvedValue(undefined), forget: vi.fn().mockResolvedValue(undefined) };
   }
   const termsCfg: MembershipTermsConfig = { boardId: 77,
-    columns: { person: 'p', start: 's', end: 'e', kind: 'k', activities: 'a', runKey: 'rk' },
-    kindLabels: { new: 'New', lapsedRenewal: 'Lapsed renewal', lifetime: 'Lifetime' } };
+    columns: { person: 'p', start: 's', end: 'e', kind: 'k', activities: 'a', runKey: 'rk',
+      coversUntil: 'cu', firstName: 'fn', lastName: 'ln', voterEmail: 've' },
+    kindLabels: { new: 'New', lapsedRenewal: 'Lapsed renewal', lifetime: 'Lifetime', fromPeople: 'From People' },
+    contactColumnsByBoard: { '2': { firstName: 'first', lastName: 'last', personalEmail: 'pe', householdEmail: 'he' } } };
   const withTerms: DonationRollupsConfig = { ...membershipEnabled, donationRollups: { ...membershipEnabled.donationRollups, membershipTerms: termsCfg } };
 
   it('stores the owner\'s membership periods after People, including an earlier board Since as its own term', async () => {
@@ -790,11 +792,50 @@ describe('membership step (spec 2026-10-09 — full-history fold)', () => {
     expect(d.mondayClient.createItem).not.toHaveBeenCalled();
   });
 
-  it('clears the stored periods of an owner with no qualifying activity left', async () => {
+  const noActivity = { history: [ledgerGift({ amountCents: 50 })], donations: [{ ...renewalGift, amountCents: 50 }] };
+
+  it('clears the stored periods of an owner with no qualifying activity and no People dates', async () => {
     const runsStore = fakeRunsStore();
-    const d = deps({ runsStore, cfg: withTerms, history: [ledgerGift({ amountCents: 50 })], donations: [{ ...renewalGift, amountCents: 50 }] });
+    const d = deps({ runsStore, cfg: withTerms, ...noActivity });
     await d.run();
     expect(runsStore.replaceForOwner).toHaveBeenCalledWith('donor-1', '2', [], expect.any(String));
+  });
+
+  it('stores People\'s own dates as one From People period for an owner with no qualifying activity', async () => {
+    const runsStore = fakeRunsStore();
+    const d = deps({ runsStore, cfg: withTerms, ...noActivity,
+      board: { statusLabel: 'Active', tierLabel: 'Member', since: '2018-04-01', until: '2027-04-01' } });
+    await d.run();
+    expect(runsStore.replaceForOwner).toHaveBeenCalledWith('donor-1', '2',
+      [{ start: '2018-04-01', end: '2027-04-01', kind: 'fromPeople', activities: 0 }], expect.any(String));
+    // Still never rewrites People's membership columns.
+    expect(d.changeColumnValues.mock.calls[0]![2]).not.toHaveProperty('ms');
+  });
+
+  it('starts a board-only Lifetime member with no Member Since at 1900-01-01', async () => {
+    const runsStore = fakeRunsStore();
+    const d = deps({ runsStore, cfg: withTerms, ...noActivity, board: { tierLabel: 'Lifetime', since: null, until: null } });
+    await d.run();
+    expect(runsStore.replaceForOwner).toHaveBeenCalledWith('donor-1', '2',
+      [{ start: '1900-01-01', end: null, kind: 'fromPeople', activities: 0 }], expect.any(String));
+  });
+
+  it('reads the name and emails with the membership columns, and copies them to the Terms item', async () => {
+    const runsStore = fakeRunsStore([{ ownerItemId: 'donor-1', ownerBoardId: '2', start: '2026-11-05', end: '2027-12-05', kind: 'new',
+      activities: 1, termItemId: null, mirroredHash: null, removed: false }]);
+    const d = deps({ runsStore, cfg: withTerms, board: { name: 'Ada Lovelace',
+      contact: { firstName: 'Ada', lastName: 'Lovelace', personalEmail: '', householdEmail: 'home@example.org' } } });
+    await d.run();
+    expect(d.mondayClient.getOwnerMembership).toHaveBeenCalledWith('donor-1', expect.anything(),
+      { firstName: 'first', lastName: 'last', personalEmail: 'pe', householdEmail: 'he' });
+    expect(d.mondayClient.createItem).toHaveBeenCalledWith(77, 'Ada Lovelace, 2026-11-05', expect.objectContaining({
+      fn: 'Ada', ln: 'Lovelace', ve: { email: 'home@example.org', text: 'home@example.org' }, cu: { date: '2027-12-05' } }));
+  });
+
+  it('without the Terms board, an owner with no activity costs no People read', async () => {
+    const d = deps({ ...noActivity });
+    await d.run();
+    expect(d.mondayClient.getOwnerMembership).not.toHaveBeenCalled();
   });
 
   it('mirrors the stored periods onto the Membership Terms board when it is configured', async () => {

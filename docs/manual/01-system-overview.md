@@ -49,7 +49,6 @@ of a dedicated integration user. No Worker holds a Monday token of its own.
 | [`report-digests`](workers/report-digests.md) | Serve | Hourly cron | Scheduled email digests of Monday board views for staff |
 | [`member-map`](workers/member-map.md) | Serve | HTTP (staff), weekly cron | Staff-only map of members and membership gaps |
 | [`dashboard-feed`](workers/dashboard-feed.md) | Serve | Daily cron, HTTP (token) | Monthly giving, event and member-email totals for the staff Data Studio dashboard. **Not deployed** |
-| [`member-list`](workers/member-list.md) | Serve | Monday webhook | Staff pick a date on the Member List Requests board and get the member count and an Election Runner CSV. **Sandbox only** |
 | [`nearby-search`](workers/nearby-search.md) | Serve | HTTP (staff), hourly cron | Staff-only search for contacts near an address or road |
 | [`monday-backup`](workers/monday-backup.md) | Safety net | Daily cron, Workflow | Encrypted snapshot of every Monday board and doc to Google Drive |
 | [`sync-watchdog`](workers/sync-watchdog.md) | Safety net | Hourly cron | Slack alert when a cron stops, a write switch is wrong or a queue backs up |

@@ -1,6 +1,6 @@
 // Every membership run of every owner (migration 0016, plan "Membership on any date"). The
-// recompute replaces one owner's runs at once; svbc-member-list reads them to answer "who was a
-// member on date D"; the Membership Terms board mirrors them, one item per run.
+// recompute replaces one owner's runs at once; the Membership Terms board mirrors them, one item
+// per run, and staff filter that board by date to answer "who was a member on date D".
 import type { MembershipRun, RunKind } from '../membership/derive';
 
 export interface StoredRun extends MembershipRun {
