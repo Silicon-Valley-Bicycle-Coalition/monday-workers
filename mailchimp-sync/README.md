@@ -909,10 +909,11 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
   who renews mid-way stops getting them. A member first seen inside the window (a late import) is
   tagged that day and gets the 4-week email late. Follows the write switch; counts-only logs.
   Why 59 days in production: Member Until is 13 months after the last gift or shift, and
-  Salesforce's membership ended at 12. Development chose on 2026-11-23 to keep Salesforce's
-  timing, so the tag goes on 28 days before the Salesforce end date (about 11 months after the
-  last gift), which is 59 days before Member Until. The Journey's own waits in Mailchimp set when
-  the 2-week and day-of emails go, so they must move with it.
+  Salesforce's membership ended at 12. Felicia chose on 2026-11-23 to keep Salesforce's timing,
+  so the tag goes on 28 days before the Salesforce end date (about 11 months after the last
+  gift), which is 59 days before Member Until. No email uses the tag now: the Mailchimp Journeys
+  were dropped, and the renewal reminders are the [stewardship emails](#stewardship-emails),
+  which keep the same timing through `plan.renewalMonthsEarly`.
 * Build the welcome-drip and renewal-reminder Customer Journeys, each gated on its corresponding
   Interest, triggered off `MEMBSINCE`/`MEMBUNTIL` respectively. Renewal cadence: 28 and 14 days
   before `MEMBUNTIL` and on the day itself, which is what Salesforce's `Scheduled_Membership_Emails`
