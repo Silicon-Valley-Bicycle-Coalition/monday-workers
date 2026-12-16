@@ -95,7 +95,8 @@
       "rollups.workers.sandbox.bikesiliconvalley.org": "svbc-donation-rollups-sandbox",
       "status.bikesiliconvalley.org": "svbc-status-page",
       "status.sandbox.bikesiliconvalley.org": "svbc-status-page-sandbox",
-      "trackers.sandbox.bikesiliconvalley.org": "svbc-tracker-list-sandbox"
+      "trackers.sandbox.bikesiliconvalley.org": "svbc-tracker-list-sandbox",
+      "zoom-phone.workers.sandbox.bikesiliconvalley.org": "svbc-zoom-phone-sync-sandbox"
     },
     "routes": {
       "bikesiliconvalley.org/privacy/trackers": "svbc-tracker-list",
@@ -121,10 +122,6 @@
       "zoom-phone.workers.bikesiliconvalley.org": {
         "script": "svbc-zoom-phone-sync",
         "reason": "zoom-phone-sync Custom Domain (#379) is not deployed yet; move to customDomains after the first deploy"
-      },
-      "zoom-phone.workers.sandbox.bikesiliconvalley.org": {
-        "script": "svbc-zoom-phone-sync-sandbox",
-        "reason": "zoom-phone-sync sandbox Custom Domain (#379) is not deployed yet; move to customDomains after the first deploy"
       },
       "quickbooks.workers.sandbox.bikesiliconvalley.org": {
         "script": "svbc-quickbooks-sync-sandbox",
