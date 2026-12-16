@@ -4,10 +4,12 @@
 
 Configured as `svbc-zoom-phone-sync` (production) and `svbc-zoom-phone-sync-sandbox` (sandbox), on
 the Custom Domains `zoom-phone.workers.bikesiliconvalley.org` and
-`zoom-phone.workers.sandbox.bikesiliconvalley.org` (with `workers.dev` still on, #379). **Partly built and not deployed:** the webhook ingest
-is in (GitHub #52), but the queue consumer that writes Monday (#54) and the nightly phone index
-(#53) aren't. The D1 database ids in `wrangler.jsonc` are placeholders, and the queues don't exist
-yet. See the root README's [Status at a glance](../../../README.md#status-at-a-glance).
+`zoom-phone.workers.sandbox.bikesiliconvalley.org` (with `workers.dev` still on, #379). **Built, not
+live:** the webhook ingest (GitHub #52), the nightly phone index (#53) and the queue consumer (#54)
+are in. The sandbox Worker, its D1 and its queues exist, and so does the sandbox Zoom app, but the
+Worker has no webhook secret yet and the app sends only to a temporary capture Worker. Production D1
+ids are placeholders. See the Worker README's "Sandbox Zoom app" section and the root README's
+[Status at a glance](../../../README.md#status-at-a-glance).
 
 ## What it does
 
@@ -21,7 +23,8 @@ only that line's owner can read the conversation.
 
 ## Trigger and data flow
 
-Zoom Phone webhooks from a Server-to-Server OAuth app (one per environment):
+Zoom Phone webhooks from a Server-to-Server OAuth app (one per environment; the sandbox one is
+`SVBC zoom-phone-sync sandbox`, and production has none yet):
 `phone.caller_call_element_completed`, `phone.callee_call_element_completed`, `phone.sms_sent` and
 `phone.sms_received`. Recordings, voicemail and transcripts are never subscribed.
 
@@ -35,9 +38,9 @@ Zoom Phone webhooks from a Server-to-Server OAuth app (one per environment):
 3. **D1 dedupe** on `call_element_id` / `message_id` into `phone_events` (status `pending`), then
    enqueue `{ eventId }` on `zoom-phone-sync-writes`. Zoom expects an answer within 3 seconds, so
    nothing else happens in the request.
-4. **Queue consumer (#54, not built):** match the number against the D1 `phone_index`, write the
+4. **Queue consumer (#54):** match the number against the D1 `phone_index`, write the
    timeline entry on each matching People item, advance Last Phone Contact, mark `logged`.
-5. **Nightly index (#53, not built):** rebuild `phone_index` from People's Phone column normalized
+5. **Nightly index (#53):** rebuild `phone_index` from People's Phone column normalized
    to E.164, and retry `unmatched` rows younger than 14 days.
 
 ## Monday boards and columns
@@ -58,7 +61,7 @@ hide it from. It never creates a person.
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
-| `ZOOM_WEBHOOK_SECRET` | The Zoom app's webhook secret token: signature check and URL validation. Unset: every delivery gets 401 | Zoom App Marketplace → the S2S app → Feature → Event Subscriptions | Regenerate in Zoom, `pnpm exec wrangler secret put ZOOM_WEBHOOK_SECRET` (`--env sandbox`) at once; deliveries fail until both match |
+| `ZOOM_WEBHOOK_SECRET` | The Zoom app's webhook secret token: signature check and URL validation. Unset: every delivery gets 401 | Zoom App Marketplace → Manage → Created Apps → the S2S app → Features → Access (Secret Token, one for each app) | Regenerate in Zoom, `pnpm exec wrangler secret put ZOOM_WEBHOOK_SECRET` (`--env sandbox`) at once; deliveries fail until both match. The sandbox app's token is also on the temporary capture Worker while that exists |
 
 No Zoom client secret: v1 makes no Zoom REST calls. No Monday secret: access comes from the
 broker's `SyncToken`.
@@ -69,11 +72,11 @@ Key `zoom-phone-sync:writes`. An unset key reads as `off`.
 
 | Mode | Behavior |
 |---|---|
-| `on` | Live (once the consumer exists). |
+| `on` | Live. |
 | `off` | Ingest still runs; queue messages are stamped `dropped`, so the consumer dry-runs them. |
 | `hold` / `unknown` | Ingest still runs; messages stay queued. |
 
-The queue isn't in `scripts/flags.mjs`'s pause list until its consumer exists (#54). See
+`scripts/flags.mjs` pauses and resumes `zoom-phone-sync-writes` with the switch. See
 [Operations](../07-operations.md).
 
 ## Failure modes
@@ -103,7 +106,8 @@ pnpm run typecheck
 
 Test fixtures in `test/fixtures/` are synthetic until #50 captures real deliveries. Logs must stay
 counts only: `check-log-safety.mjs` catches email addresses but not phone numbers, so review has to
-hold that line. Before the first deploy, follow the checklist at the end of the Worker README.
+hold that line. To connect the sandbox, follow the Worker README's "Sandbox Zoom app" section; before the
+production deploy, its #56 list.
 [CI and deploy](../06-ci-and-deploy.md).
 
 ## Further reading
