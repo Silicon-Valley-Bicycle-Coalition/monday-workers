@@ -41,7 +41,7 @@ Flow for a request:
 
    | Source | Platform | Feed ids |
    |---|---|---|
-   | Santa Clara, BART, San Jose, Cupertino | Legistar Web API | `santa-clara`, `bart`, `san-jose`, `cupertino` |
+   | Santa Clara, BART, San Jose (BPAC, Climate Advisory Commission, T&E Committee), Cupertino | Legistar Web API | `santa-clara`, `bart`, `san-jose`, `san-jose-climate`, `san-jose-te`, `cupertino` |
    | Campbell, Saratoga | CivicPlus Agenda Center `iCalendar.aspx` | `campbell`, `saratoga` |
    | Caltrain BATAC | `caltrain.com` page, embedded calendar links | `caltrain-batac` |
    | SVBC events | Eventbrite Organizer Events API | `eventbrite-public-events`, `eventbrite-volunteer-opportunities` |
@@ -58,7 +58,7 @@ to stay server-side.
 ## Monday boards and columns
 
 None. This Worker doesn't read or write Monday. Its configuration is in `config/sources.json` (the
-nine sources) and `config/eventbriteOrganizers.json` (Eventbrite organizer ids allowed in the
+twelve sources) and `config/eventbriteOrganizers.json` (Eventbrite organizer ids allowed in the
 `organizer` query parameter).
 
 ## Secrets

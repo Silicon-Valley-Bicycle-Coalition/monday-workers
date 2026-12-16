@@ -3,8 +3,9 @@
 ## Project overview
 
 SVBC Calendars — a Cloudflare Worker that proxies the Eventbrite API (keeping the private token
-server-side) for an embeddable events widget, and serves ten subscribable ICS calendar feeds
-(SVBC's own Eventbrite events plus eight local Bicycle & Pedestrian Advisory Committee meetings)
+server-side) for an embeddable events widget, and serves twelve subscribable ICS calendar feeds
+(SVBC's own Eventbrite events, eight local Bicycle & Pedestrian Advisory Committee meetings, and
+San José's Climate Advisory Commission and Transportation & Environment Committee)
 with a staff-facing listing page. Deployed on two custom domains:
 `events.bikesiliconvalley.org` (widget + JSON events API) and `committees.bikesiliconvalley.org`
 (calendar feeds + listing). Edge-cached via `caches.default` — 15 min for the events/widget
@@ -19,7 +20,7 @@ routes, 24h for the calendar routes — with a KV last-known-good fallback per s
 - `src/ics.ts` — ICS building. `src/util/parseIcs.ts` parses an upstream feed; given a window, it expands recurring series (EXDATE and RECURRENCE-ID overrides applied), which only the Google Calendar adapter asks for.
 - `src/listing.ts` — the staff-facing listing page of every subscribe link.
 - `src/metrics.ts` — per-route, per-source metrics recorded to Workers Analytics Engine.
-- `config/sources.json` — the 10 source definitions (id, adapter, platform-specific config).
+- `config/sources.json` — the 12 source definitions (id, adapter, platform-specific config).
 - `config/eventbriteOrganizers.json` — the Eventbrite organizer ids allowed via the `organizer` query param (`src/eventsApi.ts`'s `ALLOWED_ORGANIZERS`, derived at module load, not hardcoded).
 
 ## Development commands
