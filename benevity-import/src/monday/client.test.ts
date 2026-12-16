@@ -76,6 +76,42 @@ describe('HttpMondayClient', () => {
     expect(await client.getLinkedItemIds(['789'], 'organization_link')).toEqual(['111', '222']);
   });
 
+  // Monday refuses items_page_by_column_values on a board-relation column ("Column of type
+  // board-relation is not yet supported as a filter"), so the Affiliations at an Organization
+  // come from items_page with query_params, following the cursor.
+  it('lists the items linked to one item through items_page query_params, following the cursor', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: { boards: [{ items_page: { cursor: 'c1', items: [{ id: '1' }, { id: '2' }] } }] } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: { next_items_page: { cursor: null, items: [{ id: '3' }] } } }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await newClient().findItemsLinkedTo(777, 'org_link', '99')).toEqual(['1', '2', '3']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const first = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string);
+    expect(first.query).not.toContain('items_page_by_column_values');
+    expect(first.variables).toEqual({
+      boardId: 777,
+      query: { rules: [{ column_id: 'org_link', compare_value: [99], operator: 'any_of' }] },
+    });
+    const second = JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string);
+    expect(second.variables).toEqual({ cursor: 'c1' });
+  });
+
+  it('returns no linked items when the board has none', async () => {
+    const fetchMock = mockFetchOnce({ data: { boards: [{ items_page: { cursor: null, items: [] } }] } });
+    expect(await newClient().findItemsLinkedTo(777, 'org_link', '99')).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('returns an empty array when a board-relation column has no linked items', async () => {
     mockFetchOnce({ data: { items: [{ column_values: [{}] }] } });
     const client = newClient();

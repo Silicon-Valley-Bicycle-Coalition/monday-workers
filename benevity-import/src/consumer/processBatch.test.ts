@@ -99,6 +99,7 @@ function fakeDeps(overrides: Partial<ProcessBatchDeps> = {}): ProcessBatchDeps {
     findItemsByColumnValue: vi.fn().mockResolvedValue([]),
     findItemsByName: vi.fn().mockResolvedValue([{ id: '99', name: 'Acme, Inc.' }]),
     getLinkedItemIds: vi.fn().mockResolvedValue([]),
+    findItemsLinkedTo: vi.fn().mockResolvedValue([]),
     getStatusLabels: vi.fn().mockResolvedValue(new Map()),
     createItem: vi.fn().mockResolvedValue({ id: '501', name: 'x' }),
     changeColumnValues: vi.fn(),
@@ -169,6 +170,7 @@ describe('processBenevityQueueBatch', () => {
         findItemsByColumnValue: vi.fn().mockResolvedValue([{ id: '900', name: 'existing' }]),
         findItemsByName: vi.fn().mockResolvedValue([{ id: '99', name: 'Acme, Inc.' }]),
         getLinkedItemIds: vi.fn().mockResolvedValue([]),
+        findItemsLinkedTo: vi.fn().mockResolvedValue([]),
         getStatusLabels: vi.fn().mockResolvedValue(new Map()),
         createItem: vi.fn(),
         changeColumnValues: vi.fn(),
@@ -228,6 +230,7 @@ describe('processBenevityQueueBatch', () => {
         findItemsByColumnValue: vi.fn().mockResolvedValue([]),
         findItemsByName: vi.fn().mockResolvedValue([]), // no Organization match
         getLinkedItemIds: vi.fn().mockResolvedValue([]),
+        findItemsLinkedTo: vi.fn().mockResolvedValue([]),
         getStatusLabels: vi.fn().mockResolvedValue(new Map()),
         createItem: vi.fn().mockResolvedValue({ id: '1', name: 'x' }),
         changeColumnValues: vi.fn(),
@@ -254,6 +257,7 @@ describe('processBenevityQueueBatch', () => {
         findItemsByColumnValue: vi.fn().mockResolvedValue([]),
         findItemsByName: vi.fn().mockResolvedValue([]), // no Organization match
         getLinkedItemIds: vi.fn().mockResolvedValue([]),
+        findItemsLinkedTo: vi.fn().mockResolvedValue([]),
         getStatusLabels: vi.fn().mockResolvedValue(new Map()),
         createItem,
         changeColumnValues: vi.fn(),
@@ -277,6 +281,7 @@ describe('processBenevityQueueBatch', () => {
         findItemsByColumnValue: vi.fn().mockRejectedValue(new Error('monday API: HTTP 500')),
         findItemsByName: vi.fn().mockResolvedValue([{ id: '99', name: 'Acme, Inc.' }]),
         getLinkedItemIds: vi.fn().mockResolvedValue([]),
+        findItemsLinkedTo: vi.fn().mockResolvedValue([]),
         getStatusLabels: vi.fn().mockResolvedValue(new Map()),
         createItem: vi.fn(),
         changeColumnValues: vi.fn(),
@@ -303,6 +308,7 @@ describe('processBenevityQueueBatch', () => {
         findItemsByColumnValue: vi.fn().mockRejectedValue(new Error('monday API: HTTP 500')),
         findItemsByName: vi.fn().mockResolvedValue([{ id: '99', name: 'Acme, Inc.' }]),
         getLinkedItemIds: vi.fn().mockResolvedValue([]),
+        findItemsLinkedTo: vi.fn().mockResolvedValue([]),
         getStatusLabels: vi.fn().mockResolvedValue(new Map()),
         createItem: vi.fn(),
         changeColumnValues: vi.fn(),
@@ -340,6 +346,7 @@ describe('processBenevityQueueBatch worklist idempotency (#34)', () => {
         findItemsByColumnValue: vi.fn().mockResolvedValue([]),
         findItemsByName: vi.fn().mockResolvedValue([]), // no Organization match
         getLinkedItemIds: vi.fn().mockResolvedValue([]),
+        findItemsLinkedTo: vi.fn().mockResolvedValue([]),
         getStatusLabels: vi.fn().mockResolvedValue(new Map()),
         createItem: vi.fn().mockResolvedValue({ id: '900', name: 'x' }),
         changeColumnValues: vi.fn(),
@@ -681,7 +688,8 @@ describe('consumeBenevityBatch — per-batch lookups', () => {
 
     expect(findItemsByName.mock.calls.filter(([boardId]) => boardId === 222)).toHaveLength(1); // Organizations
     expect(findItemsByName.mock.calls.filter(([boardId]) => boardId === 333)).toHaveLength(3); // People, per donor
-    expect(findItemsByColumnValue.mock.calls.filter(([, columnId]) => columnId === 'org_c')).toHaveLength(1);
+    const findItemsLinkedTo = deps.mondayClient.findItemsLinkedTo as ReturnType<typeof vi.fn>;
+    expect(findItemsLinkedTo.mock.calls.filter(([, columnId]) => columnId === 'org_c')).toHaveLength(1);
     expect(findItemsByColumnValue.mock.calls.filter(([, columnId]) => columnId === 'employer_c')).toHaveLength(1);
   });
 

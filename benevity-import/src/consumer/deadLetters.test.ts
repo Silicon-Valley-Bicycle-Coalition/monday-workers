@@ -87,6 +87,7 @@ function fakeDeps(overrides: Partial<DeadLetterDeps> = {}) {
     findItemsByColumnValue: vi.fn().mockResolvedValue([]),
     findItemsByName: vi.fn(),
     getLinkedItemIds: vi.fn(),
+    findItemsLinkedTo: vi.fn().mockResolvedValue([]),
     getStatusLabels: vi.fn().mockResolvedValue(new Map()),
     createItem: vi.fn().mockResolvedValue({ id: '901', name: 'x' }),
     changeColumnValues: vi.fn().mockResolvedValue(undefined),

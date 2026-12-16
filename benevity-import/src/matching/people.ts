@@ -82,13 +82,13 @@ export async function resolvePerson(
     const [nameMatches, affiliatedPeople, employerTextMatches] = await Promise.all([
       mondayClient.findItemsByName(peopleBoardId, `${row.donorFirstName} ${row.donorLastName}`),
       lookups.get(`affiliatedPeople:${organizationItemId}`, async () => {
-        const affiliationsAtOrg = await mondayClient.findItemsByColumnValue(
+        const affiliationsAtOrg = await mondayClient.findItemsLinkedTo(
           affiliationsBoardId,
           affiliationsColumns.organization,
           organizationItemId
         );
         return mondayClient.getLinkedItemIds(
-          await currentOnly(mondayClient, config, affiliationsAtOrg.map((a) => a.id)),
+          await currentOnly(mondayClient, config, affiliationsAtOrg),
           affiliationsColumns.person
         );
       }),

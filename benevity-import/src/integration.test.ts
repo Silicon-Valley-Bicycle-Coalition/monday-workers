@@ -79,6 +79,7 @@ describe('benevity-import integration', () => {
         Promise.resolve(name === 'Acme, Inc.' ? [{ id: '99', name: 'Acme, Inc.' }] : [])
       ),
       getLinkedItemIds: vi.fn().mockResolvedValue([]),
+      findItemsLinkedTo: vi.fn().mockResolvedValue([]),
       getStatusLabels: vi.fn().mockResolvedValue(new Map()),
       createItem: vi.fn().mockResolvedValue({ id: '501', name: 'x' }),
       changeColumnValues: vi.fn(),
