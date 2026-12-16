@@ -67,13 +67,13 @@ export const STATUS_LABELS: Record<string, string[]> = {
   'Stakeholder Type': STAKEHOLDER_TYPE_LABELS,
   'Activity Type': ['Task'],
   // Events / Event Registrations — shared by the Funraise and Eventbrite transforms (boards.ts).
-  // Attendance mirrors the production Event Participation board's Attended/Registered/No Show,
-  // plus Canceled for Eventbrite's Not Attending; No Show is never set by the import (the data
+  // Attendance mirrors the production Event Participation board's Attended/Registered/No-show,
+  // plus Canceled for Eventbrite's Not Attending; No-show is never set by the import (the data
   // can't tell a no-show from a registrant at an event that never took check-in) — staff set it.
   'Source': ['Funraise', 'Eventbrite'],
   'Event Status': ['Upcoming', 'Completed', 'Canceled', 'Draft'],
   'Program': ['Public', 'Volunteering', 'Bike Parking', 'Group Rides', 'Private', 'Fundraiser'],
-  'Attendance': ['Registered', 'Attended', 'No Show', 'Canceled'],
+  'Attendance': ['Registered', 'Attended', 'No-show', 'Canceled'],
   'Role': ['Participant', 'Volunteer'],
 };
 // "Status" isn't in STATUS_LABELS above because the title is reused across boards with

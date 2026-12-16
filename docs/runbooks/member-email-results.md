@@ -144,7 +144,7 @@ The production `gaUrlTemplate` must stay an `https://` URL containing `{campaign
 gifts, grants and contracts, sales and auctions, program administration and bequests (David, 2026-12-08).
 `excludedAttendance` and `excludedRoles` use the only values
 `eventbrite-sync` writes (`src/mapping/attendee.ts`): attendance Registered, Attended, Canceled (one L) and
-No Show; role Participant and Volunteer. An entry that matches no label excludes nothing, so recheck
+No-show; role Participant and Volunteer. An entry that matches no label excludes nothing, so recheck
 against the boards if those Workers change. "Attended an event" counts people whose registration was made within the window and who were checked in:
 `eventbrite-sync` links the person to the registration only once Attendance is Attended.
 

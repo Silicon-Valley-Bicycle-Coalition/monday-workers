@@ -66,7 +66,7 @@ export interface AppDeps {
     mondayClient: () => MondayClient;
     secret: string | undefined;
     now?: () => Date;
-    // The follow-up messages after a send (timeline entries, No Show, People links).
+    // The follow-up messages after a send (timeline entries, No-show, People links).
     queue: BatchSender<WriteQueueMessage>;
   };
 }

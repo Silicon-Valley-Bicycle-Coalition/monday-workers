@@ -76,7 +76,7 @@ function io() {
 
 const regs = () => [
   registration('1', { person: '77', attendance: 'Attended' }),
-  registration('2', { attendance: 'No Show' }),
+  registration('2', { attendance: 'No-show' }),
   registration('3', { attendeeId: '' }),
   registration('4', { event: '901' }),
   registration('5', { role: 'Participant' }),
@@ -107,7 +107,7 @@ describe('backfill-volunteers CLI', () => {
       [vc.dateColumn]: { date: '2026-10-30' }, [vc.historicalColumn]: { checked: 'false' },
       [vc.eventColumn]: { item_ids: [900] }, [vc.listingColumn]: { item_ids: [900] }, [vc.volunteerLinkColumn]: { item_ids: [77] },
     });
-    expect(m.created[1].values[vc.statusColumn]).toBe('No-Show');
+    expect(m.created[1].values[vc.statusColumn]).toBe('No-show');
     expect(o.ledger.trim().split('\n')).toHaveLength(2);
     expect(o.text()).not.toMatch(/Secret|secret|@/);
 

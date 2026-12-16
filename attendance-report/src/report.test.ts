@@ -31,7 +31,7 @@ describe('selectEvents', () => {
   const events = [event('1', '2026-03-01'), event('2', '2026-04-01'), event('3', '2025-12-31'), event('4', '2026-05-01', 'Public', 'Canceled'), event('5', null), event('6', '2026-06-01', 'Private')];
 
   it('classes: tracker-linked events of the chosen funders, in range, not cancelled', () => {
-    const tracker = [row(['1'], 'VTA'), row(['2'], 'SMC'), row(['3'], 'VTA'), row(['4'], 'VTA'), row(['5'], 'VTA'), row(['6'], 'VTA', 'Cancelled')];
+    const tracker = [row(['1'], 'VTA'), row(['2'], 'SMC'), row(['3'], 'VTA'), row(['4'], 'VTA'), row(['5'], 'VTA'), row(['6'], 'VTA', 'Canceled')];
     expect(selectEvents(classes(['VTA']), config, events, tracker).map((e) => e.id)).toEqual(['1']);
   });
 

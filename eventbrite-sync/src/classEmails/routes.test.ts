@@ -236,12 +236,12 @@ describe('GET /class-emails/:eventId', () => {
       expect(h.client.getItems.mock.calls.map((call) => call[0])).not.toContain(666);
     });
 
-    it('a missed-you on a volunteer event sets No Show on Event Registrations', async () => {
+    it('a missed-you on a volunteer event sets No-show on Event Registrations', async () => {
       const h = harness({
         items: [volunteerEvent(), reg('10', { [rc.roleColumn]: 'Volunteer' })], ledger: [row('missed-you', '10')], event: PAST, volunteerColumns: 'placeholder',
       });
       await post(h, 'result', sendResult('missed-you', [{ registrationId: '10', status: 'sent' }]));
-      expect(h.client.changeColumnValues).toHaveBeenCalledWith(333, '10', { [rc.attendanceColumn]: 'No Show' });
+      expect(h.client.changeColumnValues).toHaveBeenCalledWith(333, '10', { [rc.attendanceColumn]: 'No-show' });
       expect(h.client.getItems.mock.calls.map((call) => call[0])).not.toContain(666);
     });
   });
@@ -449,9 +449,9 @@ describe('POST result', () => {
     expect(h.client.postUpdate).not.toHaveBeenCalled();
   });
 
-  it('result on a missed-you sets No Show only on confirmed rows still Registered', async () => {
+  it('result on a missed-you sets No-show only on confirmed rows still Registered', async () => {
     const h = harness({
-      items: [reg('10'), reg('11', { [rc.attendanceColumn]: 'Attended' }), reg('12', { [rc.attendanceColumn]: 'No Show' }), reg('13')],
+      items: [reg('10'), reg('11', { [rc.attendanceColumn]: 'Attended' }), reg('12', { [rc.attendanceColumn]: 'No-show' }), reg('13')],
       ledger: [row('missed-you', '10'), row('missed-you', '11'), row('missed-you', '12'), row('missed-you', '13')],
     });
     await post(h, 'result', sendResult('missed-you', [
@@ -462,7 +462,7 @@ describe('POST result', () => {
       { registrationId: '14', status: 'sent' },
     ]));
     expect(h.client.changeColumnValues).toHaveBeenCalledTimes(1);
-    expect(h.client.changeColumnValues).toHaveBeenCalledWith(333, '10', { [rc.attendanceColumn]: 'No Show' });
+    expect(h.client.changeColumnValues).toHaveBeenCalledWith(333, '10', { [rc.attendanceColumn]: 'No-show' });
     // Read fresh for each sent id that was claimed.
     for (const id of ['10', '11', '12']) expect(h.client.getItems).toHaveBeenCalledWith(333, [id], [rc.attendanceColumn]);
     expect(h.client.getItems).not.toHaveBeenCalledWith(333, ['13'], expect.anything());
@@ -490,11 +490,11 @@ describe('POST result', () => {
   describe('on a volunteer event', () => {
     const volHarness = (items: MondayItemColumns[], ledger: ClassEmailRow[], over: Options = {}) => harness({ items: [volunteerEvent(), ...items], ledger, event: PAST, ...over });
 
-    it('a missed-you sets No-Show on the Volunteers board, only on rows still RSVP', async () => {
-      const h = volHarness([vol('10'), vol('11', { [vc.statusColumn]: 'Completed' }), vol('12', { [vc.statusColumn]: 'No-Show' })], [row('missed-you', '10'), row('missed-you', '11'), row('missed-you', '12')]);
+    it('a missed-you sets No-show on the Volunteers board, only on rows still RSVP', async () => {
+      const h = volHarness([vol('10'), vol('11', { [vc.statusColumn]: 'Completed' }), vol('12', { [vc.statusColumn]: 'No-show' })], [row('missed-you', '10'), row('missed-you', '11'), row('missed-you', '12')]);
       await post(h, 'result', sendResult('missed-you', [{ registrationId: '10', status: 'sent' }, { registrationId: '11', status: 'sent' }, { registrationId: '12', status: 'sent' }]));
       expect(h.client.changeColumnValues).toHaveBeenCalledTimes(1);
-      expect(h.client.changeColumnValues).toHaveBeenCalledWith(666, '10', { [vc.statusColumn]: 'No-Show' });
+      expect(h.client.changeColumnValues).toHaveBeenCalledWith(666, '10', { [vc.statusColumn]: 'No-show' });
       for (const id of ['10', '11', '12']) expect(h.client.getItems).toHaveBeenCalledWith(666, [id], [vc.statusColumn]);
     });
 
@@ -742,7 +742,7 @@ describe('POST result: the update comes before the follow-ups', () => {
     expect(h.queued).toEqual([{ kind: 'class-email', step: 'follow-up', eventId: 'e1', emailKind: 'missed-you', audience: 'Participant', registrationId: '10' }]);
 
     await h.drain();
-    expect(h.client.changeColumnValues).toHaveBeenCalledWith(333, '10', { [rc.attendanceColumn]: 'No Show' });
+    expect(h.client.changeColumnValues).toHaveBeenCalledWith(333, '10', { [rc.attendanceColumn]: 'No-show' });
     expect(h.client.postUpdate.mock.invocationCallOrder[0]!).toBeLessThan(h.client.changeColumnValues.mock.invocationCallOrder[0]!);
   });
 

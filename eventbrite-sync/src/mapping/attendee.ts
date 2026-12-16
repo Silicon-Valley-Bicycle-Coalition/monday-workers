@@ -22,9 +22,9 @@ export function attendanceFromEventbrite(a: EventbriteAttendee): Incoming {
   return 'Registered';
 }
 
-// Attendance is staff-editable on the board (No Show), so Eventbrite only moves it where it knows
+// Attendance is staff-editable on the board (No-show), so Eventbrite only moves it where it knows
 // better: a check-in always wins (even over Canceled), a Registered signal never overwrites a
-// staff-set No Show or Canceled, and a cancellation never un-attends someone already checked in.
+// staff-set No-show or Canceled, and a cancellation never un-attends someone already checked in.
 export function mergeAttendance(current: string | null, incoming: Incoming): string {
   if (incoming === 'Attended') return 'Attended';
   if (current === null || current === 'Registered') return incoming;

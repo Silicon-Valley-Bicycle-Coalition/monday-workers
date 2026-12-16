@@ -343,7 +343,7 @@ registration and attendance.
 
 **Try it:** submit the public "Volunteer with us!" form linked from the registration board and
 confirm the item lands with no staff entry. On an Event Participation item, set **Attendance**
-(Attended, Registered, No Show) and the Participant / Volunteer dropdown by hand; Eventbrite
+(Attended, Registered, No-show) and the Participant / Volunteer dropdown by hand; Eventbrite
 check-ins themselves now go to Event Registrations through the eventbrite-sync integration.
 
 ## Grants & Contracts

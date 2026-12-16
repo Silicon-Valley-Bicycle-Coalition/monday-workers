@@ -85,7 +85,7 @@ Label rules that matter:
   (`statusValueMap`). Any other value is written as is and fails if the label does not exist.
   `donation-rollups` counts only `Received`.
 - **Gift Type:** `Donation`, or `Event Ticket` when the transaction has a `fundraisingEvent`.
-- **Recurring Gifts Frequency** (Monthly, Quarterly, Yearly) and **Status** (Active, Cancelled,
+- **Recurring Gifts Frequency** (Monthly, Quarterly, Yearly) and **Status** (Active, Canceled,
   Failed, Redacted) go through maps in config. An unmapped value is left unset with a warning.
 - Fiscal Year Ending uses SVBC's July–June year, from the Pacific calendar date of the gift.
 - The Acknowledgment Tier column is set by a native Monday automation. This Worker never writes it.

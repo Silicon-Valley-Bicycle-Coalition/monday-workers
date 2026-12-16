@@ -110,7 +110,7 @@ describe('upsertSubscription', () => {
       expect(monday.changeColumnValues).toHaveBeenCalledWith(
         222,
         'rg-1',
-        expect.objectContaining({ rg_status: { label: 'Cancelled' }, rg_next_payment: {} })
+        expect.objectContaining({ rg_status: { label: 'Canceled' }, rg_next_payment: {} })
       );
       expect(store.upsert).toHaveBeenCalledWith(expect.objectContaining({ status: 'Cancelled', updtime: 1789000000000 }));
     }

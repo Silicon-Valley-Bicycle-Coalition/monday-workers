@@ -38,7 +38,7 @@ export async function processClassEmail(message: ClassEmailQueueMessage, deps: P
   await followUp(message, deps, source);
 }
 
-// A thank-you links People and a missed-you marks No Show; a reminder or an event update only logs.
+// A thank-you links People and a missed-you marks No-show; a reminder or an event update only logs.
 const hasFollowUp = (kind: ClassEmailQueueMessage['emailKind']): boolean => kind === 'thank-you' || kind === 'missed-you';
 
 // The email on the person's Emails & Activities timeline, because Monday's own logging doesn't pick
@@ -73,7 +73,7 @@ async function logToTimeline(message: Extract<ClassEmailQueueMessage, { step: 't
   });
 }
 
-// What the ledger doesn't cover: a missed-you marks No Show and a thank-you links People. Both are
+// What the ledger doesn't cover: a missed-you marks No-show and a thank-you links People. Both are
 // safe to repeat. A registration staff deleted since is dropped, not retried.
 async function followUp(message: Extract<ClassEmailQueueMessage, { step: 'follow-up' }>, deps: ProcessBatchDeps, source: ReturnType<typeof audienceSource>): Promise<void> {
   const { mondayClient: client, config } = deps;

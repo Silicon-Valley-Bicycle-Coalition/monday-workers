@@ -4,10 +4,10 @@ import type { Totals, TrackerRow } from './types';
 
 describe('computeTotals', () => {
   it('counts cancellations only in Registered, and a blank Attendance as a no-show', () => {
-    expect(computeTotals(['Attended', 'Registered', 'Canceled', 'No Show', ''])).toEqual({ registered: 5, checkedIn: 1, noShows: 3 });
+    expect(computeTotals(['Attended', 'Registered', 'Canceled', 'No-show', ''])).toEqual({ registered: 5, checkedIn: 1, noShows: 3 });
   });
 
-  it.each([[['Registered', 'Canceled']], [['No Show']], [[]]])('has no totals when nobody attended: %j', (attendance) => {
+  it.each([[['Registered', 'Canceled']], [['No-show']], [[]]])('has no totals when nobody attended: %j', (attendance) => {
     expect(computeTotals(attendance)).toBeNull();
   });
 });

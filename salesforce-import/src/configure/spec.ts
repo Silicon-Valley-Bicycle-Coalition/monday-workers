@@ -589,7 +589,7 @@ export const BOARD_SPECS: Record<string, BoardSpec> = {
       'Attendee': "The registrant's People item, when they're a known person. Blank for " +
         'Eventbrite registrants who never became contacts and for rows from the yearly Funraise ' +
         'import until someone links them; Attendee Name / Email keep what the platform had.',
-      'Attendance': 'Registered, Attended, Canceled. No Show is never set by the import — staff ' +
+      'Attendance': 'Registered, Attended, Canceled. No-show is never set by the import — staff ' +
         'set it after an event that took check-in.',
       'Role': 'Volunteer when the event ran on the volunteering organizer account, else Participant.',
       'Payment': 'The Donation item for a paid Funraise ticket.',

@@ -56,7 +56,7 @@ const SENDABLE_EVENT_STATUSES = ['live', 'started', 'ended', 'completed'];
 const ELIGIBLE_ATTENDANCE: Record<ClassEmailKind, string[]> = {
   reminder: ['Registered'],
   'thank-you': ['Attended'],
-  'missed-you': ['Registered', 'No Show'],
+  'missed-you': ['Registered', 'No-show'],
   update: ['Registered'],
 };
 

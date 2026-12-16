@@ -3,7 +3,7 @@ import { isFrozen, qualify } from './qualify';
 import type { TrackerEvent, TrackerRow } from './types';
 
 const START = '2026-11-01';
-const CFG = { skipStatusLabels: ['Cancelled'], volunteerPrograms: ['Volunteering'] };
+const CFG = { skipStatusLabels: ['Canceled'], volunteerPrograms: ['Volunteering'] };
 
 const event = (over: Partial<TrackerEvent> = {}): TrackerEvent => ({
   itemId: '900', active: true, eventbriteId: '9001', program: 'Public', status: 'Completed',
@@ -31,7 +31,7 @@ describe('qualify', () => {
   });
 
   it.each<[string, Partial<TrackerRow>, Partial<TrackerEvent>]>([
-    ['a skipped status', { status: 'Cancelled' }, {}],
+    ['a skipped status', { status: 'Canceled' }, {}],
     ['a blank date', { date: '' }, {}],
     ['a date before the start date', { date: '2026-10-31' }, { date: '2026-10-31', end: '2026-10-31' }],
     ['no link', { eventItemIds: [] }, {}],
