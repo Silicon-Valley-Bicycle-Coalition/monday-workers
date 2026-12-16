@@ -5,7 +5,7 @@
 // over the limit, which would stall webhooks and the member portal until midnight UTC.
 //
 // So a bulk message first asks this gate. It reads the account's usage for the UTC day
-// (platform_api.daily_limit) and, once usage reaches `share` of the limit, holds bulk work to
+// (platform_api: daily_limit.total and today's daily_analytics.by_day) and, once usage reaches `share` of the limit, holds bulk work to
 // midnight UTC, when the limit resets. Live recomputes (a gift edited, a webhook) never ask.
 //
 // One reading serves many messages: it is cached per isolate for READ_TTL_MS, and once the

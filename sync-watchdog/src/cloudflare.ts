@@ -55,11 +55,15 @@ const CRON_RUNS_QUERY = `query CronRuns($accountTag: string!, $scripts: [string!
 
 type Json = Record<string, unknown>;
 
+/** How long queueBacklog waits before reading an undated backlog a second time. */
+export const UNDATED_BACKLOG_RECHECK_MS = 5_000;
+
 export function cloudflareApi(
   accountId: string,
   token: string,
   fetcher: typeof fetch = fetch,
   now: () => Date = () => new Date(),
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 ): CloudflareApi {
   async function call(url: string, init: RequestInit = {}): Promise<Json> {
     let response: Response;
@@ -138,16 +142,27 @@ export function cloudflareApi(
     async queueBacklog(queueName) {
       const id = (await queueIdFor(queueName)).get(queueName);
       if (id === undefined) throw new CloudflareApiError(`queue "${queueName}" not found`);
-      const m = (await rest(`/queues/${id}/metrics`)) as Json | null;
-      const count = m?.backlog_count;
-      if (typeof count !== 'number') throw new CloudflareApiError(`queue "${queueName}": metrics missing backlog_count`);
-      if (count === 0) return { count, oldestAgeHours: null };
-      const oldest = m?.oldest_message_timestamp_ms;
-      // A backlog we can't date is a failed check, never a healthy queue.
-      if (typeof oldest !== 'number' || oldest <= 0) {
-        throw new CloudflareApiError(`queue "${queueName}": ${count} messages but no oldest_message_timestamp_ms`);
+      const read = async () => {
+        const m = (await rest(`/queues/${id}/metrics`)) as Json | null;
+        const count = m?.backlog_count;
+        if (typeof count !== 'number') throw new CloudflareApiError(`queue "${queueName}": metrics missing backlog_count`);
+        const oldest = m?.oldest_message_timestamp_ms;
+        return { count, oldest: typeof oldest === 'number' && oldest > 0 ? oldest : null };
+      };
+      let m = await read();
+      // A busy queue can report a message before it reports that message's timestamp (live:
+      // mailchimp-sync-outbound, 1 message and no timestamp, 2026-12-16 05:41 UTC, empty an hour
+      // later). Look once more before calling it a failure.
+      if (m.count > 0 && m.oldest === null) {
+        await wait(UNDATED_BACKLOG_RECHECK_MS);
+        m = await read();
       }
-      return { count, oldestAgeHours: (now().getTime() - oldest) / 3_600_000 };
+      if (m.count === 0) return { count: 0, oldestAgeHours: null };
+      // A backlog we still can't date is a failed check, never a healthy queue.
+      if (m.oldest === null) {
+        throw new CloudflareApiError(`queue "${queueName}": ${m.count} messages but no oldest_message_timestamp_ms`);
+      }
+      return { count: m.count, oldestAgeHours: (now().getTime() - m.oldest) / 3_600_000 };
     },
 
     async customDomains(zoneName) {

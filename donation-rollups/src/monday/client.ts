@@ -365,14 +365,27 @@ export class HttpMondayClient implements DonationRollupsMondayClient {
   // items(ids:) keeps returning an item in Monday's trash, state 'deleted', board and columns
   // intact — so both reads below check state, or a deleted gift keeps its owner and a deleted
   // owner keeps being written to (each write failing, each message retrying toward the DLQ).
-  async getDailyLimit(): Promise<DailyLimitReading | null> {
-    const data = await this.graphql<{ platform_api?: { daily_limit?: { total?: number | null; consumption?: number | null } | null } | null }>(
-      `query { platform_api { daily_limit { total consumption } } }`,
+  // Today's usage comes from daily_analytics.by_day, not daily_limit.consumption: that field is
+  // newer than the pinned API version (2026-07 answers "Cannot query field \"consumption\" on type
+  // \"DailyLimit\"", which left the production backfill of 2026-12-16 unpaced). monday-backup's
+  // usage check reads the same by_day figures on the same version. A day with no row yet (just
+  // after midnight UTC, before Monday's figures catch up) counts as nothing spent.
+  async getDailyLimit(now: Date = new Date()): Promise<DailyLimitReading | null> {
+    const data = await this.graphql<{
+      platform_api?: {
+        daily_limit?: { total?: number | null } | null;
+        daily_analytics?: { by_day?: { day?: string | null; usage?: number | null }[] | null } | null;
+      } | null;
+    }>(
+      `query { platform_api { daily_limit { total } daily_analytics { by_day { day usage } } } }`,
       {},
     );
-    const limit = data.platform_api?.daily_limit;
-    if (typeof limit?.total !== 'number' || typeof limit.consumption !== 'number') return null;
-    return { total: limit.total, consumption: limit.consumption };
+    const total = data.platform_api?.daily_limit?.total;
+    const byDay = data.platform_api?.daily_analytics?.by_day;
+    if (typeof total !== 'number' || !Array.isArray(byDay)) return null;
+    const today = now.toISOString().slice(0, 10);
+    const usage = byDay.find((d) => d.day === today)?.usage;
+    return { total, consumption: typeof usage === 'number' ? usage : 0 };
   }
 
   async getItemBoardId(itemId: string): Promise<string | null> {
