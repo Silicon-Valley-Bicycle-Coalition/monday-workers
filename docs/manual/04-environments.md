@@ -63,7 +63,8 @@ account. Some sandbox configs still name boards in an older "(sandbox v3)" works
 README's status table notes which. Sandbox data is synthetic or scrubbed, so treat it as test
 data.
 
-The sandbox Funraise and Eventbrite webhooks point at the sandbox Workers' `workers.dev` URLs.
+The sandbox Funraise and Eventbrite webhooks point at the sandbox Workers' `workers.dev` URLs until
+they move to the `*.workers.sandbox.bikesiliconvalley.org` Custom Domains (#379).
 Sandbox Mailchimp traffic goes to the "SVBC Sandbox" audience.
 
 ## Testing a change in the sandbox

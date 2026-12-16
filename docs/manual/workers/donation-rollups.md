@@ -3,8 +3,8 @@
 [Appendix A](../reference/donation-rollups.md) lists this Worker's routes, crons, queues, storage and bindings.
 
 `donation-rollups` deploys as `svbc-donation-rollups` (production,
-`svbc-donation-rollups.svbc-account.workers.dev`) and `svbc-donation-rollups-sandbox` (sandbox,
-`svbc-donation-rollups-sandbox.svbc-account.workers.dev`). It has no custom domain. It gets Monday
+`rollups.workers.bikesiliconvalley.org`) and `svbc-donation-rollups-sandbox` (sandbox,
+`rollups.workers.sandbox.bikesiliconvalley.org`), both Custom Domains; the `workers.dev` address still answers until every caller has moved ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)). It gets Monday
 access from the `monday-auth` broker through the `SyncToken` entrypoint.
 
 ## What it does
@@ -171,7 +171,7 @@ The `setup-*` scripts plan first: without `--apply` they print what they would c
 
 | Script | When | Command |
 |---|---|---|
-| `setup-webhooks.mjs` | After any board change, deploy to a new environment, or secret rotation | `MONDAY_AUTH_URL=https://svbc-monday-auth.svbc-account.workers.dev START_KEY=... WEBHOOK_SECRET=... node scripts/setup-webhooks.mjs --worker-url https://svbc-donation-rollups.svbc-account.workers.dev [--config config/sandbox.json] [--prune <boardIds>]` (needs `WEBHOOKS_ENABLED` on the broker for that deploy) |
+| `setup-webhooks.mjs` | After any board change, deploy to a new environment, or secret rotation | `MONDAY_AUTH_URL=https://auth.workers.bikesiliconvalley.org START_KEY=... WEBHOOK_SECRET=... node scripts/setup-webhooks.mjs --worker-url https://rollups.workers.bikesiliconvalley.org [--config config/sandbox.json] [--prune <boardIds>]` (needs `WEBHOOKS_ENABLED` on the broker for that deploy) |
 | `redrive-pending.mjs` | Re-send stuck or failed pending rows, one per owner, with a canary | `MONDAY_WEBHOOK_SECRET=... node scripts/redrive-pending.mjs --worker-url <url> [--status queued,received,failed] --dry-run`, then without `--dry-run` (add `--bookkeep` to mark settled owners' other rows) |
 | `redrive-pending-bookkeeping.sql` | Mark leftover rows of already-recomputed owners `written` | `pnpm exec wrangler d1 execute <db> --remote --file=scripts/redrive-pending-bookkeeping.sql` |
 | `setup-owner-columns.mjs` | Create the rollup columns on an owner board | `node scripts/setup-owner-columns.mjs <boardId> [...]` |
@@ -187,7 +187,7 @@ Custodian on demand (long client timeout; repeat until `detail.remaining` is 0):
 
 ```sh
 curl -X POST -H "Authorization: Bearer $CUSTODIAN_SECRET" \
-  'https://svbc-donation-rollups.svbc-account.workers.dev/custodian/run/classify'
+  'https://rollups.workers.bikesiliconvalley.org/custodian/run/classify'
 ```
 
 `POST /custodian/run/membership?all=true[&since=<ISO>]` is the full membership recompute.

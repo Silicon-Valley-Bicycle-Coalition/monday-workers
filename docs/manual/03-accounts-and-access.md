@@ -31,7 +31,7 @@ is stored, is in the **private appendix** ([chapter 0](00-about.md#whats-public-
 | Account | "SVBC Account", id `f323cb191edeb5d30acc4d289427a010` (public in every `wrangler.jsonc`) |
 | Plan | Workers Paid; the zone is on Business through Project Galileo |
 | Zone | `bikesiliconvalley.org`: Worker custom domains, Email sending, Access, WAF |
-| `workers.dev` subdomain | `svbc-account.workers.dev` (e.g. `https://svbc-monday-auth.svbc-account.workers.dev`) |
+| `workers.dev` subdomain | `svbc-account.workers.dev` (e.g. `https://svbc-monday-auth.svbc-account.workers.dev`); being retired in favour of `*.workers.bikesiliconvalley.org` Custom Domains (#379) |
 | Admin role | **Cloudflare Super Administrator**. As of this writing every member holds this role, and there are no read-only members. |
 | Used by | Every Worker; `scripts/flags.mjs`; deploys |
 
@@ -68,7 +68,8 @@ Things to know:
   clients must be added to that rule** (see [`svbc-calendars/README.md`](../../svbc-calendars/README.md),
   Deploy step 7). `dashboard-feed`'s CSV route needs it before the Google Sheet can pull
   ([its chapter](workers/dashboard-feed.md#trigger-and-data-flow)). Routes on `*.workers.dev`
-  aren't affected.
+  aren't affected, but the `*.workers.bikesiliconvalley.org` Custom Domains are (#379): add each
+  webhook path to the skip rule before its caller moves.
 - **Other WAF custom rules on the zone:** one blocks requests Cloudflare's WAF scores as attacks
   (since 2026-09-25); one, added 2026-12-08, challenges requests to the main site
   (`bikesiliconvalley.org`, `www.`) from hosting and cloud networks (a list of ASNs), to keep bot

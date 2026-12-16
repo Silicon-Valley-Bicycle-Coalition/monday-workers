@@ -75,12 +75,13 @@ export function readArg(argv, name, dflt) {
 
 // `--env` only picks which config's API base the listing uses; the Worker that receives the
 // deliveries is `--worker-url` alone. Refuse the mismatches that would feed one environment's
-// orders into the other: a sandbox run aimed at a Worker not named -sandbox, or a production
-// run aimed at one that is.
+// orders into the other: a sandbox run aimed at a production Worker, or a production run aimed
+// at a sandbox one. A sandbox Worker is a workers.dev host whose first label ends in -sandbox, or
+// a Custom Domain under .sandbox.bikesiliconvalley.org (issue #379).
 export function checkTarget(wranglerEnv, workerUrl) {
   if (workerUrl === null) return;
   const host = new URL(workerUrl).hostname;
-  const isSandboxWorker = host.split('.')[0].endsWith('-sandbox');
+  const isSandboxWorker = host.split('.')[0].endsWith('-sandbox') || host.split('.').includes('sandbox');
   if (wranglerEnv === 'sandbox' && !isSandboxWorker) {
     throw new Error(`--env sandbox but --worker-url ${host} is not a -sandbox Worker`);
   }

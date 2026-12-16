@@ -19,7 +19,7 @@
 //     [--item 123,456]                 only these Monday Donor item ids (outbound) /
 //                                      Mailchimp member ids — the subscriber hash (inbound)
 //     [--pause-ms 2000]                wait between deliveries (the consumers run one at a time)
-//     [--apply --worker-url https://svbc-mailchimp-sync[-sandbox].<subdomain>.workers.dev]
+//     [--apply --worker-url https://email[.sandbox].bikesiliconvalley.org]
 //
 // --apply needs the route's shared secret for each direction it sends, from the environment:
 // MONDAY_WEBHOOK_SECRET (outbound) and MAILCHIMP_WEBHOOK_SECRET (inbound) — the values set with

@@ -9,8 +9,8 @@
 // Usage, preferred (GL#110): through the monday-auth broker, so the Staff sync app owns the webhooks
 // and Monday signs every delivery with its Signing Secret. Needs WEBHOOKS_ENABLED on the broker
 // for that deploy (monday-auth/README.md "Re-registering webhooks"):
-//   MONDAY_AUTH_URL=https://svbc-monday-auth.svbc-account.workers.dev START_KEY=... WEBHOOK_SECRET=... \
-//     node scripts/setup-webhooks.mjs --worker-url https://svbc-donation-rollups.svbc-account.workers.dev \
+//   MONDAY_AUTH_URL=https://auth.workers.bikesiliconvalley.org START_KEY=... WEBHOOK_SECRET=... \
+//     node scripts/setup-webhooks.mjs --worker-url https://rollups.workers.bikesiliconvalley.org \
 //     [--config config/sandbox.json]   # which config's boards to subscribe (default config/svbc.json)
 //     [--prune 111,222,333]           # delete every webhook on these board ids first
 //     [--apply]                       # without it, only prints what it would subscribe and delete

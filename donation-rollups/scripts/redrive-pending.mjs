@@ -15,7 +15,7 @@
 //
 // Usage:
 //   MONDAY_WEBHOOK_SECRET=... node scripts/redrive-pending.mjs \
-//     --worker-url https://svbc-donation-rollups.svbc-account.workers.dev \
+//     --worker-url https://rollups.workers.bikesiliconvalley.org \
 //     [--status queued,received]      which rows to re-drive (default queued,received; add failed to retry those)
 //     [--older-than-min 60]           skip rows received in the last N minutes — the consumer may still own them
 //     [--size 50] [--budget-min 480]  chunk size; stop starting new chunks after this long (re-run to continue)

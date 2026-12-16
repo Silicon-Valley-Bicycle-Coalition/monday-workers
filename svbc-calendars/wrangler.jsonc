@@ -78,11 +78,12 @@
     "sandbox": {
       "workers_dev": true,
       "preview_urls": false,
-      // Explicit empty override — env.sandbox otherwise INHERITS the top-level `routes` (the
+      // Explicit override — env.sandbox otherwise INHERITS the top-level `routes` (the
       // real custom domains) unless this is here. The first sandbox deploy, without this line,
       // silently reassigned events.bikesiliconvalley.org and committees.bikesiliconvalley.org
-      // away from the production Worker and onto the untested sandbox Worker. Never remove it.
-      "routes": [],
+      // away from the production Worker and onto the untested sandbox Worker. Never remove it,
+      // and never list a production hostname here. The sandbox's own Custom Domain (issue #379):
+      "routes": [{ "pattern": "calendars.workers.sandbox.bikesiliconvalley.org", "custom_domain": true }],
       "kv_namespaces": [
         {
           "binding": "CALENDAR_KV",

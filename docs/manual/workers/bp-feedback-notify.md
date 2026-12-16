@@ -3,8 +3,8 @@
 [Appendix A](../reference/bp-feedback-notify.md) lists this Worker's routes, crons, queues, storage and bindings.
 
 Deployed as `svbc-bp-feedback-notify` (production) and `svbc-bp-feedback-notify-sandbox`
-(sandbox). It has no custom hostname: a Monday automation calls it on
-`https://svbc-bp-feedback-notify.svbc-account.workers.dev`. It reads Monday through the
+(sandbox). A Monday automation calls it on
+`https://bp-feedback.workers.bikesiliconvalley.org` (sandbox: `bp-feedback.workers.sandbox.bikesiliconvalley.org`). It reads Monday through the
 `monday-auth` broker's `SyncToken` entrypoint (the Staff sync OAuth app) and sends email through a
 Cloudflare `send_email` binding.
 

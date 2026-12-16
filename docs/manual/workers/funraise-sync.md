@@ -3,8 +3,8 @@
 [Appendix A](../reference/funraise-sync.md) lists this Worker's routes, crons, queues, storage and bindings.
 
 `funraise-sync` deploys as `svbc-funraise-sync` (production) and `svbc-funraise-sync-sandbox`
-(sandbox), on the account's `workers.dev` subdomain
-(`svbc-funraise-sync-sandbox.svbc-account.workers.dev` for the sandbox). It has no custom domain.
+(sandbox), on the Custom Domains `funraise.workers.bikesiliconvalley.org` and
+`funraise.workers.sandbox.bikesiliconvalley.org`; the `workers.dev` address still answers until every caller has moved ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)).
 It gets Monday access from the `monday-auth` broker through the `SyncToken` entrypoint.
 
 ## What it does

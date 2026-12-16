@@ -9,10 +9,12 @@
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
   // Explicit: with routes set, Wrangler turns workers.dev off unless told otherwise, and the Monday
-  // and Mailchimp webhooks are registered on the workers.dev hostname.
+  // and Mailchimp webhooks are registered on the workers.dev hostname until they move to
+  // email.bikesiliconvalley.org (issue #379).
   "workers_dev": true,
   // The stewardship emails' unsubscribe page (src/stewardship/unsubscribe.ts) on its own hostname.
-  // A Custom Domain is exclusive: env.sandbox restates routes as [] so it can never take this one.
+  // It also takes the Monday and Mailchimp webhooks (issue #379). A Custom Domain is exclusive:
+  // env.sandbox restates routes with its own hostname so it can never take this one.
   "routes": [{ "pattern": "email.bikesiliconvalley.org", "custom_domain": true }],
   "upload_source_maps": true,
   // The stewardship emails' copy (src/stewardship/copy/*.md) is imported as text.
@@ -154,9 +156,11 @@
   "env": {
     "sandbox": {
       "preview_urls": false,
+      // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+      // with routes set, Wrangler would otherwise turn it off.
       "workers_dev": true,
-      // Never inherit the production custom domain; the sandbox page is reached on workers.dev.
-      "routes": [],
+      // Never inherit the production custom domain: the sandbox has its own.
+      "routes": [{ "pattern": "email.sandbox.bikesiliconvalley.org", "custom_domain": true }],
       "vars": { "ENVIRONMENT": "sandbox", "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
       // Platform-layer lock; the code-layer one is sandboxEmailBinding. Same address as
       // stewardship.email.sandboxSink in config/sandbox.json.

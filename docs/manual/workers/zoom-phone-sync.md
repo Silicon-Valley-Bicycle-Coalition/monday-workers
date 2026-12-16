@@ -3,7 +3,8 @@
 [Appendix A](../reference/zoom-phone-sync.md) lists this Worker's routes, crons, queues, storage and bindings.
 
 Configured as `svbc-zoom-phone-sync` (production) and `svbc-zoom-phone-sync-sandbox` (sandbox), on
-the `workers.dev` host with no custom domain. **Partly built and not deployed:** the webhook ingest
+the Custom Domains `zoom-phone.workers.bikesiliconvalley.org` and
+`zoom-phone.workers.sandbox.bikesiliconvalley.org` (with `workers.dev` still on, #379). **Partly built and not deployed:** the webhook ingest
 is in (GitHub #52), but the queue consumer that writes Monday (#54) and the nightly phone index
 (#53) aren't. The D1 database ids in `wrangler.jsonc` are placeholders, and the queues don't exist
 yet. See the root README's [Status at a glance](../../../README.md#status-at-a-glance).

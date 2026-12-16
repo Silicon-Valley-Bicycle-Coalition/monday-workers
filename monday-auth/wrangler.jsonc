@@ -6,7 +6,11 @@
   "upload_source_maps": true,
   // The broker's /oauth/* routes are reached by a human in a browser (consent) and by Monday's
   // redirect, so it needs a public URL. Consumer Workers call it over service bindings instead.
+  // The callback URL comes from the request, so each hostname needs its own redirect URL in each
+  // Monday app. workers.dev stays on until every app's redirect URL has moved (issue #379): with
+  // routes set, Wrangler would otherwise turn it off.
   "workers_dev": true,
+  "routes": [{ "pattern": "auth.workers.bikesiliconvalley.org", "custom_domain": true }],
   "preview_urls": false,
   "d1_databases": [
     {
@@ -22,9 +26,11 @@
     "ENVIRONMENT": "production",
     "PROBE_ENABLED": "false",
     // /oauth/webhooks (GL#110): off like the probe; turn on for one deploy with --var while
-    // re-registering. A created webhook may only point under one of these prefixes.
+    // re-registering. A created webhook may only point under one of these prefixes. The
+    // Custom Domain prefixes come first (issue #379); drop the workers.dev ones once every
+    // subscription has moved.
     "WEBHOOKS_ENABLED": "false",
-    "WEBHOOK_URL_PREFIXES": "https://svbc-donation-rollups.svbc-account.workers.dev/webhooks/monday/,https://svbc-people-reclassification.svbc-account.workers.dev/webhooks/monday/,https://svbc-mailchimp-sync.svbc-account.workers.dev/webhooks/monday/,https://svbc-benevity-import.svbc-account.workers.dev/webhooks/monday/",
+    "WEBHOOK_URL_PREFIXES": "https://rollups.workers.bikesiliconvalley.org/webhooks/monday/,https://reclassify.workers.bikesiliconvalley.org/webhooks/monday/,https://email.bikesiliconvalley.org/webhooks/monday/,https://benevity.workers.bikesiliconvalley.org/webhooks/monday/,https://svbc-donation-rollups.svbc-account.workers.dev/webhooks/monday/,https://svbc-people-reclassification.svbc-account.workers.dev/webhooks/monday/,https://svbc-mailchimp-sync.svbc-account.workers.dev/webhooks/monday/,https://svbc-benevity-import.svbc-account.workers.dev/webhooks/monday/",
     // The SVBC Integration user (created 2026-10-30); consent by anyone else is refused.
     "EXPECTED_USER_ID": "120827741",
     "MONDAY_SUBDOMAIN": "bikesiliconvalley"
@@ -44,7 +50,10 @@
   "env": {
     "sandbox": {
       "name": "svbc-monday-auth-sandbox",
+      // Same reason as production: workers.dev stays on until the redirect URLs have moved.
       "workers_dev": true,
+      // Explicit, never inherited: the sandbox must not take production's Custom Domain.
+      "routes": [{ "pattern": "auth.workers.sandbox.bikesiliconvalley.org", "custom_domain": true }],
       "preview_urls": false,
       "d1_databases": [
         {
@@ -60,7 +69,7 @@
         // Off by default, like production; turn it on only while verifying (README "Measuring ... probe").
         "PROBE_ENABLED": "false",
         "WEBHOOKS_ENABLED": "false",
-        "WEBHOOK_URL_PREFIXES": "https://svbc-donation-rollups-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-mailchimp-sync-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-benevity-import-sandbox.svbc-account.workers.dev/webhooks/monday/",
+        "WEBHOOK_URL_PREFIXES": "https://rollups.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://reclassify.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://email.sandbox.bikesiliconvalley.org/webhooks/monday/,https://benevity.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://svbc-donation-rollups-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-mailchimp-sync-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-benevity-import-sandbox.svbc-account.workers.dev/webhooks/monday/",
         // Sandbox Integration
         "EXPECTED_USER_ID": "117112617",
         "MONDAY_SUBDOMAIN": "bikesiliconvalley"

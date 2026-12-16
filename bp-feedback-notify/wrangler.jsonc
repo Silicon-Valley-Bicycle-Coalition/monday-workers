@@ -5,7 +5,10 @@
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
   "upload_source_maps": true,
+  // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+  // with routes set, Wrangler would otherwise turn it off.
   "workers_dev": true,
+  "routes": [{ "pattern": "bp-feedback.workers.bikesiliconvalley.org", "custom_domain": true }],
   // Reuses mail.bikesiliconvalley.org, already onboarded to Cloudflare Email Sending for
   // member-portal — no new domain onboarding needed for this Worker.
   "send_email": [{ "name": "EMAIL" }],
@@ -51,9 +54,11 @@
         // Must equal allowed_destination_addresses[0] below — config/split.test.ts checks.
         "SANDBOX_EMAIL_SINK": "sandbox@bikesiliconvalley.org"
       },
+      // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+      // with routes set, Wrangler would otherwise turn it off.
       "workers_dev": true,
-      // Explicit, so the sandbox never inherits a route added to production later.
-      "routes": [],
+      // Explicit, so the sandbox never inherits production's route.
+      "routes": [{ "pattern": "bp-feedback.workers.sandbox.bikesiliconvalley.org", "custom_domain": true }],
       "send_email": [{ "name": "EMAIL", "allowed_destination_addresses": ["sandbox@bikesiliconvalley.org"] }],
       // The sandbox resend-guard database (same setup as production's, with --env sandbox).
       "d1_databases": [{ "binding": "DB", "database_name": "svbc-bp-feedback-notify-sandbox", "database_id": "6d57074a-7bbc-4b25-9499-879a48c4c69f", "migrations_dir": "migrations" }],

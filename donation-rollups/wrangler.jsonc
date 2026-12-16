@@ -4,6 +4,10 @@
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
+  // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+  // with routes set, Wrangler would otherwise turn it off.
+  "workers_dev": true,
+  "routes": [{ "pattern": "rollups.workers.bikesiliconvalley.org", "custom_domain": true }],
   "upload_source_maps": true,
   // Reject Monday deliveries without a verified Authorization JWT (GL#110, GitHub #3). Turned on
   // 2026-11-19 after every subscription was re-registered as the Staff sync app and three days of
@@ -108,6 +112,10 @@
   "env": {
     "sandbox": {
       "preview_urls": false,
+      // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+      // with routes set, Wrangler would otherwise turn it off.
+      "workers_dev": true,
+      "routes": [{ "pattern": "rollups.workers.sandbox.bikesiliconvalley.org", "custom_domain": true }],
       "vars": { "ENVIRONMENT": "sandbox", "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
       "d1_databases": [
         {

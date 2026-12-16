@@ -146,11 +146,11 @@ so the next ordinary deploy turns it off again:
 
 1. From `monday-auth/`: `pnpm exec wrangler deploy --var PROBE_ENABLED:true` (production; the
    command-line `--var` overrides the file's value for this deploy only).
-2. Run the probe: open `https://svbc-monday-auth.svbc-account.workers.dev/oauth/probe/<app>` for
+2. Run the probe: open `https://auth.workers.bikesiliconvalley.org/oauth/probe/<app>` for
    `portal`, `sync` and `readonly`, enter `START_KEY` and workspace `18201685`, and paste each JSON
    report into the cutover log.
 3. `pnpm run deploy`, which restores `"false"`.
-4. Confirm it is off: `curl -s -o /dev/null -w '%{http_code}\n' https://svbc-monday-auth.svbc-account.workers.dev/oauth/probe/portal`
+4. Confirm it is off: `curl -s -o /dev/null -w '%{http_code}\n' https://auth.workers.bikesiliconvalley.org/oauth/probe/portal`
    prints `404`.
 
 To check that an app can't read one private board, also enter its id in step 2's optional board
@@ -170,7 +170,7 @@ when `MONDAY_AUTH_URL` and `START_KEY` are set. Per environment, sandbox first:
    Developer Center, deploy this Worker, then re-consent `sync` ("Consent and re-consent" above).
 1. From `monday-auth/`: `pnpm exec wrangler deploy --env sandbox --var WEBHOOKS_ENABLED:true` (drop
    `--env sandbox` for production). As with the probe, the command-line `--var` lasts one deploy.
-2. Run the scripts with `MONDAY_AUTH_URL=https://svbc-monday-auth-sandbox.svbc-account.workers.dev`
+2. Run the scripts with `MONDAY_AUTH_URL=https://auth.workers.sandbox.bikesiliconvalley.org`
    (production: `svbc-monday-auth`) and `START_KEY`: `setup-webhooks.mjs` and
    `setup-promote.mjs --worker-url …`. The broker allows 10 calls a minute, so the client waits
    out a 429 and the run takes a few minutes. **First delete the old personal-token
@@ -179,7 +179,7 @@ when `MONDAY_AUTH_URL` and `START_KEY` are set. Per environment, sandbox first:
    `--prune` / `--replace-webhooks` do nothing. The scripts skip an event a board already has, so
    while the old ones remain nothing new is created. (Sandbox, 2026-11-16: [GL#110](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/110).)
 3. `pnpm run deploy:sandbox` (or `pnpm run deploy`), which restores `"false"`, and confirm
-   `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://svbc-monday-auth-sandbox.svbc-account.workers.dev/oauth/webhooks/sync`
+   `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://auth.workers.sandbox.bikesiliconvalley.org/oauth/webhooks/sync`
    prints `404`.
 
 Then continue with the root README's "Monday's signed webhook JWT" steps (live delivery check,

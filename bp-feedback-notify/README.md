@@ -112,9 +112,9 @@ sandbox mirror's actual live config on 2026-09-21, not just described genericall
    wrangler secret put WEBHOOK_SECRET   # generate with: openssl rand -hex 32
    pnpm run deploy
    ```
-   This deploys to `https://svbc-bp-feedback-notify.svbc-account.workers.dev` (same `*.workers.dev`
-   pattern as this repo's other webhook-only Workers — see Open questions below, no custom route
-   needed).
+   This deploys to `https://bp-feedback.workers.bikesiliconvalley.org`, a Custom Domain like this
+   repo's other webhook-only Workers (#379). The zone's Super Bot Fight Mode skip rule must list
+   `/webhook/bp-feedback`.
 2. Add a status column named exactly `Post-Event Feedback`, with these labels in this order
    (matches the sandbox mirror's live config exactly):
 
@@ -130,7 +130,7 @@ sandbox mirror's actual live config on 2026-09-21, not just described genericall
    Use the template: "Create from scratch" has no webhook action. The template first asks for an
    account connection, which here means the webhook URL: choose "Use another account" and paste it.
    Trigger: `Post-Event Feedback` → `Ready to Send`. Webhook URL:
-   `https://svbc-bp-feedback-notify.svbc-account.workers.dev/webhook/bp-feedback?secret=<the WEBHOOK_SECRET from step 1>`
+   `https://bp-feedback.workers.bikesiliconvalley.org/webhook/bp-feedback?secret=<the WEBHOOK_SECRET from step 1>`
    (there's no header field, hence the secret in the query string — see Data flow above). monday
    verifies the URL with a one-off `{"challenge": "..."}` POST before accepting the connection —
    the Worker already handles that ahead of normal payload validation.
@@ -262,7 +262,8 @@ pnpm run deploy         # production: live, and goes straight to real organizers
   pattern for secret-authenticated, webhook-only Workers in this repo (`funraise-sync`,
   `quickbooks-sync`, `mailchimp-sync`, `donation-rollups`, `benevity-import` all take webhook
   traffic on their default `*.workers.dev` URL with no custom route — access control is the
-  shared secret, not domain trust). No route to add here.
+  shared secret, not domain trust). No route to add here. *Superseded by #379:* every public
+  Worker moves to a `*.workers.bikesiliconvalley.org` Custom Domain so the zone's WAF applies.
 - ~~Production `feedbackFormUrl` is a placeholder~~ — resolved (2026-09-20): points at the real
   live form now (see Sandbox environment section above for the URL and what's still cosmetically
   pending on the board itself).

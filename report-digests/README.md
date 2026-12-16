@@ -81,7 +81,7 @@ subscriptions are dropped, since nobody reads that mailbox.
 
 ```sh
 curl -X POST -H "Authorization: Bearer $DIGESTS_SECRET" \
-  "https://svbc-report-digests.svbc-account.workers.dev/digests/run?key=last-week"
+  "https://digests.workers.bikesiliconvalley.org/digests/run?key=last-week"
 ```
 
 ## Write switch

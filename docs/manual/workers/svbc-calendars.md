@@ -3,8 +3,8 @@
 [Appendix A](../reference/svbc-calendars.md) lists this Worker's routes, crons, queues, storage and bindings.
 
 Deployed as `svbc-calendars` on two custom domains, `events.bikesiliconvalley.org` and
-`committees.bikesiliconvalley.org`, plus a staging copy, `svbc-calendars-sandbox`, on its
-`*.workers.dev` URL. It has no Monday access at all. It is not part of the CRM migration and
+`committees.bikesiliconvalley.org`, plus a staging copy, `svbc-calendars-sandbox`, on
+`calendars.workers.sandbox.bikesiliconvalley.org` (its `workers.dev` URL still answers until #379 is done). It has no Monday access at all. It is not part of the CRM migration and
 predates it. It is the one Worker here with a Workers Builds connection, so **every merge to `main`
 redeploys production**.
 
