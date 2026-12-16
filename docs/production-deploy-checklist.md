@@ -349,7 +349,7 @@ why it was already deployed, bootstrapped and subscribed in Phase 3.
   - [x] After Gate C, not before: pause Funraise → Salesforce sync by blocking the `Funraise`
         connected app (Salesforce Setup → Connected Apps OAuth Usage → Block). The paused-state
         check and the later disconnect are in the private runbook (`docs/23`, Salesforce after
-        Gate C, step 4). **Blocked 2026-12-10.** The OAuth token is not revoked yet.
+        Gate C, step 4). **Blocked 2026-12-10; OAuth token revoked 2026-12-16.**
   - [ ] Verify: Funraise Test-button delivery → Donations item with every column right →
         `donation-rollups` rolls it up (the README's three steps); delete the test items.
 - [ ] **3. `member-portal`** — follow [`DEPLOY.md`](../member-portal/DEPLOY.md) Phases 1–5.
