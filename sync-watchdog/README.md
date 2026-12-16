@@ -8,7 +8,8 @@ Worker:
 - **is not on its expected write switch**: `<worker>:writes` in the production `FLAGS` KV
   differs from `expectedWrites`;
 - **has a queue backlog that isn't draining**: a production main queue's oldest message is older
-  than `maxBacklogAgeHours`;
+  than `maxBacklogAgeHours`, or it has messages that Cloudflare can't date even on a second look
+  five seconds later;
 - **has had its hostname moved**: a Custom Domain or Workers route on `bikesiliconvalley.org`
   differs from `domains` (missing, on another Worker, or not listed). The sandbox deploy token can
   change routes on the whole zone, and Cloudflare has no notification for that

@@ -729,7 +729,8 @@ hand over HTTP reads for itself and keeps only its own cap.
   done in 2 days and sandbox in 4, with day 1 at most ~8,500 calls across both.
 * **Bulk work is paced against the account's daily limit.** Sweep messages and a membership
   `?all=true` backfill carry `bulk: true`. Before the consumer recomputes one, it reads the
-  account's usage for the UTC day (`platform_api.daily_limit`, at most once a minute per isolate,
+  account's usage for the UTC day (`platform_api` `daily_limit.total` and today's
+  `daily_analytics.by_day`, at most once a minute per isolate,
   `src/consumer/bulkBudget.ts`). Once usage reaches `custodian.bulkDailyShare` of the limit
   (optional, above 0 and at most 1, default 0.6), every bulk message waits for midnight UTC; live
   recomputes (webhooks, the nightly requeue and anniversaries) never wait. Why: on 2026-12-15 a

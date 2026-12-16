@@ -752,13 +752,33 @@ describe('HttpMondayClient — sponsorship reads', () => {
 describe('HttpMondayClient — getDailyLimit', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("reads the account's daily limit and today's usage", async () => {
-    const client = clientReturning({ data: { platform_api: { daily_limit: { total: 10_000, consumption: 4_321 } } } });
-    expect(await client.getDailyLimit()).toEqual({ total: 10_000, consumption: 4_321 });
+  const NOW = new Date('2026-12-16T13:00:00Z');
+  const usage = (byDay: { day: string; usage: number }[], total: number | null = 10_000) => ({
+    data: { platform_api: { daily_limit: { total }, daily_analytics: { by_day: byDay } } },
+  });
+
+  it("reads the account's daily limit and today's (UTC) usage from daily_analytics", async () => {
+    const client = clientReturning(usage([{ day: '2026-12-16', usage: 4_321 }, { day: '2026-12-15', usage: 46_434 }]));
+    expect(await client.getDailyLimit(NOW)).toEqual({ total: 10_000, consumption: 4_321 });
+  });
+
+  it('asks only for fields the pinned API version has (no daily_limit.consumption)', async () => {
+    // 2026-07 rejects consumption ("Cannot query field") — the 2026-12-16 production failure.
+    const client = clientReturning(usage([]));
+    await client.getDailyLimit(NOW);
+    const body = JSON.parse((vi.mocked(fetch).mock.calls[0]![1] as RequestInit).body as string);
+    expect(body.query).not.toContain('consumption');
+    expect(body.query).toContain('daily_analytics { by_day { day usage } }');
+  });
+
+  it('counts a day with no row yet as nothing spent', async () => {
+    const client = clientReturning(usage([{ day: '2026-12-15', usage: 46_434 }]));
+    expect(await client.getDailyLimit(NOW)).toEqual({ total: 10_000, consumption: 0 });
   });
 
   it('returns null when Monday gives no reading', async () => {
-    expect(await clientReturning({ data: { platform_api: null } }).getDailyLimit()).toBeNull();
-    expect(await clientReturning({ data: { platform_api: { daily_limit: { total: null, consumption: 3 } } } }).getDailyLimit()).toBeNull();
+    expect(await clientReturning({ data: { platform_api: null } }).getDailyLimit(NOW)).toBeNull();
+    expect(await clientReturning(usage([], null)).getDailyLimit(NOW)).toBeNull();
+    expect(await clientReturning({ data: { platform_api: { daily_limit: { total: 10_000 }, daily_analytics: null } } }).getDailyLimit(NOW)).toBeNull();
   });
 });

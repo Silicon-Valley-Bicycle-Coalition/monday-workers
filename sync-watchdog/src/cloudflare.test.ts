@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import recorded from '../test/fixtures/cronRuns.json';
 import queue from '../test/fixtures/queue.json';
-import { cloudflareApi, CloudflareApiError } from './cloudflare';
+import { cloudflareApi, CloudflareApiError, UNDATED_BACKLOG_RECHECK_MS } from './cloudflare';
 
 // cronRuns.json is recorded from the live account (2026-11-23 08:30-10:05 UTC). The Queues shapes
 // follow Cloudflare's docs (`GET /queues` and `GET /queues/{id}/metrics`).
@@ -102,10 +102,39 @@ describe('queueBacklog', () => {
     expect(await api.queueBacklog('funraise-sync-writes')).toEqual({ count: 0, oldestAgeHours: null });
   });
 
-  it('throws CloudflareApiError for a non-empty queue with no oldest-message timestamp', async () => {
-    const noTimestamp = { success: true, errors: [], result: { backlog_count: 5, backlog_bytes: 10 } };
-    const api = cloudflareApi(ACCOUNT, 'tok', stub((u) => (u.endsWith('/queues?per_page=100') ? json(queue.list) : json(noTimestamp))).fetcher, () => NOW);
+  const noTimestamp = { success: true, errors: [], result: { backlog_count: 5, backlog_bytes: 10 } };
+  const emptyMetrics = { success: true, errors: [], result: { backlog_count: 0, backlog_bytes: 0, oldest_message_timestamp_ms: 0 } };
+  const inSequence = (...metrics: unknown[]) => {
+    let i = 0;
+    return (u: string) => (u.endsWith('/queues?per_page=100') ? json(queue.list) : json(metrics[Math.min(i++, metrics.length - 1)]));
+  };
+  const noWait = async () => {};
+
+  it('throws CloudflareApiError for a non-empty queue still undated on the second look', async () => {
+    const waits: number[] = [];
+    const { fetcher, calls } = stub(inSequence(noTimestamp));
+    const api = cloudflareApi(ACCOUNT, 'tok', fetcher, () => NOW, async (ms) => void waits.push(ms));
     await expect(api.queueBacklog('funraise-sync-writes')).rejects.toBeInstanceOf(CloudflareApiError);
+    expect(calls.filter((c) => c.url.endsWith('/metrics'))).toHaveLength(2);
+    expect(waits).toEqual([UNDATED_BACKLOG_RECHECK_MS]);
+  });
+
+  it('takes the second look when an undated backlog has drained by then', async () => {
+    const api = cloudflareApi(ACCOUNT, 'tok', stub(inSequence(noTimestamp, emptyMetrics)).fetcher, () => NOW, noWait);
+    expect(await api.queueBacklog('funraise-sync-writes')).toEqual({ count: 0, oldestAgeHours: null });
+  });
+
+  it('takes the second look when an undated backlog has a timestamp by then', async () => {
+    const api = cloudflareApi(ACCOUNT, 'tok', stub(inSequence(noTimestamp, queue.metrics)).fetcher, () => NOW, noWait);
+    expect((await api.queueBacklog('funraise-sync-writes')).count).toBe(4);
+  });
+
+  it('reads a dated backlog once, without waiting', async () => {
+    const waits: number[] = [];
+    const { fetcher, calls } = stub(routes);
+    await cloudflareApi(ACCOUNT, 'tok', fetcher, () => NOW, async (ms) => void waits.push(ms)).queueBacklog('funraise-sync-writes');
+    expect(calls.filter((c) => c.url.endsWith('/metrics'))).toHaveLength(1);
+    expect(waits).toEqual([]);
   });
 
   it('throws CloudflareApiError for an unknown queue name', async () => {
