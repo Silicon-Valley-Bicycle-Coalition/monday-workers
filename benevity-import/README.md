@@ -180,8 +180,8 @@ then off there. The two configs must never name the same folder (`config/split.t
 
 The workbook is one sheet with the block's own lines (preamble, header, rows and trailer) as text
 cells; `src/workbook/xlsx.ts` builds it by hand (OOXML in a stored zip, no dependency), so
-`package.json` and the lockfile are untouched. `YYMMDD` is the block's latest Donation Date and
-`<net>` its Net Total Payment to two decimals with no thousands separator (`1498.16`).
+`package.json` and the lockfile are untouched. `YYMMDD` is the block's Disbursement Date (Period
+Ending in the older report), the date staff enter in QuickBooks, and `<net>` its Net Total Payment to two decimals with no thousands separator (`1498.16`).
 
 ### Secrets
 
@@ -308,8 +308,8 @@ report, and parses to the same block (gross 1,498.40, net 1,498.16).
   the way a trailer would catch it.
 * **Real donation dates.** Each row's `Donation Date` is the gift's own date (2026-09-08 to
   2026-11-16 in the verification export). A report resaved from Numbers had written the
-  download's date into every row, so the workbook name, which uses the latest Donation Date, can
-  differ from the one the resaved file gave (`261116 Benevity 1498.16.xlsx`, not `261130 …`).
+  download's date into every row. The workbook name uses the Disbursement Date, not a Donation
+  Date (`261118 Benevity 1498.16.xlsx` for the Nov 17 disbursement; Martha and Deanna, 2026-12-16).
 * A resaved export is accepted as the original report is: byte-order mark, comma-only lines,
   `M/D/YYYY` dates and `1,234.50` amounts. The download itself is still the safer file to upload.
 

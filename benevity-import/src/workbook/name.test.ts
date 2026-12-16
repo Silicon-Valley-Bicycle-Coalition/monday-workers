@@ -10,20 +10,24 @@ function row(donationDate: string): ParsedRow {
   };
 }
 
-function block(dates: string[], net: number, headerError: string | null = null): ParsedBlock {
+function block(dates: string[], net: number, headerError: string | null = null, periodEnding = '2026-11-30'): ParsedBlock {
   return {
-    disbursementId: 'D1', periodEnding: '2026-12-01', currency: 'USD', paymentMethod: 'EFT',
+    disbursementId: 'D1', periodEnding, currency: 'USD', paymentMethod: 'EFT',
     charityName: 'X', rows: dates.map(row), reportedGrossTotal: net, reportedNetTotal: net,
     sumMismatch: false, headerError, lines: [],
   };
 }
 
 describe('workbookName', () => {
-  it('uses the donation date and the net total', () => {
+  it('uses the disbursement date and the net total', () => {
     expect(workbookName(block(['2026-11-30'], 1498.16), 'Benevity')).toBe('261130 Benevity 1498.16.xlsx');
   });
-  it('uses the latest donation date', () => {
-    expect(workbookName(block(['2026-11-28', '2026-11-30', '2026-11-29'], 1498.16), 'Benevity')).toMatch(/^261130 /);
+  it('uses the disbursement date, not a donation date (staff enter that date in QuickBooks)', () => {
+    expect(workbookName(block(['2026-09-08', '2026-11-16', '2026-10-05'], 1498.16, null, '2026-11-18'), 'Benevity'))
+      .toBe('261118 Benevity 1498.16.xlsx');
+  });
+  it('is null when the block has no disbursement date', () => {
+    expect(workbookName(block(['2026-11-30'], 1, null, ''), 'Benevity')).toBeNull();
   });
   it('pads the net to two decimals', () => {
     expect(workbookName(block(['2026-11-30'], 1498.4), 'Benevity')).toBe('261130 Benevity 1498.40.xlsx');
