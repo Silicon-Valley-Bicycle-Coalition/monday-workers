@@ -330,7 +330,7 @@ describe('processDropoff — importing and filing', () => {
   it('bundle of two new disbursements writes two workbooks', async () => {
     quietConsole();
     const h = harness({
-      text: report({}, { id: 'D-1002', date: '2026-12-15T10:00:00Z', amount: '12799.10' }),
+      text: report({}, { id: 'D-1002', period: 'Tue 15 Dec 2026 0:00:00', date: '2026-12-15T10:00:00Z', amount: '12799.10' }),
     });
 
     await processBenevityQueueBatch([message()], h.deps);
@@ -347,7 +347,7 @@ describe('processDropoff — importing and filing', () => {
 
   it('a disbursement already in D1 gets no workbook and the CSV is still deleted', async () => {
     quietConsole();
-    const h = harness({ text: report({ id: 'D-OLD' }, { id: 'D-NEW', date: '2026-12-15T10:00:00Z', amount: '20.00' }), known: ['D-OLD'] });
+    const h = harness({ text: report({ id: 'D-OLD' }, { id: 'D-NEW', period: 'Tue 15 Dec 2026 0:00:00', date: '2026-12-15T10:00:00Z', amount: '20.00' }), known: ['D-OLD'] });
 
     await processBenevityQueueBatch([message()], h.deps);
 
@@ -522,7 +522,7 @@ describe('processDropoff — resuming (review fixes)', () => {
     { blockIndex: 0, disbursementId: 'D-1001', outcome: 'written' },
     { blockIndex: 1, disbursementId: 'D-1002', outcome: 'pending' },
   ]);
-  const twoBlocks = () => report({}, { id: 'D-1002', date: '2026-12-15T10:00:00Z', amount: '20.00' });
+  const twoBlocks = () => report({}, { id: 'D-1002', period: 'Tue 15 Dec 2026 0:00:00', date: '2026-12-15T10:00:00Z', amount: '20.00' });
 
   it('resumes from filed: deletes only, without downloading', async () => {
     quietConsole();
@@ -609,7 +609,7 @@ describe('processDropoff — resuming (review fixes)', () => {
   it('keeps the CSV when its blocks no longer match the recorded plan', async () => {
     quietConsole();
     const h = harness({
-      text: report({}, { id: 'D-OTHER', date: '2026-12-15T10:00:00Z', amount: '20.00' }),
+      text: report({}, { id: 'D-OTHER', period: 'Tue 15 Dec 2026 0:00:00', date: '2026-12-15T10:00:00Z', amount: '20.00' }),
       row: { status: 'attached', mondayItemId: '9001', mondayAssetId: '7001', workbooks: pending2 },
     });
 

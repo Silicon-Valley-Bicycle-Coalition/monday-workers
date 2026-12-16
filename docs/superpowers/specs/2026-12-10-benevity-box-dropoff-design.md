@@ -20,9 +20,11 @@ reports in. Everything else happens on its own.
   David. It holds the payout reports from every giving platform: Benevity, Fidelity,
   Blackbaud/YourCause, Give Lively, FrontStream, PayPal Giving, CyberGrants and others.
 - One Excel file per payout, named `YYMMDD <Platform> <amount>.xlsx`, for example
-  `261130 Benevity 1498.16.xlsx`. For Benevity, **`YYMMDD` is the donation date** (confirmed by
-  David 2026-12-10; the November report's Period Ending was 11/18, its donation date 11/30) and
-  the amount is the report's **Net Total Payment**.
+  `261118 Benevity 1498.16.xlsx`. For Benevity, **`YYMMDD` is the Disbursement Date** (Period
+  Ending in the older report), the date staff enter in QuickBooks (Martha and Deanna, 2026-12-16;
+  this replaces the 2026-12-10 note that it was the donation date: the 11/30 in Martha's file was
+  the date a Numbers resave wrote into every row) and the amount is the report's **Net Total
+  Payment**.
 - A new file sits at the folder's top level while she works it. Processed files move to
   **Processed FY27 › Q1…Q4** (fiscal year July–June, named for the year it ends; Q1 = Jul–Sep).
   `Processed FY26` is split by calendar year instead (`Processed 2025`, `Processed 2026`).

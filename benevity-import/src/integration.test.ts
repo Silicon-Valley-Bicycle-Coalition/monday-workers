@@ -603,7 +603,7 @@ describe('benevity-import integration', () => {
     expect(mondayClient.createItem).toHaveBeenCalled(); // the Uploads item
     expect(mondayClient.addFileToColumn).toHaveBeenCalled(); // the CSV attached to it
     expect(sentMessages).toEqual([{ assetId: 'a1' }]); // the ingest
-    expect(uploadedName).toBe('260306 Benevity 150.00.xlsx'); // the workbook, in Box
+    expect(uploadedName).toBe('260316 Benevity 150.00.xlsx'); // the workbook, in Box, named by the Period Ending
     expect(calls).toContain('DELETE https://box.test/2.0/files/F1'); // and the CSV is gone
     expect(calls.filter((c) => c === `POST ${box.tokenUrl}`)).toHaveLength(1); // one token for the whole run
     expect(await dropoffStore.get('F1', 'V1')).toMatchObject({ status: 'done', mondayItemId: '501' });
