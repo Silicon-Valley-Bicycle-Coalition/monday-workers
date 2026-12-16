@@ -63,7 +63,7 @@ There is one Zoom account, so the sandbox has its own Server-to-Server OAuth app
   so the client id and client secret are unused and are not stored anywhere.
 * **Events:** the four in the shape above and no others. Never recording, voicemail, transcript or
   AI summary events.
-* **Secret Token:** one for each app, on the app's Features → Access page. Every event
+* **Secret Token:** one for each app, on the app's Feature page (under Token). Every event
   subscription of the app signs with it. It goes in `ZOOM_WEBHOOK_SECRET`, never in the repo.
 * **Event subscriptions:**
   * `capture`: points at the temporary capture Worker `svbc-zoom-capture-sandbox` (not in this
@@ -91,9 +91,9 @@ checks out.
    `zoom-phone.workers.sandbox.bikesiliconvalley.org`. Without it, Super Bot Fight Mode challenges
    Zoom's POSTs and Validate fails ([chapter 3](../docs/manual/03-accounts-and-access.md#cloudflare)).
 3. In the Zoom App Marketplace, open Manage → Created Apps → `SVBC zoom-phone-sync sandbox` →
-   Features → Access, and copy the Secret Token.
+   Feature, and copy the Secret Token under Token.
 4. `pnpm exec wrangler secret put ZOOM_WEBHOOK_SECRET --env sandbox`, and paste it at the prompt.
-5. Back on Features → Access, under Event Subscription, add a subscription named
+5. Back on Feature, under Event Subscriptions, press Add Event Subscription and name it
    `sandbox-worker`: method Webhook, the Custom Domain endpoint above, Validate (it must show Validated),
    then Add Events → Phone → the same four events → Done → Save.
 6. Check: `pnpm exec wrangler tail --env sandbox` shows no `rejected delivery` lines when Zoom
