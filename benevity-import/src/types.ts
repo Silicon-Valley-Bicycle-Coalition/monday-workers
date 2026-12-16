@@ -105,9 +105,14 @@ export interface BenevityImportConfig {
     affiliationsCurrentLabel: string;
     uploadsBoard: UploadsBoardConfig;
     // Raw Benevity "Company" string -> canonical Organizations item name, e.g.
-    // {"Google, LLC": "Google"}. A hit here is retried through the same name lookup as an
+    // {"Google": "Google, LLC"} (SVBC's reports say "Google"; its Organization is "Google, LLC"). A hit here is retried through the same name lookup as an
     // exact match, so it must be case-and-spelling-exact to the target Organization's name.
     organizationAliases: Record<string, string>;
+    // Who a company match is credited to in Donor. 'person' (the default when absent): the
+    // employee, as Salesforce did. 'organization': the company, as SVBC staff enter matches by
+    // hand; the match is then never Anonymous, since the company is named. Matched By holds the
+    // company either way.
+    matchDonor?: 'person' | 'organization';
     rawRowRetentionDays: number;
     unresolvedRowRetentionDays: number;
   };

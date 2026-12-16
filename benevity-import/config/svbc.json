@@ -55,7 +55,8 @@
         "labels": { "needsReview": "Needs review", "retry": "Retry", "queued": "Queued", "done": "Done" }
       }
     },
-    "organizationAliases": {},
+    "organizationAliases": { "Google": "Google, LLC" },
+    "matchDonor": "organization",
     "rawRowRetentionDays": 90,
     "unresolvedRowRetentionDays": 365
   },

@@ -57,11 +57,20 @@ export function splitRowIntoGifts(ctx: GiftContext, config: BenevityImportConfig
   }
 
   if (row.matchAmount > 0) {
+    // With matchDonor 'organization' the company, not the employee, is the match's Donor (and
+    // so it is never Anonymous). The item name still names the employee either way.
+    const companyIsDonor = config.benevityImport.matchDonor === 'organization';
     gifts.push({
       transactionId: `${row.transactionId}-match`,
       itemName: spreadsheetSafe(`${row.company} - Employer Matching ${donorLabel} ${row.donationDate}`),
       columnValues: {
         ...baseColumns(row.matchAmount, `${row.transactionId}-match`),
+        ...(companyIsDonor
+          ? {
+              [cols.donor]: { item_ids: [Number(organizationItemId)] },
+              [cols.anonymousDonor]: { checked: 'false' },
+            }
+          : {}),
         [cols.giftType]: 'Matching Donation',
         [cols.matchedBy]: { item_ids: [Number(organizationItemId)] },
       },
