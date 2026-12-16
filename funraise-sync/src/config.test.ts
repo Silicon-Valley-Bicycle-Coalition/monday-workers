@@ -274,9 +274,9 @@ describe('validateConfig employerAnswers', () => {
     expect(validateConfig({ ...validConfig, employerAnswers: { enabled: true } }).employerAnswers).toEqual({ enabled: true });
   });
 
-  it('is on in the sandbox and off in production', async () => {
+  it('is on in the sandbox and in production', async () => {
     const [svbc, sandbox] = await Promise.all([import('../config/svbc.json'), import('../config/sandbox.json')]);
-    expect(validateConfig(svbc.default).employerAnswers).toEqual({ enabled: false });
+    expect(validateConfig(svbc.default).employerAnswers).toEqual({ enabled: true });
     expect(validateConfig(sandbox.default).employerAnswers).toEqual({ enabled: true });
   });
 });
