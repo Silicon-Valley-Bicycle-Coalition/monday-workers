@@ -22,9 +22,14 @@ import { checkRequestRateLimit, isVerifiedMondayWebhook } from './rateLimit';
 import { DEFAULT_PII_KEYS, readLogLevel, readWriteMode } from './flags';
 import { custodianDepsFor, type BatchSkipContext } from './writeSwitch';
 import type { Env, RecomputeQueueMessage } from './types';
+import { BulkBudget, DEFAULT_BULK_DAILY_SHARE } from './consumer/bulkBudget';
 
 // One config per environment, chosen at request time from env.ENVIRONMENT and validated once
 // per isolate — see src/environment.ts and config/split.test.ts.
+// One per isolate, so a closed gate holds every later batch to midnight UTC without re-reading
+// Monday (consumer/bulkBudget.ts).
+const bulkBudget = new BulkBudget();
+
 const configFor = createConfigSelector({ production: productionConfig, sandbox: sandboxConfig, validate: validateConfig });
 
 // Must match the dead_letter_queue names in wrangler.jsonc: the production name at the top
@@ -136,6 +141,8 @@ export default {
       return;
     }
     const gate = await skipContext(env);
+    const mondayClient = new HttpMondayClient(config.monday.apiUrl, tokenProviderFor(env));
+    const bulkShare = config.custodian.bulkDailyShare ?? DEFAULT_BULK_DAILY_SHARE;
     await consumeRecomputeBatch([...batch.messages], {
       pendingStore: new D1PendingStore(env.DB),
       linksStore: new D1DonationLinksStore(env.DB),
@@ -144,8 +151,9 @@ export default {
       runsStore: new D1MembershipRunsStore(env.DB),
       recomputesStore: new D1OwnerRecomputesStore(env.DB),
       affiliationsStore: new D1AffiliationsStore(env.DB),
-      mondayClient: new HttpMondayClient(config.monday.apiUrl, tokenProviderFor(env)),
+      mondayClient,
       config,
+      bulkGate: () => bulkBudget.delaySeconds(() => mondayClient.getDailyLimit(), bulkShare, new Date()),
       queue: { send: (message: RecomputeQueueMessage) => env.RECOMPUTE_QUEUE.send(message).then(() => undefined) },
     }, gate);
   },

@@ -61,6 +61,9 @@ export interface ProcessBatchDeps {
   // tests and forks without the table still run; production wires it in index.ts.
   runsStore?: MembershipRunsStore;
   now?: Date; // injectable for tests; defaults to the real current time
+  // Seconds to hold a bulk message (body.bulk) for Monday's daily limit, or null to run it now
+  // (consumer/bulkBudget.ts; index.ts wires it). Absent = bulk runs like any other message.
+  bulkGate?: () => Promise<number | null>;
 }
 
 // A failure that no amount of retrying can heal (e.g. a config mismatch): the row is
@@ -135,6 +138,15 @@ async function runBatch(
       continue;
     }
     const { deps, dryRun } = chosen;
+    if (message.body.bulk === true && deps.bulkGate !== undefined) {
+      // Bulk work waits for tomorrow's limit once today's is mostly spent. Not a failure: no
+      // pending row changes, and the rest of the batch still runs (live messages never wait here).
+      const holdSeconds = await deps.bulkGate();
+      if (holdSeconds !== null) {
+        message.retry({ delaySeconds: holdSeconds });
+        continue;
+      }
+    }
     try {
       // A dry-run delivery is closed out as 'dropped' (the one pending write a dry run makes —
       // writeSwitch.ts dryRunPendingStore), so the nightly requeue can't re-send it as live work

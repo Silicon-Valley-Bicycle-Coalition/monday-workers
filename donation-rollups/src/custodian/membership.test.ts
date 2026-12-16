@@ -227,6 +227,7 @@ describe('membership duty — all=true (the post-cutover recompute)', () => {
     const report = await runMembership(d, d.now!, { all: false, since: null }, last);
     expect(sent.map((m) => [m.ownerItemId, m.ownerBoardId]).sort()).toEqual([['q-a', '20'], ['q-c', '28'], ['q-vol', '28']]);
     expect(sent.every((m) => m.donationItemId === 'custodian:membership')).toBe(true);
+    expect(sent.every((m) => m.bulk === true)).toBe(true); // a full backfill is paced against Monday's daily limit
     expect(report.detail).toMatchObject({ phase: 'enqueue', remaining: 0, enqueued: 3 });
   });
 

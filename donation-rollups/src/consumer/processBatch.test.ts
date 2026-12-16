@@ -515,6 +515,38 @@ describe('rollupToColumnValues', () => {
   });
 });
 
+describe('bulk messages and the daily-limit gate', () => {
+  const baseDeps = (mondayClient: DonationRollupsMondayClient, bulkGate?: () => Promise<number | null>): ProcessBatchDeps => ({
+    pendingStore: fakePendingStore(), linksStore: fakeLinksStore(), affiliationsStore: fakeAffiliationsStore(), giftsStore: fakeGiftsStore(),
+    recomputesStore: fakeRecomputesStore(), volunteerStore: fakeVolunteerStore(), mondayClient, config, now: new Date('2026-01-01'),
+    ...(bulkGate ? { bulkGate } : {}),
+  });
+  const bulkMessage = (id: string) => ({ ...fakeMessage(id), body: { donationItemId: id, donationBoardId: '1', bulk: true } });
+
+  it('holds a bulk message for the delay the gate gives, with no Monday call, and runs the live message beside it', async () => {
+    const getDonorLinkForDonation = vi.fn().mockResolvedValue('donor-1');
+    const mondayClient = fakeMondayClient({ getDonorLinkForDonation });
+    const bulkGate = vi.fn().mockResolvedValue(3_600);
+    const bulk = bulkMessage('dnBulk');
+    const live = fakeMessage('dnLive');
+    await processRecomputeBatch([bulk, live], baseDeps(mondayClient, bulkGate));
+    expect(bulk.retry).toHaveBeenCalledWith({ delaySeconds: 3_600 });
+    expect(bulk.ack).not.toHaveBeenCalled();
+    expect(getDonorLinkForDonation).not.toHaveBeenCalledWith('dnBulk', expect.anything());
+    expect(live.ack).toHaveBeenCalled();
+    expect(bulkGate).toHaveBeenCalledTimes(1); // live messages never ask the gate
+  });
+
+  it('runs a bulk message when the gate is open, and when no gate is wired', async () => {
+    for (const bulkGate of [vi.fn().mockResolvedValue(null), undefined]) {
+      const bulk = bulkMessage('dnBulk');
+      await processRecomputeBatch([bulk], baseDeps(fakeMondayClient(), bulkGate));
+      expect(bulk.ack).toHaveBeenCalled();
+      expect(bulk.retry).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe('processRecomputeBatch', () => {
   it('resolves the donor link using the *source* board\'s own column ids, and records it in the reverse index', async () => {
     const getDonorLinkForDonation = vi.fn().mockResolvedValue('donor-1');

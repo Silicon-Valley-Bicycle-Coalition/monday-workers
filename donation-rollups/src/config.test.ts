@@ -56,6 +56,17 @@ describe('validateConfig — custodian.writesPerRun (issue #90)', () => {
   });
 });
 
+describe('validateConfig — custodian.bulkDailyShare', () => {
+  it('is optional, and when set a number above 0 and at most 1', () => {
+    expect(validateConfig(base).custodian.bulkDailyShare).toBeUndefined();
+    expect(validateConfig({ ...base, custodian: { ...base.custodian, bulkDailyShare: 0.5 } }).custodian.bulkDailyShare).toBe(0.5);
+    expect(validateConfig({ ...base, custodian: { ...base.custodian, bulkDailyShare: 1 } }).custodian.bulkDailyShare).toBe(1);
+    for (const bad of [0, -0.1, 1.01, Number.NaN, '0.5'] as unknown[]) {
+      expect(() => validateConfig({ ...base, custodian: { ...base.custodian, bulkDailyShare: bad } })).toThrow(/custodian\.bulkDailyShare/);
+    }
+  });
+});
+
 describe('validateConfig — custodian.sweepOwnersPerRun (issue #88)', () => {
   it('is optional, and when set an integer from 1 to 3,500 (35 sendBatch calls of 100)', () => {
     expect(validateConfig(base).custodian.sweepOwnersPerRun).toBeUndefined();

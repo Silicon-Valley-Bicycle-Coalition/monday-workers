@@ -748,3 +748,17 @@ describe('HttpMondayClient — sponsorship reads', () => {
     expect(await client.getItemsBoardAndGroup([])).toEqual(new Map());
   });
 });
+
+describe('HttpMondayClient — getDailyLimit', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads the account's daily limit and today's usage", async () => {
+    const client = clientReturning({ data: { platform_api: { daily_limit: { total: 10_000, consumption: 4_321 } } } });
+    expect(await client.getDailyLimit()).toEqual({ total: 10_000, consumption: 4_321 });
+  });
+
+  it('returns null when Monday gives no reading', async () => {
+    expect(await clientReturning({ data: { platform_api: null } }).getDailyLimit()).toBeNull();
+    expect(await clientReturning({ data: { platform_api: { daily_limit: { total: null, consumption: 3 } } } }).getDailyLimit()).toBeNull();
+  });
+});

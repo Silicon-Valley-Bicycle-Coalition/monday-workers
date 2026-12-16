@@ -64,6 +64,10 @@ export interface CustodianConfig {
   // Owners one sweep run enqueues (issue GL#88), 1-3,500. Each costs ~2-4 Monday calls in the
   // consumer, against an account-wide 10,000/day cap. Absent = SWEEP_OWNERS_PER_RUN (custodian.ts).
   sweepOwnersPerRun?: number;
+  // Share of the account's Monday API daily limit (0 < x <= 1) past which bulk recomputes (the
+  // sweep, a membership all=true backfill) wait for midnight UTC, leaving the rest of the day for
+  // webhooks and every other Worker. Absent = DEFAULT_BULK_DAILY_SHARE (consumer/bulkBudget.ts).
+  bulkDailyShare?: number;
 }
 
 export interface AffiliationsConfig {
@@ -355,6 +359,10 @@ export interface RecomputeQueueMessage extends WriteStamp {
   // Set by the custodian sweep, whose point is rewriting the owner even if nothing changed: the
   // consumer never coalesces it away, even when its representative gift has an open pending row.
   sweep?: boolean;
+  // Set on bulk work (the sweep, a membership all=true backfill): the consumer holds it to
+  // midnight UTC once the account's Monday daily usage passes custodian.bulkDailyShare.
+  // Live recomputes never carry it.
+  bulk?: boolean;
 }
 
 // donationRollups.sponsorships — the Sponsorships section on Organizations items' descriptions.

@@ -388,6 +388,7 @@ async function enqueueEveryone(
   const covered = effective === null ? new Set<string>() : await deps.recomputes.writtenSince(effective);
   const todo = [...owners.keys()].filter((id) => id > cursorIn && !covered.has(id)).sort();
   const slice = todo.slice(0, ENQUEUE_PER_RUN);
-  await sendAll(deps, slice.map((id) => ownerMessage(id, owners.get(id)!)));
+  // A full backfill is bulk work: the consumer paces it against Monday's daily limit (bulkBudget.ts).
+  await sendAll(deps, slice.map((id) => ({ ...ownerMessage(id, owners.get(id)!), bulk: true })));
   return { enqueued: slice.length, scanned: owners.size, cursor: slice.at(-1) ?? cursorIn, remaining: todo.length - slice.length };
 }
