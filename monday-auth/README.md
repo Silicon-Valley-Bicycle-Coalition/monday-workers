@@ -184,3 +184,14 @@ when `MONDAY_AUTH_URL` and `START_KEY` are set. Per environment, sandbox first:
 
 Then continue with the root README's "Monday's signed webhook JWT" steps (live delivery check,
 then `MONDAY_WEBHOOK_JWT_REQUIRED`).
+
+### Moving webhooks to a new address ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379))
+
+Monday's JWT names the URL a webhook was registered at, so a webhook can't follow its Worker to a
+new host: it has to be created again there. `scripts/move-monday-webhooks.mjs` does that for
+donation-rollups, people-reclassification, mailchimp-sync and benevity-import, through this route:
+for each webhook the Worker already has, it creates one at the Worker's Custom Domain and then
+deletes the old one. It creates nothing that isn't there, and it stops on a board where more than
+one webhook matches. Turn the route on for one deploy (step 1 above), run it without `--apply` to
+read the plan, run it again with `--apply`, then redeploy to turn the route off (step 3). Usage is
+in the script's header.
