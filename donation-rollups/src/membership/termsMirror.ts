@@ -32,12 +32,18 @@ export const voterEmail = (contact: PersonContact | null): string =>
 const emailValue = (email: string): unknown => (email === '' ? null : { email, text: email });
 const textValue = (text: string): unknown => (text === '' ? null : text);
 
+// The item name is the person's own name (People's item name), so the "Members on a date" view
+// exports straight into Election Runner's first column, `name`. The board column titles carry the
+// rest of its header (voter_identifier, voter_key, email, vote_weight). Run key tells runs apart.
+export const termItemName = (ownerName: string, ownerItemId: string, start: string): string =>
+  ownerName.trim() || runKey(ownerItemId, start);
+
 export function termItemValues(
   run: StoredRun, ownerName: string, cfg: MembershipTermsConfig, contact: PersonContact | null,
 ): { name: string; values: Record<string, unknown> } {
   const c = cfg.columns;
   return {
-    name: `${ownerName}, ${run.start}`,
+    name: termItemName(ownerName, run.ownerItemId, run.start),
     values: {
       [c.person]: { item_ids: [Number(run.ownerItemId)] },
       [c.start]: { date: run.start },

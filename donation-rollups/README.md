@@ -618,8 +618,18 @@ that owner's periods ("runs") in D1 `membership_runs` (migration 0016) and mirro
 **Membership Terms** board, one item per run. Staff answer the question on that board alone
 (the board-only way, chosen Dec 15, 2026): a saved view "Members on a date" filters **Start on or
 before D** and **Covers until on or after D**, and its item count is the member count, because
-one person has at most one run that covers a date. Exported to Excel, the view gives the
-Election Runner list (`name,voter_identifier,voter_key,email,vote_weight`).
+one person has at most one run that covers a date. The view also filters **email is not
+empty**, and a second view "Members on a date, no email" lists the rest for staff to reach another
+way.
+
+* **Election Runner export** (changed Dec 16, 2026). Election Runner's voter import takes only a
+  CSV whose first row is exactly `name,voter_identifier,voter_key,email,vote_weight`, or the import
+  fails. So the board's column titles are those words: the item name column is titled `name` and
+  holds the person's own name (People's item name; the run key only when that is blank), Voter email
+  is titled `email`, and `voter_identifier`, `voter_key` and `vote_weight` are empty text columns
+  (blank means Election Runner makes a random login pair and gives one vote). The view shows those
+  five columns, in that order, and hides the rest; its filters work on hidden columns. Staff export
+  the view to Excel, delete the rows above the header row, and save as CSV.
 
 * **The rule** (`runsWithBoard` in `src/membership/derive.ts`) is the activity rule above, run over
   the whole history: activities 13 months or less apart join into one run; a gap starts the next.
@@ -642,8 +652,8 @@ Election Runner list (`name,voter_identifier,voter_key,email,vote_weight`).
   election list (1,643 with email, 39 without), 135 of them by People's dates alone.
 * **Writes.** After the People write and the gift term stamps, `replaceForOwner` makes the stored
   runs exactly the derived ones: new rows inserted, changed rows updated, missing rows marked
-  `removed_at`. Then `mirrorOwnerRuns` creates or updates each run's Terms item (name "Person,
-  start", Person link, Start, End, Kind, Activities, Run key) and archives the item of a removed
+  `removed_at`. Then `mirrorOwnerRuns` creates or updates each run's Terms item (name: the person's
+  name, Person link, Start, End, Kind, Activities, Run key) and archives the item of a removed
   run. Each item also gets **Covers until** (End, or 2999-12-31 for Lifetime, so the view needs no
   OR filter), **First name** and **Last name**, and **Voter email** (Personal Email, else Household
   Email), read from People with the membership columns. A change on People shows on the Terms

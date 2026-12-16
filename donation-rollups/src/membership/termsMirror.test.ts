@@ -34,9 +34,9 @@ function fakeClient(over: Partial<DonationRollupsMondayClient> = {}): DonationRo
 }
 
 describe('termItemValues', () => {
-  it('names the item after the person and the start, and links the person', () => {
+  it('names the item after the person alone, for Election Runner\'s name column, and links the person', () => {
     expect(termItemValues(stored('2026-11-03'), 'Ada Lovelace', cfg, ada)).toEqual({
-      name: 'Ada Lovelace, 2026-11-03',
+      name: 'Ada Lovelace',
       values: { person: { item_ids: [42] }, start: { date: '2026-11-03' }, end: { date: '2027-12-03' },
         until: { date: '2027-12-03' }, kind: { label: 'New' }, acts: '1', key: '42:2026-11-03',
         first: 'Ada', last: 'Lovelace', email: { email: 'ada@example.org', text: 'ada@example.org' } },
@@ -49,6 +49,9 @@ describe('termItemValues', () => {
   it('labels a run made from People\'s dates', () => {
     expect(termItemValues(stored('2018-04-01', { kind: 'fromPeople', activities: 0 }), 'A', cfg, ada).values)
       .toMatchObject({ kind: { label: 'From People' }, acts: '0' });
+  });
+  it('falls back to the run key when the person has no name', () => {
+    expect(termItemValues(stored('2026-11-03'), '  ', cfg, ada).name).toBe('42:2026-11-03');
   });
   it('leaves the name and email empty when People has none', () => {
     expect(termItemValues(stored('2026-11-03'), 'A', cfg, null).values).toMatchObject({ first: null, last: null, email: null });
@@ -69,7 +72,7 @@ describe('mirrorOwnerRuns', () => {
     const store = fakeStore([stored('2020-01-01', { end: null, kind: 'lifetime' })]);
     const client = fakeClient();
     expect(await mirrorOwnerRuns(store, client, cfg, '42', 'Ada', ada)).toEqual({ writes: 1, failed: 0, pending: 0 });
-    expect(client.createItem).toHaveBeenCalledWith(77, 'Ada, 2020-01-01', expect.not.objectContaining({ end: null }));
+    expect(client.createItem).toHaveBeenCalledWith(77, 'Ada', expect.not.objectContaining({ end: null }));
     expect(store.markMirrored).toHaveBeenCalledWith('42', '2020-01-01', 'new-item', expect.stringMatching(/^[0-9a-f]{64}$/));
   });
 
@@ -96,7 +99,7 @@ describe('mirrorOwnerRuns', () => {
   it('updates the existing item of a changed run, name included', async () => {
     const client = fakeClient();
     await mirrorOwnerRuns(fakeStore([stored('2026-11-03', { termItemId: 't', mirroredHash: null })]), client, cfg, '42', 'Ada L.', ada);
-    expect(client.changeColumnValues).toHaveBeenCalledWith(77, 't', expect.objectContaining({ name: 'Ada L., 2026-11-03' }));
+    expect(client.changeColumnValues).toHaveBeenCalledWith(77, 't', expect.objectContaining({ name: 'Ada L.' }));
     expect(client.createItem).not.toHaveBeenCalled();
   });
 
