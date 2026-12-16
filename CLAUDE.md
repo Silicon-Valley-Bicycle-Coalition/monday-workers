@@ -190,7 +190,8 @@ column reads as missing, and an idempotent setup script creates a duplicate unde
 A Worker that imports the module adds `scripts/lib/**` to its `extraPaths` in `.github/workers.json`, as `monday-auth` does.
 When a Worker starts writing a new column, add it to `MARKED_COLUMNS`, give it a description in
 `COLUMN_DESCRIPTIONS` beside it (who writes it, from what, when, and where to edit instead; a test
-requires one), and re-run the script.
+requires one), and re-run the script. Then lock it in the Monday UI (Restrict column editing, with
+SVBC Integration allowed; runbook: `docs/runbooks/column-locks.md`).
 
 **A column added to People also goes on People (Historical).** Same title and type, and for a status
 the same label ids. `people-reclassification` refuses every move while the boards differ. That stopped
