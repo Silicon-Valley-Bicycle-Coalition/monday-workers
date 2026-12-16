@@ -57,6 +57,7 @@
     },
     "organizationAliases": {},
     "matchDonor": "organization",
+    "giftDate": "disbursement",
     "rawRowRetentionDays": 90,
     "unresolvedRowRetentionDays": 365
   },

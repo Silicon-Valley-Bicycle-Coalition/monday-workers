@@ -21,7 +21,10 @@ export function splitRowIntoGifts(ctx: GiftContext, config: BenevityImportConfig
   const { row, disbursementPeriodEnding, organizationItemId, personItemId } = ctx;
   const cols = config.benevityImport.donationsColumns;
   const donorLabel = personItemId ? `${row.donorFirstName} ${row.donorLastName}`.trim() : 'Anonymous';
-  const fyEnding = fiscalYearEnding(row.donationDate);
+  // Date, and the fiscal year computed from it, follow giftDate; the item name keeps the
+  // Donation Date so staff can still tell one row's gifts from another's.
+  const giftDate = config.benevityImport.giftDate === 'disbursement' ? disbursementPeriodEnding : row.donationDate;
+  const fyEnding = fiscalYearEnding(giftDate);
 
   // The gift's OWN id (row.transactionId for the employee gift, `${row.transactionId}-match`
   // for the match gift) must be threaded in and written to the column, not closed over from
@@ -31,7 +34,7 @@ export function splitRowIntoGifts(ctx: GiftContext, config: BenevityImportConfig
   // retry, while the employee-gift lookup would start returning two items).
   const baseColumns = (amount: number, transactionId: string): Record<string, unknown> => ({
     [cols.amount]: amount,
-    [cols.date]: { date: row.donationDate },
+    [cols.date]: { date: giftDate },
     [cols.disbursementDate]: { date: disbursementPeriodEnding },
     // Fiscal Year Ending is a TEXT column and Gift Type a Status column (text until
     // 2026-11-20). Both take plain strings — a `{date}` or `{label}` object on a text column is
