@@ -100,7 +100,7 @@ node scripts/windfall-board.mjs verify --people 18437342592 --historical 1843734
    Expected: exit 0.
 4. **No Worker token can read it.** Deploy `monday-auth` to the sandbox with the probe's board field
    (`pnpm run deploy:sandbox` from `monday-auth/`), where the probe is already on. Open
-   `https://svbc-monday-auth-sandbox.svbc-account.workers.dev/oauth/probe/<app>` for `portal`, `sync`
+   `https://auth.workers.sandbox.bikesiliconvalley.org/oauth/probe/<app>` for `portal`, `sync`
    and `readonly`, and enter the sandbox `START_KEY`, workspace 18210301 and the new board's id. Each
    report must show `"board": { "id": "<id>", "empty": true }`. Anything else stops the work,
    including `{ "ok": false, ... }`: an error isn't a pass, so try again, and ask David if it repeats.
@@ -109,7 +109,7 @@ node scripts/windfall-board.mjs verify --people 18437342592 --historical 1843734
 5. **Moves still work, both ways.** The on-demand route only goes from People (Historical) to People,
    so the other way takes a sandbox pass, which moves everyone due, up to the 400-move cap. Never do
    this in production. The Worker is
-   `https://svbc-people-reclassification-sandbox.svbc-account.workers.dev`. Make sure
+   `https://reclassify.workers.sandbox.bikesiliconvalley.org`. Make sure
    `people-reclassification:writes` is on for the sandbox.
 
    Operator calls send the sandbox Worker's `RECLASSIFY_SECRET` as a Bearer header. No copy of
@@ -133,7 +133,7 @@ node ../scripts/keychain-env.mjs edit --env sandbox   # add RECLASSIFY_SECRET_SA
    2. Preview, and check `GET /reclassify/status` shows them planned as aged out:
 
 ```sh
-node ../scripts/keychain-env.mjs run --env sandbox -- sh -c 'curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET_SANDBOX" "https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/reclassify/run?dryRun=true"'
+node ../scripts/keychain-env.mjs run --env sandbox -- sh -c 'curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET_SANDBOX" "https://reclassify.workers.sandbox.bikesiliconvalley.org/reclassify/run?dryRun=true"'
 ```
 
    3. Run the pass without `?dryRun=true`. It outlives the HTTP request, so follow it in
@@ -142,7 +142,7 @@ node ../scripts/keychain-env.mjs run --env sandbox -- sh -c 'curl -X POST -H "Au
       move them back:
 
 ```sh
-node ../scripts/keychain-env.mjs run --env sandbox -- sh -c 'curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET_SANDBOX" "https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/reclassify/move-to-people/<itemId>"'
+node ../scripts/keychain-env.mjs run --env sandbox -- sh -c 'curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET_SANDBOX" "https://reclassify.workers.sandbox.bikesiliconvalley.org/reclassify/move-to-people/<itemId>"'
 ```
 
    Expect the same item id each way, with the Person link and mirrors intact on the new board.
@@ -246,7 +246,7 @@ node scripts/windfall-board.mjs verify --people 18437909781 --historical 1843790
 pnpm exec wrangler deploy --var PROBE_ENABLED:true
 ```
 
-   Open `https://svbc-monday-auth.svbc-account.workers.dev/oauth/probe/<app>` for `portal`, `sync` and
+   Open `https://auth.workers.bikesiliconvalley.org/oauth/probe/<app>` for `portal`, `sync` and
    `readonly`, with the production `START_KEY`, workspace 18201685 and the board id. Each must show
    `"board": { "id": "<id>", "empty": true }`; anything else stops the work, as in the sandbox. Run
    `readonly` once with People, 18437909781, as the control, expecting `"empty": false`. Then turn it
@@ -257,7 +257,7 @@ pnpm run deploy
 ```
 
 ```sh
-curl -s -o /dev/null -w '%{http_code}\n' https://svbc-monday-auth.svbc-account.workers.dev/oauth/probe/portal
+curl -s -o /dev/null -w '%{http_code}\n' https://auth.workers.bikesiliconvalley.org/oauth/probe/portal
 ```
 
 4. **Check the dashboards.** A dashboard search for "wealth" found three copies of Development —

@@ -2,7 +2,7 @@
 
 [Appendix A](../reference/quickbooks-sync.md) lists this Worker's routes, crons, queues, storage and bindings.
 
-`quickbooks-sync` is configured as the Cloudflare Worker `svbc-quickbooks-sync` (sandbox: `svbc-quickbooks-sync-sandbox`, which talks to Intuit's sandbox host). It has no custom domain; Intuit and Monday call its webhook routes. It reaches Monday through the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync app). **The project is postponed indefinitely.** Production was never deployed or turned on, the sandbox write switch is `off`, and CI no longer deploys the sandbox. The code, tests and CI test job remain so the work can resume. See the root README's [Status at a glance](../../../README.md#status-at-a-glance).
+`quickbooks-sync` is configured as the Cloudflare Worker `svbc-quickbooks-sync` (sandbox: `svbc-quickbooks-sync-sandbox`, which talks to Intuit's sandbox host). Intuit and Monday call its webhook routes; the sandbox answers on `quickbooks.workers.sandbox.bikesiliconvalley.org`, and production has no hostname while it is not deployed. It reaches Monday through the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync app). **The project is postponed indefinitely.** Production was never deployed or turned on, the sandbox write switch is `off`, and CI no longer deploys the sandbox. The code, tests and CI test job remain so the work can resume. See the root README's [Status at a glance](../../../README.md#status-at-a-glance).
 
 ## What it does
 

@@ -93,6 +93,13 @@ describe('checkTarget', () => {
     expect(() => checkTarget('sandbox', null)).not.toThrow();
   });
 
+  it('reads the environment from a Custom Domain too', () => {
+    expect(() => checkTarget('sandbox', 'https://eventbrite.workers.sandbox.bikesiliconvalley.org')).not.toThrow();
+    expect(() => checkTarget(null, 'https://eventbrite.workers.bikesiliconvalley.org')).not.toThrow();
+    expect(() => checkTarget('sandbox', 'https://eventbrite.workers.bikesiliconvalley.org')).toThrow('not a -sandbox Worker');
+    expect(() => checkTarget(null, 'https://eventbrite.workers.sandbox.bikesiliconvalley.org')).toThrow('pass --env sandbox');
+  });
+
   it('refuses a sandbox run at a production Worker and the reverse', () => {
     expect(() => checkTarget('sandbox', 'https://svbc-eventbrite-sync.x.workers.dev')).toThrow('not a -sandbox Worker');
     expect(() => checkTarget(null, 'https://svbc-eventbrite-sync-sandbox.x.workers.dev')).toThrow('pass --env sandbox');

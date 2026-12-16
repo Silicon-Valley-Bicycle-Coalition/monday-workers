@@ -3,8 +3,8 @@
 [Appendix A](../reference/people-reclassification.md) lists this Worker's routes, crons, queues, storage and bindings.
 
 Deployed as `svbc-people-reclassification` (production) and `svbc-people-reclassification-sandbox`
-(sandbox). It has no custom hostname: operator calls and the promote webhook use its `*.workers.dev`
-URL, which sits outside the zone's bot rules. It gets Monday access from the `monday-auth` broker's
+(sandbox), on `reclassify.workers.bikesiliconvalley.org` and `reclassify.workers.sandbox.bikesiliconvalley.org`.
+Operator calls and the promote webhook use that Custom Domain, inside the zone's bot rules; the `workers.dev` address still answers until every caller has moved ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)). It gets Monday access from the `monday-auth` broker's
 `SyncToken` entrypoint (the Staff sync OAuth app), which needs edit rights on both People boards.
 
 ## What it does
@@ -149,7 +149,7 @@ To inspect: `pnpm exec wrangler d1 execute svbc-people-reclassification --remote
   MONDAY_API_TOKEN=... node scripts/setup-promote.mjs --config config/<env>.json --apply
   # 2. wrangler secret put PROMOTE_WEBHOOK_SECRET, then deploy
   # 3. webhooks, owned by the Staff sync app so Monday signs them
-  MONDAY_API_TOKEN=... MONDAY_AUTH_URL=https://svbc-monday-auth[-sandbox].svbc-account.workers.dev \
+  MONDAY_API_TOKEN=... MONDAY_AUTH_URL=https://auth.workers[.sandbox].bikesiliconvalley.org \
     START_KEY=... WEBHOOK_SECRET=... node scripts/setup-promote.mjs \
     --config config/<env>.json --worker-url https://<worker>.workers.dev [--replace-webhooks] --apply
   ```

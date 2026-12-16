@@ -52,9 +52,11 @@ For **each** app (six in all, three per environment):
 
 - [ ] **Create app** → the name from the table for this environment.
 - [ ] **OAuth & Permissions → Scopes**: tick exactly the scopes in its row.
-- [ ] **OAuth & Permissions → Redirect URLs**: add only this environment's callback:
-  - sandbox apps: `https://svbc-monday-auth-sandbox.svbc-account.workers.dev/oauth/callback`
-  - production apps: `https://svbc-monday-auth.svbc-account.workers.dev/oauth/callback`
+- [ ] **OAuth & Permissions → Redirect URLs**: add only this environment's callback (until #379
+      is done, an existing app keeps its `svbc-monday-auth[-sandbox].svbc-account.workers.dev`
+      callback beside this one):
+  - sandbox apps: `https://auth.workers.sandbox.bikesiliconvalley.org/oauth/callback`
+  - production apps: `https://auth.workers.bikesiliconvalley.org/oauth/callback`
 - [ ] Turn on the **New OAuth Flow** (OAuth 2.1). It's set per version: create a **draft
       version**, turn the toggle on in that draft, then **promote it to live**. Without it,
       Monday issues the old never-expiring tokens and refreshes fail.
@@ -95,9 +97,9 @@ manifest), then adds a webhook for `#crm-sandbox` and one for the production ale
 
 Then, in a private browser window **logged into Monday as the right user** — **Sandbox
 Integration** for sandbox, **SVBC Integration** for production — open each of these and click
-Authorize (production: same paths on `svbc-monday-auth.svbc-account.workers.dev`):
+Authorize (production: same paths on `auth.workers.bikesiliconvalley.org`):
 
-- [ ] `https://svbc-monday-auth-sandbox.svbc-account.workers.dev/oauth/start/portal`
+- [ ] `https://auth.workers.sandbox.bikesiliconvalley.org/oauth/start/portal`
 - [ ] `…/oauth/start/sync`
 - [ ] `…/oauth/start/readonly`
 
@@ -108,7 +110,7 @@ Each should end on a page naming the app, the Monday user and the scopes. A "wro
 means you were logged in as someone else: the token was revoked and nothing was stored; switch
 users and try again.
 
-- [ ] Check: `https://svbc-monday-auth-sandbox.svbc-account.workers.dev/health` shows all three
+- [ ] Check: `https://auth.workers.sandbox.bikesiliconvalley.org/health` shows all three
       apps `ok`, and `"alerts": "configured"` once `SLACK_WEBHOOK_URL` is set (required in
       production).
 

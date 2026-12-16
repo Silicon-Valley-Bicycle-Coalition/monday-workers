@@ -17,7 +17,7 @@ problems, and the vendor's admin for anything on their side.
    `node scripts/flags.mjs <worker> writes hold --env production`. A hold loses nothing: queues
    pause and crons skip until you turn it back `on`.
 3. **Check the shared dependencies before the Worker:**
-   - **The broker.** `curl https://svbc-monday-auth.svbc-account.workers.dev/health` should show
+   - **The broker.** `curl https://auth.workers.bikesiliconvalley.org/health` should show
      every app `ok`.
    - **Monday itself.** Check `status.monday.com`.
    - **Cloudflare.** Check `cloudflarestatus.com`.

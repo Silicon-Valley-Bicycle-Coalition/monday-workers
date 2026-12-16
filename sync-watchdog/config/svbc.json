@@ -99,6 +99,90 @@
       "signature.sandbox.bikesiliconvalley.org": {
         "script": "svbc-email-signature-sandbox",
         "reason": "email-signature (#317) sandbox deploys on merge; move to customDomains after the first deploy"
+      },
+      "auth.workers.bikesiliconvalley.org": {
+        "script": "svbc-monday-auth",
+        "reason": "monday-auth Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "auth.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-monday-auth-sandbox",
+        "reason": "monday-auth sandbox Custom Domain (#379) is deployed by hand; move to customDomains after the first deploy"
+      },
+      "rollups.workers.bikesiliconvalley.org": {
+        "script": "svbc-donation-rollups",
+        "reason": "donation-rollups Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "rollups.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-donation-rollups-sandbox",
+        "reason": "donation-rollups sandbox Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "reclassify.workers.bikesiliconvalley.org": {
+        "script": "svbc-people-reclassification",
+        "reason": "people-reclassification Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "reclassify.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-people-reclassification-sandbox",
+        "reason": "people-reclassification sandbox Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "benevity.workers.bikesiliconvalley.org": {
+        "script": "svbc-benevity-import",
+        "reason": "benevity-import Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "benevity.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-benevity-import-sandbox",
+        "reason": "benevity-import sandbox Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "bp-feedback.workers.bikesiliconvalley.org": {
+        "script": "svbc-bp-feedback-notify",
+        "reason": "bp-feedback-notify Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "bp-feedback.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-bp-feedback-notify-sandbox",
+        "reason": "bp-feedback-notify sandbox Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "funraise.workers.bikesiliconvalley.org": {
+        "script": "svbc-funraise-sync",
+        "reason": "funraise-sync Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "funraise.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-funraise-sync-sandbox",
+        "reason": "funraise-sync sandbox Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "eventbrite.workers.bikesiliconvalley.org": {
+        "script": "svbc-eventbrite-sync",
+        "reason": "eventbrite-sync Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "eventbrite.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-eventbrite-sync-sandbox",
+        "reason": "eventbrite-sync sandbox Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "zoom-phone.workers.bikesiliconvalley.org": {
+        "script": "svbc-zoom-phone-sync",
+        "reason": "zoom-phone-sync Custom Domain (#379) is not deployed yet; move to customDomains after the first deploy"
+      },
+      "zoom-phone.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-zoom-phone-sync-sandbox",
+        "reason": "zoom-phone-sync sandbox Custom Domain (#379) is not deployed yet; move to customDomains after the first deploy"
+      },
+      "digests.workers.bikesiliconvalley.org": {
+        "script": "svbc-report-digests",
+        "reason": "report-digests Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "digests.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-report-digests-sandbox",
+        "reason": "report-digests sandbox Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "email.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-mailchimp-sync-sandbox",
+        "reason": "mailchimp-sync sandbox Custom Domain (#379) deploys on merge; move to customDomains after the first deploy"
+      },
+      "quickbooks.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-quickbooks-sync-sandbox",
+        "reason": "quickbooks-sync sandbox Custom Domain (#379); the project is postponed, so it stays pending until the sandbox is deployed"
+      },
+      "calendars.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-calendars-sandbox",
+        "reason": "svbc-calendars sandbox Custom Domain (#379) is deployed by hand; move to customDomains after the first deploy"
       }
     }
   },

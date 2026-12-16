@@ -3,7 +3,8 @@
 [Appendix A](../reference/eventbrite-sync.md) lists this Worker's routes, crons, queues, storage and bindings.
 
 Deployed as `svbc-eventbrite-sync` (production) and `svbc-eventbrite-sync-sandbox` (sandbox). It
-has no custom hostname: Eventbrite and the send page call it on its `*.workers.dev` URL. It gets
+answers on `eventbrite.workers.bikesiliconvalley.org` (sandbox: `eventbrite.workers.sandbox.bikesiliconvalley.org`),
+where Eventbrite and the send page call it; the `workers.dev` address still answers until every caller has moved ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)). It gets
 Monday access from the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync OAuth app),
 and hands employer answers to `impact-attribution` over the `EMPLOYER_ANSWERS` service binding.
 
@@ -208,7 +209,7 @@ sandbox `--worker-url` (the script refuses a mismatch).
 
 | Script | When | Command |
 |---|---|---|
-| `backfill-orders.mjs` | Re-drive orders after a dead-letter, a webhook gap or a fix. **Never for an event that sold tickets before 2026** (those migrated without order ids and would duplicate) | `EVENTBRITE_PRIVATE_TOKEN=… EVENTBRITE_WEBHOOK_SECRET=… node scripts/backfill-orders.mjs --event-id <id> --worker-url https://svbc-eventbrite-sync.<subdomain>.workers.dev [--changed-since <iso>]` |
+| `backfill-orders.mjs` | Re-drive orders after a dead-letter, a webhook gap or a fix. **Never for an event that sold tickets before 2026** (those migrated without order ids and would duplicate) | `EVENTBRITE_PRIVATE_TOKEN=… EVENTBRITE_WEBHOOK_SECRET=… node scripts/backfill-orders.mjs --event-id <id> --worker-url https://eventbrite.workers.bikesiliconvalley.org [--changed-since <iso>]` |
 | `backfill-attendees.mjs` | Seed an event that predates the webhook; re-drive attendees; fill new columns such as Attendee Phone or Home Zip | `EVENTBRITE_PRIVATE_TOKEN=… EVENTBRITE_WEBHOOK_SECRET=… node scripts/backfill-attendees.mjs --event-id <id> --worker-url <url> [--pause-ms 2000]` |
 | `backfill-send-links.mjs` | Write the Send event email link on events the Worker won't process again | `MONDAY_API_TOKEN=… node scripts/backfill-send-links.mjs --dry-run` |
 | `backfill-registrants-link.mjs` | Fill the Registrants link on older registrations | `MONDAY_API_TOKEN=… node scripts/backfill-registrants-link.mjs --dry-run` |

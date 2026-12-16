@@ -8,7 +8,7 @@
 // Monday won't register a webhook until the URL answers its challenge, which needs the new build:
 //   1. MONDAY_API_TOKEN=... node scripts/setup-promote.mjs --config config/<env>.json --apply
 //   2. wrangler secret put PROMOTE_WEBHOOK_SECRET, then deploy
-//   3. MONDAY_API_TOKEN=... MONDAY_AUTH_URL=https://svbc-monday-auth[-sandbox].svbc-account.workers.dev \
+//   3. MONDAY_API_TOKEN=... MONDAY_AUTH_URL=https://auth.workers[.sandbox].bikesiliconvalley.org \
 //        START_KEY=... WEBHOOK_SECRET=... node scripts/setup-promote.mjs \
 //        --config config/<env>.json --worker-url https://<worker>.workers.dev [--replace-webhooks] --apply
 //

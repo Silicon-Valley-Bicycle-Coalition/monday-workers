@@ -267,7 +267,8 @@ so a small batch finishes within seconds and anything left finishes the next mor
 promoted while a pass is running.
 
 Anyone who can edit the board can promote. `moves` records each move, with reason `staff-promoted`.
-The webhook runs on `workers.dev`, outside the zone's bot rules.
+The webhook moves from `workers.dev` to `reclassify.workers.bikesiliconvalley.org` (#379), inside the
+zone's bot rules, so the zone's Super Bot Fight Mode skip rule must list its path first.
 
 ### Moving one person now (operators)
 

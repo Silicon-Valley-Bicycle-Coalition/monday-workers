@@ -13,7 +13,7 @@
 // Usage (from funraise-sync/):
 //   FUNRAISE_WEBHOOK_SECRET=<the PRODUCTION Worker's secret> node scripts/replay-window.mjs \
 //     --since 2026-10-09T17:30:00.000Z \
-//     --worker-url https://svbc-funraise-sync.<subdomain>.workers.dev \
+//     --worker-url https://funraise.workers.bikesiliconvalley.org \
 //     [--until 2026-10-10T20:00:00.000Z]   exclusive upper bound (default: no bound)
 //     [--source-env sandbox|production]    whose D1 to read (default sandbox)
 //     [--pause-ms 2000]                    wait between deliveries (the consumer runs one at a time)

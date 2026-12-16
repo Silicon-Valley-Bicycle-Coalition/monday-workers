@@ -102,8 +102,12 @@
   // access comes from the MONDAY_AUTH binding, not a MONDAY_API_TOKEN secret.
   "env": {
     "sandbox": {
-      // Monday and QuickBooks webhooks reach the sandbox at its workers.dev hostname (no routes).
+      // Monday and QuickBooks webhooks reach the sandbox at its workers.dev hostname until they move
+      // to this Custom Domain (issue #379). Production's routes stay unset while it is not deployed.
+      // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+      // with routes set, Wrangler would otherwise turn it off.
       "workers_dev": true,
+      "routes": [{ "pattern": "quickbooks.workers.sandbox.bikesiliconvalley.org", "custom_domain": true }],
       "preview_urls": false,
       "vars": { "ENVIRONMENT": "sandbox", "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
       // Same purge as production (the split test asserts they match).

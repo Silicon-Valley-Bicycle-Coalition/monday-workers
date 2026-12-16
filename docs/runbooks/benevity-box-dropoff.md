@@ -83,8 +83,8 @@ reads them from the environment. Never paste any of these into a file in the rep
 
 ## Register the webhook
 
-The Worker has no custom hostname, so use its workers.dev address:
-`https://svbc-benevity-import[-sandbox].<account subdomain>.workers.dev/webhooks/box/benevity-dropoff`.
+Use the Worker's Custom Domain (#379):
+`https://benevity.workers[.sandbox].bikesiliconvalley.org/webhooks/box/benevity-dropoff`.
 From the repo root (the keychain asks for its password):
 
 ```sh

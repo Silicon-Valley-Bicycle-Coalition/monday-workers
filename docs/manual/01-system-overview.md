@@ -99,7 +99,9 @@ the Workers use it for, and where its credentials go.
 - **Custom hostnames** are on the `bikesiliconvalley.org` zone, which the same Cloudflare account
   manages. Examples: `member.bikesiliconvalley.org` for the portal,
   `events.bikesiliconvalley.org` and `committees.bikesiliconvalley.org` for calendars, and
-  `map.bikesiliconvalley.org`. Most webhook receivers use their `*.workers.dev` address instead.
+  `map.bikesiliconvalley.org`. Webhook receivers answer on `<name>.workers.bikesiliconvalley.org`
+  (sandbox: `<name>.workers.sandbox.bikesiliconvalley.org`), so the zone's WAF and bot rules cover
+  them; their `*.workers.dev` addresses stay on until every caller has moved (#379).
   Appendix A lists every route.
 - **The two command-line tools** (`salesforce-import`, `geo-filter`) and the operator scripts run
   on an operator's laptop with Node.js.

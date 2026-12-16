@@ -4,6 +4,10 @@
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
+  // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+  // with routes set, Wrangler would otherwise turn it off.
+  "workers_dev": true,
+  "routes": [{ "pattern": "eventbrite.workers.bikesiliconvalley.org", "custom_domain": true }],
   "upload_source_maps": true,
   "d1_databases": [
     {
@@ -87,6 +91,10 @@
   "env": {
     "sandbox": {
       "preview_urls": false,
+      // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+      // with routes set, Wrangler would otherwise turn it off.
+      "workers_dev": true,
+      "routes": [{ "pattern": "eventbrite.workers.sandbox.bikesiliconvalley.org", "custom_domain": true }],
       "vars": { "ENVIRONMENT": "sandbox" },
       // Triggers are not inheritable either.
       "triggers": { "crons": [] /* Sandbox crons disabled to save cost; run handlers manually when testing. */ },

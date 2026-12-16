@@ -138,9 +138,9 @@ was done, kept for forks and for a rebuild from scratch:
 ### 1. ~~Provision the KV namespace~~ Done 2026-09-23
 
 `CALENDAR_KV` is provisioned (id in `wrangler.jsonc`). A separate `sandbox-CALENDAR_KV` namespace
-backs `env.sandbox` (`pnpm run deploy -- --env sandbox` deploys `svbc-calendars-sandbox` on its
-`workers.dev` URL). Unlike the migration Workers' `env.sandbox`, this is a plain staging tier with
-nothing to do with the "inbound only" convention — and it **must keep its explicit `"routes": []`**:
+backs `env.sandbox` (`pnpm run deploy -- --env sandbox` deploys `svbc-calendars-sandbox` on
+`calendars.workers.sandbox.bikesiliconvalley.org`, #379, and on its `workers.dev` URL until that is done). Unlike the migration Workers' `env.sandbox`, this is a plain staging tier with
+nothing to do with the "inbound only" convention — and it **must keep its explicit `"routes"`, listing only its own sandbox hostname**:
 without it the env inherits the production custom domains, and the first sandbox deploy silently
 took `events.`/`committees.bikesiliconvalley.org` over to the untested Worker. Set the sandbox
 secrets separately with `--env sandbox` (see the comment above `env` in `wrangler.jsonc`).

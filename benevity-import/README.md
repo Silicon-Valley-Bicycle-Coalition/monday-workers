@@ -218,8 +218,9 @@ redelivers; queued messages retry with backoff.
   endpoint accepts the upload has **not been verified against the live API**: the sandbox UAT is
   the first real test (`docs/uat/benevity-import.md`).
 - **Webhook registration:** `scripts/register-box-webhook.mjs` (`--env`, `--dry-run`, `--list`,
-  `--delete <id>`), run through `scripts/keychain-env.mjs`. The Worker has no custom hostname, so
-  the workers.dev address is passed with `--address` or `BOX_WEBHOOK_ADDRESS`.
+  `--delete <id>`), run through `scripts/keychain-env.mjs`. The address
+  (`https://benevity.workers[.sandbox].bikesiliconvalley.org/webhooks/box/benevity-dropoff`, #379) is
+  passed with `--address` or `BOX_WEBHOOK_ADDRESS`.
 - **Box retries:** no backoff of its own. A Box failure throws out of the consumer and the queue's
   policy (1 minute doubling to an hour, 100 retries) applies, raised to Box's `Retry-After` when it
   sent one.

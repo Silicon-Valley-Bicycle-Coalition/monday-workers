@@ -12,8 +12,8 @@
 //   ... --env production --delete <webhook id>
 //
 // Reads BOX_CLIENT_ID, BOX_CLIENT_SECRET and BOX_ENTERPRISE_ID from the environment, and the
-// webhook address from --address or BOX_WEBHOOK_ADDRESS (the Worker has no custom hostname, so its
-// workers.dev URL has to be given: https://<worker>.<account>.workers.dev/webhooks/box/benevity-dropoff).
+// webhook address from --address or BOX_WEBHOOK_ADDRESS (the Worker's Custom
+// Domain: https://benevity.workers[.sandbox].bikesiliconvalley.org/webhooks/box/benevity-dropoff).
 // The folder comes from config/svbc.json or config/sandbox.json (`box.folderId`); an environment
 // whose `box` is null is refused. --dry-run prints the request and makes no network call.
 // Prints webhook ids only, never a secret or a token. Box shows the signature keys only in its

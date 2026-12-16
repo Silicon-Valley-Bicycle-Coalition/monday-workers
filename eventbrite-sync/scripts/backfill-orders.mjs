@@ -10,7 +10,7 @@
 // Usage (from eventbrite-sync/):
 //   EVENTBRITE_PRIVATE_TOKEN=... EVENTBRITE_WEBHOOK_SECRET=... node scripts/backfill-orders.mjs \
 //     --event-id <eventbrite event id> \
-//     --worker-url https://svbc-eventbrite-sync.<subdomain>.workers.dev \
+//     --worker-url https://eventbrite.workers.bikesiliconvalley.org \
 //     [--env sandbox]                  read config/sandbox.json's API base instead of svbc.json's;
 //                                      the Worker URL must then be a -sandbox Worker (and the reverse)
 //     [--changed-since 2026-10-09T00:00:00Z]   only orders changed on or after this time

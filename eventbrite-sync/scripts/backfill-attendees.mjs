@@ -8,7 +8,7 @@
 // Usage (from eventbrite-sync/):
 //   EVENTBRITE_PRIVATE_TOKEN=... EVENTBRITE_WEBHOOK_SECRET=... node scripts/backfill-attendees.mjs \
 //     --event-id <eventbrite event id> \
-//     --worker-url https://svbc-eventbrite-sync.<subdomain>.workers.dev \
+//     --worker-url https://eventbrite.workers.bikesiliconvalley.org \
 //     [--env sandbox]        read config/sandbox.json's API base; the Worker URL must be a -sandbox Worker
 //     [--pause-ms 2000]      wait between deliveries (the consumer runs one at a time)
 //     [--dry-run]            list the plan without posting anything

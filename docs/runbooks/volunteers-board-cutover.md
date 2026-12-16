@@ -18,7 +18,7 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
 - **Set these first**, in the shell you run the steps from: `MONDAY_API_TOKEN` (above),
   `CUSTODIAN_SECRET` (the `donation-rollups` custodian Bearer secret, for step 10; its own
   secret, never the webhook's: `donation-rollups/README.md`), and the `donation-rollups`
-  production URL for step 10 (`https://svbc-donation-rollups.svbc-account.workers.dev`).
+  production URL for step 10 (`https://rollups.workers.bikesiliconvalley.org`).
 - **Note the counts to compare against, before step 3**: for every volunteer event, the number
   of Event Registrations items with Role = Volunteer (the step 5 count check compares the
   Volunteers board against these); and, for three volunteer events, the class-email roster and
@@ -203,7 +203,7 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
 
     ```sh
     curl -m 3600 -X POST -H "Authorization: Bearer $CUSTODIAN_SECRET" \
-      "https://svbc-donation-rollups.svbc-account.workers.dev/custodian/run/membership?all=true"
+      "https://rollups.workers.bikesiliconvalley.org/custodian/run/membership?all=true"
     ```
 
     Repeat until `detail.remaining` is `0` (see `donation-rollups/README.md`, "The `membership`

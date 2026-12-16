@@ -151,9 +151,9 @@ note, a Box file, email or chat. Forks: substitute your own secret store.
 **Webhook registration URLs.** Register each after its Worker's production deploy, in that
 Worker's Phase 3/4 step; `<SECRET>` is the value set above. The secret is part of the URL, so
 **re-register the subscription if a secret is ever rotated**. Until a secret is set the route
-fails closed (401s everything). `<host>` is `https://svbc-<worker>.svbc-account.workers.dev`
-(`workers.dev` pattern as in the sandbox READMEs; the production hosts don't exist until each
-Worker's first deploy) except `member-portal`, which is
+fails closed (401s everything). `<host>` is the Worker's Custom Domain,
+`https://<name>.workers.bikesiliconvalley.org` (#379; `mailchimp-sync` uses
+`https://email.bikesiliconvalley.org`), except `member-portal`, which is
 `https://member.bikesiliconvalley.org`. `monday-backup` is cron-only: no webhooks.
 
 | Worker | Registered in | URL |

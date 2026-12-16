@@ -2,9 +2,9 @@
 
 [Appendix A](../reference/report-digests.md) lists this Worker's routes, crons, queues, storage and bindings.
 
-Deployed as `svbc-report-digests` (production) and `svbc-report-digests-sandbox` (sandbox). It has
-no custom hostname; its operator route is on
-`https://svbc-report-digests.svbc-account.workers.dev`. It reads Monday through the `monday-auth`
+Deployed as `svbc-report-digests` (production) and `svbc-report-digests-sandbox` (sandbox). Its
+operator route is on `https://digests.workers.bikesiliconvalley.org` (sandbox:
+`digests.workers.sandbox.bikesiliconvalley.org`). It reads Monday through the `monday-auth`
 broker's `ReadOnlyToken` entrypoint (the Read-only OAuth app) and sends email through a Cloudflare
 `send_email` binding, from `noreply@mail.bikesiliconvalley.org`.
 
@@ -123,7 +123,7 @@ No scripts. Operator actions:
 ```sh
 # Send one digest now (also for catching up after a hold)
 curl -X POST -H "Authorization: Bearer $DIGESTS_SECRET" \
-  "https://svbc-report-digests.svbc-account.workers.dev/digests/run?key=last-week"
+  "https://digests.workers.bikesiliconvalley.org/digests/run?key=last-week"
 
 # Write switch, from the repo root
 node scripts/flags.mjs report-digests writes on --env production

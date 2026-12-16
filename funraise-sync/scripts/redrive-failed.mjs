@@ -10,7 +10,7 @@
 //
 // Usage (from funraise-sync/):
 //   FUNRAISE_WEBHOOK_SECRET=... node scripts/redrive-failed.mjs \
-//     --worker-url https://svbc-funraise-sync.<subdomain>.workers.dev \
+//     --worker-url https://funraise.workers.bikesiliconvalley.org \
 //     [--env sandbox]               read the sandbox D1 (svbc-funraise-sync-sandbox) instead
 //     [--status failed]             which rows (default failed; failed,received adds stranded rows)
 //     [--older-than-min 60]         skip rows received in the last N minutes — the consumer may

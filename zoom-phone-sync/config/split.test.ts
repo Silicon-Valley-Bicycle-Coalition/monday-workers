@@ -64,9 +64,9 @@ describe('wrangler.jsonc env.sandbox', () => {
     expect((wrangler.vars as Json | undefined)?.ENVIRONMENT).toBeUndefined();
   });
 
-  it('declares routes: [] explicitly in both scopes', () => {
-    expect(wrangler.routes).toEqual([]);
-    expect(sandboxEnv.routes).toEqual([]);
+  it('declares a separate Custom Domain in each scope (#379)', () => {
+    expect(wrangler.routes).toEqual([{ pattern: 'zoom-phone.workers.bikesiliconvalley.org', custom_domain: true }]);
+    expect(sandboxEnv.routes).toEqual([{ pattern: 'zoom-phone.workers.sandbox.bikesiliconvalley.org', custom_domain: true }]);
   });
 
   it('uses sandbox-suffixed queues that map back to production ones', () => {

@@ -4,6 +4,10 @@
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
+  // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+  // with routes set, Wrangler would otherwise turn it off.
+  "workers_dev": true,
+  "routes": [{ "pattern": "reclassify.workers.bikesiliconvalley.org", "custom_domain": true }],
   "upload_source_maps": true,
   // Reject promote-webhook deliveries that lack Monday's signed JWT (issue #3, src/mondayJwt.ts).
   // Needs the MONDAY_SIGNING_SECRET secret (the Staff sync app's Signing Secret) in this
@@ -54,6 +58,10 @@
   "env": {
     "sandbox": {
       "preview_urls": false,
+      // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+      // with routes set, Wrangler would otherwise turn it off.
+      "workers_dev": true,
+      "routes": [{ "pattern": "reclassify.workers.sandbox.bikesiliconvalley.org", "custom_domain": true }],
       "vars": { "ENVIRONMENT": "sandbox", "MONDAY_WEBHOOK_JWT_REQUIRED": "true" },
       // The sandbox-FLAGS namespace.
       "kv_namespaces": [{ "binding": "FLAGS", "id": "a80c21a348064e07bb9c1bff16bee1a4" }],

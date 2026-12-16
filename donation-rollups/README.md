@@ -253,7 +253,7 @@ abort are what made a one-off hand run safe. Usage:
 
 ```sh
 MONDAY_WEBHOOK_SECRET=... node scripts/redrive-pending.mjs \
-  --worker-url https://svbc-donation-rollups.svbc-account.workers.dev --dry-run   # plan only
+  --worker-url https://rollups.workers.bikesiliconvalley.org --dry-run   # plan only
 # then without --dry-run; add --bookkeep to mark each owner's other rows written once settled
 ```
 
@@ -703,7 +703,7 @@ custodian route 401s):
 
 ```sh
 curl -X POST -H "Authorization: Bearer $CUSTODIAN_SECRET" \
-  'https://svbc-donation-rollups-sandbox.svbc-account.workers.dev/custodian/run/classify'
+  'https://rollups.workers.sandbox.bikesiliconvalley.org/custodian/run/classify'
 ```
 
 Alerts post as updates on one item per environment (`custodian.alertItemId`). Production:
@@ -1109,7 +1109,7 @@ On demand:
 
 ```sh
 curl -X POST -H "Authorization: Bearer $CUSTODIAN_SECRET" \
-  'https://svbc-donation-rollups-sandbox.svbc-account.workers.dev/custodian/run/rollcall'
+  'https://rollups.workers.sandbox.bikesiliconvalley.org/custodian/run/rollcall'
 ```
 
 **Mass-delete guard.** A run that would delete more than `max(10, 10% of the board's distinct
@@ -1369,7 +1369,7 @@ sandbox gets rebuilt before cutover:
 
 * **Monday.com webhooks** — one pair (`create_item` + `change_column_value`) on the single
   Donations board, pointed at the deployment's `/webhooks/monday/donations` route
-  (`https://svbc-donation-rollups-sandbox.svbc-account.workers.dev` for the sandbox environment;
+  (`https://rollups.workers.sandbox.bikesiliconvalley.org` for the sandbox environment;
   the production-named Worker once production boards exist) with the
   shared secret embedded in the URL (`?secret=`, matching the Worker's `MONDAY_WEBHOOK_SECRET`).
   Second factor (issue [GL#110](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/110)): with `MONDAY_SIGNING_SECRET` set, the `Authorization` JWT Monday

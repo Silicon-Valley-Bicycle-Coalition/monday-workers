@@ -5,10 +5,13 @@
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
   "upload_source_maps": true,
-  // Zoom posts to /webhooks/zoom on the workers.dev host, outside the bikesiliconvalley.org zone,
-  // so no Super Bot Fight Mode skip rule is needed. No custom domain.
+  // Zoom posts to /webhooks/zoom. It moves from the workers.dev host to this Custom Domain (issue
+  // #379), which is in the bikesiliconvalley.org zone, so the zone's Super Bot Fight Mode skip rule
+  // must list /webhooks/zoom before Zoom's endpoint changes.
+  // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+  // with routes set, Wrangler would otherwise turn it off.
   "workers_dev": true,
-  "routes": [],
+  "routes": [{ "pattern": "zoom-phone.workers.bikesiliconvalley.org", "custom_domain": true }],
   "d1_databases": [
     {
       "binding": "DB",
@@ -61,9 +64,11 @@
   "env": {
     "sandbox": {
       "preview_urls": false,
+      // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+      // with routes set, Wrangler would otherwise turn it off.
       "workers_dev": true,
       // Explicit, never inherited: an env block without routes can take over the top level's.
-      "routes": [],
+      "routes": [{ "pattern": "zoom-phone.workers.sandbox.bikesiliconvalley.org", "custom_domain": true }],
       "vars": { "ENVIRONMENT": "sandbox" },
       // Explicit, like routes: the same nightly run against the CRM Sandbox People board.
       "triggers": { "crons": ["30 10 * * *"] },

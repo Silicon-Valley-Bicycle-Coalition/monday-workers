@@ -3,8 +3,8 @@
 [Appendix A](../reference/monday-auth.md) lists this Worker's routes, crons, queues, storage and bindings.
 
 `monday-auth` is the Monday OAuth token broker. It deploys as `svbc-monday-auth` (production) and
-`svbc-monday-auth-sandbox` (sandbox), reached at `svbc-monday-auth.svbc-account.workers.dev` and
-`svbc-monday-auth-sandbox.svbc-account.workers.dev`. It has no custom domain. It is the source of
+`svbc-monday-auth-sandbox` (sandbox), reached at `auth.workers.bikesiliconvalley.org` and
+`auth.workers.sandbox.bikesiliconvalley.org` (Custom Domains); the `workers.dev` address still answers until every caller has moved ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)). It is the source of
 Monday access for every other Worker: it exposes the `PortalToken`, `SyncToken` and
 `ReadOnlyToken` entrypoints over service bindings, and uses none itself.
 
@@ -130,7 +130,7 @@ This Worker has no `scripts/` directory. Operator actions are HTTP routes:
 
 - **Run or re-run consent** for an app: open `https://<host>/oauth/start/<app>` (`portal`, `sync`,
   `readonly`) as the integration user and enter `START_KEY`.
-- **Check health:** `curl -s https://svbc-monday-auth.svbc-account.workers.dev/health`.
+- **Check health:** `curl -s https://auth.workers.bikesiliconvalley.org/health`.
 - **Measure an app's real scope:** deploy once with the probe on, run it, redeploy to turn it off:
   ```sh
   pnpm exec wrangler deploy --var PROBE_ENABLED:true   # add --env sandbox for sandbox

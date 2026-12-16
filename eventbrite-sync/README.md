@@ -300,8 +300,8 @@ and fails if the token has more than one. To act on an alarm: check the webhook 
 cd eventbrite-sync
 EVENTBRITE_PRIVATE_TOKEN=… node scripts/backfill-orders.mjs --event-id <id> --dry-run
 EVENTBRITE_PRIVATE_TOKEN=… EVENTBRITE_WEBHOOK_SECRET=… node scripts/backfill-orders.mjs \
-  --event-id <id> --worker-url https://svbc-eventbrite-sync.<subdomain>.workers.dev [--changed-since 2026-10-23T00:00:00Z]
-# sandbox: --env sandbox --worker-url https://svbc-eventbrite-sync-sandbox.<subdomain>.workers.dev
+  --event-id <id> --worker-url https://eventbrite.workers.bikesiliconvalley.org [--changed-since 2026-10-23T00:00:00Z]
+# sandbox: --env sandbox --worker-url https://eventbrite.workers.sandbox.bikesiliconvalley.org
 # (the script refuses an --env that doesn't match the Worker URL)
 ```
 

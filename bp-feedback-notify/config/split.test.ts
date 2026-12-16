@@ -81,8 +81,9 @@ describe('wrangler.jsonc DB binding (#105 resend guard)', () => {
     expect(db(sandboxEnv)?.database_name).toBe('svbc-bp-feedback-notify-sandbox');
   });
 
-  it('gives env.sandbox an explicit empty routes list, so it never inherits a production route', () => {
-    expect(sandboxEnv.routes).toEqual([]);
+  it('gives env.sandbox its own Custom Domain, so it never inherits the production route (#379)', () => {
+    expect(wrangler.routes).toEqual([{ pattern: 'bp-feedback.workers.bikesiliconvalley.org', custom_domain: true }]);
+    expect(sandboxEnv.routes).toEqual([{ pattern: 'bp-feedback.workers.sandbox.bikesiliconvalley.org', custom_domain: true }]);
   });
 
   it('sets a positive resend cooldown in both configs', () => {

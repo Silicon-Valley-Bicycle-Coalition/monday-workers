@@ -704,7 +704,7 @@ have to move:
    (`select count(*) from subscriptions` and the two cursors); the walk is done when two runs in
    a row leave both cursors unchanged with `subscriptions:id` at `-1`.
 5. The redrive, only after the walk so each installment found its Recurring Gift in the ledger:
-   `node scripts/redrive-failed.mjs --env sandbox --worker-url https://svbc-funraise-sync-sandbox.svbc-account.workers.dev`.
+   `node scripts/redrive-failed.mjs --env sandbox --worker-url https://funraise.workers.sandbox.bikesiliconvalley.org`.
    All 53 were re-enqueued and written within two and a half minutes. None was found on the v3 board
    by its Funraise ID, so all 53 were created: Donations (sandbox v3) went from
    3,828 to 3,881 items, each with Amount, Date, Donor link, Funraise ID, Fiscal Year Ending

@@ -3,7 +3,8 @@
 [Appendix A](../reference/benevity-import.md) lists this Worker's routes, crons, queues, storage and bindings.
 
 Deployed as `svbc-benevity-import` (production) and `svbc-benevity-import-sandbox` (sandbox). It
-has no custom hostname: Monday and Box call it on its `*.workers.dev` URL. It gets Monday access from the
+answers on `benevity.workers.bikesiliconvalley.org` (sandbox: `benevity.workers.sandbox.bikesiliconvalley.org`),
+where Monday and Box call it; the `workers.dev` address still answers until every caller has moved ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)). It gets Monday access from the
 `monday-auth` broker's `SyncToken` entrypoint (the Staff sync OAuth app).
 
 ## What it does

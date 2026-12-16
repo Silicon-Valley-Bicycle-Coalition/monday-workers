@@ -5,7 +5,10 @@
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
   "upload_source_maps": true,
+  // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+  // with routes set, Wrangler would otherwise turn it off.
   "workers_dev": true,
+  "routes": [{ "pattern": "digests.workers.bikesiliconvalley.org", "custom_domain": true }],
   // Reuses mail.bikesiliconvalley.org, already onboarded to Cloudflare Email Sending for
   // member-portal — no new domain onboarding needed for this Worker.
   // No allowed_destination_addresses here: recipients are Monday user ids resolved at send time, so
@@ -54,7 +57,11 @@
         // Must equal allowed_destination_addresses[0] below — config/split.test.ts checks.
         "SANDBOX_EMAIL_SINK": "sandbox@bikesiliconvalley.org"
       },
+      // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
+      // with routes set, Wrangler would otherwise turn it off.
       "workers_dev": true,
+      // Explicit, never inherited: the sandbox must not take production's Custom Domain.
+      "routes": [{ "pattern": "digests.workers.sandbox.bikesiliconvalley.org", "custom_domain": true }],
       "send_email": [{ "name": "EMAIL", "allowed_destination_addresses": ["sandbox@bikesiliconvalley.org"] }],
       // The sandbox-FLAGS namespace.
       "kv_namespaces": [{ "binding": "FLAGS", "id": "a80c21a348064e07bb9c1bff16bee1a4" }],
