@@ -66,10 +66,12 @@
       "attendance.bikesiliconvalley.org": "svbc-attendance-report",
       "attendance.sandbox.bikesiliconvalley.org": "svbc-attendance-report-sandbox",
       "auth.workers.bikesiliconvalley.org": "svbc-monday-auth",
+      "auth.workers.sandbox.bikesiliconvalley.org": "svbc-monday-auth-sandbox",
       "benevity.workers.bikesiliconvalley.org": "svbc-benevity-import",
       "benevity.workers.sandbox.bikesiliconvalley.org": "svbc-benevity-import-sandbox",
       "bp-feedback.workers.bikesiliconvalley.org": "svbc-bp-feedback-notify",
       "bp-feedback.workers.sandbox.bikesiliconvalley.org": "svbc-bp-feedback-notify-sandbox",
+      "calendars.workers.sandbox.bikesiliconvalley.org": "svbc-calendars-sandbox",
       "committees.bikesiliconvalley.org": "svbc-calendars",
       "digests.workers.bikesiliconvalley.org": "svbc-report-digests",
       "digests.workers.sandbox.bikesiliconvalley.org": "svbc-report-digests-sandbox",
@@ -116,10 +118,6 @@
         "script": "svbc-email-signature-sandbox",
         "reason": "email-signature (#317) sandbox deploys on merge; move to customDomains after the first deploy"
       },
-      "auth.workers.sandbox.bikesiliconvalley.org": {
-        "script": "svbc-monday-auth-sandbox",
-        "reason": "monday-auth sandbox Custom Domain (#379) is deployed by hand; move to customDomains after the first deploy"
-      },
       "zoom-phone.workers.bikesiliconvalley.org": {
         "script": "svbc-zoom-phone-sync",
         "reason": "zoom-phone-sync Custom Domain (#379) is not deployed yet; move to customDomains after the first deploy"
@@ -131,10 +129,6 @@
       "quickbooks.workers.sandbox.bikesiliconvalley.org": {
         "script": "svbc-quickbooks-sync-sandbox",
         "reason": "quickbooks-sync sandbox Custom Domain (#379); the project is postponed, so it stays pending until the sandbox is deployed"
-      },
-      "calendars.workers.sandbox.bikesiliconvalley.org": {
-        "script": "svbc-calendars-sandbox",
-        "reason": "svbc-calendars sandbox Custom Domain (#379) is deployed by hand; move to customDomains after the first deploy"
       }
     }
   },
