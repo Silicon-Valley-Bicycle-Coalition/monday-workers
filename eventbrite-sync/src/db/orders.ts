@@ -18,6 +18,9 @@ export interface OrderStatusPatch {
   mondayItemId?: string;
   error?: string;
   writtenAt?: string;
+  // Change the row only while its status is this one. The webhook route sets 'queued' (or 'failed')
+  // after the queue send, so a consumer that finished first would otherwise lose its status.
+  onlyIfStatus?: OrderStatus;
 }
 
 export interface OrderStore {
@@ -116,7 +119,7 @@ export class D1OrderStore implements OrderStore {
            monday_item_id = COALESCE(?9, monday_item_id),
            error = ?10,
            written_at = COALESCE(?11, written_at)
-         WHERE order_id = ?1`
+         WHERE order_id = ?1 AND (?12 IS NULL OR status = ?12)`
       )
       .bind(
         orderId,
@@ -129,7 +132,8 @@ export class D1OrderStore implements OrderStore {
         patch.matchedDonorItemId ?? null,
         patch.mondayItemId ?? null,
         patch.error ?? null,
-        patch.writtenAt ?? null
+        patch.writtenAt ?? null,
+        patch.onlyIfStatus ?? null
       )
       .run();
   }

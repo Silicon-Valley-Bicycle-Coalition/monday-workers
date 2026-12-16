@@ -81,3 +81,13 @@ describe('D1EventStore', () => {
     expect(rows.map((r) => r.eventId).sort()).toEqual(['r-edge', 'r-in']);
   });
 });
+
+describe('D1EventStore.updateStatus with onlyIfStatus', () => {
+  it("keeps 'written' when the route's 'queued' comes after the consumer's write", async () => {
+    const store = new D1EventStore(env.DB);
+    await store.recordDelivery({ eventId: 'r-1', action: 'event.created', receivedAt: '2026-12-07T00:00:00.000Z' });
+    await store.updateStatus('r-1', 'written', { mondayItemId: '99', writtenAt: '2026-12-07T00:00:05.000Z' });
+    await store.updateStatus('r-1', 'queued', { onlyIfStatus: 'received' });
+    expect((await store.getEvent('r-1'))?.status).toBe('written');
+  });
+});

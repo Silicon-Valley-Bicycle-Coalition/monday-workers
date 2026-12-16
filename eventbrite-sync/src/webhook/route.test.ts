@@ -49,7 +49,7 @@ describe('createApp', () => {
     expect(await res.json()).toEqual({ ok: true });
     expect(orderStore.recordDelivery).toHaveBeenCalledWith({ orderId: '442719216', action: 'order.placed', receivedAt: expect.any(String) });
     expect(send).toHaveBeenCalledWith({ orderId: '442719216', action: 'order.placed' });
-    expect(orderStore.updateStatus).toHaveBeenCalledWith('442719216', 'queued');
+    expect(orderStore.updateStatus).toHaveBeenCalledWith('442719216', 'queued', { onlyIfStatus: 'received' });
   });
 
   it('records the order row before enqueueing', async () => {
@@ -123,7 +123,7 @@ describe('createApp', () => {
       const app = createApp({ eventStore: fakeEventStore(), attendeeStore: fakeAttendeeStore(), orderStore, config, queue: { send }, webhookSecret: SECRET, writeMode: async () => 'on' });
       const res = await post(app, delivery());
       expect(res.status).toBe(500);
-      expect(orderStore.updateStatus).toHaveBeenCalledWith('442719216', 'failed', { error: 'queue unavailable' });
+      expect(orderStore.updateStatus).toHaveBeenCalledWith('442719216', 'failed', { error: 'queue unavailable', onlyIfStatus: 'received' });
     } finally {
       errorSpy.mockRestore();
     }
@@ -193,7 +193,7 @@ describe('write switch', () => {
     expect(res.status).toBe(200);
     expect(orderStore.recordDelivery).toHaveBeenCalled();
     expect(send).toHaveBeenCalledWith(expected);
-    expect(orderStore.updateStatus).toHaveBeenCalledWith('442719216', 'queued');
+    expect(orderStore.updateStatus).toHaveBeenCalledWith('442719216', 'queued', { onlyIfStatus: 'received' });
   });
 });
 
@@ -237,7 +237,7 @@ describe('secretsMatch', () => {
       expect(res.status).toBe(200);
       expect(attendeeStore.recordDelivery).toHaveBeenCalledWith({ attendeeId: '2002', eventId: '1001', action: 'attendee.updated', receivedAt: expect.any(String) });
       expect(send).toHaveBeenCalledWith({ kind: 'attendee', eventId: '1001', attendeeId: '2002', action: 'attendee.updated' });
-      expect(attendeeStore.updateStatus).toHaveBeenCalledWith('2002', 'queued');
+      expect(attendeeStore.updateStatus).toHaveBeenCalledWith('2002', 'queued', { onlyIfStatus: 'received' });
     });
 
     it('records an events row and enqueues an event message for an event URL', async () => {
@@ -249,7 +249,7 @@ describe('secretsMatch', () => {
       expect(res.status).toBe(200);
       expect(eventStore.recordDelivery).toHaveBeenCalledWith({ eventId: '1001', action: 'event.published', receivedAt: expect.any(String) });
       expect(send).toHaveBeenCalledWith({ kind: 'event', eventId: '1001', action: 'event.published' });
-      expect(eventStore.updateStatus).toHaveBeenCalledWith('1001', 'queued');
+      expect(eventStore.updateStatus).toHaveBeenCalledWith('1001', 'queued', { onlyIfStatus: 'received' });
       expect(attendeeStore.recordDelivery).not.toHaveBeenCalled();
     });
 
@@ -286,8 +286,8 @@ describe('secretsMatch', () => {
         const app = createApp({ eventStore: fakeEventStore(), attendeeStore, orderStore: fakeOrderStore(), config, queue: { send }, webhookSecret: SECRET, writeMode: async () => 'on' });
         const res = await postAttendee(app, attendeeDelivery());
         expect(res.status).toBe(500);
-        expect(attendeeStore.updateStatus).toHaveBeenCalledWith('2002', 'failed', { error: 'queue down' });
-        expect(attendeeStore.updateStatus).not.toHaveBeenCalledWith('2002', 'queued');
+        expect(attendeeStore.updateStatus).toHaveBeenCalledWith('2002', 'failed', { error: 'queue down', onlyIfStatus: 'received' });
+        expect(attendeeStore.updateStatus).not.toHaveBeenCalledWith('2002', 'queued', { onlyIfStatus: 'received' });
       } finally {
         errorSpy.mockRestore();
       }
@@ -300,7 +300,7 @@ describe('secretsMatch', () => {
         const app = createApp({ eventStore, attendeeStore: fakeAttendeeStore(), orderStore: fakeOrderStore(), config, queue: { send: vi.fn().mockRejectedValue(new Error('queue down')) }, webhookSecret: SECRET, writeMode: async () => 'on' });
         const res = await postAttendee(app, attendeeDelivery('event.updated', '/events/1001/'));
         expect(res.status).toBe(500);
-        expect(eventStore.updateStatus).toHaveBeenCalledWith('1001', 'failed', { error: 'queue down' });
+        expect(eventStore.updateStatus).toHaveBeenCalledWith('1001', 'failed', { error: 'queue down', onlyIfStatus: 'received' });
       } finally {
         errorSpy.mockRestore();
       }

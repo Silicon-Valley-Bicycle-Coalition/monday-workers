@@ -89,3 +89,13 @@ describe('D1AttendeeStore', () => {
     expect((await store.listByEvent('E3')).map((r) => r.attendeeId)).toEqual(['o-2', 'o-0', 'o-1']);
   });
 });
+
+describe('D1AttendeeStore.updateStatus with onlyIfStatus', () => {
+  it("keeps 'written' when the route's 'queued' comes after the consumer's write", async () => {
+    const store = new D1AttendeeStore(env.DB);
+    await store.recordDelivery({ attendeeId: 'r-1', eventId: 'E0', action: 'attendee.updated', receivedAt: '2026-11-20T17:00:36.000Z' });
+    await store.updateStatus('r-1', 'written', { mondayItemId: '99', writtenAt: '2026-11-20T17:00:43.000Z' });
+    await store.updateStatus('r-1', 'queued', { onlyIfStatus: 'received' });
+    expect((await store.getAttendee('r-1'))?.status).toBe('written');
+  });
+});

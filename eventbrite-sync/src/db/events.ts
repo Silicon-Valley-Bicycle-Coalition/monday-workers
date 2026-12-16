@@ -15,6 +15,9 @@ export interface EventStatusPatch {
   eventbriteStatus?: string;
   error?: string;
   writtenAt?: string;
+  // Change the row only while its status is this one. The webhook route sets 'queued' (or 'failed')
+  // after the queue send, so a consumer that finished first would otherwise lose its status.
+  onlyIfStatus?: LedgerStatus;
 }
 
 export interface EventStore {
@@ -93,7 +96,7 @@ export class D1EventStore implements EventStore {
            eventbrite_status = COALESCE(?7, eventbrite_status),
            error = ?8,
            written_at = COALESCE(?9, written_at)
-         WHERE event_id = ?1`
+         WHERE event_id = ?1 AND (?10 IS NULL OR status = ?10)`
       )
       .bind(
         eventId,
@@ -104,7 +107,8 @@ export class D1EventStore implements EventStore {
         patch.locationKey ?? null,
         patch.eventbriteStatus ?? null,
         patch.error ?? null,
-        patch.writtenAt ?? null
+        patch.writtenAt ?? null,
+        patch.onlyIfStatus ?? null
       )
       .run();
   }
