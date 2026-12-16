@@ -4,6 +4,7 @@ import { companyForItem } from '../db/records';
 import { MATCHING_GIFT_TYPE, monthsBefore, pairMatch } from '../pairing/pair';
 import { logItemFailure } from '../logSafe';
 import { getReviewSweep, setReviewSweep } from '../db/state';
+import { donorCompanyForPairing } from '../outreach/employers';
 
 export interface PairingDeps { monday: DtdMondayClient; db: D1Database; config: DtdSyncConfig }
 
@@ -45,7 +46,17 @@ export async function runPairing(deps: PairingDeps, now: Date): Promise<{ linked
 
       const companyName = match.matchedByItemId === null ? null : await monday.getOrganizationName(match.matchedByItemId);
       const companies = new Map<string, string | null>();
-      if (companyName !== null) for (const c of candidates) companies.set(c.id, await companyForItem(db, c.id));
+      if (companyName !== null) {
+        for (const c of candidates) companies.set(c.id, await companyForItem(db, c.id));
+        // With outreach on, a gift DTD never saw (every gift the post-gift email goes to) has no DTD
+        // company, so it pairs under the donor's Employer Name on People. Without this a match
+        // prompted by the email always lands in Needs review and the Prompted counts read 0.
+        if (config.outreach !== null && match.donorItemId !== null && candidates.some((c) => companies.get(c.id) == null)) {
+          const [donor] = await monday.getPromptDonors([match.donorItemId]);
+          const company = donor === undefined ? null : donorCompanyForPairing(donor.employerName, config.outreach);
+          if (company !== null) for (const c of candidates) if (companies.get(c.id) == null) companies.set(c.id, company);
+        }
+      }
 
       const result = pairMatch(match, companyName, candidates, (id) => companies.get(id) ?? null, config.pairing);
       if (result.kind === 'review') {
