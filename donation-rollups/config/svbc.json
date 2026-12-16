@@ -147,6 +147,41 @@
         "lifetime": "Lifetime"
       }
     },
+    "membershipTerms": {
+      "boardId": 18444368546,
+      "columns": {
+        "person": "person",
+        "start": "start_date",
+        "end": "end_date",
+        "kind": "kind",
+        "activities": "activities",
+        "runKey": "run_key",
+        "coversUntil": "covers_until",
+        "firstName": "first_name",
+        "lastName": "last_name",
+        "voterEmail": "voter_email"
+      },
+      "kindLabels": {
+        "new": "New",
+        "lapsedRenewal": "Lapsed renewal",
+        "lifetime": "Lifetime",
+        "fromPeople": "From People"
+      },
+      "contactColumnsByBoard": {
+        "18437909781": {
+          "firstName": "text_mm8scaqj",
+          "lastName": "text_mm8ssty4",
+          "personalEmail": "email_mm8nx6qg",
+          "householdEmail": "email_mm8n2wzk"
+        },
+        "18437909784": {
+          "firstName": "text_mm8sqhx6",
+          "lastName": "text_mm8smtxd",
+          "personalEmail": "email_mm8nfyfc",
+          "householdEmail": "email_mm8np26g"
+        }
+      }
+    },
     "volunteerBoards": [],
     "historicalVolunteerBoards": [
       {
