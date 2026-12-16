@@ -95,7 +95,8 @@ checks out.
 4. `pnpm exec wrangler secret put ZOOM_WEBHOOK_SECRET --env sandbox`, and paste it at the prompt.
 5. Back on Feature, under Event Subscriptions, press Add Event Subscription and name it
    `sandbox-worker`: method Webhook, the Custom Domain endpoint above, Validate (it must show Validated),
-   then Add Events → Phone → the same four events → Done → Save.
+   then Add Events → Zoom Phone (not Phone, which lists only WhatsApp events) → the same four
+   events → Done → Save.
 6. Check: `pnpm exec wrangler tail --env sandbox` shows no `rejected delivery` lines when Zoom
    sends. Until step 7 each delivery is counted as skipped (`excluded`, or `internal` for a
    staff-to-staff call), and nothing reaches D1.
