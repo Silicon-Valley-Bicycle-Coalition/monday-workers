@@ -1,8 +1,8 @@
 // Zoom Phone webhook payload → the events this Worker stores, with everything else dropped here.
-// Field names follow the design's reading of Zoom's events reference
-// (docs/superpowers/specs/2026-11-19-zoom-phone-sync-design.md, "Fields used"); the SMS ones were
-// taken from a summary and are confirmed against real deliveries in #50. Until then the readers
-// below accept both the flat (`caller_did_number`) and nested (`caller.did_number`) spellings.
+// Field names follow Zoom's Phone webhooks reference (developers.zoom.us/docs/api/phone/events/,
+// read 2026-12-16), which test/fixtures mirrors. Real deliveries (#50) are still to confirm them,
+// so the readers below also accept the nested (`caller.did_number`) spelling and an element-level
+// `user_id`, neither of which the reference shows.
 //
 // Nothing in this file copies an SMS's `message`: each event is rebuilt from named fields only, so
 // the text can't ride along into D1, the queue or a log.
@@ -102,7 +102,14 @@ function callElements(object: Json): unknown[] {
   return Array.isArray(object.call_elements) ? object.call_elements : [object];
 }
 
-function parseCall(event: (typeof CALL_EVENTS)[number], raw: unknown, config: ZoomPhoneSyncConfig): PhoneEvent | SkipReason {
+// `lineUserId` is the delivery's `object.user_id`: per the reference, the Zoom user the event is
+// for (the caller on a caller_ event, the callee on a callee_ one). Elements carry no user_id.
+function parseCall(
+  event: (typeof CALL_EVENTS)[number],
+  raw: unknown,
+  lineUserId: unknown,
+  config: ZoomPhoneSyncConfig,
+): PhoneEvent | SkipReason {
   if (!isObject(raw)) return 'malformed';
   const eventId = str(raw.call_element_id);
   const occurredAt = isoTime(raw.start_time);
@@ -113,7 +120,7 @@ function parseCall(event: (typeof CALL_EVENTS)[number], raw: unknown, config: Zo
   const staffSide = event === 'phone.caller_call_element_completed' ? 'caller' : 'callee';
   const staff = party(raw, staffSide);
   const other = party(raw, staffSide === 'caller' ? 'callee' : 'caller');
-  const staffIds = identifiers(raw.user_id, staff.user_id, staff.email, staff.ext_number);
+  const staffIds = identifiers(lineUserId, raw.user_id, staff.user_id, staff.email, staff.ext_number);
   if (!allowed(staffIds, config.zoom)) return 'excluded';
 
   const externalE164 = toE164(other.did_number, config.defaultRegion) ?? toE164(other.phone_number, config.defaultRegion);
@@ -142,7 +149,10 @@ function parseText(event: (typeof SMS_EVENTS)[number], raw: Json, config: ZoomPh
 
   const owner = isObject(raw.owner) ? raw.owner : {};
   const sender = isObject(raw.sender) ? raw.sender : {};
-  const members = (Array.isArray(raw.to_members) ? raw.to_members : []).filter(isObject);
+  // On a received text the staff line is the member Zoom marks `is_message_owner`; put it first.
+  const members = (Array.isArray(raw.to_members) ? raw.to_members : [])
+    .filter(isObject)
+    .sort((a, b) => Number(b.is_message_owner === true) - Number(a.is_message_owner === true));
   const sent = event === 'phone.sms_sent';
 
   // owner is the staff line (a user, call queue or auto receptionist) in both directions.
@@ -164,8 +174,8 @@ function parseText(event: (typeof SMS_EVENTS)[number], raw: Json, config: ZoomPh
     callId: null,
     occurredAt,
     zoomUserId: staffIds[0] ?? 'unknown',
-    // owner.name is the line's name (a user, or a call queue's name); the staff party's own
-    // display name is the fallback.
+    // The reference gives owner no name; owner.name is read in case a delivery has one, and the
+    // staff party's display name otherwise.
     staffName: str(owner.name) ?? (sent ? str(sender.display_name) : members.map((m) => str(m.display_name)).find((n) => n !== null) ?? null),
     externalE164,
     direction: sent ? 'outbound' : 'inbound',
@@ -186,7 +196,7 @@ export function parseDelivery(event: SubscribedEvent, payload: unknown, config: 
     return out;
   }
   const results = (CALL_EVENTS as readonly string[]).includes(event)
-    ? callElements(object).map((el) => parseCall(event as (typeof CALL_EVENTS)[number], el, config))
+    ? callElements(object).map((el) => parseCall(event as (typeof CALL_EVENTS)[number], el, object.user_id, config))
     : [parseText(event as (typeof SMS_EVENTS)[number], object, config)];
   for (const result of results) {
     if (typeof result === 'string') out.skipped[result] += 1;
