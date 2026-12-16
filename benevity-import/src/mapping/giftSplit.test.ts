@@ -160,4 +160,50 @@ describe('splitRowIntoGifts', () => {
     ) as [GiftSpec, ...GiftSpec[]];
     expect(gift.columnValues[config.benevityImport.donationsColumns.fiscalYearEnding]).toBe('2027');
   });
+  describe('matchDonor', () => {
+    function configWith(matchDonor: 'person' | 'organization' | undefined): BenevityImportConfig {
+      const config = fakeConfig();
+      if (matchDonor !== undefined) config.benevityImport.matchDonor = matchDonor;
+      return config;
+    }
+
+    it.each([undefined, 'person'] as const)('keeps the employee as the match Donor when matchDonor is %s', (matchDonor) => {
+      const config = configWith(matchDonor);
+      const cols = config.benevityImport.donationsColumns;
+      const [, matchGift] = splitRowIntoGifts(
+        { row: fakeRow(), disbursementPeriodEnding: '2025-12-16', organizationItemId: '99', personItemId: '5' },
+        config
+      ) as [GiftSpec, GiftSpec];
+      expect(matchGift.columnValues[cols.donor]).toEqual({ item_ids: [5] });
+      expect(matchGift.columnValues[cols.matchedBy]).toEqual({ item_ids: [99] });
+    });
+
+    it('makes the company the match Donor, keeps it in Matched By, and leaves the employee gift alone', () => {
+      const config = configWith('organization');
+      const cols = config.benevityImport.donationsColumns;
+      const [employeeGift, matchGift] = splitRowIntoGifts(
+        { row: fakeRow(), disbursementPeriodEnding: '2025-12-16', organizationItemId: '99', personItemId: '5' },
+        config
+      ) as [GiftSpec, GiftSpec];
+      expect(employeeGift.columnValues[cols.donor]).toEqual({ item_ids: [5] });
+      expect(matchGift.columnValues[cols.donor]).toEqual({ item_ids: [99] });
+      expect(matchGift.columnValues[cols.matchedBy]).toEqual({ item_ids: [99] });
+      expect(matchGift.columnValues[cols.anonymousDonor]).toEqual({ checked: 'false' });
+      expect(matchGift.itemName).toBe('Acme, Inc. - Employer Matching Jordan Rivera 2025-12-06');
+    });
+
+    it('credits the company on a match from an anonymous employee, whose own gift stays Anonymous', () => {
+      const config = configWith('organization');
+      const cols = config.benevityImport.donationsColumns;
+      const [employeeGift, matchGift] = splitRowIntoGifts(
+        { row: fakeRow(), disbursementPeriodEnding: '2025-12-16', organizationItemId: '99', personItemId: null },
+        config
+      ) as [GiftSpec, GiftSpec];
+      expect(employeeGift.columnValues[cols.donor]).toBeUndefined();
+      expect(employeeGift.columnValues[cols.anonymousDonor]).toEqual({ checked: 'true' });
+      expect(matchGift.columnValues[cols.donor]).toEqual({ item_ids: [99] });
+      expect(matchGift.columnValues[cols.anonymousDonor]).toEqual({ checked: 'false' });
+      expect(matchGift.itemName).toContain('Anonymous');
+    });
+  });
 });

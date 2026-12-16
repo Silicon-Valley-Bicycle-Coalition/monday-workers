@@ -123,6 +123,18 @@ describe('validateConfig', () => {
     expect(() => validateConfig(bad)).toThrow(/organizationAliases/);
   });
 
+  it('accepts matchDonor as person, organization, or absent, and rejects anything else', () => {
+    const withMatchDonor = (matchDonor: unknown) => ({
+      ...validConfig,
+      benevityImport: { ...validConfig.benevityImport, matchDonor },
+    });
+    expect(() => validateConfig(validConfig)).not.toThrow();
+    expect(() => validateConfig(withMatchDonor('person'))).not.toThrow();
+    expect(() => validateConfig(withMatchDonor('organization'))).not.toThrow();
+    expect(() => validateConfig(withMatchDonor('company'))).toThrow(/matchDonor/);
+    expect(() => validateConfig(withMatchDonor(null))).toThrow(/matchDonor/);
+  });
+
   it('accepts worklistKeyColumn as a column id, null, or absent, and rejects an empty string', () => {
     const withKey = (worklistKeyColumn: unknown) => ({
       ...validConfig,

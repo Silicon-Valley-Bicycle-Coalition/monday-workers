@@ -341,9 +341,9 @@ own Donations item:
 | Benevity Disbursement Date | block's Period Ending | block's Period Ending |
 | Gift Type | `Donation` | `Matching Donation` |
 | Status | `Received` | `Received` |
-| Donor (connect → People) | the Person, if resolved | the Person, if resolved (the employee the match is credited to) |
+| Donor (connect → People or Organizations) | the Person, if resolved | with `matchDonor: "organization"` (SVBC's setting), the Organization; with `"person"` or absent, the Person, if resolved (the employee the match is credited to) |
 | Matched By (connect → Organizations) | blank | the Organization |
-| Anonymous Donor | checked if no Person | checked if no Person |
+| Anonymous Donor | checked if no Person | with `"organization"`, never checked (the company is named); otherwise checked if no Person |
 | Benevity Transaction ID | `<Transaction ID>` | `<Transaction ID>-match` |
 | Fiscal Year Ending | computed from Date, SVBC's July–June year, written as the bare ending year (`2027` for a 2026-09-20 gift) — same rule and shape as `salesforce-import` and `funraise-sync` | same |
 
@@ -358,7 +358,8 @@ whether SVBC sends its own stewardship thank-you is a staff decision made from t
 ### Company → Organizations item
 
 1. Exact, case-insensitive match on the Organizations item name.
-2. `config/svbc.json` alias table, e.g. `"Google, LLC": "Google"`, `"Applied Materials
+2. `config/svbc.json` alias table, Benevity's Company string → the Organization's name, e.g.
+   `"Google": "Google, LLC"` (SVBC's reports say `Google`), `"Applied Materials
    Foundation": "Applied Materials Foundation"` (kept distinct from `Applied Materials` — the CRM
    has both as separate payers, as it does `VMware` / `VMware Foundation`).
 3. Otherwise: worklist. **Never auto-create an Organization.** Staff create the Organization (or
@@ -791,10 +792,12 @@ Two places where the spec above describes more than what shipped:
 3. **Gross vs net.** The CRM records the gross gift (what the donor gave and is acknowledged
    for); fees are finance's concern in QuickBooks. Confirm that matches how finance reconciles
    Benevity deposits today, so the CRM and the books agree on the same number per gift.
-4. **Who is the Donor on a match** — this README says the employee (matches Salesforce, keeps
-   rollups stable), with the company in Matched By. If staff would rather see the company as the
-   Donor and the employee as a secondary link, that's a config-level swap, but decide before the
-   import fills the column.
+4. ~~Who is the Donor on a match~~ — resolved 2026-12-15: staff credit the company. After the
+   first production import, staff changed Donor to the company by hand on every match it wrote,
+   as they do on hand-entered matches. `benevityImport.matchDonor` is `"organization"` in both
+   SVBC configs; a fork that wants Salesforce's employee-as-Donor leaves it out or sets
+   `"person"`. Matched By holds the company either way, so `donation-rollups`' roll call credit
+   is unchanged; per-Donor Lifetime Giving now counts the match for the company.
 
 ## Sources
 

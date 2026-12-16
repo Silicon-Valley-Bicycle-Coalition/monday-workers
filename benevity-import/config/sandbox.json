@@ -56,6 +56,7 @@
       }
     },
     "organizationAliases": {},
+    "matchDonor": "organization",
     "rawRowRetentionDays": 90,
     "unresolvedRowRetentionDays": 365
   },

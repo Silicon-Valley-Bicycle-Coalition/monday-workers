@@ -117,6 +117,11 @@ export function validateConfig(raw: unknown): BenevityImportConfig {
     }
   }
 
+  const matchDonor = benevityImport.matchDonor;
+  if (matchDonor !== undefined && matchDonor !== 'person' && matchDonor !== 'organization') {
+    throw new Error('config: "benevityImport.matchDonor" must be "person" or "organization"');
+  }
+
   for (const key of ['rawRowRetentionDays', 'unresolvedRowRetentionDays'] as const) {
     const value = benevityImport[key];
     if (typeof value !== 'number' || value <= 0) {
