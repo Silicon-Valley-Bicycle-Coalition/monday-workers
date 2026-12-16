@@ -860,7 +860,7 @@ describe('membership step (spec 2026-10-09 — full-history fold)', () => {
     await d.run();
     expect(d.mondayClient.getOwnerMembership).toHaveBeenCalledWith('donor-1', expect.anything(),
       { firstName: 'first', lastName: 'last', personalEmail: 'pe', householdEmail: 'he' });
-    expect(d.mondayClient.createItem).toHaveBeenCalledWith(77, 'Ada Lovelace, 2026-11-05', expect.objectContaining({
+    expect(d.mondayClient.createItem).toHaveBeenCalledWith(77, 'Ada Lovelace', expect.objectContaining({
       fn: 'Ada', ln: 'Lovelace', ve: { email: 'home@example.org', text: 'home@example.org' }, cu: { date: '2027-12-05' } }));
   });
 
@@ -875,7 +875,7 @@ describe('membership step (spec 2026-10-09 — full-history fold)', () => {
       activities: 1, termItemId: null, mirroredHash: null, removed: false }]);
     const d = deps({ runsStore, cfg: withTerms, board: { name: 'Ada Lovelace' } });
     await d.run();
-    expect(d.mondayClient.createItem).toHaveBeenCalledWith(77, 'Ada Lovelace, 2026-11-05', expect.objectContaining({ rk: 'donor-1:2026-11-05' }));
+    expect(d.mondayClient.createItem).toHaveBeenCalledWith(77, 'Ada Lovelace', expect.objectContaining({ rk: 'donor-1:2026-11-05' }));
     expect(runsStore.markMirrored).toHaveBeenCalledWith('donor-1', '2026-11-05', 'term-1', expect.any(String));
   });
 
