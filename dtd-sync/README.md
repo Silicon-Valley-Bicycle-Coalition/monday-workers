@@ -2,10 +2,11 @@
 
 **Status:** Reworked on 2026-12-01 into a **weekly manual CSV sync**, and on 2026-12-02 cut down to
 its inbound half: the DTD API path (pull, push, the client and its key) is gone, and so is the weekly
-import file. Nothing is sent to DTD. Built and tested; **not deployed** in either environment. The
-operator steps under "Operator setup" (board, columns, migrations, webhook, secret, deploy, UAT) have
-not been run, and production ids in `config/svbc.json` are still `REPLACE_WITH_COLUMN_ID` (the
-sandbox's `dtdSyncBoard` is too).
+import file. Nothing is sent to DTD. Built and tested. **Sandbox (2026-12-16):** the DTD Sync board and
+columns exist and their ids are in `config/sandbox.json`, D1 migrations `0001` to `0006` are applied,
+and `svbc-dtd-sync-sandbox` is deployed; the webhook is not subscribed and the UAT has not run.
+**Production:** not deployed; ids in `config/svbc.json` are still `REPLACE_WITH_COLUMN_ID` and its D1
+has no migrations applied.
 **Priority:** Post-migration, non-blocking. Donors who give outside Funraise get no matching-gift
 prompt until the post-gift email is switched on (see "The ask" and "Post-gift email (off)").
 **Stack:** TypeScript, one weekly cron plus an hourly and a nightly one, one webhook route, a queue,
@@ -295,7 +296,7 @@ setup", step 8).
 
 ## Operator setup
 
-Not yet done; in order. Commands marked *(dtd-sync/)* run from the `dtd-sync/` directory, the rest
+In order. Sandbox steps 1, 2 and 5 are done (2026-12-02); the rest, and all of Production, are not. Commands marked *(dtd-sync/)* run from the `dtd-sync/` directory, the rest
 from the repo root. All crons are UTC. The checklist for the people who do it, with the staff routine
 that follows, is in [`docs/runbooks/dtd-weekly-sync.md`](../docs/runbooks/dtd-weekly-sync.md).
 

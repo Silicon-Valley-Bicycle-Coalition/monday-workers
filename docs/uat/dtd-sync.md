@@ -1,7 +1,7 @@
 # UAT script: DTD sync
 
-**Status 2026-12-01: not testable yet.** The Worker is built but not deployed, and the sandbox DTD
-Sync board is not created. Run this after the operator steps in
+**Status 2026-12-16: not testable yet.** The sandbox Worker is deployed and the sandbox DTD Sync
+board exists, but the From DTD webhook is not subscribed. Run this after the operator steps in
 [`dtd-sync/README.md`](../../dtd-sync/README.md), "Operator setup", Sandbox. The link to the sandbox
 DTD Sync board is the one printed by `setup-columns.mjs` (`dtdSyncBoard.boardId`).
 
