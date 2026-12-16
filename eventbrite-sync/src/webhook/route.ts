@@ -74,6 +74,11 @@ export interface AppDeps {
 // The handler only authenticates, validates, records, and enqueues. The Eventbrite fetch, donor
 // matching and the Monday write all live in the queue consumer, where failures get retries and
 // a dead-letter queue instead of dying inside a webhook request.
+// The route marks a row 'queued' (or 'failed') after the queue send. The consumer can finish first
+// and set 'written', 'skipped' or 'failed'; this condition keeps that status (attendee 22643765430,
+// 2026-11-20, stayed 'queued' after its Monday write).
+const FROM_RECEIVED = { onlyIfStatus: 'received' } as const;
+
 export function createApp(deps: AppDeps) {
   const app = new Hono();
 
@@ -141,8 +146,8 @@ export function createApp(deps: AppDeps) {
     id: (d) => d.orderId,
     message: (d) => ({ orderId: d.orderId, action: d.action }),
     record: (d, receivedAt) => deps.orderStore.recordDelivery({ orderId: d.orderId, action: d.action, receivedAt }),
-    markQueued: (d) => deps.orderStore.updateStatus(d.orderId, 'queued'),
-    markFailed: (d, error) => deps.orderStore.updateStatus(d.orderId, 'failed', { error }),
+    markQueued: (d) => deps.orderStore.updateStatus(d.orderId, 'queued', FROM_RECEIVED),
+    markFailed: (d, error) => deps.orderStore.updateStatus(d.orderId, 'failed', { error, ...FROM_RECEIVED }),
   });
 
   // Events and attendees: a second organization-wide webhook, same secret, same pointer-only rules.
@@ -154,9 +159,12 @@ export function createApp(deps: AppDeps) {
       d.kind === 'event'
         ? deps.eventStore.recordDelivery({ eventId: d.eventId, action: d.action, receivedAt })
         : deps.attendeeStore.recordDelivery({ attendeeId: d.attendeeId, eventId: d.eventId, action: d.action, receivedAt }),
-    markQueued: (d) => (d.kind === 'event' ? deps.eventStore.updateStatus(d.eventId, 'queued') : deps.attendeeStore.updateStatus(d.attendeeId, 'queued')),
+    markQueued: (d) =>
+      d.kind === 'event' ? deps.eventStore.updateStatus(d.eventId, 'queued', FROM_RECEIVED) : deps.attendeeStore.updateStatus(d.attendeeId, 'queued', FROM_RECEIVED),
     markFailed: (d, error) =>
-      d.kind === 'event' ? deps.eventStore.updateStatus(d.eventId, 'failed', { error }) : deps.attendeeStore.updateStatus(d.attendeeId, 'failed', { error }),
+      d.kind === 'event'
+        ? deps.eventStore.updateStatus(d.eventId, 'failed', { error, ...FROM_RECEIVED })
+        : deps.attendeeStore.updateStatus(d.attendeeId, 'failed', { error, ...FROM_RECEIVED }),
   });
 
   if (deps.classEmails) {

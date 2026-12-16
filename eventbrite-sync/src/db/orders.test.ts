@@ -102,3 +102,21 @@ describe('D1OrderStore', () => {
     expect(await store.knownOrderIds([])).toEqual(new Set());
   });
 });
+
+describe('D1OrderStore.updateStatus with onlyIfStatus', () => {
+  it("keeps a status the consumer set before the route's 'queued'", async () => {
+    const store = new D1OrderStore(env.DB);
+    await store.recordDelivery({ orderId: 'r-1', action: 'order.placed', receivedAt: '2026-12-07T00:00:00.000Z' });
+    await store.updateStatus('r-1', 'skipped', { error: 'free order' });
+    await store.updateStatus('r-1', 'queued', { onlyIfStatus: 'received' });
+    expect((await store.getOrder('r-1'))?.status).toBe('skipped');
+    expect((await store.getOrder('r-1'))?.error).toBe('free order');
+  });
+
+  it("sets 'queued' while the row is still 'received'", async () => {
+    const store = new D1OrderStore(env.DB);
+    await store.recordDelivery({ orderId: 'r-2', action: 'order.placed', receivedAt: '2026-12-07T00:00:00.000Z' });
+    await store.updateStatus('r-2', 'queued', { onlyIfStatus: 'received' });
+    expect((await store.getOrder('r-2'))?.status).toBe('queued');
+  });
+});

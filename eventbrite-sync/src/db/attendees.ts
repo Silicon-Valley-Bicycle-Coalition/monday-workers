@@ -12,6 +12,9 @@ export interface AttendeeStatusPatch {
   matchedPersonItemId?: string;
   error?: string;
   writtenAt?: string;
+  // Change the row only while its status is this one. The webhook route sets 'queued' (or 'failed')
+  // after the queue send, so a consumer that finished first would otherwise lose its status.
+  onlyIfStatus?: LedgerStatus;
 }
 
 export interface AttendeeStore {
@@ -84,9 +87,9 @@ export class D1AttendeeStore implements AttendeeStore {
            matched_person_item_id = COALESCE(?4, matched_person_item_id),
            error = ?5,
            written_at = COALESCE(?6, written_at)
-         WHERE attendee_id = ?1`
+         WHERE attendee_id = ?1 AND (?7 IS NULL OR status = ?7)`
       )
-      .bind(attendeeId, status, patch.mondayItemId ?? null, patch.matchedPersonItemId ?? null, patch.error ?? null, patch.writtenAt ?? null)
+      .bind(attendeeId, status, patch.mondayItemId ?? null, patch.matchedPersonItemId ?? null, patch.error ?? null, patch.writtenAt ?? null, patch.onlyIfStatus ?? null)
       .run();
   }
 
