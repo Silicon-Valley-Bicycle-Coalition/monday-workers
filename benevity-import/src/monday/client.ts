@@ -24,6 +24,10 @@ export interface MondayClient {
   // The ids linked from one board-relation column across several items, flattened (one request
   // per 100 items; none for an empty list).
   getLinkedItemIds(itemIds: string[], columnId: string): Promise<string[]>;
+  // The ids of the items on a board whose board-relation column links to one item. Monday's
+  // items_page_by_column_values refuses board-relation columns ("not yet supported as a
+  // filter"), so this filters items_page with query_params and follows the cursor.
+  findItemsLinkedTo(boardId: number, columnId: string, linkedItemId: string): Promise<string[]>;
   // Each item's label in one status column, keyed by item id (null when unset); one request per
   // 100 items, none for an empty list.
   getStatusLabels(itemIds: string[], columnId: string): Promise<Map<string, string | null>>;
@@ -60,6 +64,8 @@ const FILE_UPLOAD_TIMEOUT_MS = 30_000;
 // backoff (1 minute doubling to an hour — retryDelaySeconds in flags.ts) takes over rather than holding a batch.
 // items(ids:) accepts at most 100 ids per call.
 const ITEMS_BATCH_SIZE = 100;
+// Monday's largest items_page / next_items_page page.
+const ITEMS_PAGE_SIZE = 500;
 
 const DEFAULT_OPTIONS: MondayGraphQLOptions = { maxAttempts: 3, requestTimeoutMs: 20_000 };
 
@@ -200,6 +206,46 @@ export class HttpMondayClient implements MondayClient {
       for (const item of data.items) linked.push(...(item.column_values[0]?.linked_item_ids ?? []));
     }
     return linked;
+  }
+
+  async findItemsLinkedTo(boardId: number, columnId: string, linkedItemId: string): Promise<string[]> {
+    const ids: string[] = [];
+    const first = await this.transport.request<{
+      boards: { items_page: { cursor: string | null; items: { id: string }[] } }[];
+    }>(
+      `query ($boardId: ID!, $query: ItemsQuery) {
+        boards(ids: [$boardId]) {
+          items_page(limit: ${ITEMS_PAGE_SIZE}, query_params: $query) {
+            cursor
+            items { id }
+          }
+        }
+      }`,
+      {
+        boardId,
+        query: { rules: [{ column_id: columnId, compare_value: [Number(linkedItemId)], operator: 'any_of' }] },
+      }
+    );
+    const page = first.boards[0]?.items_page;
+    if (!page) return ids;
+    ids.push(...page.items.map((item) => String(item.id)));
+    let cursor = page.cursor;
+    while (cursor) {
+      const next = await this.transport.request<{
+        next_items_page: { cursor: string | null; items: { id: string }[] };
+      }>(
+        `query ($cursor: String!) {
+          next_items_page(limit: ${ITEMS_PAGE_SIZE}, cursor: $cursor) {
+            cursor
+            items { id }
+          }
+        }`,
+        { cursor }
+      );
+      ids.push(...next.next_items_page.items.map((item) => String(item.id)));
+      cursor = next.next_items_page.cursor;
+    }
+    return ids;
   }
 
   async getStatusLabels(itemIds: string[], columnId: string): Promise<Map<string, string | null>> {

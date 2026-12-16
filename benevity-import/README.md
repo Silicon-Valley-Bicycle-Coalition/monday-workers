@@ -265,8 +265,8 @@ PII):
 | Donor First Name, Donor Last Name | Person resolution fallback; item name |
 | Email | Person resolution, primary key when disclosed |
 | Address / City / State/Province / Postal Code | Not written to Monday (see PII); may inform a worklist proposal |
-| Donation Date | Donations `Date` |
-| *(preamble)* Period Ending | Donations `Benevity Disbursement Date`, on every item the block produces — distinct from `Donation Date`, since one disbursement covers donations made on different dates |
+| Donation Date | Donations `Date` when `giftDate` is `"donation"` or absent; always the item name |
+| *(preamble)* Period Ending | Donations `Benevity Disbursement Date`, on every item the block produces, and Donations `Date` when `giftDate` is `"disbursement"` (SVBC's setting) — distinct from `Donation Date`, since one disbursement covers donations made on different dates |
 | Transaction ID | Idempotency key → `Benevity Transaction ID` column. A block is refused (shown as its header error) when a row's ID is empty, over 100 characters, contains a space or control character, or starts with `=`, `+`, `-` or `@`; the value is stored as written, so it is checked on the way in |
 | Donation Frequency | One-time vs recurring payroll giving — informational, written to item description |
 | Currency (row-level) | Must be USD; anything else goes to the worklist. Confirmed non-hypothetical: the verification export's one data row was reported in EUR |
@@ -337,7 +337,7 @@ own Donations item:
 | Created when | `Total Donation to be Acknowledged` > 0 | `Match Amount` > 0 |
 | Name | `<Donor> - Donation <date> (Benevity)` | `<Company> - Employer Matching <Donor or Anonymous> <date>` |
 | Amount | employee amount, gross | match amount, gross |
-| Date | Donation Date | Donation Date |
+| Date | with `giftDate: "disbursement"` (SVBC's setting), block's Period Ending; otherwise Donation Date | same |
 | Benevity Disbursement Date | block's Period Ending | block's Period Ending |
 | Gift Type | `Donation` | `Matching Donation` |
 | Status | `Received` | `Received` |
@@ -345,7 +345,11 @@ own Donations item:
 | Matched By (connect → Organizations) | blank | the Organization |
 | Anonymous Donor | checked if no Person | with `"organization"`, never checked (the company is named); otherwise checked if no Person |
 | Benevity Transaction ID | `<Transaction ID>` | `<Transaction ID>-match` |
-| Fiscal Year Ending | computed from Date, SVBC's July–June year, written as the bare ending year (`2027` for a 2026-09-20 gift) — same rule and shape as `salesforce-import` and `funraise-sync` | same |
+| Fiscal Year Ending | computed from the Date written, SVBC's July–June year, written as the bare ending year (`2027` for a 2026-09-20 gift) — same rule and shape as `salesforce-import` and `funraise-sync` | same |
+
+SVBC sets `giftDate` to `"disbursement"` (decided 2026-12-15): staff book Benevity gifts in
+QuickBooks on the day Benevity paid, and Date should match so the CRM and the books agree. The
+row's own Donation Date stays in the item name.
 
 `Gift Type` and `Status` labels must be exactly these strings: `donation-rollups` counts only
 `Received`, and the Matching funding stream in the revenue dashboard is `Gift Type = Matching

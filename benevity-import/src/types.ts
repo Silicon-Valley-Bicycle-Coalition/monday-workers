@@ -113,6 +113,11 @@ export interface BenevityImportConfig {
     // hand; the match is then never Anonymous, since the company is named. Matched By holds the
     // company either way.
     matchDonor?: 'person' | 'organization';
+    // Which date goes in Donations Date (and Fiscal Year Ending, computed from it). 'donation'
+    // (the default when absent): each row's own Donation Date. 'disbursement': the block's
+    // Period Ending, the day Benevity paid, which is how SVBC books Benevity gifts in QuickBooks.
+    // Benevity Disbursement Date holds Period Ending and the item name the Donation Date either way.
+    giftDate?: 'donation' | 'disbursement';
     rawRowRetentionDays: number;
     unresolvedRowRetentionDays: number;
   };

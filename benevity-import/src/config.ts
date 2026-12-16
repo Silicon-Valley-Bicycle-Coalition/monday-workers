@@ -122,6 +122,11 @@ export function validateConfig(raw: unknown): BenevityImportConfig {
     throw new Error('config: "benevityImport.matchDonor" must be "person" or "organization"');
   }
 
+  const giftDate = benevityImport.giftDate;
+  if (giftDate !== undefined && giftDate !== 'donation' && giftDate !== 'disbursement') {
+    throw new Error('config: "benevityImport.giftDate" must be "donation" or "disbursement"');
+  }
+
   for (const key of ['rawRowRetentionDays', 'unresolvedRowRetentionDays'] as const) {
     const value = benevityImport[key];
     if (typeof value !== 'number' || value <= 0) {

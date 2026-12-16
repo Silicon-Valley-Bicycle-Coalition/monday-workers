@@ -135,6 +135,17 @@ describe('validateConfig', () => {
     expect(() => validateConfig(withMatchDonor(null))).toThrow(/matchDonor/);
   });
 
+  it('accepts giftDate as donation, disbursement, or absent, and rejects anything else', () => {
+    const withGiftDate = (giftDate: unknown) => ({
+      ...validConfig,
+      benevityImport: { ...validConfig.benevityImport, giftDate },
+    });
+    expect(() => validateConfig(withGiftDate('donation'))).not.toThrow();
+    expect(() => validateConfig(withGiftDate('disbursement'))).not.toThrow();
+    expect(() => validateConfig(withGiftDate('payout'))).toThrow(/giftDate/);
+    expect(() => validateConfig(withGiftDate(null))).toThrow(/giftDate/);
+  });
+
   it('accepts worklistKeyColumn as a column id, null, or absent, and rejects an empty string', () => {
     const withKey = (worklistKeyColumn: unknown) => ({
       ...validConfig,

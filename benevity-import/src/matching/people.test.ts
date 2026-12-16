@@ -28,6 +28,7 @@ function fakeMondayClient(overrides: Partial<MondayClient> = {}): MondayClient {
     findItemsByColumnValue: vi.fn().mockResolvedValue([]),
     findItemsByName: vi.fn().mockResolvedValue([]),
     getLinkedItemIds: vi.fn().mockResolvedValue([]),
+    findItemsLinkedTo: vi.fn().mockResolvedValue([]),
     // Every affiliation is Current unless a test says otherwise.
     getStatusLabels: vi.fn((ids: string[]) => Promise.resolve(new Map(ids.map((id) => [id, 'Current'] as [string, string | null])))),
     createItem: vi.fn(),
@@ -88,8 +89,8 @@ describe('resolvePerson', () => {
 
   it('resolves on name + an Affiliation linking the Person to the resolved Organization, when no email is disclosed', async () => {
     const monday = fakeMondayClient({
-      findItemsByColumnValue: vi.fn((boardId, columnId, value) =>
-        columnId === 'org_link' && value === '99' ? Promise.resolve([{ id: 'aff-1', name: 'Affiliation' }]) : Promise.resolve([])
+      findItemsLinkedTo: vi.fn((boardId, columnId, linkedItemId) =>
+        Promise.resolve(columnId === 'org_link' && linkedItemId === '99' ? ['aff-1'] : [])
       ),
       findItemsByName: vi.fn().mockResolvedValue([{ id: '5', name: 'Jordan Rivera' }] satisfies MondayItem[]),
       getLinkedItemIds: vi.fn().mockResolvedValue(['5']),
@@ -153,12 +154,14 @@ describe('resolvePerson', () => {
   });
 
   it("shares an Organization's Affiliation and Employer lookups across rows given the same BatchLookups", async () => {
-    const findItemsByColumnValue = vi.fn((boardId: number, columnId: string, value: string) =>
-      columnId === 'org_link' && value === '99' ? Promise.resolve([{ id: 'aff-1', name: 'Affiliation' }]) : Promise.resolve([])
+    const findItemsByColumnValue = vi.fn().mockResolvedValue([]);
+    const findItemsLinkedTo = vi.fn((boardId: number, columnId: string, linkedItemId: string) =>
+      Promise.resolve(columnId === 'org_link' && linkedItemId === '99' ? ['aff-1'] : [])
     );
     const getLinkedItemIds = vi.fn().mockResolvedValue(['5']);
     const monday = fakeMondayClient({
       findItemsByColumnValue,
+      findItemsLinkedTo,
       findItemsByName: vi.fn().mockResolvedValue([{ id: '5', name: 'Jordan Rivera' }] satisfies MondayItem[]),
       getLinkedItemIds,
     });
@@ -167,7 +170,8 @@ describe('resolvePerson', () => {
     expect(await resolvePerson(monday, fakeConfig(), row, '99', lookups)).toEqual({ status: 'resolved', personItemId: '5' });
     expect(await resolvePerson(monday, fakeConfig(), row, '99', lookups)).toEqual({ status: 'resolved', personItemId: '5' });
 
-    expect(findItemsByColumnValue.mock.calls.filter(([, columnId]) => columnId === 'org_link')).toHaveLength(1);
+    expect(findItemsLinkedTo).toHaveBeenCalledTimes(1);
+    expect(findItemsByColumnValue.mock.calls.filter(([, columnId]) => columnId === 'org_link')).toHaveLength(0);
     expect(findItemsByColumnValue.mock.calls.filter(([, columnId]) => columnId === 'employer')).toHaveLength(1);
     expect(getLinkedItemIds).toHaveBeenCalledTimes(1);
   });
@@ -206,8 +210,8 @@ describe('resolvePerson', () => {
 
     it('a Draft affiliation at the organization does not confirm a name match', async () => {
       const monday = fakeMondayClient({
-        findItemsByColumnValue: vi.fn((boardId, columnId, value) =>
-          columnId === 'org_link' && value === '99' ? Promise.resolve([{ id: 'a2', name: 'A' }]) : Promise.resolve([])
+        findItemsLinkedTo: vi.fn((boardId, columnId, linkedItemId) =>
+          Promise.resolve(columnId === 'org_link' && linkedItemId === '99' ? ['a2'] : [])
         ),
         findItemsByName: vi.fn().mockResolvedValue([{ id: 'p1', name: 'Jordan Rivera' }] satisfies MondayItem[]),
         getStatusLabels: labels({ a2: 'Draft' }),

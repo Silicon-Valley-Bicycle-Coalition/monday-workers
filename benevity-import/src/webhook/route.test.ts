@@ -87,6 +87,7 @@ function fakeDeps(overrides: Partial<AppDeps> = {}): AppDeps {
     findItemsByColumnValue: vi.fn().mockResolvedValue([]),
     findItemsByName: vi.fn().mockResolvedValue([]),
     getLinkedItemIds: vi.fn().mockResolvedValue([]),
+    findItemsLinkedTo: vi.fn().mockResolvedValue([]),
     getStatusLabels: vi.fn().mockResolvedValue(new Map()),
     createItem: vi.fn().mockResolvedValue({ id: '1', name: 'x' }),
     changeColumnValues: vi.fn(),

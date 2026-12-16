@@ -206,4 +206,35 @@ describe('splitRowIntoGifts', () => {
       expect(matchGift.itemName).toContain('Anonymous');
     });
   });
+  describe('giftDate', () => {
+    it('writes the Period Ending to Date, and computes the fiscal year from it, with giftDate disbursement', () => {
+      const config = fakeConfig();
+      config.benevityImport.giftDate = 'disbursement';
+      const cols = config.benevityImport.donationsColumns;
+      // Donation Date in FY2026 (ends June 2026), Period Ending in FY2027: the fiscal year follows Date.
+      const gifts = splitRowIntoGifts(
+        { row: fakeRow({ donationDate: '2026-06-20' }), disbursementPeriodEnding: '2026-07-08', organizationItemId: '99', personItemId: '5' },
+        config
+      );
+      expect(gifts).toHaveLength(2);
+      for (const gift of gifts) {
+        expect(gift.columnValues[cols.date]).toEqual({ date: '2026-07-08' });
+        expect(gift.columnValues[cols.disbursementDate]).toEqual({ date: '2026-07-08' });
+        expect(gift.columnValues[cols.fiscalYearEnding]).toBe('2027');
+        expect(gift.itemName).toContain('2026-06-20');
+      }
+    });
+
+    it.each([undefined, 'donation'] as const)('keeps the Donation Date in Date when giftDate is %s', (giftDate) => {
+      const config = fakeConfig();
+      if (giftDate !== undefined) config.benevityImport.giftDate = giftDate;
+      const cols = config.benevityImport.donationsColumns;
+      const [gift] = splitRowIntoGifts(
+        { row: fakeRow({ donationDate: '2026-06-20' }), disbursementPeriodEnding: '2026-07-08', organizationItemId: '99', personItemId: '5' },
+        config
+      ) as [GiftSpec, ...GiftSpec[]];
+      expect(gift.columnValues[cols.date]).toEqual({ date: '2026-06-20' });
+      expect(gift.columnValues[cols.fiscalYearEnding]).toBe('2026');
+    });
+  });
 });

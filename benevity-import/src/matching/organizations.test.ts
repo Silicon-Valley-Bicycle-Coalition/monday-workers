@@ -28,6 +28,7 @@ function fakeMondayClient(overrides: Partial<MondayClient> = {}): MondayClient {
     findItemsByColumnValue: vi.fn().mockResolvedValue([]),
     findItemsByName: vi.fn().mockResolvedValue([]),
     getLinkedItemIds: vi.fn().mockResolvedValue([]),
+    findItemsLinkedTo: vi.fn().mockResolvedValue([]),
     getStatusLabels: vi.fn().mockResolvedValue(new Map()),
     createItem: vi.fn(),
     changeColumnValues: vi.fn(),
