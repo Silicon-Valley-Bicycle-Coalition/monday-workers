@@ -8,6 +8,7 @@ import {
   AmbiguousWriteError, MONDAY_API_VERSION, MondayApiError, MondayGraphQL,
   type MondayErrorDetails, type MondayGraphQLOptions, type RequestOptions, type TokenProvider,
 } from './graphql';
+import type { DailyLimitReading } from '../consumer/bulkBudget';
 
 function chunksOf<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
@@ -225,6 +226,10 @@ export interface DonationRollupsMondayClient {
   // Items on a board whose text column holds exactly `value` — finds a run's item after a create
   // whose response was lost.
   findItemIdsByColumnText(boardId: number, columnId: string, value: string): Promise<string[]>;
+  // The account's Monday API daily limit and today's (UTC) usage across every app and user —
+  // what consumer/bulkBudget.ts paces bulk recomputes against. Null when Monday returns no
+  // reading. Optional so test doubles and forks needn't implement it (the gate then stays open).
+  getDailyLimit?(): Promise<DailyLimitReading | null>;
 }
 
 // API-Version comes from the transport's single pin (MONDAY_API_VERSION in graphql.ts, GL#39).
@@ -360,6 +365,16 @@ export class HttpMondayClient implements DonationRollupsMondayClient {
   // items(ids:) keeps returning an item in Monday's trash, state 'deleted', board and columns
   // intact — so both reads below check state, or a deleted gift keeps its owner and a deleted
   // owner keeps being written to (each write failing, each message retrying toward the DLQ).
+  async getDailyLimit(): Promise<DailyLimitReading | null> {
+    const data = await this.graphql<{ platform_api?: { daily_limit?: { total?: number | null; consumption?: number | null } | null } | null }>(
+      `query { platform_api { daily_limit { total consumption } } }`,
+      {},
+    );
+    const limit = data.platform_api?.daily_limit;
+    if (typeof limit?.total !== 'number' || typeof limit.consumption !== 'number') return null;
+    return { total: limit.total, consumption: limit.consumption };
+  }
+
   async getItemBoardId(itemId: string): Promise<string | null> {
     const data = await this.graphql<{ items: { state?: string | null; board: { id: string } }[] }>(
       `query ($itemId: ID!) { items(ids: [$itemId]) { state board { id } } }`,

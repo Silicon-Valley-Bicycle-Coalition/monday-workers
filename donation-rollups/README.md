@@ -727,6 +727,17 @@ hand over HTTP reads for itself and keeps only its own cap.
   production share the account cap and sweep on the same day, so `config/sandbox.json` sets 500:
   about 1,590 rollover owners each (measured 2026-11-12 for the 2027-07-01 sweep), production
   done in 2 days and sandbox in 4, with day 1 at most ~8,500 calls across both.
+* **Bulk work is paced against the account's daily limit.** Sweep messages and a membership
+  `?all=true` backfill carry `bulk: true`. Before the consumer recomputes one, it reads the
+  account's usage for the UTC day (`platform_api.daily_limit`, at most once a minute per isolate,
+  `src/consumer/bulkBudget.ts`). Once usage reaches `custodian.bulkDailyShare` of the limit
+  (optional, above 0 and at most 1, default 0.6), every bulk message waits for midnight UTC; live
+  recomputes (webhooks, the nightly requeue and anniversaries) never wait. Why: on 2026-12-15 a
+  sandbox membership backfill queued 11,830 owners and spent about 40,000 calls in an afternoon,
+  four times the 10,000/day limit that every Worker, sandbox and production, shares. From 2027
+  Monday may fail calls over the limit. A failed read lets bulk work run (fail open); Monday's own
+  daily-limit error still defers the batch. Each wait is a queue retry: a backfill that takes
+  three weeks spends about 40 of a message's 100 retries.
 * **reconcile** (nightly) — per-owner ledger cents vs Monday's Lifetime Giving (rounded-cents
   comparison — values written before issue [GL#27](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/27) carry float noise; since then every money column
   is written from integer cents as two-decimal text) plus summaries vs fresh ledger totals. First full

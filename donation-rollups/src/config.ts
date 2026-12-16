@@ -672,6 +672,10 @@ function validateCustodian(raw: unknown): CustodianConfig {
     || c.sweepOwnersPerRun < 1 || c.sweepOwnersPerRun > 3_500)) {
     throw new Error('config: "custodian.sweepOwnersPerRun" must be an integer from 1 to 3500 when set');
   }
+  if (c.bulkDailyShare !== undefined && (typeof c.bulkDailyShare !== 'number' || !Number.isFinite(c.bulkDailyShare)
+    || c.bulkDailyShare <= 0 || c.bulkDailyShare > 1)) {
+    throw new Error('config: "custodian.bulkDailyShare" must be a number above 0 and at most 1 when set');
+  }
   return {
     activeFiscalYears: c.activeFiscalYears as number,
     workspaceId: c.workspaceId as number,
@@ -681,5 +685,6 @@ function validateCustodian(raw: unknown): CustodianConfig {
     annualSummaryColumns,
     ...(c.writesPerRun !== undefined ? { writesPerRun: c.writesPerRun as number } : {}),
     ...(c.sweepOwnersPerRun !== undefined ? { sweepOwnersPerRun: c.sweepOwnersPerRun } : {}),
+    ...(c.bulkDailyShare !== undefined ? { bulkDailyShare: c.bulkDailyShare } : {}),
   };
 }

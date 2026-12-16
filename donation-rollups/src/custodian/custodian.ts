@@ -339,7 +339,7 @@ async function runSweep(deps: CustodianDeps, now: Date, opts: DutyOptions = {}):
   for (let i = 0; i < slice.length; i += 100) {
     await deps.queue.sendBatch(slice.slice(i, i + 100)
       .map((o) => ({ donationItemId: o.mondayItemId, donationBoardId: o.donationBoardId,
-        ownerItemId: o.ownerItemId, ownerBoardId: o.ownerBoardId, sweep: true })));
+        ownerItemId: o.ownerItemId, ownerBoardId: o.ownerBoardId, sweep: true, bulk: true })));
   }
   const remaining = owners.length - slice.length; // >0 means at least one more slice exists
   return {
