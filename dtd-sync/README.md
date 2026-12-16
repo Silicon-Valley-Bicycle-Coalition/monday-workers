@@ -147,6 +147,10 @@ pairing** records how:
 2. **Auto:** exactly one candidate gift from the same company (normalized name) within 18 months
    before the match (`pairing.windowMonths`) whose amount is at least the match amount × (1 − 0.01)
    (`pairing.amountTolerance`). A match with no Amount can't be size-checked, so it goes to review.
+   A gift's company is the one DTD's export gave it. With `outreach` set, a gift DTD has no record
+   of (every gift the post-gift email goes to) takes the donor's Employer Name on People instead,
+   read as the matching list's name when it is a listed employer or alias ("Alphabet" pairs as
+   Google). The match's company is its Matched By organization, so a match without one goes to review.
 3. **Needs review:** anything else (no candidate, several, or no match Amount). Staff pick the gift
    by hand. Until they do, the Worker re-evaluates the match once a day (a candidate gift or company
    may have turned up) rather than every hour; a new match is evaluated on the next run.
@@ -406,12 +410,13 @@ is sent in a run where pairing failed.
 **Opting out** is a reply; staff then tick Do Not Solicit on People. There is no unsubscribe link. The
 development team should confirm that is acceptable before the first send.
 
-**Pairing can't measure this by itself.** In email mode nothing links a match to a prompted gift
-automatically: pairing needs either a Benevity id on the gift (those gifts are never prompted) or DTD's
-company for it (read from DTD's export, which a gift with no Benevity id and no export row lacks). Staff link such matches by hand (Matches gift, Match
-pairing `Staff`). Until they do, Prompted and matched and Prompted match dollars read about 0, and the
-`paired` skip rarely fires. Don't judge the email by those numbers without that work, or extend pairing
-to use the donor's Employer Name first.
+**How it is measured.** The Matching Gift Program board's Prompted, Prompted and matched, and
+Prompted match dollars count, per fiscal year, the gifts emailed about and the matches paired to
+them. Pairing links a match to an emailed gift by the donor's Employer Name (rule 2 above), since
+those gifts have no DTD record and no Benevity id. It still can't link a match that has no Matched By
+organization, a donor with no Employer Name on file, or one whose Employer Name names another
+company than the match: those land in Needs review, and staff link them by hand (Matches gift,
+Match pairing `Staff`), which the counts then include.
 
 ### Turning it on
 

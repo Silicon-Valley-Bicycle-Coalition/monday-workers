@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { promptVariant } from './employers';
+import { donorCompanyForPairing, promptVariant } from './employers';
 import type { OutreachConfig } from '../config';
 import { rawOutreach } from '../../test/outreach';
 
@@ -18,5 +18,14 @@ describe('promptVariant', () => {
   });
   it('asks nobody while employerFormUrl is null', () => {
     expect(promptVariant(null, { ...cfg, employerFormUrl: null })).toBeNull();
+  });
+});
+
+describe('donorCompanyForPairing', () => {
+  it.each([['Alphabet', 'Google'], ['google, llc', 'Google'], ['Example Corp', 'Example Corp'], ['  Acme  ', 'Acme']])('%s pairs as %s', (typed, company) => {
+    expect(donorCompanyForPairing(typed, cfg)).toBe(company);
+  });
+  it.each([null, '', '   '])('gives nothing for %j', (typed) => {
+    expect(donorCompanyForPairing(typed, cfg)).toBeNull();
   });
 });

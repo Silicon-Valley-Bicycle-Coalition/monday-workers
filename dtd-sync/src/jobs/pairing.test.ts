@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { runPairing } from './pairing';
-import { validateConfig } from '../config';
-import type { DonationItem, DtdMondayClient } from '../monday/client';
+import { validateConfig, type DtdSyncConfig, type OutreachConfig } from '../config';
+import type { DonationItem, DtdMondayClient, PromptDonor } from '../monday/client';
 import { upsertRecord } from '../db/records';
+import { rawOutreach } from '../../test/outreach';
 import sandbox from '../../config/sandbox.json';
 
 const config = validateConfig(sandbox);
@@ -158,5 +159,60 @@ describe('runPairing', () => {
     const { deps, writes } = setup([item(), matchItem({ id: '50' }), matchItem({ id: '51', donorItemId: null })], '50');
     expect(await runPairing(deps, NOW)).toEqual({ linked: 0, review: 1 });
     expect(writes.map((w) => w.id)).toEqual(['51']);
+  });
+});
+
+describe('runPairing with outreach on', () => {
+  const emailConfig: DtdSyncConfig = { ...config, outreach: rawOutreach() as OutreachConfig };
+  const donor = (employerName: string | null): PromptDonor => ({
+    id: '900', email: 'pat@example.org', householdEmail: null, firstName: 'Pat', lastName: 'Okafor', phone: null,
+    employerName, doNotSolicit: false, greetingName: 'Pat',
+  });
+
+  function emailSetup(items: DonationItem[], o: { employer: string | null; organization: string; outreachOn?: boolean }) {
+    const s = setup(items);
+    s.deps.monday.getOrganizationName = async () => o.organization;
+    s.deps.monday.getPromptDonors = async (ids) => (ids.includes('900') ? [donor(o.employer)] : []);
+    if (o.outreachOn !== false) s.deps.config = emailConfig;
+    return s;
+  }
+
+  it('pairs a gift DTD never saw under the donor\'s Employer Name', async () => {
+    const { deps, writes } = emailSetup([item(), matchItem()], { employer: 'Example Corp', organization: 'Example Corp, Inc.' });
+    expect(await runPairing(deps, NOW)).toEqual({ linked: 1, review: 0 });
+    expect(writes).toEqual([
+      { id: '50', values: { [D.matchesGift]: { item_ids: [1] }, [D.matchPairing]: { label: 'Auto' } } },
+      { id: '1', values: { [D.matchStatus]: { label: 'Matched' } } },
+    ]);
+  });
+
+  it('reads an alias on the matching list as the listed employer ("Alphabet" pairs as Google)', async () => {
+    const { deps } = emailSetup([item(), matchItem()], { employer: 'Alphabet', organization: 'Google, LLC' });
+    expect(await runPairing(deps, NOW)).toEqual({ linked: 1, review: 0 });
+  });
+
+  it('prefers the DTD company over the Employer Name', async () => {
+    await seedCompany('1', 'Other Co');
+    const { deps } = emailSetup([item(), matchItem()], { employer: 'Example Corp', organization: 'Example Corp, Inc.' });
+    expect(await runPairing(deps, NOW)).toEqual({ linked: 0, review: 1 });
+  });
+
+  it('sends the match to review when the Employer Name is another company or empty', async () => {
+    for (const employer of ['Someone Else', null]) {
+      await env.DB.prepare('DELETE FROM sync_state').run();
+      const { deps } = emailSetup([item(), matchItem()], { employer, organization: 'Example Corp, Inc.' });
+      expect(await runPairing(deps, NOW)).toEqual({ linked: 0, review: 1 });
+    }
+  });
+
+  it('still needs a gift at least the match amount', async () => {
+    const { deps } = emailSetup([item({ amount: 40 }), matchItem()], { employer: 'Example Corp', organization: 'Example Corp, Inc.' });
+    expect(await runPairing(deps, NOW)).toEqual({ linked: 0, review: 1 });
+  });
+
+  it('does not read People while outreach is off', async () => {
+    const { deps } = emailSetup([item(), matchItem()], { employer: 'Example Corp', organization: 'Example Corp, Inc.', outreachOn: false });
+    deps.monday.getPromptDonors = async () => { throw new Error('read People with outreach off'); };
+    expect(await runPairing(deps, NOW)).toEqual({ linked: 0, review: 1 });
   });
 });

@@ -16,3 +16,16 @@ export function promptVariant(employerName: string | null, cfg: OutreachConfig):
   const employer = cfg.matchingEmployers.find((e) => [e.name, ...e.aliases].some((s) => normalizeEmployerName(s) === wanted));
   return employer ? { kind: 'known', employer } : null;
 }
+
+/**
+ * The company to pair a donor's gifts under when DTD holds no record of them (every gift the
+ * post-gift email goes to): the matching list's name when the donor's Employer Name is a known
+ * matcher or one of its aliases, so "Alphabet" pairs as Google, else the name as typed. Null when
+ * no employer is on file.
+ */
+export function donorCompanyForPairing(employerName: string | null, cfg: OutreachConfig): string | null {
+  const typed = employerName?.trim() ?? '';
+  if (typed === '') return null;
+  const variant = promptVariant(typed, cfg);
+  return variant?.kind === 'known' ? variant.employer.name : typed;
+}
