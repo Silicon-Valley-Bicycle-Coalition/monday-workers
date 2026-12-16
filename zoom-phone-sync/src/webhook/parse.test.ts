@@ -47,6 +47,14 @@ describe('parseDelivery: calls', () => {
     expect(events[0]).toMatchObject({ eventId: 'ce_in_1', direction: 'inbound', externalE164: '+14085550123', result: 'voicemail', talkSeconds: 0 });
   });
 
+  it('takes the staff user from object.user_id, not the element', () => {
+    expect(callerFixture.payload.object.call_elements[0]).not.toHaveProperty('user_id');
+    const payload = clone(callerFixture.payload);
+    payload.object.user_id = 'user_bob';
+    const { events } = parseDelivery('phone.caller_call_element_completed', payload, testConfig());
+    expect(events[0]).toMatchObject({ zoomUserId: 'user_bob', staffName: 'Ann Staff' });
+  });
+
   it('accepts nested caller/callee objects and a single element without call_elements', () => {
     const payload = {
       object: {
@@ -125,6 +133,13 @@ describe('parseDelivery: texts', () => {
   it('reads a received text, external number from the sender', () => {
     const { events } = parseDelivery('phone.sms_received', smsReceivedFixture.payload, testConfig());
     expect(events[0]).toMatchObject({ eventId: 'msg_in_1', direction: 'inbound', externalE164: '+14085550123', zoomUserId: 'user_ann', staffName: 'Ann Staff' });
+  });
+
+  it('reads the received line from the member marked is_message_owner', () => {
+    const payload = clone(smsReceivedFixture.payload) as { object: { to_members: Record<string, unknown>[] } };
+    payload.object.to_members.unshift({ id: 'user_bob', type: 'user', display_name: 'Bob Staff', phone_number: '+14085550101', is_message_owner: false });
+    const { events } = parseDelivery('phone.sms_received', payload, testConfig());
+    expect(events[0]).toMatchObject({ zoomUserId: 'user_ann', staffName: 'Ann Staff', externalE164: '+14085550123' });
   });
 
   it('never carries the message text', () => {
