@@ -4,9 +4,10 @@
 
 A single Cloudflare Worker that serves two things for the Silicon Valley Bicycle Coalition:
 an embeddable Eventbrite events widget for the Squarespace site (`events.bikesiliconvalley.org`),
-and ten subscribable ICS calendar feeds — SVBC's own Eventbrite Public Events and Volunteer
-Opportunities, plus eight local Bicycle & Pedestrian Advisory Committee meetings across five
-cities and three transit agencies (`committees.bikesiliconvalley.org`) — with a staff-facing
+and twelve subscribable ICS calendar feeds — SVBC's own Eventbrite Public Events and Volunteer
+Opportunities, eight local Bicycle & Pedestrian Advisory Committee meetings across five
+cities and three transit agencies, plus San José's Climate Advisory Commission and
+Transportation & Environment Committee (`committees.bikesiliconvalley.org`) — with a staff-facing
 listing page of every subscribe link. One-click "Subscribe to calendar" replaces staff or members
 manually checking a handful of different city, transit-agency, and Eventbrite pages.
 
@@ -35,7 +36,7 @@ manually checking a handful of different city, transit-agency, and Eventbrite pa
 
 | Source | Platform | Feed id |
 |---|---|---|
-| Santa Clara, BART, San Jose, Cupertino | Legistar (Granicus) Web API | `santa-clara`, `bart`, `san-jose`, `cupertino` |
+| Santa Clara, BART, San Jose (BPAC, Climate Advisory Commission, T&E Committee), Cupertino | Legistar (Granicus) Web API | `santa-clara`, `bart`, `san-jose`, `san-jose-climate`, `san-jose-te`, `cupertino` |
 | Campbell, Saratoga (PEBTAC) | CivicPlus Agenda Center `iCalendar.aspx` | `campbell`, `saratoga` |
 | Caltrain BATAC | `caltrain.com` BATAC page, embedded `data:text/calendar` links | `caltrain-batac` |
 | VTA BPAC | Granicus iQM2 portal (`santaclaravta.iqm2.com`), the calendar's HTML list view filtered to one `board` (no iCal export; its RSS has only published agendas). Cancelled meetings are left out | `vta-bpac` |

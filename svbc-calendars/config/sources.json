@@ -25,6 +25,22 @@
       "bodyId": 230
     },
     {
+      "id": "san-jose-climate",
+      "name": "San Jose (Climate Advisory Commission)",
+      "committeeName": "Climate Advisory Commission",
+      "adapter": "legistar",
+      "client": "sanjose",
+      "bodyId": 265
+    },
+    {
+      "id": "san-jose-te",
+      "name": "San Jose (T&E Committee)",
+      "committeeName": "Transportation & Environment Committee",
+      "adapter": "legistar",
+      "client": "sanjose",
+      "bodyId": 223
+    },
+    {
       "id": "cupertino",
       "name": "Cupertino",
       "committeeName": "Bicycle Pedestrian Commission",

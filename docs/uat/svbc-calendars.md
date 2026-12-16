@@ -9,7 +9,8 @@ smoke check is all that's needed, and anything you find is a real production iss
 Powers the upcoming-events widget on the SVBC website from Eventbrite, and publishes calendar
 feeds anyone can subscribe to: SVBC's public events and volunteer opportunities, plus the meeting
 schedules of eight local bicycle and pedestrian advisory committees (Santa Clara, San José,
-Cupertino, Campbell, Saratoga, BART, Caltrain's BATAC, and VTA's BPAC), scraped from each agency's
+Cupertino, Campbell, Saratoga, BART, Caltrain's BATAC, and VTA's BPAC), plus San José's Climate
+Advisory Commission and Transportation & Environment Committee, scraped from each agency's
 site. A cancelled VTA meeting drops out of its feed.
 
 ## Try it
