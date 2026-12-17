@@ -9,6 +9,7 @@ import type { ExportMessage } from '../consumer/ingestExport';
 import { logSkip, stampFor, type SkipContext } from '../flags';
 import { redactText } from '../logSafe';
 import { checkMondayWebhookJwt, type MondayJwtPolicy } from '../mondayJwt';
+import { secretFingerprint } from '../secretFingerprint';
 
 export interface AppDeps {
   db: D1Database;
@@ -59,7 +60,10 @@ export function createApp(deps: AppDeps) {
 
     const jwt = await checkMondayWebhookJwt(c.req.header('Authorization'), c.req.url, deps.jwtPolicy);
     if (!jwt.accept) {
-      console.error(`dtd-sync webhook: rejected delivery: JWT ${jwt.reason}`);
+      // The fingerprint says which Signing Secret the Worker holds (src/secretFingerprint.ts);
+      // it shows nothing usable about the secret itself.
+      const fp = await secretFingerprint(deps.jwtPolicy.signingSecret);
+      console.error(`dtd-sync webhook: rejected delivery: JWT ${jwt.reason} (signing secret fingerprint ${fp})`);
       return c.json({ ok: false }, 401);
     }
     if (!jwt.verified && jwt.note === 'missing') {

@@ -343,6 +343,21 @@ handler, so even an accidental production deploy reads and writes nothing.
    the item by hand to test the upload half. Restore `[]` afterwards and deploy
    again; don't commit the cron (`config/split.test.ts` fails on it).
 
+#### Checking the signing secret
+
+Monday stops sending from a webhook after it refuses one delivery, so check the secret before you
+subscribe again. Each refused delivery logs `signing secret fingerprint <8 hex>`
+(`src/secretFingerprint.ts`); the fingerprint shows nothing usable about the secret.
+
+1. *(dtd-sync/)* `pnpm exec wrangler tail --env sandbox --format pretty`, and in another terminal
+   `curl -s -X POST -H 'Content-Type: application/json' -d '{}' https://svbc-dtd-sync-sandbox.<subdomain>.workers.dev/webhooks/monday/dtd-export`.
+   The curl has no JWT, so the tail shows `JWT missing (signing secret fingerprint …)`.
+2. Copy the app's Signing Secret (Developer Center → `SVBC Staff Sync (sandbox)` → Basic Information)
+   and run
+   `printf %s 'svbc-monday-signing-secret-fingerprint' | openssl dgst -sha256 -hmac "$(pbpaste)" | awk '{print $NF}' | cut -c1-8`.
+3. If the two differ, set the secret again from that page and repeat. Subscribe the webhook only
+   when they match.
+
 ### Production
 
 Only after the sandbox UAT passes.
