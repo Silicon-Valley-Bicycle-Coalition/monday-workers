@@ -20,6 +20,8 @@ export interface OutreachConfig {
   delayDays: number; donorCooldownDays: number; maxAttempts: number; excludeGiftTypes: string[];
   /** Gift Amount limits, inclusive, matching DTD's Lower and Upper Donation Amount Limits. */
   minAmount: number; maxAmount: number;
+  /** The last day after the gift that the email can go, inclusive. push.windowDays must not be shorter. */
+  maxDelayDays: number;
   /** The member portal's Employer field. Null: nobody is asked where they work. */
   employerFormUrl: string | null;
   /** The day the development team approved the copy in src/outreach/email.ts. */
@@ -202,9 +204,13 @@ function outreach(raw: unknown): OutreachConfig | null {
   const minAmount = positiveNumber(o, 'minAmount', path);
   const maxAmount = positiveNumber(o, 'maxAmount', path);
   if (minAmount > maxAmount) throw new Error('config: outreach.minAmount is above outreach.maxAmount');
+  const delayDays = positiveNumber(o, 'delayDays', path);
+  const maxDelayDays = positiveNumber(o, 'maxDelayDays', path);
+  if (delayDays > maxDelayDays) throw new Error('config: outreach.delayDays is above outreach.maxDelayDays');
   return {
     mode: o.mode,
-    delayDays: positiveNumber(o, 'delayDays', path),
+    delayDays,
+    maxDelayDays,
     donorCooldownDays: positiveNumber(o, 'donorCooldownDays', path),
     maxAttempts: positiveNumber(o, 'maxAttempts', path),
     excludeGiftTypes: stringArray(o, 'excludeGiftTypes', path),

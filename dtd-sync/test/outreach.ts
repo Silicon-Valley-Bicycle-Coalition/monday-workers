@@ -3,6 +3,7 @@ export function rawOutreach(): Record<string, any> {
   return {
     mode: 'email',
     delayDays: 2,
+    maxDelayDays: 30,
     donorCooldownDays: 90,
     maxAttempts: 3,
     excludeGiftTypes: ['Event Ticket'],
