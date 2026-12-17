@@ -14,7 +14,13 @@
       "committeeName": "BART Bicycle Advisory Task Force",
       "adapter": "legistar",
       "client": "bart",
-      "bodyId": 182
+      "bodyId": 182,
+      "fallback": {
+        "adapter": "bartAdvisoryPage",
+        "pageUrl": "https://www.bart.gov/about/bod/advisory/bicycle",
+        "meetingTime": "6:00 PM",
+        "location": "Zoom"
+      }
     },
     {
       "id": "san-jose",
@@ -46,7 +52,11 @@
       "committeeName": "Bicycle Pedestrian Commission",
       "adapter": "legistar",
       "client": "cupertino",
-      "bodyId": 170
+      "bodyId": 170,
+      "fallback": {
+        "adapter": "openCitiesMeetings",
+        "pageUrl": "https://www.cupertino.gov/Your-City/Commissions-and-Committees/Commissions/Bicycle-Pedestrian-Commission"
+      }
     },
     {
       "id": "campbell",

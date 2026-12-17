@@ -34,6 +34,26 @@ describe('validateConfig', () => {
     expect(() => validateConfig({ sources: [{ ...source, calendarId: '' }] })).toThrow('config: sources[0].calendarId must be a non-empty string');
   });
 
+  it('accepts a legistar source with a fallback page, and checks it (GH#310)', () => {
+    const base = { id: 'bart', name: 'BART', committeeName: 'BBATF', adapter: 'legistar', client: 'bart', bodyId: 182 };
+    const bart = { ...base, fallback: { adapter: 'bartAdvisoryPage', pageUrl: 'https://www.bart.gov/about/bod/advisory/bicycle', meetingTime: '6:00 PM', location: 'Zoom' } };
+    const cupertino = { ...base, fallback: { adapter: 'openCitiesMeetings', pageUrl: 'https://www.cupertino.gov/commission' } };
+    expect(validateConfig({ sources: [bart] }).sources[0]).toEqual(bart);
+    expect(validateConfig({ sources: [cupertino] }).sources[0]).toEqual(cupertino);
+    expect(validateConfig({ sources: [base] }).sources[0]).not.toHaveProperty('fallback');
+
+    expect(() => validateConfig({ sources: [{ ...base, fallback: 'https://www.bart.gov' }] })).toThrow('config: sources[0].fallback must be an object');
+    expect(() => validateConfig({ sources: [{ ...base, fallback: { ...bart.fallback, adapter: 'bogus' } }] })).toThrow(
+      'config: sources[0].fallback.adapter must be one of bartAdvisoryPage, openCitiesMeetings'
+    );
+    expect(() => validateConfig({ sources: [{ ...base, fallback: { ...cupertino.fallback, pageUrl: 'http://www.cupertino.gov' } }] })).toThrow(
+      'config: sources[0].fallback.pageUrl must be an https URL'
+    );
+    expect(() => validateConfig({ sources: [{ ...base, fallback: { ...bart.fallback, meetingTime: '18:00' } }] })).toThrow(
+      'config: sources[0].fallback.meetingTime must be a time like "6:00 PM"'
+    );
+  });
+
   it('rejects an unknown adapter name', () => {
     expect(() => validateConfig({ sources: [{ id: 'x', name: 'X', committeeName: 'X', adapter: 'bogus' }] })).toThrow(
       'config: sources[0].adapter must be one of legistar, civicplus, caltrainBatac, iqm2, eventbrite, googleCalendar'

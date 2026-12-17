@@ -35,6 +35,36 @@ export interface LegistarSourceConfig {
   adapter: 'legistar';
   client: string;
   bodyId: number;
+  /** The agency's own page for the same meetings, read when the Legistar Web API fails (GH#310). */
+  fallback?: LegistarFallbackConfig;
+}
+
+/**
+ * A page on the agency's own site that lists the committee's meetings. Since 2026-12-06 Legistar's
+ * edge refuses requests from cloud addresses, token or not (GH#310), so these pages stand in.
+ */
+export type LegistarFallbackConfig = BartAdvisoryPageConfig | OpenCitiesMeetingsConfig;
+
+/**
+ * A bart.gov advisory committee page (Drupal), whose "Meeting Notices, Agenda and Minutes" table
+ * lists one row per meeting once its agenda is posted, with the date only, so the time is config.
+ */
+export interface BartAdvisoryPageConfig {
+  adapter: 'bartAdvisoryPage';
+  /** The committee page without its `?year=` query, e.g. `https://www.bart.gov/about/bod/advisory/bicycle`. */
+  pageUrl: string;
+  /** The usual start time in Pacific time, as the page states it, e.g. `6:00 PM`. */
+  meetingTime: string;
+  location?: string;
+}
+
+/**
+ * A Granicus OpenCities city site page for one commission (e.g. cupertino.gov), whose "Upcoming
+ * Meetings" box links each meeting to its Legistar detail page by its Legistar event id.
+ */
+export interface OpenCitiesMeetingsConfig {
+  adapter: 'openCitiesMeetings';
+  pageUrl: string;
 }
 
 export interface CivicPlusSourceConfig {

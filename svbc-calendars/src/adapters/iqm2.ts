@@ -2,6 +2,7 @@ import type { Iqm2SourceConfig, NormalizedEvent } from '../types';
 import { zonedTimeToUtc } from '../util/zonedTime';
 import { SOURCE_FETCH_TIMEOUT_MS } from '../util/fetchTimeout';
 import { SOURCE_USER_AGENT } from '../util/userAgent';
+import { decodeEntities } from '../util/html';
 
 // Granicus iQM2 agenda portals (VTA's is santaclaravta.iqm2.com) publish no iCal export, and their
 // RSS lists only published agendas and minutes, not the year's scheduled meetings. The calendar's
@@ -27,17 +28,6 @@ const DAY_MS = 86_400_000;
 const ROW_LINK_PATTERN = /<a href="\/Citizens\/Detail_Meeting\.aspx\?ID=(\d+)" title="([^"]*)"/g;
 const DATE_PATTERN = /^[A-Z]+,\s+([A-Z]+)\s+(\d{1,2}),\s+(\d{4})\s+(\d{1,2}):(\d{2})\s*(AM|PM)$/i;
 const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
-const NAMED_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-
-function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, ref: string) => {
-    if (ref.startsWith('#')) {
-      const code = ref[1] === 'x' || ref[1] === 'X' ? parseInt(ref.slice(2), 16) : Number(ref.slice(1));
-      return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    }
-    return NAMED_ENTITIES[ref.toLowerCase()] ?? whole;
-  });
-}
 
 /** M/D/YYYY, the form the portal's own calendar links use. */
 function portalDate(instant: Date): string {
