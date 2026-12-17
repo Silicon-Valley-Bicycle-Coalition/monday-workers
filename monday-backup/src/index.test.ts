@@ -1,8 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { env } from 'cloudflare:workers';
 import worker, { BACKUP_CRON, WATCHDOG_CRON } from './index';
-import wranglerText from '../wrangler.jsonc?raw';
-import { parseJsonc } from '../test/jsonc';
+import { binding, configFor, crons } from '../test/cloudflareConfig';
 import type { Env } from './env';
 
 // The backup itself is covered in backup.test.ts; here the cron only has to start a Workflow.
@@ -26,8 +25,6 @@ const withFlags = (value: string | null | Error, extra: Record<string, unknown> 
     SLACK_WEBHOOK_URL: 'https://hooks.example/webhook', FLAGS: flags(value), SNAPSHOT: snapshotBinding(), ...extra,
   }) as unknown as Env;
 const creates = (e: Env) => (e.SNAPSHOT.create as unknown as ReturnType<typeof vi.fn>).mock.calls;
-
-type Json = Record<string, unknown>;
 
 // A platform_api response well under the 50% threshold, so the usage check runs but stays quiet.
 function stubMondayUsage() {
@@ -67,12 +64,11 @@ describe('worker entry point', () => {
     ).rejects.toThrow('ENVIRONMENT');
   });
 
-  it('wrangler.jsonc schedules the nightly backup and hourly watchdog in production only', () => {
-    const wrangler = parseJsonc(wranglerText) as Json;
-    const sandbox = (wrangler.env as Json).sandbox as Json;
-    expect((wrangler.triggers as Json).crons).toEqual([BACKUP_CRON, WATCHDOG_CRON]);
-    // Sandbox crons are disabled to save cost; run handlers manually when testing.
-    expect((sandbox.triggers as Json).crons).toEqual([]);
+  it('cloudflare.config.ts schedules the nightly backup and hourly watchdog in production only', () => {
+    expect(crons(configFor('production'))).toEqual([BACKUP_CRON, WATCHDOG_CRON]);
+    // Sandbox crons are disabled to save cost (sandbox mode has no scheduled triggers); run
+    // handlers manually when testing.
+    expect(crons(configFor('sandbox'))).toEqual([]);
   });
 
   it('routes the watchdog cron to the watchdog, not a backup run', async () => {
@@ -159,23 +155,26 @@ describe('worker entry point', () => {
   });
 });
 
-describe('wrangler.jsonc Workflow binding', () => {
-  it('binds the SnapshotWorkflow class in both environments, under different names', () => {
-    const wrangler = parseJsonc(wranglerText) as Json;
-    const sandbox = (wrangler.env as Json).sandbox as Json;
-    const entry = (b: Json) => (b.workflows as Json[])[0]!;
-    expect(entry(wrangler)).toEqual({ name: 'svbc-monday-backup-snapshot', binding: 'SNAPSHOT', class_name: 'SnapshotWorkflow' });
-    expect(entry(sandbox)).toEqual({ name: 'svbc-monday-backup-snapshot-sandbox', binding: 'SNAPSHOT', class_name: 'SnapshotWorkflow' });
+describe('cloudflare.config.ts Workflow binding', () => {
+  it('binds the SnapshotWorkflow class in both modes, under different names', () => {
+    for (const [mode, worker, name] of [
+      ['production', 'svbc-monday-backup', 'svbc-monday-backup-snapshot'],
+      ['sandbox', 'svbc-monday-backup-sandbox', 'svbc-monday-backup-snapshot-sandbox'],
+    ] as const) {
+      const config = configFor(mode);
+      // The SNAPSHOT binding points at this Worker's own SnapshotWorkflow export, declared as the Workflow.
+      expect(binding(config, 'SNAPSHOT')).toEqual({ type: 'workflow', name, worker, exportName: 'SnapshotWorkflow' });
+      expect(config.worker.name).toBe(worker);
+      expect((config.worker.exports as Record<string, unknown>).SnapshotWorkflow).toEqual({ type: 'workflow', name });
+    }
   });
 });
 
-describe('wrangler.jsonc FLAGS binding', () => {
+describe('cloudflare.config.ts FLAGS binding', () => {
   it('binds FLAGS in production and sandbox to different namespaces', () => {
-    const wrangler = parseJsonc(wranglerText) as Json;
-    const idOf = (b: Json) => ((b.kv_namespaces as { binding: string; id: string }[] | undefined) ?? []).find((n) => n.binding === 'FLAGS')?.id;
-    const sandbox = (wrangler.env as Json).sandbox as Json;
-    expect(idOf(wrangler)).toBeTruthy();
-    expect(idOf(sandbox)).toBeTruthy();
-    expect(idOf(sandbox)).not.toBe(idOf(wrangler));
+    const idOf = (mode: string) => binding(configFor(mode), 'FLAGS')?.id;
+    expect(idOf('production')).toBeTruthy();
+    expect(idOf('sandbox')).toBeTruthy();
+    expect(idOf('sandbox')).not.toBe(idOf('production'));
   });
 });

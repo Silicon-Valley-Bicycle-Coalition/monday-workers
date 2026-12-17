@@ -133,7 +133,7 @@ export interface SourceStatus {
   lastSuccessAt: string | null;
 }
 
-/** Environment bindings declared in wrangler.jsonc, plus secrets. */
+/** Environment bindings declared in cloudflare.config.ts, plus secrets. */
 export interface Env {
   EVENTBRITE_ORG_ID: string;
   /** /events, /widget edge-cache TTL in seconds (existing behavior, unchanged: 900 = 15 min). */
@@ -144,19 +144,19 @@ export interface Env {
   CACHE_VERSION: string;
   /** Cloudflare Web Analytics site token; omit/empty to skip the beacon script. */
   CF_WEB_ANALYTICS_TOKEN?: string;
-  /** Eventbrite private OAuth token (set via `wrangler secret put`). */
+  /** Eventbrite private OAuth token (set via `cf workers secrets update`). */
   EVENTBRITE_TOKEN: string;
   /**
    * Optional Legistar Web API tokens, a JSON object of client name to token, e.g.
-   * `{"sanjose":"..."}` (set via `wrangler secret put`). A client missing from it is fetched without one.
+   * `{"sanjose":"..."}` (set via `cf workers secrets update`). A client missing from it is fetched without one.
    */
   LEGISTAR_TOKENS?: string;
-  /** Slack incoming-webhook URL for source-failure alerts (set via `wrangler secret put`). */
+  /** Slack incoming-webhook URL for source-failure alerts (set via `cf workers secrets update`). */
   SLACK_WEBHOOK_URL: string;
   /** Last-known-good ICS + per-source failure-streak status. */
   CALENDAR_KV: KVNamespace;
   /** Per-route, per-source usage/health metrics. */
   CALENDAR_ANALYTICS: AnalyticsEngineDataset;
-  /** Provisioned in wrangler.jsonc — see README "Reliability: traffic and cost limits". */
+  /** Provisioned in cloudflare.config.ts — see README "Reliability: traffic and cost limits". */
   REQUEST_RATE_LIMITER: RateLimit;
 }

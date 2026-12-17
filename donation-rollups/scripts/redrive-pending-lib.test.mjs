@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planRedrive, chunkPlan, renderBookkeepingSql } from './redrive-pending-lib.mjs';
+import { planRedrive, chunkPlan, renderBookkeepingSql, d1DatabaseId, d1QueryArgs } from './redrive-pending-lib.mjs';
 
 const row = (id, received, owner = null, giftOwner = null) => ({
   donation_item_id: id, donation_board_id: '18428131791', received_at: received,
@@ -59,5 +59,29 @@ describe('renderBookkeepingSql', () => {
   it('refuses a non-ISO timestamp or a template without the placeholder', () => {
     expect(() => renderBookkeepingSql("'{{SINCE}}'", 'yesterday')).toThrow(/ISO UTC/);
     expect(() => renderBookkeepingSql('no placeholder', '2026-09-17T20:24:00.000Z')).toThrow(/placeholder/);
+  });
+});
+
+describe('d1DatabaseId', () => {
+  const config = (env) => ({ worker: { name: 'w', env } });
+
+  it('returns the one d1 binding\'s id', () => {
+    expect(d1DatabaseId(config({ DB: { type: 'd1', name: 'db', id: 'abc-123' }, FLAGS: { type: 'kv', id: 'k' } }))).toBe('abc-123');
+  });
+
+  it('throws when there is no d1 binding, more than one, or no id', () => {
+    expect(() => d1DatabaseId(config({ FLAGS: { type: 'kv', id: 'k' } }))).toThrow(/found 0/);
+    expect(() => d1DatabaseId(config({ A: { type: 'd1', id: 'a' }, B: { type: 'd1', id: 'b' } }))).toThrow(/found 2/);
+    expect(() => d1DatabaseId(config({ DB: { type: 'd1', name: 'db' } }))).toThrow(/no id/);
+  });
+});
+
+describe('d1QueryArgs', () => {
+  it('queries production with no --mode', () => {
+    expect(d1QueryArgs('abc', 'SELECT 1')).toEqual(['exec', 'cf', 'd1', 'query', 'abc', '--sql', 'SELECT 1']);
+  });
+
+  it('passes --mode for the sandbox', () => {
+    expect(d1QueryArgs('abc', 'SELECT 1', 'sandbox')).toEqual(['exec', 'cf', 'd1', 'query', 'abc', '--sql', 'SELECT 1', '--mode', 'sandbox']);
   });
 });

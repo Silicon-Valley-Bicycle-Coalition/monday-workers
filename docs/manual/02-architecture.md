@@ -7,7 +7,7 @@ chapter reads as a variation on them. The root [`README.md`](../../README.md) an
 ## The stack
 
 - **Runtime:** Cloudflare Workers (V8 isolates, not Node.js), written in **TypeScript** and
-  bundled by **Wrangler**, Cloudflare's CLI. Most Workers route HTTP with **Hono**.
+  built and deployed with **cf**, Cloudflare's CLI (which bundles with Wrangler's bundler). Most Workers route HTTP with **Hono**.
 - **Storage:**
   - **D1** (SQLite) for each Worker's own state: idempotency records, cursors, ledgers.
   - **Queues** for durable Monday writes.
@@ -17,7 +17,7 @@ chapter reads as a variation on them. The root [`README.md`](../../README.md) an
   work too long for a single invocation.
 - **Tests:** Vitest with `@cloudflare/vitest-pool-workers`. These run in a local copy of the real
   runtime (workerd), with D1 and queues simulated.
-- **Each Worker is self-contained.** It has its own `package.json`, lockfile, `wrangler.jsonc`,
+- **Each Worker is self-contained.** It has its own `package.json`, lockfile, `cloudflare.config.ts`,
   `config/`, `migrations/` and tests. The repo has no root `package.json` and no shared npm
   package. [Copied, not shared](#copied-not-shared-modules) explains how shared code works.
 
@@ -100,7 +100,7 @@ webhook route checks a shared secret in the URL (`?secret=…`). Two consequence
 - **Never log `c.req.url`** in Worker code.
 
 Rotating a webhook secret means two steps: set the new secret with
-`pnpm exec wrangler secret put <NAME>`, then update the URL registered at the sender. For Monday,
+`pnpm exec cf workers secrets update <NAME> --worker <worker name>`, then update the URL registered at the sender. For Monday,
 delete the subscription and register it again. The full rationale is in the root README,
 "Webhook secrets in the URL".
 
@@ -122,7 +122,7 @@ internet-facing Worker. So SVBC uses:
 - **`monday-auth`**, a broker Worker that holds the apps' client secrets and tokens and refreshes
   them. Monday rotates refresh tokens on every use, so only one component may refresh, and this
   is it. Other Workers get an access token through a **service binding** to one entrypoint. The
-  binding in each Worker's `wrangler.jsonc` decides which app, and so which permissions, that
+  binding in each Worker's `cloudflare.config.ts` decides which app, and so which permissions, that
   Worker can use. CI (`scripts/check-monday-auth-bindings.mjs`) enforces the mapping.
 - The broker never returns a token over HTTP.
 
@@ -219,15 +219,15 @@ description a person wrote is reported, never replaced.
 
 - **Per-IP rate limiting.** Every public route checks a `REQUEST_RATE_LIMITER` binding before it
   does anything else. Webhook receivers allow 60 requests a minute; the portal and calendars
-  allow 120. Each limiter needs a unique `namespace_id` (CI: `rate-limit-namespaces`).
-- **CPU cap.** Every Worker sets `limits.cpu_ms`, so a runaway invocation can't bill Workers
+  allow 120. Each limiter needs a unique `namespace` (CI: `rate-limit-namespaces`).
+- **CPU cap.** Every Worker sets `worker.limits.cpuMs`, so a runaway invocation can't bill Workers
   Paid's 30-second default. Webhook receivers and the portal use 100 ms, far above their normal
   use. Cron Workers that do real work per run are set higher, sized to measured use, from 500 ms
   (`report-digests`), 1,000 ms (`mailchimp-sync`, `contact-roles`, `people-reclassification`,
   `sync-watchdog`) and 2,000 ms (`nearby-search`) up to 30,000 ms (`donation-rollups`, `dtd-sync`, `impact-attribution`) and
   300,000 ms (`monday-backup`, `member-map`). Appendix A has each value. A CPU-limit kill can't
   be caught, so raise a cap when the dashboard's CPU metrics approach it.
-- **Preview URLs off** (`preview_urls: false`) everywhere, so branch uploads can't run with
+- **Preview URLs off** (`worker.previewUrls: false`) in every mode, so branch uploads can't run with
   production bindings (CI: `preview-urls`).
 - **No email addresses in logs.** Workers Issues forwards the logs around an error to Slack, so
   log a Monday item id, not an address. CI's `log-safety` step and the pre-commit hook enforce
@@ -237,8 +237,8 @@ description a person wrote is reported, never replaced.
 
 ## Observability
 
-Every Worker has Workers Logs and **Workers Issues** turned on (`observability` in
-`wrangler.jsonc`). Issues groups uncaught exceptions, 5xx responses and `console.error()` output
+Every Worker has Workers Logs and **Workers Issues** turned on (`worker.observability` in
+every mode of `cloudflare.config.ts`). Issues groups uncaught exceptions, 5xx responses and `console.error()` output
 into one issue per bug. Dashboard automations post new and recurring issues to the private
 staff Slack channel. `sync-watchdog` covers the opposite failure, a Worker that goes quiet
 without logging an error. See [chapter 7](07-operations.md#alerts-and-what-they-mean).

@@ -1,35 +1,42 @@
 import { describe, it, expect } from 'vitest';
 import production from './svbc.json';
 import sandbox from './sandbox.json';
-import wranglerText from '../wrangler.jsonc?raw';
-import { parseJsonc } from '../test/jsonc';
+import { binding, configFor, domains, textBindings } from '../test/cloudflareConfig';
 
-// Sandbox and production must never share a route, a KV namespace or an Access application —
+// Sandbox and production must never share a domain, a KV namespace or an Access application —
 // same intent as member-map/config/split.test.ts. See
 // docs/superpowers/specs/2026-09-18-sandbox-environment-design.md.
 
-type Json = Record<string, unknown>;
-const wrangler = parseJsonc(wranglerText) as Json;
-const sandboxEnv = (wrangler.env as Json).sandbox as Json;
-const first = (scope: Json, key: string) => (scope[key] as Json[])[0]!;
+const prodConfig = configFor('production');
+const sandboxConfig = configFor('sandbox');
 
-describe('wrangler.jsonc env.sandbox', () => {
-  it('has its own route, KV namespace and rate-limit namespace', () => {
-    expect(first(sandboxEnv, 'routes').pattern).not.toBe(first(wrangler, 'routes').pattern);
-    expect(first(sandboxEnv, 'kv_namespaces').id).not.toBe(first(wrangler, 'kv_namespaces').id);
-    expect(first(sandboxEnv, 'ratelimits').namespace_id).not.toBe(first(wrangler, 'ratelimits').namespace_id);
+describe('cloudflare.config.ts sandbox mode', () => {
+  it('has its own domain, KV namespace and rate-limit namespace', () => {
+    expect(domains(sandboxConfig)).toHaveLength(1);
+    expect(domains(prodConfig)).toHaveLength(1);
+    expect(domains(sandboxConfig)[0]).not.toBe(domains(prodConfig)[0]);
+    expect(binding(sandboxConfig, 'WATCHDOG_STATE')!.id).not.toBe(binding(prodConfig, 'WATCHDOG_STATE')!.id);
+    expect(binding(sandboxConfig, 'REQUEST_RATE_LIMITER')!.namespace).not.toBe(
+      binding(prodConfig, 'REQUEST_RATE_LIMITER')!.namespace,
+    );
   });
 
-  it('sets ENVIRONMENT=sandbox and nowhere sets ACCESS_DEV_BYPASS', () => {
-    expect((sandboxEnv.vars as Json).ENVIRONMENT).toBe('sandbox');
-    expect(wranglerText).not.toMatch(/"ACCESS_DEV_BYPASS"/);
+  it('sets ENVIRONMENT=sandbox and no mode sets ACCESS_DEV_BYPASS', () => {
+    expect(textBindings(sandboxConfig).ENVIRONMENT).toBe('sandbox');
+    for (const config of [prodConfig, sandboxConfig, configFor('test')]) {
+      expect(binding(config, 'ACCESS_DEV_BYPASS')).toBeUndefined();
+    }
   });
 
   it('never serves workers.dev or preview URLs', () => {
-    expect(wrangler.workers_dev).toBe(false);
-    expect(wrangler.preview_urls).toBe(false);
-    expect(sandboxEnv.workers_dev).toBe(false);
-    expect(sandboxEnv.preview_urls).toBe(false);
+    expect(prodConfig.worker.workersDev).toBe(false);
+    expect(prodConfig.worker.previewUrls).toBe(false);
+    expect(sandboxConfig.worker.workersDev).toBe(false);
+    expect(sandboxConfig.worker.previewUrls).toBe(false);
+  });
+
+  it('throws on a mode it does not know, rather than deploying production', () => {
+    expect(() => configFor('sandox')).toThrow(/no mode "sandox"/);
   });
 });
 

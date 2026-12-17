@@ -55,7 +55,7 @@ export interface AppDeps {
   // Monday call, and under `off` the upload route stamps what it enqueues `dropped`.
   gate: () => Promise<BatchSkipContext>;
   // Shared secret required as `?secret=...` on the registered Monday webhook URL
-  // (`wrangler secret put BENEVITY_WEBHOOK_SECRET`). Fails closed when unset.
+  // (`cf workers secrets update BENEVITY_WEBHOOK_SECRET --worker <name>`). Fails closed when unset.
   webhookSecret: string | undefined;
   // Second factor: a webhook created by an app (through monday-auth's Staff sync app) carries
   // `Authorization: <JWT>` signed with the app's Signing Secret; one created with a personal token

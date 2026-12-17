@@ -9,7 +9,7 @@ export default defineConfig(async () => {
   return defineProject({
     plugins: [
       cloudflareTest({
-        wrangler: { configPath: './wrangler.jsonc' },
+        config: true,
         miniflare: {
           bindings: { TEST_MIGRATIONS: migrations, TOKEN_ENC_KEY: TEST_ENC_KEY },
         },

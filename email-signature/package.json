@@ -4,11 +4,11 @@
   "description": "Staff page that builds SVBC Gmail signatures (signature.bikesiliconvalley.org)",
   "scripts": {
     "test": "vitest run && node --test \"test/*.test.mjs\"",
-    "dev": "wrangler dev --infer-origin-from-routes=false",
-    "dev:sandbox": "wrangler dev --env sandbox --infer-origin-from-routes=false",
-    "deploy": "wrangler deploy",
-    "deploy:sandbox": "wrangler deploy --env sandbox",
-    "typecheck": "wrangler types --include-runtime=false && tsc --noEmit"
+    "dev": "cf dev -- --infer-origin-from-routes=false",
+    "dev:sandbox": "cf dev --mode sandbox -- --infer-origin-from-routes=false",
+    "deploy": "cf deploy",
+    "deploy:sandbox": "cf deploy --mode sandbox",
+    "typecheck": "cf workers types --no-include-runtime && tsc --noEmit"
   },
   "author": "Silicon Valley Bicycle Coalition",
   "license": "MIT",
@@ -18,6 +18,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.3",
     "@cloudflare/workers-types": "^5.20261202.1",
+    "cf": "^1.1.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "4.171.0"

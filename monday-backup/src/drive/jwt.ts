@@ -12,7 +12,7 @@ function base64UrlEncode(data: ArrayBuffer | string): string {
 
 function pemToPkcs8(pem: string): ArrayBuffer {
   // Service-account JSON keys carry literal "\n" in their private_key field; a value
-  // passed in via `wrangler secret put` should already have real newlines, but strip
+  // passed in via `cf workers secrets update` should already have real newlines, but strip
   // either form defensively before base64-decoding the PKCS8 body.
   const base64 = pem
     .replace(/\\n/g, '\n')

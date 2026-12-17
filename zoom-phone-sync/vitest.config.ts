@@ -8,7 +8,7 @@ export default defineConfig(async () => {
   return defineProject({
     plugins: [
       cloudflareTest({
-        wrangler: { configPath: './wrangler.jsonc' },
+        config: true,
         miniflare: {
           bindings: { TEST_MIGRATIONS: migrations },
           // MONDAY_AUTH binds the monday-auth Worker, which isn't running here; this stand-in only

@@ -87,11 +87,11 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
    from `eventbrite-sync/`, and write the bookmark down):
 
    ```sh
-   pnpm exec wrangler d1 time-travel info svbc-eventbrite-sync          # current bookmark; --timestamp <RFC3339|unix> for a past one; --json
+   pnpm exec cf d1 time-travel get-bookmark 212c9b84-a5b7-4b01-a9f2-0558b0d54849   # current bookmark; --timestamp <ISO 8601> for a past one
    ```
 
    Restore, if the rollback needs it, is
-   `pnpm exec wrangler d1 time-travel restore svbc-eventbrite-sync --bookmark <bookmark>` (or
+   `pnpm exec cf d1 time-travel restore 212c9b84-a5b7-4b01-a9f2-0558b0d54849 --bookmark <bookmark>` (or
    `--timestamp`). It rewinds the **whole** database, so it is acceptable only before step 7
    (Worker on `hold`, the remap the only write since the bookmark), with the previous build
    deployed. After step 7 never restore it (see Rollback).
@@ -102,8 +102,11 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
    MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs                              # dry run: plan + report; read the skips
    MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs --apply
    MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs --remap-out data/remap.sql
-   pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote --file data/remap.sql
+   CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote --file data/remap.sql
    ```
+
+   The remap file stays on Wrangler (with its own login): cf has no D1 file import, and the file
+   can be too large for `cf d1 query --sql`.
 
    The remap rewrites D1 `attendees.monday_item_id` and `class_email_recipients.registration_item_id`
    from the old registration ids to the new Volunteers item ids. It must finish **before the Worker
@@ -165,7 +168,7 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
    Volunteers-board (`historical`) row; it should be `0`:
 
    ```sh
-   pnpm exec wrangler d1 execute svbc-donation-rollups --remote --command "SELECT COUNT(DISTINCT owner_item_id) AS uncovered FROM volunteer_activity WHERE source IN ('sweep','webhook') AND qualifies = 1 AND owner_item_id IS NOT NULL AND owner_item_id NOT IN (SELECT owner_item_id FROM volunteer_activity WHERE source = 'historical' AND qualifies = 1 AND owner_item_id IS NOT NULL)"
+   pnpm exec cf d1 query 58bbaabb-acab-437a-9786-1e6a5cce256e --sql "SELECT COUNT(DISTINCT owner_item_id) AS uncovered FROM volunteer_activity WHERE source IN ('sweep','webhook') AND qualifies = 1 AND owner_item_id IS NOT NULL AND owner_item_id NOT IN (SELECT owner_item_id FROM volunteer_activity WHERE source = 'historical' AND qualifies = 1 AND owner_item_id IS NOT NULL)"
    ```
 
    A non-zero count means step 9 would remove those people's credit. Find out why before going on
@@ -181,17 +184,18 @@ Volunteers, Events and Event Registrations boards; the backfill's data lives und
 
    ```sh
    mkdir -p data
-   pnpm exec wrangler d1 execute svbc-donation-rollups --remote --command "SELECT COUNT(*) AS qualifying FROM volunteer_activity WHERE source IN ('sweep','webhook') AND qualifies = 1"
-   pnpm exec wrangler d1 execute svbc-donation-rollups --remote --json --command "SELECT registration_item_id FROM volunteer_activity WHERE source IN ('sweep','webhook') AND qualifies = 1" > data/pre-step-9-qualifying.json
+   pnpm exec cf d1 query 58bbaabb-acab-437a-9786-1e6a5cce256e --sql "SELECT COUNT(*) AS qualifying FROM volunteer_activity WHERE source IN ('sweep','webhook') AND qualifies = 1"
+   CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 pnpm exec wrangler d1 execute svbc-donation-rollups --remote --json --command "SELECT registration_item_id FROM volunteer_activity WHERE source IN ('sweep','webhook') AND qualifies = 1" > data/pre-step-9-qualifying.json
    ```
 
    The count is the number of `sweep`/`webhook` rows that qualify now: it is what step 9 will
    turn off, and what the undo must turn back on. `data/pre-step-9-qualifying.json` lands in
    `donation-rollups/data/`, which the repo-root `.gitignore` (`data/`, at any depth) ignores;
-   it holds registration item ids, so never commit it. Then run:
+   it holds registration item ids, so never commit it. The ids are saved with Wrangler (with its
+   own login) because the undo below reads Wrangler's `--json` format. Then run:
 
    ```sh
-   pnpm exec wrangler d1 execute svbc-donation-rollups --remote --command "UPDATE volunteer_activity SET qualifies = 0 WHERE source IN ('sweep','webhook') AND qualifies = 1"
+   pnpm exec cf d1 query 58bbaabb-acab-437a-9786-1e6a5cce256e --sql "UPDATE volunteer_activity SET qualifies = 0 WHERE source IN ('sweep','webhook') AND qualifies = 1"
    ```
 
    The `AND qualifies = 1` writes only the rows being turned off (610 on the sandbox rehearsal)
@@ -226,7 +230,7 @@ throughout.
 2. **Unarchive** the original registrations in Monday (ids are in the ledger, below).
 3. **Restore the eventbrite-sync D1 from the Time Travel bookmark taken before step 5.** This is
    the real recovery path for `attendees` and `class_email_recipients`:
-   `pnpm exec wrangler d1 time-travel restore svbc-eventbrite-sync --bookmark <bookmark>`. It rewinds
+   `pnpm exec cf d1 time-travel restore 212c9b84-a5b7-4b01-a9f2-0558b0d54849 --bookmark <bookmark>`. It rewinds
    the whole database to the bookmark, so it is acceptable **only before step 7**, while the
    Worker is on `hold` and the remap is the only write since the bookmark. **After step 7, never
    restore the whole DB**: it would also erase legitimately received attendees and class-email
@@ -264,7 +268,7 @@ throughout.
 
    ```sh
    node -e "const r = JSON.parse(require('fs').readFileSync('data/pre-step-9-qualifying.json', 'utf8'))[0].results; console.log('UPDATE volunteer_activity SET qualifies = 1 WHERE registration_item_id IN (' + r.map((x) => \"'\" + x.registration_item_id + \"'\").join(',') + ');')" > data/undo-step-9.sql
-   pnpm exec wrangler d1 execute svbc-donation-rollups --remote --file data/undo-step-9.sql
+   CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 pnpm exec wrangler d1 execute svbc-donation-rollups --remote --file data/undo-step-9.sql
    ```
 
    The blanket
@@ -345,7 +349,7 @@ step. Never delete the Volunteers items the backfill created.
   with `--env sandbox` throughout: `flags.mjs eventbrite-sync writes hold --env sandbox`, deploy
   (`pnpm run deploy:sandbox`), `backfill-volunteers.mjs --env sandbox` (dry run, `--apply`,
   `--remap-out`), the remap on `svbc-eventbrite-sync-sandbox`
-  (`pnpm exec wrangler d1 execute svbc-eventbrite-sync-sandbox --env sandbox --remote --file ...`),
+  (`CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 pnpm exec wrangler d1 execute svbc-eventbrite-sync-sandbox --remote --file ...`),
   then `writes on --env sandbox`. The sandbox config is already `ready` (all five column ids set),
   so its next deploy writes to the Volunteers board.
 - The first nightly catch-up after cutover is capped at `ENQUEUE_PER_RUN` owners per night; step 10

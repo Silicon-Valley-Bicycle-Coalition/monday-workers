@@ -37,13 +37,13 @@ previews are the email HTML, which is all inline `style` attributes; `script-src
 ```sh
 pnpm install --frozen-lockfile
 pnpm test
-pnpm exec wrangler d1 migrations apply svbc-email-signature --local
+pnpm exec cf d1 migrations apply <database id> --local   # the DB binding's id in cloudflare.config.ts
 printf 'ACCESS_DEV_BYPASS=1\n' > .dev.vars          # git-ignored; acts as an admin, localhost only
-pnpm exec wrangler dev --infer-origin-from-routes=false
+pnpm run dev                                         # cf dev -- --infer-origin-from-routes=false
 ```
 
-`--infer-origin-from-routes=false` is needed because the config's route is a custom domain;
-without it `wrangler dev` tries to serve as that hostname. The same commands are in
+`--infer-origin-from-routes=false` is needed because the config's domain is a custom domain;
+without it `cf dev` tries to serve as that hostname. The same commands are in
 `.claude/launch.json`. Admin writes still need an `Origin` header equal to the request's own, which
 a browser sends; the dev bypass doesn't skip that check.
 
@@ -60,7 +60,7 @@ images are never overwritten or deleted. Runbook: `docs/runbooks/email-signature
 ## Deploy
 
 Two Workers: `svbc-email-signature` (production) and `svbc-email-signature-sandbox` on
-`signature.sandbox.bikesiliconvalley.org` (`env.sandbox`, own D1 and R2 bucket). Merges that touch
+`signature.sandbox.bikesiliconvalley.org` (`--mode sandbox`, own D1 and R2 bucket). Merges that touch
 this directory deploy the sandbox (`deploy-sandbox`), then production (`deploy-production`, held by
 `scripts/ci-pending-migrations.mjs` while the D1 has unapplied migrations). By hand:
 `pnpm run deploy` or `pnpm run deploy:sandbox`.
@@ -73,13 +73,13 @@ this directory deploy the sandbox (`deploy-sandbox`), then production (`deploy-p
    it to the sandbox token; do the same for `svbc-email-signature` on the production token if part
    1's deploy still hasn't happened. The first deploy replaces each placeholder.
 2. **Create the D1 databases** `svbc-email-signature` and `svbc-email-signature-sandbox`
-   (`pnpm exec wrangler d1 create <name>`) and put their ids in `wrangler.jsonc`, replacing the
+   (`pnpm exec cf d1 create --name <name>`) and put their ids in `cloudflare.config.ts`, replacing the
    `00000000-…` placeholders.
 3. **Create the R2 bucket** `svbc-email-images-sandbox` (not public). Production uses the existing
    shared `svbc-email-images`.
 4. **Apply `migrations/0001_template.sql` to both D1s before merging**
-   (`pnpm exec wrangler d1 migrations apply <name> --remote`, and with `--env sandbox` for the
-   sandbox), or the production deploy is held.
+   (`pnpm exec cf d1 migrations apply <database id>` with each mode's `DB` id from
+   `cloudflare.config.ts`, adding `--mode sandbox` for the sandbox), or the production deploy is held.
 5. **Create the two Access applications** (staff and admin, two in total, not per environment),
    each covering both hostnames' paths as in "Access" below, and put their `aud` tags (`staffAud`,
    `adminAud`) in `config/svbc.json` and `config/sandbox.json`. Until then every request is 403,

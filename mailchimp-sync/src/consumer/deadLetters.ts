@@ -25,7 +25,7 @@ import { errorText, memberId } from '../logSafe';
 export const DEAD_LETTER_PREFIX = 'dead-lettered after retries: ';
 
 // A D1 failure while marking is retried after this delay, bounded by the DLQ consumer's
-// max_retries in wrangler.jsonc (2, no further DLQ) — never an unbounded wedge.
+// maxRetries in cloudflare.config.ts (2, no further DLQ) — never an unbounded wedge.
 const D1_RETRY_DELAY_SECONDS = 60;
 
 export interface DeadLetterMessage<T> extends QueueMessageLike<T> {

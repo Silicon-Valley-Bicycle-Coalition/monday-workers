@@ -18,7 +18,7 @@ Production's user, **SVBC Integration** (user id `120827741`), already exists (c
 - [ ] Accept the invite and set its password (store it in the IT keychain, not here).
 - [ ] Seats: **CRM member** and **Work Management member** (the backup reads every workspace).
 - [ ] Note its **user id** (open its profile; the number in the URL). It isn't secret — send it
-      over so it can go in `wrangler.jsonc` as production `EXPECTED_USER_ID`.
+      over so it can go in `cloudflare.config.ts` as production `EXPECTED_USER_ID`.
 
 > **Never create a personal API token for SVBC Integration**, and if one exists, never use it.
 > Like every Monday user, it has a personal token under avatar → **Developers** → **My access
@@ -71,20 +71,20 @@ update the scope list in the Developer Center and in `src/apps.ts`, then re-run 
 ## 3. Secrets and consent (per environment)
 
 Waits until the broker is deployed (plan Task 6 for sandbox; cutover step 0.4 for production).
-Run from `monday-auth/`; drop `--env sandbox` for production. The client ids and secrets come
+Run from `monday-auth/`; for production use `--worker svbc-monday-auth`. The client ids and secrets come
 from **that environment's** apps (step 2), never the other environment's. Each command prompts
 for the value without echoing it.
 
 ```sh
-pnpm exec wrangler secret put PORTAL_CLIENT_ID --env sandbox
-pnpm exec wrangler secret put PORTAL_CLIENT_SECRET --env sandbox
-pnpm exec wrangler secret put SYNC_CLIENT_ID --env sandbox
-pnpm exec wrangler secret put SYNC_CLIENT_SECRET --env sandbox
-pnpm exec wrangler secret put READONLY_CLIENT_ID --env sandbox
-pnpm exec wrangler secret put READONLY_CLIENT_SECRET --env sandbox
-pnpm exec wrangler secret put START_KEY --env sandbox          # at least 32 chars, e.g. `openssl rand -hex 32`; keep it in the IT keychain
-openssl rand -base64 32 | pnpm exec wrangler secret put TOKEN_ENC_KEY --env sandbox   # encrypts the token columns in D1; set before the first deploy
-pnpm exec wrangler secret put SLACK_WEBHOOK_URL --env sandbox  # optional; see below
+pnpm exec cf workers secrets update PORTAL_CLIENT_ID --type secret_text --worker svbc-monday-auth-sandbox
+pnpm exec cf workers secrets update PORTAL_CLIENT_SECRET --type secret_text --worker svbc-monday-auth-sandbox
+pnpm exec cf workers secrets update SYNC_CLIENT_ID --type secret_text --worker svbc-monday-auth-sandbox
+pnpm exec cf workers secrets update SYNC_CLIENT_SECRET --type secret_text --worker svbc-monday-auth-sandbox
+pnpm exec cf workers secrets update READONLY_CLIENT_ID --type secret_text --worker svbc-monday-auth-sandbox
+pnpm exec cf workers secrets update READONLY_CLIENT_SECRET --type secret_text --worker svbc-monday-auth-sandbox
+pnpm exec cf workers secrets update START_KEY --type secret_text --worker svbc-monday-auth-sandbox          # at least 32 chars, e.g. `openssl rand -hex 32`; keep it in the IT keychain
+openssl rand -base64 32 | pnpm exec cf workers secrets update TOKEN_ENC_KEY --type secret_text --worker svbc-monday-auth-sandbox   # encrypts the token columns in D1; set before the first deploy
+pnpm exec cf workers secrets update SLACK_WEBHOOK_URL --type secret_text --worker svbc-monday-auth-sandbox  # optional; see below
 ```
 
 `SLACK_WEBHOOK_URL` is optional: without it, "needs consent" alerts only reach the Worker's logs.
@@ -122,13 +122,13 @@ users and try again.
 - **Slack alert "rejected the … app's client credentials"** (`invalid_client` /
   `unauthorized_client`): the client id or secret in Cloudflare doesn't match the Developer
   Center (a rotated or mis-pasted secret), or the app was uninstalled. Fix the secret with
-  `wrangler secret put`, or re-install and re-run consent. The stored token keeps being handed out
+  `cf workers secrets update`, or re-install and re-run consent. The stored token keeps being handed out
   until it expires, so this is urgent but not yet an outage.
 - **Slack alert "token refresh keeps failing"**: refreshes have failed for hours (Monday auth
-  outage, network) and under 6 hours are left on the stored token. Check `wrangler tail` and
+  outage, network) and under 6 hours are left on the stored token. Check `cf observability tail --worker svbc-monday-auth` and
   the refresh-failure alert (`/health` no longer shows times). When it expires, every Worker on that app fails until a
   refresh succeeds; their queues retry.
-- **Rotate a client secret**: regenerate it in the Developer Center, `wrangler secret put` the new
+- **Rotate a client secret**: regenerate it in the Developer Center, `cf workers secrets update` the new
   value, then re-run consent for that app.
 - **Cut off an app entirely**: uninstall it from the account. Every Worker on that app stops
   getting tokens at once.

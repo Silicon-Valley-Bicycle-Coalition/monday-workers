@@ -1,5 +1,5 @@
 // Pure helpers for scripts/replay-window.mjs, split out so they can be unit-tested without
-// wrangler or the network (same pattern as redrive-failed-lib.mjs, whose planRedrive this reuses).
+// cf or the network (same pattern as redrive-failed-lib.mjs, whose planRedrive this reuses).
 
 export { planRedrive } from './redrive-failed-lib.mjs';
 
@@ -13,7 +13,7 @@ const ISO_UTC = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/;
 // Unlike selectFailedSql this does not filter on status: the deliveries in the cutover gap are
 // `written` in the sandbox ledger (the sandbox Worker wrote them to the sandbox boards), and
 // those are exactly the ones to replay. Timestamps are validated because the script passes the
-// result to `wrangler d1 execute --command`. received_at holds `new Date().toISOString()`, so
+// result to `cf d1 query --sql`. received_at holds `new Date().toISOString()`, so
 // string comparison orders it correctly. An edit replaces the row and its received_at, so the
 // window also catches edits to gifts first seen earlier.
 export function selectWindowSql(since, until = null) {
@@ -50,23 +50,4 @@ export function classifyReplayResponse(status, bodyText) {
     return body.duplicate === true ? 'duplicate' : 'enqueued';
   }
   return 'failed';
-}
-
-// A readable message for a failed `wrangler d1 execute --json` call. execFileSync's own error says
-// only "Command failed: <the whole command>"; wrangler's reason (no API token in a non-interactive
-// shell, an unknown database, a bad --env) is in its JSON stdout (`{ error: { text } }`) or its
-// stderr, so surface that instead of a stack trace.
-export function describeWranglerFailure(err) {
-  const text = (v) => (typeof v === 'string' ? v : v instanceof Uint8Array ? Buffer.from(v).toString('utf8') : '');
-  const stdout = text(err?.stdout).trim();
-  try {
-    const reason = JSON.parse(stdout)?.error?.text;
-    if (typeof reason === 'string' && reason !== '') return reason;
-  } catch {
-    // not JSON: fall through to stderr
-  }
-  const stderr = text(err?.stderr).trim();
-  if (stderr !== '') return stderr.split('\n').slice(-8).join('\n');
-  if (stdout !== '') return stdout.slice(0, 500);
-  return err instanceof Error ? err.message.split('\n')[0] : String(err);
 }

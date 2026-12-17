@@ -22,7 +22,7 @@ const app = buildApp((env) => {
   };
 });
 
-// Must match the dead_letter_queue names in wrangler.jsonc (production and env.sandbox).
+// Must match the deadLetterQueue names in cloudflare.config.ts (production and sandbox mode).
 const DEAD_LETTER_QUEUES = new Set(['nearby-search-writes-dlq', 'nearby-search-writes-sandbox-dlq']);
 export function isDeadLetterBatch(queueName: string): boolean {
   return DEAD_LETTER_QUEUES.has(queueName);
@@ -31,7 +31,7 @@ export function isDeadLetterBatch(queueName: string): boolean {
 export default {
   fetch: app.fetch,
 
-  // Both the write queue and its dead-letter queue (wrangler.jsonc) are consumed here.
+  // Both the write queue and its dead-letter queue (cloudflare.config.ts) are consumed here.
   async queue(batch: MessageBatch<WriteMessage>, env: Env): Promise<void> {
     if (isDeadLetterBatch(batch.queue)) {
       // A write that exhausted its retries: log the ids only (no name, label or address), release

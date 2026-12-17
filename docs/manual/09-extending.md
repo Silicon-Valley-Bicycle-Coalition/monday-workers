@@ -29,17 +29,17 @@ where something does.
 
 | # | Do this | Enforced by |
 |---|---|---|
-| 1 | Create `<worker>/` with `package.json`, lockfile, `wrangler.jsonc`, `tsconfig.json`, `src/`, `test/`, `README.md` (the spec) | — |
+| 1 | Create `<worker>/` with `package.json`, lockfile, `cloudflare.config.ts`, `wrangler.config.ts`, `tsconfig.json`, `src/`, `test/`, `README.md` (the spec) | — |
 | 2 | Add it to **`.github/workers.json`**, with `extraPaths` if it imports `scripts/lib/**`, and `sandbox: {}` if CI should deploy its sandbox (then also add it to the [deploy token](06-ci-and-deploy.md#the-sandbox-deploy-token) once its sandbox Worker exists) | `ci-changed-workers.mjs` fails on an unlisted directory |
-| 3 | Name it `svbc-<worker>`, set `preview_urls: false` at the top level and in `env.sandbox` | `preview-urls` check |
-| 4 | Add an **`env.sandbox`** block with its own D1, queues (names suffixed `-sandbox`), KV, vars `{ "ENVIRONMENT": "sandbox" }`, and `routes: []` unless it has its own sandbox domain | Review; Appendix A shows the result |
+| 3 | Name it `svbc-<worker>` (`worker.name`), set `worker.previewUrls: false` in every mode | `preview-urls` and `cloudflare-configs` checks |
+| 4 | Add a **`sandbox`** mode (`case "sandbox"`, and a `default` that throws on an unknown mode) with its own name, D1, queues (names suffixed `-sandbox`), KV, an `ENVIRONMENT` text binding of `"sandbox"`, and no production hostname in `worker.domains` | `cloudflare-configs` check (names); review; Appendix A shows the result |
 | 5 | Add `config/svbc.json`, `config/sandbox.json`, `src/environment.ts` and **`config/split.test.ts`**, copied from `member-portal` | The split test |
-| 6 | Monday access: bind **`MONDAY_AUTH`** to the right broker entrypoint (`SyncToken` to write, `ReadOnlyToken` to read) in both environments. Never add a `MONDAY_API_TOKEN` secret. | `monday-auth-bindings` check (add the Worker to `EXPECTED` in `scripts/check-monday-auth-bindings.mjs`) |
+| 6 | Monday access: bind **`MONDAY_AUTH`** to the right broker entrypoint (`SyncToken` to write, `ReadOnlyToken` to read) in both modes. Never add a `MONDAY_API_TOKEN` secret. | `monday-auth-bindings` check (add the Worker to `EXPECTED` in `scripts/check-monday-auth-bindings.mjs`) |
 | 7 | Copy **`src/monday/graphql.ts`** from `monday-backup` and add its path to the `monday-graphql-copies` roster in `checks.yml` | `monday-graphql-copies` |
 | 8 | If it consumes a queue that writes to Monday: copy **`src/monday/outage.ts`** from `funraise-sync`, add it to the `monday-outage-copies` roster, and add a DLQ with its own consumer | `monday-outage-copies` |
 | 9 | If it writes to Monday or sends email: copy **`src/flags.ts`** from `member-portal`, bind `FLAGS` (both namespace ids), add the Worker to `IN_SCOPE` in `scripts/check-worker-flags.mjs` | `worker-flags-copies` |
-| 10 | Public routes: a `REQUEST_RATE_LIMITER` binding with a **unique `namespace_id`** per environment | `rate-limit-namespaces` |
-| 11 | Set `limits.cpu_ms` (100 unless measured otherwise) and `observability: { enabled: true, issues: { enabled: true } }` in **every** env block | Review |
+| 10 | Public routes: a `REQUEST_RATE_LIMITER` rate-limit binding with a **unique `namespace`** per mode | `rate-limit-namespaces` |
+| 11 | Set `worker.limits.cpuMs` (100 unless measured otherwise) and `worker.observability: { enabled: true, issues: { enabled: true } }` in **every** mode | Review |
 | 12 | Never log an email address, token or request URL | `log-safety` and the pre-commit hook |
 | 13 | Any column it writes: add to `MARKED_COLUMNS` and run `scripts/mark-read-only-columns.mjs`. Find columns via `bareTitle()`. | Review |
 | 14 | New Donations column? Hide it on the "Enter a gift" form and run `check-donation-form.mjs` | The script |
@@ -95,7 +95,7 @@ webhooks. Prefer extending those to clicking in the UI, so a rebuild is repeatab
 
 The repo is MIT-licensed so other nonprofits can reuse it. A fork replaces:
 
-- the account id in every `wrangler.jsonc`;
+- the account id (`accountId`) in every mode of every `cloudflare.config.ts`;
 - D1, queue, KV and R2 ids;
 - the `FLAGS` namespace ids;
 - every `config/*.json`;

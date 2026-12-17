@@ -1,6 +1,6 @@
 import { runDisposition, type WriteMode } from './flags';
 
-// The two cron triggers in wrangler.jsonc. Cloudflare invokes scheduled() once per matching
+// The two cron triggers in cloudflare.config.ts. Cloudflare invokes scheduled() once per matching
 // trigger with controller.cron set to it (at 09:00 both fire, as two invocations), so each job
 // runs only on its own schedule and a mis-edited trigger can't fire the wrong job.
 export const POLL_CRON = '0 * * * *';

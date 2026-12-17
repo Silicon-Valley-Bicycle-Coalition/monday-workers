@@ -1,14 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import production from './svbc.json';
 import sandbox from './sandbox.json';
-import wranglerText from '../wrangler.jsonc?raw';
-import { parseJsonc } from '../test/jsonc';
+import { binding, bindingsOfType, configFor, domains, queueProducers, textBindings } from '../test/cloudflareConfig';
 import { validateConfig } from '../src/config';
 import { queueBaseName } from '../src/environment';
 
 // Keeps the sandbox and production deployments apart (design 2026-09-18 sandbox environment §5,
 // and the zoom-phone-sync design's Sandbox section): no shared board or column, the sandbox
-// limited to named test lines, and env.sandbox sharing no resource. Custom activities are per
+// limited to named test lines, and the sandbox mode sharing no resource. Custom activities are per
 // Monday account, so the two configs name the same activity ids (as mailchimp-sync's does). SVBC
 // has one Zoom account, so zoom.accountId is the same in both too: the two Zoom apps are told
 // apart by their webhook secrets, not by account.
@@ -16,8 +15,8 @@ import { queueBaseName } from '../src/environment';
 type Json = Record<string, unknown>;
 const get = (obj: unknown, path: string): unknown => path.split('.').reduce<unknown>((o, key) => (o as Json | undefined)?.[key], obj);
 
-const wrangler = parseJsonc(wranglerText) as Json;
-const sandboxEnv = get(wrangler, 'env.sandbox') as Json;
+const prodConfig = configFor('production');
+const sandboxConfig = configFor('sandbox');
 
 describe('config split', () => {
   it('both configs validate', () => {
@@ -58,38 +57,44 @@ describe('config split', () => {
   });
 });
 
-describe('wrangler.jsonc env.sandbox', () => {
-  it('sets only the ENVIRONMENT var, and never at the top level', () => {
-    expect(sandboxEnv.vars).toEqual({ ENVIRONMENT: 'sandbox' });
-    expect((wrangler.vars as Json | undefined)?.ENVIRONMENT).toBeUndefined();
+describe('cloudflare.config.ts sandbox mode', () => {
+  it('sets only the ENVIRONMENT text binding, and never in production', () => {
+    expect(textBindings(sandboxConfig)).toEqual({ ENVIRONMENT: 'sandbox' });
+    expect(binding(prodConfig, 'ENVIRONMENT')).toBeUndefined();
   });
 
-  it('declares a separate Custom Domain in each scope (#379)', () => {
-    expect(wrangler.routes).toEqual([{ pattern: 'zoom-phone.workers.bikesiliconvalley.org', custom_domain: true }]);
-    expect(sandboxEnv.routes).toEqual([{ pattern: 'zoom-phone.workers.sandbox.bikesiliconvalley.org', custom_domain: true }]);
+  it('declares a separate Custom Domain in each mode (#379)', () => {
+    expect(domains(prodConfig)).toEqual(['zoom-phone.workers.bikesiliconvalley.org']);
+    expect(domains(sandboxConfig)).toEqual(['zoom-phone.workers.sandbox.bikesiliconvalley.org']);
   });
 
   it('uses sandbox-suffixed queues that map back to production ones', () => {
-    const prod = ((wrangler.queues as Json).producers as { queue: string }[]).map((p) => p.queue);
-    for (const producer of (sandboxEnv.queues as Json).producers as { queue: string }[]) {
+    const prod = queueProducers(prodConfig).map((p) => p.queue);
+    const sandboxProducers = queueProducers(sandboxConfig);
+    expect(sandboxProducers.length).toBeGreaterThan(0);
+    for (const producer of sandboxProducers) {
       expect(producer.queue.endsWith('-sandbox')).toBe(true);
       expect(prod).toContain(queueBaseName(producer.queue));
     }
   });
 
   it('has its own D1 database, FLAGS namespace and rate-limit namespace', () => {
-    const db = (scope: Json) => (scope.d1_databases as Json[])[0]!;
-    expect(db(sandboxEnv).database_name).toBe('svbc-zoom-phone-sync-sandbox');
-    expect(db(sandboxEnv).database_id).not.toBe(db(wrangler).database_id);
-    const flags = (scope: Json) => (scope.kv_namespaces as { binding: string; id: string }[]).find((ns) => ns.binding === 'FLAGS')?.id;
-    expect(flags(sandboxEnv)).toBeTruthy();
-    expect(flags(sandboxEnv)).not.toBe(flags(wrangler));
-    const rl = (scope: Json) => (scope.ratelimits as { namespace_id: string }[])[0]!.namespace_id;
-    expect(rl(sandboxEnv)).not.toBe(rl(wrangler));
+    const db = (config: typeof prodConfig) => bindingsOfType(config, 'd1')[0]![1];
+    expect(db(sandboxConfig).name).toBe('svbc-zoom-phone-sync-sandbox');
+    expect(db(sandboxConfig).id).not.toBe(db(prodConfig).id);
+    const flags = (config: typeof prodConfig) => binding(config, 'FLAGS')?.id;
+    expect(flags(sandboxConfig)).toBeTruthy();
+    expect(flags(sandboxConfig)).not.toBe(flags(prodConfig));
+    const rl = (config: typeof prodConfig) => binding(config, 'REQUEST_RATE_LIMITER')?.namespace;
+    expect(rl(sandboxConfig)).not.toBe(rl(prodConfig));
   });
 
-  it('does not set a name — Wrangler derives svbc-zoom-phone-sync-sandbox', () => {
-    expect(sandboxEnv.name).toBeUndefined();
-    expect(wrangler.name).toBe('svbc-zoom-phone-sync');
+  it('names the sandbox Worker svbc-zoom-phone-sync-sandbox', () => {
+    expect(sandboxConfig.worker.name).toBe('svbc-zoom-phone-sync-sandbox');
+    expect(prodConfig.worker.name).toBe('svbc-zoom-phone-sync');
+  });
+
+  it('throws on a mode it does not know, rather than deploying production', () => {
+    expect(() => configFor('sandox')).toThrow(/no mode "sandox"/);
   });
 });

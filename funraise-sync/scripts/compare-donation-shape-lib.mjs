@@ -1,4 +1,4 @@
-// Pure helpers for compare-donation-shape.mjs: no wrangler, no network, so node:test covers them.
+// Pure helpers for compare-donation-shape.mjs: no cf, no network, so vitest covers them.
 //
 // The question (IT Requests "funraise-sync should re-read each gift from Funraise"): does
 // GET /api/v1/crm/donation/{id} return the same shape, under the same id, as the webhook's `data`

@@ -24,7 +24,7 @@ export async function verifyAccess(
   }
 }
 
-// `wrangler dev` has no Access in front of it. The bypass needs ACCESS_DEV_BYPASS set to exactly
+// `cf dev` has no Access in front of it. The bypass needs ACCESS_DEV_BYPASS set to exactly
 // "1" (only in the git-ignored .dev.vars) AND a localhost URL, so a stray var in a deployed env
 // still fails, and "0" or "false" means off.
 export function devBypassAllowed(request: Request, env: { ACCESS_DEV_BYPASS?: string }): boolean {

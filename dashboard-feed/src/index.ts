@@ -9,12 +9,12 @@ import { checkRequestRateLimit } from './rateLimit';
 import { secretsMatch } from './secretsMatch';
 
 export interface Env {
-  // monday-auth's ReadOnlyToken entrypoint (wrangler.jsonc services). This Worker never writes to Monday.
+  // monday-auth's ReadOnlyToken entrypoint (cloudflare.config.ts MONDAY_AUTH binding). This Worker never writes to Monday.
   MONDAY_AUTH: MondayTokenSource;
   // The latest feed, written whole by the daily cron and read by GET /v1/monthly.csv.
   FEED: KVNamespace;
   REQUEST_RATE_LIMITER: RateLimit;
-  // Bearer secret the Google Sheet's Apps Script sends (wrangler secret put FEED_TOKEN).
+  // Bearer secret the Google Sheet's Apps Script sends (cf workers secrets update FEED_TOKEN).
   FEED_TOKEN?: string;
   ENVIRONMENT?: string;
 }

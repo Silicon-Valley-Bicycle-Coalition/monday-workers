@@ -31,13 +31,16 @@ when a Worker directory isn't listed). `ci-ok` and `checks` are the required che
 - CI checks: `check-log-safety.mjs` fails on `console.*()` calls that could log an email address
   (the pre-commit hook also runs it with `--staged`; by hand, `node scripts/check-log-safety.mjs`),
   `check-worker-flags.mjs`, `check-monday-auth-bindings.mjs`, `check-rate-limit-namespaces.mjs`
-  (every `ratelimits[].namespace_id` unique across `wrangler*.jsonc`; GL#113) and
-  `check-wrangler-configs.mjs` (a Worker's config is `<worker>/wrangler*.jsonc` only, never
-  `wrangler.json` or `wrangler.toml`, which Wrangler would read first or instead; every workflow
-  `wrangler deploy` passes `-c`; a workflow job that reads `CLOUDFLARE_API_TOKEN` restores no
-  dependency cache, so its `setup-node` step sets `package-manager-cache: false`).
+  (every rate-limit binding's `namespace` unique across every mode of every `cloudflare.config.ts`;
+  GL#113) and `check-cloudflare-configs.mjs` (a Worker's config is `<worker>/cloudflare.config.ts`,
+  with the Wrangler bundler's settings in `<worker>/wrangler.config.ts`, and no `wrangler.json`,
+  `wrangler*.jsonc` or `wrangler*.toml` anywhere but the two Workers Builds still deploys with
+  Wrangler; every workflow deploy is `pnpm exec cf deploy` with a mode the config defines; a
+  workflow job that reads `CLOUDFLARE_API_TOKEN` restores no dependency cache, so its `setup-node`
+  step sets `package-manager-cache: false`).
 - `.github/CODEOWNERS` gives `davidwkeith` the review on what decides a deploy: `.github/`,
-  `scripts/`, `.githooks/`, every Wrangler config, and every `package.json`, `pnpm-lock.yaml`,
+  `scripts/`, `.githooks/`, every `cloudflare.config.ts` and `wrangler.config.ts` (and any
+  Wrangler config file), and every `package.json`, `pnpm-lock.yaml`,
   `pnpm-workspace.yaml` and `.npmrc`. A dependency change, Dependabot's included, waits for it.
   Since 2026-12-02 there is one maintainer account (the second, `dwk-svbc`, was folded in), so
   the maintainer's own PRs on those paths merge through the `main` ruleset's pull-request bypass
@@ -105,7 +108,7 @@ substitute for reaching for `EnterWorktree` first.
 ## Commands
 
 There's no root `package.json` — every command runs from inside a Worker's own subdirectory
-(`cd funraise-sync`, etc.), each with its own `package.json`, `wrangler.jsonc`, and lockfile.
+(`cd funraise-sync`, etc.), each with its own `package.json`, `cloudflare.config.ts`, and lockfile.
 
 The package manager is **pnpm** (since 2026-12), pinned per Worker in `package.json`
 `packageManager`; each Worker has its own `pnpm-lock.yaml` and a `pnpm-workspace.yaml` whose
@@ -119,20 +122,19 @@ For a Worker built on the standard Hono + D1 stack (e.g. `funraise-sync`, `mailc
 pnpm test                    # vitest run
 pnpm test -- path/to/file.test.ts   # single test file
 pnpm test -- -t "test name"         # single test by name
-pnpm run typecheck           # wrangler types --include-runtime=false && tsc --noEmit
-pnpm run dev                 # wrangler dev — local Worker + D1 + queue simulation
-pnpm run deploy               # wrangler deploy
-pnpm run deploy:sandbox       # wrangler deploy --env sandbox — every migration Worker has an env.sandbox block
-pnpm run dev:sandbox          # wrangler dev --env sandbox — local dev against the sandbox config; plain `pnpm run dev` is production and writes to production sinks once .dev.vars holds real secrets
+pnpm run typecheck           # cf workers types --no-include-runtime && tsc --noEmit
+pnpm run dev                 # cf dev — local Worker + D1 + queue simulation
+pnpm run deploy               # cf deploy
+pnpm run deploy:sandbox       # cf deploy --mode sandbox — every migration Worker has a sandbox mode
+pnpm run dev:sandbox          # cf dev --mode sandbox — local dev against the sandbox config; plain `pnpm run dev` is production and writes to production sinks once .dev.vars holds real secrets
 ```
 
 Always type-check a Worker with `pnpm run typecheck`, never a bare `tsc --noEmit`: binding types
-(`DB`, queues, `REQUEST_RATE_LIMITER`, …) live in `worker-configuration.d.ts`, which `wrangler
-types` regenerates from `wrangler.jsonc` and which is gitignored (it can absorb local `.dev.vars`
-names). A bare `tsc` reads whatever copy is on disk — missing on a fresh clone, stale after a
+(`DB`, queues, `REQUEST_RATE_LIMITER`, …) live in `.cloudflare/types`, which `cf workers types`
+regenerates from `cloudflare.config.ts` and which is gitignored. A bare `tsc` reads whatever copy is on disk — missing on a fresh clone, stale after a
 binding is added — and fails on binding names that say nothing about the code. (`monday-backup`'s
 script also type-checks `tsconfig.scripts.json`.) The two non-Worker CLIs, `salesforce-import`
-and `geo-filter`, have no Wrangler config, so theirs is a plain `tsc --noEmit`.
+and `geo-filter`, have no `cloudflare.config.ts`, so theirs is a plain `tsc --noEmit`.
 
 `salesforce-import` is a one-time batch CLI, not a deployed Worker, so it has no `dev`/`deploy`
 scripts — instead:
@@ -218,15 +220,15 @@ once and only when paid), and deletes them; it refuses any board not named sandb
 `docs/superpowers/specs/2026-11-11-manual-donation-entry-form-design.md`.
 
 **Sandbox environment — inbound only, no outbound data.** Every deployed Worker except
-`svbc-calendars` (whose `env.sandbox` is unrelated: it isolates the cache and analytics) carries a
-`sandbox` Wrangler environment, the `member-portal` writer (`wrangler.writer.jsonc`) included:
-`env.sandbox` with its own name, D1, queues, secrets and vars, plus a `config/sandbox.json` chosen
+`svbc-calendars` (whose sandbox mode is unrelated: it isolates the cache and analytics) carries a
+`sandbox` mode in its `cloudflare.config.ts`, the `member-portal` writer (mode `writer-sandbox`) included:
+a mode with its own name, D1, queues, secrets and text bindings, plus a `config/sandbox.json` chosen
 at request time by `env.ENVIRONMENT` (`src/environment.ts`). Two vary: `monday-backup`'s file is
 `config/backup.sandbox.json`, and `monday-auth` has no config directory. Outbound sinks are
-locked at the platform where possible (the `send_email` binding's
-`allowed_destination_addresses`) and by a per-Worker `config/split.test.ts` that fails if the two
+locked at the platform where possible (the `bindings.sendEmail` binding's
+`allowedDestinationAddresses`) and by a per-Worker `config/split.test.ts` that fails if the two
 configs ever share a sink or an id. When adding the environment to another Worker, copy
-`member-portal`'s `environment.ts`, split test, and `env.sandbox` shape rather than re-deriving
+`member-portal`'s `environment.ts`, split test, and sandbox mode shape rather than re-deriving
 them. Design: `docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
 
 **Write switch (off / hold / on), per Worker, in the shared `FLAGS` KV namespace** (`<worker>:writes`;
@@ -236,7 +238,7 @@ Workers that carry it are `IN_SCOPE` in `scripts/check-worker-flags.mjs`; `svbc-
 `FLAGS` and the "Enter a gift" form, and posts to Slack) don't. `member-portal/src/flags.ts` is
 canonical; every other in-scope Worker holds a byte-identical `src/flags.ts`, enforced by the
 `worker-flags-copies` step of `checks.yml` (`node scripts/check-worker-flags.mjs --strict`, which also checks the
-FLAGS KV ids match across `wrangler.jsonc` files). Same rule as `graphql.ts`: edit the canonical
+FLAGS KV ids match across `cloudflare.config.ts` files). Same rule as `graphql.ts`: edit the canonical
 file, copy it over the rest, never edit a copy; it must stay strip-only TypeScript (no enums,
 namespaces, constructor parameter properties). Operator CLI: `scripts/flags.mjs` (`<worker|all>
 writes on|hold|off`, `log debug|normal`, `status`, `retention`, all with `--env`). Reads are
@@ -254,10 +256,10 @@ and `sandbox-FLAGS`. Runbook, including each Worker's behavior under `hold`:
   an unstamped message (enqueued before the switch existed) is live. Dry-run chained writes
   persist no placeholder ids. Leave `hold` with `on`; `hold` to `off` drops held messages.
 - **Outage retry policy:** delay `min(60 x 2^(attempts-1), 3600)` s, raised to any longer hint
-  (Retry-After, midnight for a daily limit; hinted case capped at 43,200 s), `max_retries: 100` on
-  main queues (~4 days) with `retry_delay: 60` as the floor for a whole-batch redelivery (a throw
+  (Retry-After, midnight for a daily limit; hinted case capped at 43,200 s), `maxRetries: 100` on
+  main queues (~4 days) with `retryDelay: 60` as the floor for a whole-batch redelivery (a throw
   from `queue()` carries no delay of its own), DLQ consumers at 2; queue and DLQ retention 14
-  days, set by `flags.mjs retention` rather than `wrangler.jsonc`. Retryable/terminal
+  days, set by `flags.mjs retention` rather than `cloudflare.config.ts`. Retryable/terminal
   classification stays per Worker.
 - Not everything queues under a hold: `bp-feedback-notify` (no queue) and `benevity-import`'s
   routes return 503 under `hold`/`unknown`, `monday-backup` skips the run unless `on`, and

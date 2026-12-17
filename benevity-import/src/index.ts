@@ -67,7 +67,7 @@ export default {
     const config = configFor(env);
 
     // Checked before any routing, D1, or Monday work — see README "Reliability: traffic and
-    // cost limits". REQUEST_RATE_LIMITER is provisioned in wrangler.jsonc.
+    // cost limits". REQUEST_RATE_LIMITER is provisioned in cloudflare.config.ts.
     return checkRequestRateLimit(request, { limit: (key) => env.REQUEST_RATE_LIMITER.limit({ key }) }).then((limited) => {
       if (limited) return limited;
 

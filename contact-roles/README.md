@@ -114,7 +114,7 @@ Behaviours worth knowing:
 ## Monday access
 
 Through the `monday-auth` broker's Staff sync app (`SyncToken` entrypoint of the `MONDAY_AUTH`
-service binding). No `MONDAY_API_TOKEN` secret. Transport: the byte-identical copy of
+worker binding). No `MONDAY_API_TOKEN` secret. Transport: the byte-identical copy of
 `monday-backup/src/monday/graphql.ts` (see the root `CLAUDE.md`).
 
 ## Operator scripts
@@ -163,7 +163,7 @@ For the order of namespaces, keys and first deploy, see the runbook's "Merging /
       `node scripts/check-donation-form.mjs --form <sandbox form token>`.
    6. `node scripts/mark-read-only-columns.mjs --workspace 18210301 --suffix " (sandbox v4)"` (dry run), then the same with `--apply` (puts 🔒 on `Contacts`). Production: `--workspace 18201685`, no `--suffix`.
    7. `pnpm run deploy:sandbox` with the write switch left **off**. Read the `run-complete` log
-      line (`pnpm exec wrangler tail`, or Workers Logs): it carries each board's `items` and `updates`
+      line (`pnpm exec cf observability tail --worker svbc-contact-roles-sandbox`, or Workers Logs): it carries each board's `items` and `updates`
       counts. Confirm the counts are plausible, which proves the `is_not_empty` / `or` filters and
       the label parsing behave. A board `skipped: "unknown-role"` or a `run-failed`/`board-failed`
       line means fix that first. `skipped: "no-confirmed-roles"` is expected until roles exist.

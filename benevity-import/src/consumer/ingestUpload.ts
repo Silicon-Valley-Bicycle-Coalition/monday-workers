@@ -11,7 +11,7 @@ import type { BenevityQueueMessage } from './processBatch';
 import { errorClass } from '../logSafe';
 
 // A real monthly report is tens of KB. Anything this large is not one, and parsing it could blow
-// the Worker's CPU limit (wrangler.jsonc `limits.cpu_ms`) on every retry, so it is refused
+// the Worker's CPU limit (cloudflare.config.ts `limits.cpuMs`) on every retry, so it is refused
 // outright: marked 'error' and acked, like a file that fails to parse.
 export const MAX_REPORT_LENGTH = 2 * 1024 * 1024;
 

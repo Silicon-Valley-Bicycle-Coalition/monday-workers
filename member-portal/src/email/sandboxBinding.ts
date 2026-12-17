@@ -4,8 +4,8 @@ import { escapeHtml } from '../views';
 // donor: every recipient is replaced with the sink address and the original recipient is
 // preserved in the subject, a body notice, and a header for whoever reads the sandbox inbox.
 //
-// This is the *code* layer. The *platform* layer is wrangler.jsonc's
-// env.sandbox.send_email[0].allowed_destination_addresses, which makes Cloudflare reject any
+// This is the *code* layer. The *platform* layer is cloudflare.config.ts's sandbox-mode EMAIL
+// binding (allowedDestinationAddresses), which makes Cloudflare reject any
 // other recipient with E_RECIPIENT_NOT_ALLOWED even if this wrapper were removed. Both must
 // name the same address — config/split.test.ts checks that.
 //

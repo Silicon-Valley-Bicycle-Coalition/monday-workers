@@ -40,7 +40,7 @@ export const HOURLY_CRON = '15 * * * *';
 export const NIGHTLY_CRON = '0 10 * * *';
 export const WEEKLY_CRON = '0 15 * * 1';
 
-// The export queue and its dead-letter queue, per environment (wrangler.jsonc). Anything else is
+// The export queue and its dead-letter queue, per mode (cloudflare.config.ts). Anything else is
 // refused rather than guessed at.
 const EXPORT_QUEUES: readonly string[] = ['dtd-sync-exports', 'dtd-sync-exports-sandbox'];
 const DEAD_LETTER_QUEUES: readonly string[] = ['dtd-sync-exports-dlq', 'dtd-sync-exports-sandbox-dlq'];
@@ -49,7 +49,7 @@ const DEAD_LETTER_QUEUES: readonly string[] = ['dtd-sync-exports-dlq', 'dtd-sync
 // entrypoint.
 type DtdEnv = Omit<Env, 'MONDAY_AUTH'> & { MONDAY_AUTH?: MondayTokenSource; MONDAY_API_TOKEN?: string };
 
-// The app's Signing Secret (wrangler secret put MONDAY_SIGNING_SECRET); a secret, so not in the generated Env.
+// The app's Signing Secret (cf workers secrets update MONDAY_SIGNING_SECRET); a secret, so not in the generated Env.
 type WebhookEnv = Env & { MONDAY_SIGNING_SECRET?: string };
 
 export interface Clients {

@@ -6,8 +6,8 @@ scripts, and the chores that keep the system healthy.
 ## The write switch
 
 [Chapter 2](02-architecture.md#the-write-switch) explains what `on`, `hold` and `off` mean. This
-section covers using them. The CLI is `scripts/flags.mjs`. It calls `pnpm exec wrangler` under the
-hood, so you must be logged in. Run it from the repo root.
+section covers using them. The CLI is `scripts/flags.mjs`. It calls `pnpm exec cf` under the
+hood, so you must be logged in (`pnpm exec cf auth login`; cf doesn't reuse a Wrangler login). Run it from the repo root.
 
 ```sh
 node scripts/flags.mjs status --env production                   # every Worker: mode, log level, queue state, backlog
@@ -56,14 +56,17 @@ how that Worker behaves under each mode.
 ## Queues and dead letters
 
 ```sh
-pnpm exec wrangler queues list                                  # every queue with backlog
-pnpm exec wrangler queues info funraise-sync-writes             # one queue: consumers, backlog
-pnpm exec wrangler queues pause-delivery funraise-sync-writes   # flags.mjs does this for you
-pnpm exec wrangler queues resume-delivery funraise-sync-writes
+pnpm exec cf queues list                                              # every queue, with its id and paused state
+pnpm exec cf queues get <queue id>                                    # one queue: consumers, settings
+pnpm exec cf queues metrics get <queue id>                            # one queue's backlog
+pnpm exec cf queues edit <queue id> --settings-delivery-paused        # pause; flags.mjs does this for you
+pnpm exec cf queues edit <queue id> --settings-delivery-paused=false  # resume
 ```
 
+cf's queue commands take the queue's id, not its name; `cf queues list` gives both.
+
 A growing **main queue** backlog has one of three causes: the consumer is failing and retrying
-(check Workers Issues and `wrangler tail`), the Worker is on `hold`, or Monday is down.
+(check Workers Issues and `cf observability tail`), the Worker is on `hold`, or Monday is down.
 Messages wait up to 14 days.
 
 A message in a **dead-letter queue** has used all its retries. Every DLQ except
@@ -73,7 +76,7 @@ A message in a **dead-letter queue** has used all its retries. Every DLQ except
 - logs one error per batch, which raises a Workers Issues alert in Slack.
 
 `member-portal`'s DLQs (`member-portal-change-requests-dlq`, `member-portal-letter-emails-dlq`)
-raise no alert, so check them by hand: `pnpm exec wrangler queues info <name>` shows the backlog. See
+raise no alert, so check them by hand: `pnpm exec cf queues metrics get <queue id>` shows the backlog. See
 its chapter.
 
 To recover:
@@ -98,12 +101,12 @@ To recover:
 live:
 
 ```sh
-pnpm exec wrangler deployments list --name svbc-<worker>     # recent deploys: time, version id, author, message
-pnpm exec wrangler versions view <version-id> --name svbc-<worker>
+pnpm exec cf workers deployments list --worker svbc-<worker>     # recent deploys: time, version id, author, message
+pnpm exec cf workers versions get <version-id> --worker svbc-<worker>
 ```
 
-Wrangler records no Git commit, so pass one when you deploy:
-`pnpm exec wrangler deploy --message "$(git rev-parse --short HEAD)"`. If the latest deployment has no
+A deploy records no Git commit, so pass one when you deploy:
+`pnpm exec cf deploy --message "$(git rev-parse --short HEAD)"`. If the latest deployment has no
 commit in its message, compare its time with `git log --merges main` and the Worker's README
 status. If in doubt, redeploy from a known commit.
 
@@ -114,21 +117,25 @@ schema is in `<worker>/migrations/`. Query it read-only from your laptop:
 
 ```sh
 cd <worker>
-pnpm exec wrangler d1 execute svbc-<worker> --remote --command "select name from sqlite_master where type='table'"
-pnpm exec wrangler d1 execute svbc-<worker> --remote --command "select * from events order by received_at desc limit 20"
-pnpm exec wrangler d1 execute svbc-<worker>-sandbox --env sandbox --remote --command "…"
+pnpm exec cf d1 query <database id> --sql "select name from sqlite_master where type='table'"
+pnpm exec cf d1 query <database id> --sql "select * from events order by received_at desc limit 20"
+pnpm exec cf d1 query <sandbox database id> --mode sandbox --sql "…"
 ```
+
+cf's D1 commands take the database's id, not its name: the `id` of the `bindings.d1` entry in
+that mode of the Worker's `cloudflare.config.ts`.
 
 Rows can hold donor names and emails, so don't paste results into issues or chat. Only write to
 D1 by hand if a runbook says to. D1 Time Travel can undo a mistake within 30 days:
-`pnpm exec wrangler d1 time-travel restore svbc-<worker> --timestamp <ISO time>`.
+`pnpm exec cf d1 time-travel restore <database id> --timestamp <ISO time>`.
 
 ## Logs
 
 ```sh
-pnpm exec wrangler tail svbc-<worker>                     # live logs, production
-pnpm exec wrangler tail svbc-<worker>-sandbox             # sandbox
-pnpm exec wrangler tail svbc-<worker> --format json --status error
+pnpm exec cf observability tail --worker svbc-<worker>              # live logs, production (newline-delimited JSON)
+pnpm exec cf observability tail --worker svbc-<worker>-sandbox      # sandbox
+pnpm exec cf observability tail --worker svbc-<worker> --filters \
+  '{"filterCombination":"and","filters":[{"key":"$metadata.level","type":"string","operation":"eq","value":"error"}]}'   # errors only
 ```
 
 Use the dashboard for history. **Workers & Pages → the Worker → Observability** has Workers Logs
@@ -191,7 +198,7 @@ Also keep in mind:
   before reaching for a snapshot.
 - **What's not backed up:** file contents attached to items (metadata only), deleted boards still
   in Monday's 30-day trash, Worker D1 databases, and Cloudflare configuration (which is in Git).
-  D1 has its own point-in-time recovery: `pnpm exec wrangler d1 time-travel restore <db> --timestamp …`
+  D1 has its own point-in-time recovery: `pnpm exec cf d1 time-travel restore <database id> --timestamp …`
   covers the last 30 days. Secrets
   are in the IT keychain ([chapter 3](03-accounts-and-access.md#where-secret-values-live-the-it-keychain)).
 

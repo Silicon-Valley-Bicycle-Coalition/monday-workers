@@ -137,6 +137,13 @@ describe('backfill-volunteers CLI', () => {
     const sql = o.files['data/remap.sql'];
     expect(sql).toContain("UPDATE attendees SET monday_item_id = '5000' WHERE attendee_id = 'a1';");
     expect(sql).toContain("UPDATE OR IGNORE class_email_recipients SET registration_item_id = '5001' WHERE registration_item_id = '2';");
+    expect(o.text()).toContain('apply with: pnpm exec cf d1 query <database id> --sql "$(cat data/remap.sql)" (the DB binding');
+  });
+
+  it('--remap-out with --env sandbox says to apply it with --mode sandbox', async () => {
+    const o = io();
+    await run({ argv: ['--apply', '--remap-out', 'data/remap.sql', '--env', 'sandbox'], config, client: fakeMonday(regs()).client, io: o.io });
+    expect(o.text()).toContain('--sql "$(cat data/remap.sql)" --mode sandbox (the DB binding');
   });
 
   it('--archive refuses when the count check fails, and archives nothing', async () => {

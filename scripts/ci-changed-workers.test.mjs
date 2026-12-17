@@ -8,7 +8,7 @@ const workers = [
   { dir: 'dtd-sync', extraPaths: ['scripts/lib/**'], extraTest: 'test:scripts' },
   { dir: 'eventbrite-sync', extraPaths: ['scripts/lib/**', 'scripts/mark-read-only-columns.mjs'] },
   { dir: 'member-portal', extraPaths: ['scripts/lib/**'], sandbox: {} },
-  { dir: 'member-portal', extraPaths: ['scripts/lib/**'], sandbox: { config: 'wrangler.writer.jsonc' }, production: { config: 'wrangler.writer.jsonc' } },
+  { dir: 'member-portal', extraPaths: ['scripts/lib/**'], sandbox: { mode: 'writer-sandbox' }, production: { mode: 'writer' } },
   { dir: 'prod-only', production: {} },
 ];
 const allDirs = ['alpha', 'donation-rollups', 'dtd-sync', 'eventbrite-sync', 'member-portal', 'prod-only'];
@@ -36,7 +36,7 @@ describe('changedWorkers', () => {
   it('dedupes test by dir but keeps both deploy entries in order', () => {
     const r = run(['member-portal/src/a.ts']);
     assert.deepEqual(dirs(r.test), ['member-portal']);
-    assert.deepEqual(r.deploy.map((w) => w.sandbox.config), [undefined, 'wrangler.writer.jsonc']);
+    assert.deepEqual(r.deploy.map((w) => w.sandbox.mode), [undefined, 'writer-sandbox']);
   });
   it('deploys only Workers with a sandbox entry', () => {
     assert.deepEqual(dirs(run(['dtd-sync/src/a.ts']).deploy), []);
@@ -44,7 +44,7 @@ describe('changedWorkers', () => {
   });
   it('deploys to production only the entries that opt in, in roster order', () => {
     assert.deepEqual(dirs(run(['scripts/lib/x.mjs']).production), ['member-portal']);
-    assert.equal(run(['scripts/lib/x.mjs']).production[0].production.config, 'wrangler.writer.jsonc');
+    assert.equal(run(['scripts/lib/x.mjs']).production[0].production.mode, 'writer');
     assert.deepEqual(dirs(run(['prod-only/src/a.ts']).production), ['prod-only']);
     assert.deepEqual(run(['prod-only/src/a.ts']).deploy, []);
     assert.deepEqual(run(['donation-rollups/src/a.ts']).production, []);
@@ -121,7 +121,7 @@ describe('onlyWorkers', () => {
   it('picks the named Workers, with every sandbox and production entry, in roster order', () => {
     const r = onlyWorkers('prod-only, member-portal', workers, allDirs);
     assert.deepEqual(dirs(r.test), ['member-portal', 'prod-only']);
-    assert.deepEqual(r.deploy.map((w) => w.sandbox.config ?? ''), ['', 'wrangler.writer.jsonc']);
+    assert.deepEqual(r.deploy.map((w) => w.sandbox.mode ?? ''), ['', 'writer-sandbox']);
     assert.deepEqual(dirs(r.production), ['member-portal', 'prod-only']);
     assert.deepEqual(r.unlisted, []);
   });

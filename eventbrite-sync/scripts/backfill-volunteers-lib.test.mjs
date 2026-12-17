@@ -125,7 +125,7 @@ describe('remapSql', () => {
     expect(sql).toContain("WHERE registration_item_id = '1''';");
   });
 
-  it('puts one statement per line, so D1 exec and wrangler --file both read it', () => {
+  it('puts one statement per line, so D1 exec and cf d1 query --sql both read it', () => {
     const lines = remapSql([{ attendeeId: 'a1', oldItemId: '1', newItemId: '2' }, { attendeeId: 'a2', oldItemId: '3', newItemId: '4' }])
       .split('\n').filter((l) => l.trim() !== '' && !l.startsWith('--'));
     expect(lines).toHaveLength(8);

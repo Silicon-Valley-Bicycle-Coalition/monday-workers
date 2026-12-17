@@ -10,7 +10,9 @@
 //   node scripts/bootstrap-links-from-artifacts.mjs \
 //     --payloads <path>/payloads.ndjson --ledger <path>/ledger.ndjson \
 //     --boards <path>/boards.json [--out bootstrap.sql]
-//   wrangler d1 execute <database-name> --remote --file=bootstrap.sql
+//   pnpm exec wrangler d1 execute <database-name> --remote --file=bootstrap.sql
+// (This stays on Wrangler, still a devDependency: cf has no D1 file import. Set
+// CLOUDFLARE_ACCOUNT_ID to the accountId in cloudflare.config.ts.)
 //
 // Emits SQL (same tooling path as every other D1 change here). Clears pending_recomputes
 // too — at rest it's a work queue, and any pre-cutover rows reference retired boards.

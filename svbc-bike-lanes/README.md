@@ -57,13 +57,13 @@ pnpm run build
 # Unit tests (boundary clipping)
 pnpm test
 
-# Serve the build as the Worker would
-pnpm exec wrangler dev
+# Serve the built _site/ locally (`cf dev` can't serve a prebuilt directory yet)
+pnpm exec wrangler dev --assets _site
 ```
 
 ## Deployment
 
-The site is a [static-assets-only Cloudflare Worker](https://developers.cloudflare.com/workers/static-assets/) named `svbc-bike-lanes` (`wrangler.jsonc`), on the custom domain `lanes.bikesiliconvalley.org`. It moved from Cloudflare Pages and its own GitLab repository into `monday-workers` in November 2026. `workers_dev` and `preview_urls` are off, so the custom domain is the only hostname that serves it.
+The site is a [static-assets-only Cloudflare Worker](https://developers.cloudflare.com/workers/static-assets/) named `svbc-bike-lanes` (`cloudflare.config.ts`), on the custom domain `lanes.bikesiliconvalley.org`. It moved from Cloudflare Pages and its own GitLab repository into `monday-workers` in November 2026. `workersDev` and `previewUrls` are off, so the custom domain is the only hostname that serves it.
 
 ### GitHub Actions
 
@@ -75,7 +75,7 @@ The site is a [static-assets-only Cloudflare Worker](https://developers.cloudfla
 | Push to `main` touching `svbc-bike-lanes/` | Yes | No |
 | Manual (Actions → svbc-bike-lanes → Run workflow) | Yes | Yes |
 
-The workflow keeps credentials away from the site's dependencies with three jobs. `build` installs, tests and builds with no secret. `deploy` takes the built `_site` as an artifact and runs only Wrangler (installed with `--ignore-scripts`) beside the Cloudflare token. `record-history` pushes the snapshot and runs no project code.
+The workflow keeps credentials away from the site's dependencies with three jobs. `build` installs, tests and builds with no secret. `deploy` takes the built `_site` as an artifact and runs only cf (`cf deploy _site`, installed with `--ignore-scripts`) beside the Cloudflare token. `record-history` pushes the snapshot and runs no project code.
 
 The deploy uses `CLOUDFLARE_API_TOKEN`, a secret of the GitHub `svbc-bike-lanes` environment. Restrict that environment to the `main` branch, and mint it as an account API token with two policies: **Workers → Specified Workers → `svbc-bike-lanes`** with the **Editor** role (the dashboard lists it as "Individual Workers Editor"), and **Zone → `bikesiliconvalley.org` → Workers Routes: Write** (custom domains don't support per-Worker roles yet). Don't start from the dashboard's "Edit Cloudflare Workers" template, which adds account-wide grants including log access to every Worker. Creating the Worker needs Workers Admin, so the first deploy is by hand. Until the secret exists the workflow builds and records history but skips the deploy, with a notice in the run summary.
 
@@ -97,7 +97,7 @@ The move ran in this order; a fork moving off Pages can follow it.
 
 ```bash
 pnpm run build
-pnpm run deploy
+pnpm run deploy   # cf deploy _site; sign in first with `cf auth login` (cf keeps its own login)
 ```
 
 ### Access (staff-only)
@@ -114,7 +114,7 @@ The site sits behind [Cloudflare Access](https://developers.cloudflare.com/cloud
 | Session duration | 24 hours (someone removed from Workspace loses access when their session expires) |
 | Policy | **Allow**, Include: Emails ending in `@bikesiliconvalley.org` |
 
-The custom domain is the only hostname. If `workers_dev` or `preview_urls` were turned on, the site would also answer on `*.workers.dev` hostnames, and those would need to be on the application too.
+The custom domain is the only hostname. If `workersDev` or `previewUrls` were turned on, the site would also answer on `*.workers.dev` hostnames, and those would need to be on the application too.
 
 #### Recreating it (for example on a fork)
 
@@ -128,7 +128,7 @@ The custom domain is the only hostname. If `workers_dev` or `preview_urls` were 
    - Add an **Allow** policy with Include → *Emails ending in* → `@<your-domain>`.
 4. **Check.** In a private window, the site should redirect to the Google login. Check in a browser: the zone's security settings give curl a `403` bot challenge ("Just a moment...") before Access runs.
 
-Access doesn't affect deploys. `wrangler deploy` uploads through the Cloudflare API using `CLOUDFLARE_API_TOKEN`, not through the protected hostname, so the workflow needs no Access service token.
+Access doesn't affect deploys. A deploy (`cf deploy _site`, by hand or from the workflow) uploads through the Cloudflare API using `CLOUDFLARE_API_TOKEN`, not through the protected hostname, so the workflow needs no Access service token.
 
 ## Maintenance
 
@@ -186,7 +186,7 @@ svbc-bike-lanes/
 │   └── assets/
 │       └── svbc-logo.webp     # Logo file
 ├── test/                      # node:test unit tests (pnpm test)
-├── wrangler.jsonc             # Worker config: static assets, custom domain
+├── cloudflare.config.ts       # Worker config for cf: static assets, custom domain
 ├── .eleventy.js               # 11ty configuration
 ├── package.json
 └── README.md

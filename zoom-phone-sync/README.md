@@ -92,12 +92,12 @@ checks out.
    Zoom's POSTs and Validate fails ([chapter 3](../docs/manual/03-accounts-and-access.md#cloudflare)).
 3. In the Zoom App Marketplace, open Manage → Created Apps → `SVBC zoom-phone-sync sandbox` →
    Feature, and copy the Secret Token under Token.
-4. `pnpm exec wrangler secret put ZOOM_WEBHOOK_SECRET --env sandbox`, and paste it at the prompt.
+4. `pnpm exec cf workers secrets update ZOOM_WEBHOOK_SECRET --worker svbc-zoom-phone-sync-sandbox`, and paste it at the prompt.
 5. Back on Feature, under Event Subscriptions, press Add Event Subscription and name it
    `sandbox-worker`: method Webhook, the Custom Domain endpoint above, Validate (it must show Validated),
    then Add Events → Zoom Phone (not Phone, which lists only WhatsApp events) → the same four
    events → Done → Save.
-6. Check: `pnpm exec wrangler tail --env sandbox` shows no `rejected delivery` lines when Zoom
+6. Check: `pnpm exec cf observability tail --worker svbc-zoom-phone-sync-sandbox` shows no `rejected delivery` lines when Zoom
    sends. Until step 7 each delivery is counted as skipped (`excluded`, or `internal` for a
    staff-to-staff call), and nothing reaches D1.
 7. When a staff member lends a test line (as #50 needs too), put its Zoom user id, email or
@@ -111,8 +111,8 @@ failed sandbox deploy holds every production deploy (`docs/manual/06-ci-and-depl
 
 ## Before the production deploy (#56)
 
-`wrangler d1 create svbc-zoom-phone-sync`, put its id in `wrangler.jsonc`, apply the migrations,
-`wrangler queues create zoom-phone-sync-writes` (and its `-dlq`), a production Zoom app built like
+`cf d1 create --name svbc-zoom-phone-sync`, put its id in `cloudflare.config.ts`, apply the migrations
+(`cf d1 migrations apply <database id>`), `cf queues create --queue-name zoom-phone-sync-writes` (and its `-dlq`), a production Zoom app built like
 the sandbox one, `ZOOM_WEBHOOK_SECRET` on the production Worker, and `zoom.smsUrl`. The sandbox
 D1, queues and Zoom app are done (#87, #50).
 

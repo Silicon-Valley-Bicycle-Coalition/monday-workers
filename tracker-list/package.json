@@ -5,10 +5,10 @@
   "main": "src/index.ts",
   "scripts": {
     "test": "vitest run",
-    "dev": "wrangler dev",
-    "dev:sandbox": "wrangler dev --env sandbox",
-    "deploy:sandbox": "wrangler deploy --env sandbox",
-    "typecheck": "wrangler types --include-runtime=false && tsc --noEmit"
+    "dev": "cf dev",
+    "dev:sandbox": "cf dev --mode sandbox",
+    "deploy:sandbox": "cf deploy --mode sandbox",
+    "typecheck": "cf workers types --no-include-runtime && tsc --noEmit"
   },
   "license": "MIT",
   "type": "module",
@@ -16,6 +16,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.3",
     "@cloudflare/workers-types": "^5.20261202.1",
+    "cf": "^1.1.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.171.0"

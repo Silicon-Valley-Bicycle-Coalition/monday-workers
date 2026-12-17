@@ -11,7 +11,8 @@
 // Usage (from funraise-sync/):
 //   FUNRAISE_WEBHOOK_SECRET=... node scripts/redrive-failed.mjs \
 //     --worker-url https://funraise.workers.bikesiliconvalley.org \
-//     [--env sandbox]               read the sandbox D1 (svbc-funraise-sync-sandbox) instead
+//     [--mode sandbox]              read the sandbox D1 (svbc-funraise-sync-sandbox) instead
+//                                   (--env sandbox, the Wrangler-era spelling, still works)
 //     [--status failed]             which rows (default failed; failed,received adds stranded rows)
 //     [--older-than-min 60]         skip rows received in the last N minutes — the consumer may
 //                                   still be retrying them (the backoff starts at 1 minute and
@@ -21,15 +22,17 @@
 //     [--dry-run]                   print the plan and exit
 //
 // The secret is sent in the X-Webhook-Secret header, never the URL. D1 is read with
-// `wrangler d1 execute --remote` using the local wrangler login.
+// `cf d1 query` using the local cf login (`cf auth login`); the database id comes from
+// cloudflare.config.ts for the mode (scripts/cf-d1-lib.mjs).
 
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planRedrive, selectFailedSql } from './redrive-failed-lib.mjs';
-import { describeWranglerFailure } from './replay-window-lib.mjs';
+import { modeFromArgs, loadDatabase, queryRows } from './cf-d1-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const WORKER_DIR = join(HERE, '..');
 const argIdx = (name) => process.argv.indexOf(name);
 const argValue = (name, dflt) => (argIdx(name) >= 0 ? process.argv[argIdx(name) + 1] : dflt);
 const flag = (name) => argIdx(name) >= 0;
@@ -41,8 +44,15 @@ if (!dryRun && (!secret || !workerUrl)) {
   console.error('redrive-failed: FUNRAISE_WEBHOOK_SECRET and --worker-url are required (or pass --dry-run)');
   process.exit(1);
 }
-const wranglerEnv = argValue('--env', null);
-const database = wranglerEnv === 'sandbox' ? 'svbc-funraise-sync-sandbox' : 'svbc-funraise-sync';
+let mode;
+try {
+  mode = modeFromArgs(process.argv, 'redrive-failed');
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
+const db = await loadDatabase(WORKER_DIR, mode);
+const database = db.name;
 const statuses = argValue('--status', 'failed').split(',').map((s) => s.trim()).filter(Boolean);
 const olderThanMin = Number(argValue('--older-than-min', 60));
 const pauseMs = Number(argValue('--pause-ms', 2000));
@@ -50,13 +60,10 @@ const log = (m) => console.log(`${new Date().toISOString()} ${m}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function d1Rows(sql) {
-  const args = ['wrangler', 'd1', 'execute', database, '--remote', '--json', '--command', sql];
-  if (wranglerEnv) args.push('--env', wranglerEnv);
   try {
-    const out = execFileSync('pnpm', ['exec', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: join(HERE, '..') });
-    return JSON.parse(out)[0].results;
+    return queryRows(execFileSync, WORKER_DIR, db.id, sql, mode);
   } catch (err) {
-    console.error(`redrive-failed: could not read ${database}: ${describeWranglerFailure(err)}`);
+    console.error(`redrive-failed: could not read ${database}: ${err.message}`);
     process.exit(1);
   }
 }

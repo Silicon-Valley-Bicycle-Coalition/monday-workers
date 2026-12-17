@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import production from './svbc.json';
 import sandbox from './sandbox.json';
 import { validateConfig } from '../src/config';
+import { configFor } from '../test/cloudflareConfig';
 
 // Keeps sandbox and production apart: no board id (Affiliations included) may appear in both.
 const ids = (c: { affiliations: { boardId: string }; boards: { boardId: string }[] }): string[] =>
@@ -55,5 +56,13 @@ describe('config split', () => {
   it('both shipped configs validate', () => {
     expect(() => validateConfig(sandbox)).not.toThrow();
     expect(() => validateConfig(production)).not.toThrow();
+  });
+});
+
+describe('cloudflare.config.ts', () => {
+  it('names each mode’s Worker, and throws on a mode it does not know rather than deploying production', () => {
+    expect(configFor('production').worker.name).toBe('svbc-contact-roles');
+    expect(configFor('sandbox').worker.name).toBe('svbc-contact-roles-sandbox');
+    expect(() => configFor('sandox')).toThrow(/no mode "sandox"/);
   });
 });

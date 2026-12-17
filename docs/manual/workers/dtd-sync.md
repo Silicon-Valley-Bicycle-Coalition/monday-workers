@@ -106,7 +106,7 @@ Employer, and DTD's company names wouldn't match Benevity's.
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
-| `MONDAY_SIGNING_SECRET` | Verifies the JWT Monday signs each webhook delivery with; `MONDAY_WEBHOOK_JWT_REQUIRED` is `"true"` in both environments, so an unsigned delivery is refused | The Staff sync app's Signing Secret, Monday developer center | Rotate in the app, then `pnpm exec wrangler secret put MONDAY_SIGNING_SECRET` (`--env sandbox`); the webhook keeps working because the app owns it |
+| `MONDAY_SIGNING_SECRET` | Verifies the JWT Monday signs each webhook delivery with; `MONDAY_WEBHOOK_JWT_REQUIRED` is `"true"` in both environments, so an unsigned delivery is refused | The Staff sync app's Signing Secret, Monday developer center | Rotate in the app, then `pnpm exec cf workers secrets update MONDAY_SIGNING_SECRET --worker svbc-dtd-sync` (`--worker svbc-dtd-sync-sandbox` for sandbox); the webhook keeps working because the app owns it |
 
 There is no DTD secret. (The old `DTD_PRIVATE_KEY` was exposed on 2026-11-03; delete any leftover
 copy from the Worker and rotate the key in DTD's dashboard.) No Monday secret: access comes from the
@@ -229,8 +229,8 @@ Test and deploy from `dtd-sync/`:
 ```sh
 pnpm test
 pnpm run typecheck
-pnpm exec wrangler d1 migrations apply svbc-dtd-sync-sandbox --remote --env sandbox
-pnpm exec wrangler d1 migrations apply svbc-dtd-sync --remote
+pnpm exec cf d1 migrations apply f5d5fad2-fa10-43f7-8b1e-9bcd269a2a66 --mode sandbox
+pnpm exec cf d1 migrations apply 85837229-98c6-46c2-ab09-775e0ae3ab56
 pnpm run deploy:sandbox
 pnpm run deploy
 ```

@@ -239,7 +239,7 @@ export function createApp(deps: AppDeps) {
 
   // The one origin this deployment serves (member.bikesiliconvalley.org in production,
   // member.sandbox.bikesiliconvalley.org in the sandbox — config/split.test.ts pins each to its
-  // wrangler.jsonc custom domain). Used by the CSRF check and the language-switch redirect.
+  // cloudflare.config.ts custom domain). Used by the CSRF check and the language-switch redirect.
   const portalOrigin = new URL(deps.config.auth.portalBaseUrl).origin;
 
   // First, so it wraps every response — including onError's and the 404 fallback.

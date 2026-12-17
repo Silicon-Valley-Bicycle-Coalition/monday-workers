@@ -57,7 +57,7 @@ linked from a tracker row is skipped. eventbrite-sync's tracker sweep ignores ro
 
 ## Build shape
 
-Hono Worker with static assets (`run_worker_first`), copied from `member-map`: per-IP rate limit,
+Hono Worker with static assets (`runWorkerFirst`), copied from `member-map`: per-IP rate limit,
 then the Cloudflare Access JWT check on every request, then `GET /api/options` and
 `POST /api/count` (JSON, same-origin). Monday through `monday-auth`'s `ReadOnlyToken` and the shared
 `src/monday/graphql.ts` copy. Board and column ids in `config/svbc.json` / `config/sandbox.json`

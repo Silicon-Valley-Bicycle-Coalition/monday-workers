@@ -22,17 +22,19 @@
 //     [--dry-run]                     print the plan and exit
 //     [--bookkeep]                    once everything has settled, run scripts/redrive-pending-bookkeeping.sql
 //                                     with this run's start time, marking each recomputed owner's other rows written
-//     [--database svbc-donation-rollups] [--state ./redrive-pending-state.json]
+//     [--mode sandbox]                which deployment's D1 to read (default production); the
+//                                     database id comes from cloudflare.config.ts for that mode
+//     [--state ./redrive-pending-state.json]
 //
-// D1 is read through `wrangler d1 execute --remote` with the local wrangler OAuth login, which
-// goes stale roughly hourly; a failed query triggers `wrangler whoami` (which refreshes it) and
-// one retry.
+// D1 is read through `cf d1 query` with the local cf login (`cf auth login`); a failed query
+// triggers `cf auth whoami` (which refreshes the login if it has gone stale) and one retry.
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { planRedrive, chunkPlan, renderBookkeepingSql } from './redrive-pending-lib.mjs';
+import { planRedrive, chunkPlan, renderBookkeepingSql, d1DatabaseId, d1QueryArgs } from './redrive-pending-lib.mjs';
+import { loadConfig } from '../../scripts/lib/cloudflare-config.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argIdx = (name) => process.argv.indexOf(name);
@@ -50,7 +52,13 @@ const statuses = argValue('--status', 'queued,received').split(',').map((s) => s
 const olderThanMin = argNumber('--older-than-min', 60);
 const size = argNumber('--size', 50);
 const budgetMs = argNumber('--budget-min', 480) * 60_000;
-const database = argValue('--database', 'svbc-donation-rollups');
+if (flag('--database')) {
+  console.error('redrive-pending: --database is gone; use --mode sandbox for the sandbox (the database id comes from cloudflare.config.ts)');
+  process.exit(1);
+}
+const mode = argValue('--mode', 'production');
+const WORKER_DIR = join(HERE, '..');
+const databaseId = d1DatabaseId(await loadConfig(join(WORKER_DIR, 'cloudflare.config.ts'), mode));
 const statePath = argValue('--state', join(process.cwd(), 'redrive-pending-state.json'));
 const dryRun = flag('--dry-run');
 const bookkeep = flag('--bookkeep');
@@ -62,13 +70,13 @@ const sqlList = (ids) => ids.map((x) => `'${String(x).replace(/'/g, "''")}'`).jo
 
 function d1(sql) {
   const run = () => {
-    const out = execFileSync('pnpm', ['exec', 'wrangler', 'd1', 'execute', database, '--remote', '--json', '--command', sql],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: join(HERE, '..') });
+    const out = execFileSync('pnpm', d1QueryArgs(databaseId, sql, mode),
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: WORKER_DIR, env: { ...process.env, CF_SEND_TELEMETRY: 'false' } });
     return JSON.parse(out);
   };
   try { return run(); } catch (err) {
-    log(`d1 query failed, refreshing the wrangler login and retrying once: ${String(err.stderr ?? err).slice(0, 200)}`);
-    try { execFileSync('pnpm', ['exec', 'wrangler', 'whoami'], { stdio: 'ignore', cwd: join(HERE, '..') }); } catch { /* the retry decides */ }
+    log(`d1 query failed, refreshing the cf login and retrying once: ${String(err.stderr ?? err).slice(0, 200)}`);
+    try { execFileSync('pnpm', ['exec', 'cf', 'auth', 'whoami'], { stdio: 'ignore', cwd: WORKER_DIR }); } catch { /* the retry decides */ }
     return run();
   }
 }

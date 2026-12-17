@@ -87,16 +87,16 @@ Google Drive, one snapshot folder per run, kept indefinitely (see Retention belo
 ## APIs & auth
 
 * **Monday.com GraphQL API** — from the `monday-auth` broker, not a stored token. Both deployments
-  bind `MONDAY_AUTH` (`wrangler.jsonc` `services`) to its `ReadOnlyToken` entrypoint — the *SVBC
+  bind `MONDAY_AUTH` (a Worker binding in `cloudflare.config.ts`) to its `ReadOnlyToken` entrypoint — the *SVBC
   Read-only* OAuth app (read scopes only, no `boards:write`), consented as SVBC Integration with
   view access to every workspace — production (`svbc-monday-backup`) to `svbc-monday-auth`, sandbox
-  (`--env sandbox`) to `svbc-monday-auth-sandbox` (Sandbox Integration). `src/monday/graphql.ts`
+  (`--mode sandbox`) to `svbc-monday-auth-sandbox` (Sandbox Integration). `src/monday/graphql.ts`
   `tokenProviderFor` asks it per request and re-asks once on a 401, so a token refreshed mid-run
   doesn't fail the backup. The cutover is done: neither deployment has a `MONDAY_API_TOKEN` secret
   (the last copies were deleted 2026-11-19), and none should be added. The code still reads one only
   when the binding is missing; with neither, building the Monday client throws a config error naming
   both. The restore CLI (`scripts/restore.ts`) keeps reading `MONDAY_API_TOKEN` from the operator's
-  shell. Local `wrangler dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for
+  shell. Local `cf dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for
   it. Design: `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
 * **Google Drive API** — a service account that is a **member of a Shared Drive** (role:
   **Contributor**), not a personal OAuth grant tied to one staff member's account — a personal
@@ -125,21 +125,21 @@ Google Drive, one snapshot folder per run, kept indefinitely (see Retention belo
 
 ## Cloudflare config (fleet standard)
 
-When this gets built, its `wrangler.jsonc` follows the conventions applied fleet-wide on
-2026-08-24 (see any built Worker, e.g. `../svbc-calendars/wrangler.jsonc`):
+When this gets built, its `cloudflare.config.ts` follows the conventions applied fleet-wide on
+2026-08-24 (see any built Worker, e.g. `../svbc-calendars/cloudflare.config.ts`):
 
-* **Pinned `account_id`** (SVBC) so a deploy can't land on the wrong Cloudflare account,
-  `upload_source_maps: true`, observability enabled, and `Env` generated via `wrangler types`
+* **Pinned `accountId`** (SVBC) so a deploy can't land on the wrong Cloudflare account,
+  `uploadSourceMaps: true` (`wrangler.config.ts`), observability enabled, and `Env` generated via `cf workers types`
   in the `typecheck` script rather than hand-written.
-* **Cron-only, no public surface.** No routes, and `workers_dev`/`preview_urls` stay `false` —
+* **Cron-only, no public surface.** No domains, and `workersDev`/`previewUrls` stay `false` —
   nothing about a backup Worker should be reachable from the Internet at all; it only makes
   outbound calls.
 * **Workers Builds connected 2026-11-03** (root directory `/monday-backup`, branch `main`, watch
   path `monday-backup/*`, preview builds off), moved from GitLab to GitHub on 2026-11-17. Routine changes deploy by merging to `main`, and manual
-  `wrangler deploy` is for provisioning or emergencies only (see the root README's Deploys
+  `cf deploy` is for provisioning or emergencies only (see the root README's Deploys
   section for why hand-deploys are distrusted here).
 * **Plan limits — requires Workers Paid.** Workers Free caps a cron at 10ms CPU and 50
-  subrequests; no real snapshot fits. On Paid, `wrangler.jsonc` sets `cpu_ms: 300000` (the
+  subrequests; no real snapshot fits. On Paid, `cloudflare.config.ts` sets `cpuMs: 300000` (the
   configurable maximum — the fleet-wide 100ms cost cap silently killed every run, issue [GL#29](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/29)) and
   `subrequests: 50000`; a complete run makes roughly 3,000.
 * **Why a Workflow.** A cron invocation is killed at 15 minutes, and a complete run takes about an
@@ -152,7 +152,7 @@ When this gets built, its `wrangler.jsonc` follows the conventions applied fleet
   (`src/deadline.ts`) inside its 30-minute timeout. Start a run by hand with:
 
   ```sh
-  pnpm exec wrangler workflows trigger svbc-monday-backup-snapshot
+  pnpm exec cf workflows instances create svbc-monday-backup-snapshot
   ```
 
   Each file logs one line with its counts, duration, requests and retries.
@@ -197,23 +197,23 @@ When this gets built, its `wrangler.jsonc` follows the conventions applied fleet
 
 ## Sandbox environment — inbound only, no outbound data
 
-`pnpm run deploy:sandbox` deploys `svbc-monday-backup-sandbox` (`wrangler.jsonc` `env.sandbox`),
+`pnpm run deploy:sandbox` deploys `svbc-monday-backup-sandbox` (`cloudflare.config.ts` sandbox mode),
 which snapshots the boards in the workspace named by `workspaceIds` (CRM Sandbox v4), less
 `excludeBoardIds`, into the
-Drive folder in `config/backup.sandbox.json` (chosen at request time by the `ENVIRONMENT` var,
+Drive folder in `config/backup.sandbox.json` (chosen at request time by the `ENVIRONMENT` text binding,
 `src/environment.ts`), alerting `#crm-sandbox` through the sandbox `SLACK_WEBHOOK_URL`. Both
 sinks are staff-only; `config/split.test.ts` fails if the two configs ever share the folder id.
 Own D1, no cron (sandbox crons are disabled to save cost; trigger runs manually), no public surface. The sandbox config leaves `apiUsageAlerts` off,
-because production already reports the shared account's API usage. Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. Secrets exist twice (`wrangler secret put … --env
-sandbox`): a service account that is a Contributor on the sandbox Shared Drive only, the
+because production already reports the shared account's API usage. Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. Secrets exist twice (`cf workers secrets update … --worker
+svbc-monday-backup-sandbox`): a service account that is a Contributor on the sandbox Shared Drive only, the
 sandbox Slack webhook, and the sandbox's own `BACKUP_ENCRYPTION_KEY` (see "Snapshot encryption").
 Monday access comes from the `MONDAY_AUTH` binding, so no Monday secret is needed.
-`pnpm run deploy:sandbox` fails until `env.sandbox.d1_databases[0].database_id`
-is replaced with the id `wrangler d1 create` prints. Design:
+`pnpm run deploy:sandbox` fails until sandbox mode's `DB` binding `id`
+is replaced with the id `cf d1 create` prints. Design:
 `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+`pnpm exec cf deploy --mode sandbox` on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
@@ -228,7 +228,7 @@ workspace ([GL#18](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-mond
 The Worker signs its own Google tokens from `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, so that key is
 the one long-lived Drive credential. It never expires on its own; rotate it yearly, whenever
 someone who handled it leaves, and at once if it may have leaked. Production and sandbox use
-different service accounts, so rotate each separately (add `--env sandbox` for the sandbox).
+different service accounts, so rotate each separately (use `--worker svbc-monday-backup-sandbox` for the sandbox).
 
 1. Google Cloud console → **IAM & Admin → Service accounts** → the backup account → **Keys** →
    **Add key → Create new key** (JSON). The file downloads to your machine.
@@ -236,12 +236,12 @@ different service accounts, so rotate each separately (add `--env sandbox` for t
    is fine (`src/drive/jwt.ts` accepts both forms):
 
    ```sh
-   pnpm exec wrangler secret put GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
+   pnpm exec cf workers secrets update GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY --type secret_text --worker svbc-monday-backup
    ```
 
    `GOOGLE_SERVICE_ACCOUNT_EMAIL` stays the same: a new key, not a new account.
 3. Confirm the next nightly snapshot lands in Drive and no failure alert reaches Slack.
-4. Back on **Keys**, delete the old key. Then delete the downloaded JSON file; the Wrangler
+4. Back on **Keys**, delete the old key. Then delete the downloaded JSON file; the Worker
    secret is the only copy that should exist.
 
 **Suspected leak:** delete the old key *first* (step 4), then steps 1–3. A missed night is
@@ -296,11 +296,12 @@ wraps the Drive client; the format is documented at the top of `src/crypto/snaps
 
 **Losing the key loses every snapshot encrypted with it.** Keep a copy outside the Shared Drive,
 somewhere the restore operator can reach without Cloudflare or Google, such as a password
-manager they control, as a secure note named for the environment and the key id. Setting it up (production; add
-`--env sandbox` and use a different key for the sandbox):
+manager they control, as a secure note named for the environment and the key id. Setting it up (production; use
+`--worker svbc-monday-backup-sandbox` and a different key for the sandbox):
 
 1. `openssl rand -base64 32` — the key. Don't save it to a file in a repo or on the Shared Drive.
-2. `pnpm exec wrangler secret put BACKUP_ENCRYPTION_KEY` and paste it, **before** a build carrying
+2. `pnpm exec cf workers secrets update BACKUP_ENCRYPTION_KEY --type secret_text --worker svbc-monday-backup`
+   and paste it, **before** a build carrying
    this code deploys (Workers Builds deploys on merge to `main`); otherwise that night's run fails
    and alerts until it's set.
 3. Store the copy there, with the key id from the next run's

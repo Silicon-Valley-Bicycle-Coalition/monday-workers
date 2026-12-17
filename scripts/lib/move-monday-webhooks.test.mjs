@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ANY_COLUMN, WORKERS, columnOf, matching, moveOne, newUrl } from './move-monday-webhooks.mjs';
+import { CONFIG_FILE, bindingsOfType, loadConfig } from './cloudflare-config.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const readConfig = (worker, file) => JSON.parse(readFileSync(join(ROOT, worker, 'config', file), 'utf8'));
@@ -127,23 +128,30 @@ test('WORKERS: every spec reads real ids from both configs', () => {
   }
 });
 
-test('WORKERS: each default host is that Worker\'s Custom Domain in its wrangler.jsonc', () => {
+// --env production deploys the config's default mode; --env sandbox its sandbox mode.
+const modeOf = (env) => (env === 'sandbox' ? 'sandbox' : 'production');
+const configOf = (worker, env) => loadConfig(join(ROOT, worker, CONFIG_FILE), modeOf(env));
+
+test('WORKERS: each default host is a Custom Domain of that Worker\'s cloudflare.config.ts in its mode', async () => {
   for (const [worker, def] of Object.entries(WORKERS)) {
-    const wrangler = readFileSync(join(ROOT, worker, 'wrangler.jsonc'), 'utf8');
-    for (const host of Object.values(def.hosts)) {
-      assert.ok(wrangler.includes(`"${new URL(host).host}"`), `${worker}: ${host} not in wrangler.jsonc`);
+    for (const [env, host] of Object.entries(def.hosts)) {
+      const domains = (await configOf(worker, env)).worker.domains ?? [];
+      assert.ok(domains.includes(new URL(host).host), `${worker}: ${host} not in ${worker}/${CONFIG_FILE} --mode ${modeOf(env)} worker.domains`);
     }
   }
 });
 
-test('WORKERS: every default host is under the broker\'s WEBHOOK_URL_PREFIXES for its environment', () => {
-  const wrangler = readFileSync(join(ROOT, 'monday-auth', 'wrangler.jsonc'), 'utf8');
-  const prefixes = [...wrangler.matchAll(/"WEBHOOK_URL_PREFIXES":\s*"([^"]+)"/g)].map((m) => m[1].split(','));
-  assert.equal(prefixes.length, 2);
-  const all = prefixes.flat();
-  for (const [worker, def] of Object.entries(WORKERS)) {
-    for (const host of Object.values(def.hosts)) {
-      assert.ok(all.some((p) => p.startsWith(`${host}/webhooks/monday/`)), `${worker}: ${host} not in WEBHOOK_URL_PREFIXES`);
+test('WORKERS: every default host is under the broker\'s WEBHOOK_URL_PREFIXES for its environment', async () => {
+  const prefixesFor = async (env) => {
+    const binding = bindingsOfType(await configOf('monday-auth', env), 'text').find(([name]) => name === 'WEBHOOK_URL_PREFIXES');
+    assert.ok(binding, `monday-auth/${CONFIG_FILE} --mode ${modeOf(env)}: no WEBHOOK_URL_PREFIXES text binding`);
+    return binding[1].value.split(',');
+  };
+  for (const env of ['production', 'sandbox']) {
+    const prefixes = await prefixesFor(env);
+    for (const [worker, def] of Object.entries(WORKERS)) {
+      const host = def.hosts[env];
+      assert.ok(prefixes.some((p) => p.startsWith(`${host}/webhooks/monday/`)), `${worker}: ${host} not in ${env} WEBHOOK_URL_PREFIXES`);
     }
   }
 });

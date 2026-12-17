@@ -80,21 +80,22 @@ monday's retry still goes out. If D1 can't be read (or the binding or table is m
 sends nothing and answers 503, so monday retries: it fails closed.
 
 To allow a re-send inside the cooldown (say an organizer lost the email), an engineer deletes the
-row: `wrangler d1 execute svbc-bp-feedback-notify --remote --command "DELETE FROM sends WHERE
-item_id = <itemId>"` (`svbc-bp-feedback-notify-sandbox` and `--env sandbox` for the sandbox).
+row, from `bp-feedback-notify/`: `pnpm exec cf d1 query ee63819e-d723-447b-9987-48632f26eceb --sql "DELETE FROM sends WHERE
+item_id = <itemId>"` (the `DB` binding's id in `cloudflare.config.ts`; for the sandbox,
+`svbc-bp-feedback-notify-sandbox`'s id `6d57074a-7bbc-4b25-9499-879a48c4c69f` and `--mode sandbox`).
 
 Setup, once per environment, before the first deploy that carries the guard:
 
 ```sh
 cd bp-feedback-notify
-wrangler d1 create svbc-bp-feedback-notify                  # paste the id into wrangler.jsonc
-wrangler d1 create svbc-bp-feedback-notify-sandbox          # paste into env.sandbox
-wrangler d1 migrations apply svbc-bp-feedback-notify --remote
-wrangler d1 migrations apply svbc-bp-feedback-notify-sandbox --remote --env sandbox
+pnpm exec cf d1 create --name svbc-bp-feedback-notify          # paste the id into cloudflare.config.ts (production)
+pnpm exec cf d1 create --name svbc-bp-feedback-notify-sandbox  # paste into the sandbox mode
+pnpm exec cf d1 migrations apply <production database id>
+pnpm exec cf d1 migrations apply <sandbox database id> --mode sandbox
 ```
 
-Without a `database_id`, `wrangler deploy` auto-provisions a database by that name, but it doesn't
-apply migrations; every send answers 503 until they're applied.
+Deploying doesn't apply migrations; every send answers 503 until they're applied. (SVBC's
+production database was created on 2026-11-14; both databases' ids are in `cloudflare.config.ts`.)
 
 ## Monday automation setup
 
@@ -109,7 +110,7 @@ sandbox mirror's actual live config on 2026-09-21, not just described genericall
    runs, and monday's connection handshake will fail against a URL that isn't live yet:
    ```sh
    cd bp-feedback-notify
-   wrangler secret put WEBHOOK_SECRET   # generate with: openssl rand -hex 32
+   pnpm exec cf workers secrets update WEBHOOK_SECRET --worker svbc-bp-feedback-notify   # generate with: openssl rand -hex 32
    pnpm run deploy
    ```
    This deploys to `https://bp-feedback.workers.bikesiliconvalley.org`, a Custom Domain like this
@@ -180,8 +181,8 @@ earlier prototyping) are disabled — nothing there worth replicating on the liv
 ## Secrets
 
 ```sh
-wrangler secret put WEBHOOK_SECRET               # production
-wrangler secret put WEBHOOK_SECRET --env sandbox  # sandbox
+pnpm exec cf workers secrets update WEBHOOK_SECRET --worker svbc-bp-feedback-notify          # production
+pnpm exec cf workers secrets update WEBHOOK_SECRET --worker svbc-bp-feedback-notify-sandbox  # sandbox
 ```
 
 Generate with e.g. `openssl rand -hex 32`. Anyone with this value can trigger a feedback email to
@@ -189,19 +190,19 @@ the organizer on any BP Request Form item, so treat it like a password, not a co
 
 Monday access is required: every send reads the item from the board, and the same access does the
 optional status write-back (see "Optional: write Sent/Failed back to the item"). It comes from the
-`monday-auth` broker, not a stored token: both deployments bind `MONDAY_AUTH` (`wrangler.jsonc`
-`services`) to its `SyncToken` entrypoint — the *SVBC Staff Sync* OAuth app — production to
+`monday-auth` broker, not a stored token: both deployments bind `MONDAY_AUTH` (`bindings.worker` in
+`cloudflare.config.ts`) to its `SyncToken` entrypoint — the *SVBC Staff Sync* OAuth app — production to
 `svbc-monday-auth`, sandbox to `svbc-monday-auth-sandbox`. This Worker carries no transport copy, so
 `src/mondayApi.ts` has its own `tokenProviderFor`: it asks the broker per request and re-asks once
 on a 401, as the shared `graphql.ts` does. The cutover is done: neither deployment has a
 `MONDAY_API_TOKEN` secret (the last copies were deleted 2026-11-19), and none should be added. The
 code still reads one only when the binding is missing; with neither, the Worker logs
-`bp-feedback-misconfigured`, answers 500 and sends nothing. Local `wrangler dev` has no broker to
+`bp-feedback-misconfigured`, answers 500 and sends nothing. Local `cf dev` has no broker to
 call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for it. Design:
 `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
 
 Because monday's webhook action can only carry the secret in the URL (see Data flow above), it
-appears in this Worker's Cloudflare access logs (Logpush, `wrangler tail`) on every request.
+appears in this Worker's Cloudflare access logs (Logpush, `cf observability tail`) on every request.
 Restrict who can read those logs the same way you'd restrict who holds `WEBHOOK_SECRET` itself,
 and rotate the secret if that access ever widens.
 
@@ -217,9 +218,9 @@ payloads to skip lines.
 
 ## Sandbox environment
 
-Same convention as `member-portal`: `wrangler deploy --env sandbox` deploys
+Same convention as `member-portal`: `cf deploy --mode sandbox` deploys
 `svbc-bp-feedback-notify-sandbox`, whose `EMAIL` binding can only deliver to
-`sandbox@bikesiliconvalley.org` (Cloudflare-enforced via `allowed_destination_addresses`, plus a
+`sandbox@bikesiliconvalley.org` (Cloudflare-enforced via the binding's `allowedDestinationAddresses`, plus a
 code-layer rewrite in `src/email/sandboxBinding.ts` — see that file's comment). `config/sandbox.json`
 holds the sandbox Organizer Feedback Form's real URL; `config/production.json`'s
 `feedbackFormUrl` now points at the real, live Organizer Feedback Form
@@ -239,7 +240,7 @@ account-level prerequisite, not per-Worker config — it also unblocks `member-p
 email testing, which hadn't hit it yet.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+`cf deploy --mode sandbox` on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
@@ -249,8 +250,8 @@ applies D1 migrations, so apply a new one to the sandbox D1 before merging. Toke
 pnpm install
 pnpm test
 pnpm run typecheck
-pnpm run dev           # wrangler dev — local Worker, no real email sends without a send_email
-                       # domain configured locally; see wrangler docs for local email testing
+pnpm run dev           # cf dev — local Worker, no real email sends without a send-email
+                       # domain configured locally; see the Workers docs for local email testing
 pnpm run dev:sandbox
 pnpm run deploy:sandbox
 pnpm run deploy         # production: live, and goes straight to real organizers

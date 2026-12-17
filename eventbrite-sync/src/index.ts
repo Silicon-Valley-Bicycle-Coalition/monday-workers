@@ -32,8 +32,8 @@ const WORKER = 'eventbrite-sync';
 // per isolate — see src/environment.ts and config/split.test.ts.
 const configFor = createConfigSelector({ production: productionConfig, sandbox: sandboxConfig, validate: validateConfig });
 
-// Must match the dead_letter_queue names in wrangler.jsonc: the production name at the top level
-// and the same name with "-sandbox" before "-dlq" under env.sandbox. Exported for tests.
+// Must match the deadLetterQueue names in cloudflare.config.ts: the production name in production
+// and the same name with "-sandbox" before "-dlq" in sandbox mode. Exported for tests.
 const DEAD_LETTER_QUEUE = 'eventbrite-sync-writes-dlq';
 const SANDBOX_DEAD_LETTER_QUEUE = 'eventbrite-sync-writes-sandbox-dlq';
 
@@ -61,7 +61,7 @@ export default {
     const config = configFor(env);
 
     // Checked before any routing, D1, or Monday work — see the root README "Reliability: traffic
-    // and cost limits". REQUEST_RATE_LIMITER is provisioned in wrangler.jsonc.
+    // and cost limits". REQUEST_RATE_LIMITER is provisioned in cloudflare.config.ts.
     // A webhook delivery that already passed verification skips it (GL#101): a burst of genuine
     // deliveries must not be throttled.
     return isVerifiedWebhook(request, env.EVENTBRITE_WEBHOOK_SECRET).then((verified) => verified
@@ -93,7 +93,7 @@ export default {
     });
   },
 
-  // Both the write queue and its dead-letter queue are consumed here; wrangler.jsonc names them.
+  // Both the write queue and its dead-letter queue are consumed here; cloudflare.config.ts names them.
   async queue(batch: MessageBatch<WriteQueueMessage>, env: Env): Promise<void> {
     const config = configFor(env);
     const orderStore = new D1OrderStore(env.DB);
@@ -107,7 +107,7 @@ export default {
     // these are gifts and registrations, and the dead-letter line names the cause.
     const token = env.EVENTBRITE_PRIVATE_TOKEN;
     if (token === undefined || token === '') {
-      throw new Error('EVENTBRITE_PRIVATE_TOKEN is not set (wrangler secret put EVENTBRITE_PRIVATE_TOKEN); cannot fetch from Eventbrite');
+      throw new Error('EVENTBRITE_PRIVATE_TOKEN is not set (cf workers secrets update EVENTBRITE_PRIVATE_TOKEN); cannot fetch from Eventbrite');
     }
     const gate = await skipContext(env);
     const eventbriteClient = new HttpEventbriteClient(config.eventbrite.apiUrl, token);
@@ -132,7 +132,7 @@ export default {
     }, gate);
   },
 
-  // Hourly (wrangler.jsonc triggers): the ended-event status sweep (src/endedEvents/sweep.ts), cheap
+  // Hourly (cloudflare.config.ts triggers): the ended-event status sweep (src/endedEvents/sweep.ts), cheap
   // when idle at one D1 read, the Education Tracker's totals and Grant (src/tracker/sweep.ts), and once a day the missed-order check (src/missedOrders/check.ts) and
   // the send-link sweep (src/sendLinks/sweep.ts).
   scheduled(controller: ScheduledController, env: Env): Promise<void> {
@@ -215,7 +215,7 @@ export async function runScheduled(
     // Only the sweeps run outside the check hour.
   } else if (eventbriteToken === undefined || eventbriteToken === '') {
     // Logged, not thrown, so Workers Issues shows it once a day until it's fixed.
-    console.error('eventbrite-sync missed orders: EVENTBRITE_PRIVATE_TOKEN is not set (wrangler secret put EVENTBRITE_PRIVATE_TOKEN); check skipped');
+    console.error('eventbrite-sync missed orders: EVENTBRITE_PRIVATE_TOKEN is not set (cf workers secrets update EVENTBRITE_PRIVATE_TOKEN); check skipped');
   } else {
     jobs.push(
       check(now, {

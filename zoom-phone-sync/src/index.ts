@@ -41,7 +41,7 @@ export default {
     return app.fetch(admitted, env, ctx);
   },
 
-  // The write queue and its dead-letter queue (wrangler.jsonc consumers). The write switch is read
+  // The write queue and its dead-letter queue (cloudflare.config.ts queue triggers). The write switch is read
   // once per batch.
   async queue(batch: MessageBatch<PhoneQueueMessage>, env: Env): Promise<void> {
     const store = new D1LogStore(env.DB);
@@ -58,7 +58,7 @@ export default {
     console.log(`zoom-phone-sync consumer: ${JSON.stringify(counts)}`);
   },
 
-  // Nightly (wrangler.jsonc triggers): rebuild the phone index, expire and rematch unmatched
+  // Nightly (cloudflare.config.ts triggers): rebuild the phone index, expire and rematch unmatched
   // events. Runs under every write-switch state; it reads Monday and writes only D1 and the queue.
   // A failure throws, so the run shows as failed and yesterday's index stays for tomorrow's run.
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {

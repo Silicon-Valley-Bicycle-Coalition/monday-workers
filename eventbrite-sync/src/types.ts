@@ -304,35 +304,35 @@ export interface NewsletterOptInConfig {
 }
 
 // Bindings (DB, queues, rate limiters) come from the generated Cloudflare.Env
-// (`pnpm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
+// (`pnpm run typecheck` regenerates .cloudflare/types from cloudflare.config.ts with `cf workers types`);
 // only secrets, the narrowed queue message type, and MONDAY_AUTH are declared here. MONDAY_AUTH is
 // generated as an untyped Service, so it is omitted and restated as the broker's RPC shape.
 export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'EMPLOYER_ANSWERS' | 'NEWSLETTER'> {
   WRITE_QUEUE: Queue<WriteQueueMessage>;
-  // Monday access: the monday-auth broker's SyncToken entrypoint (wrangler.jsonc services). The
+  // Monday access: the monday-auth broker's SyncToken entrypoint (a worker binding in cloudflare.config.ts). The
   // OAuth cutover is done and no deployment sets MONDAY_API_TOKEN (deleted 2026-11-19); it is read
-  // only when the binding is missing, as under local `wrangler dev` with a token in .dev.vars.
+  // only when the binding is missing, as under local `cf dev` with a token in .dev.vars.
   // tokenProviderFor (src/monday/graphql.ts) prefers the binding and throws if neither is set.
   MONDAY_AUTH?: MondayTokenSource;
   MONDAY_API_TOKEN?: string;
-  // impact-attribution's EmployerAnswers entrypoint (wrangler.jsonc services), restated as its RPC
+  // impact-attribution's EmployerAnswers entrypoint (a worker binding in cloudflare.config.ts), restated as its RPC
   // shape. Bound in both environments; missing = the feature is off (spec "The binding is optional").
   EMPLOYER_ANSWERS?: EmployerAnswerSink;
-  // mailchimp-sync's PreferenceSync entrypoint (wrangler.jsonc services), restated as its RPC
+  // mailchimp-sync's PreferenceSync entrypoint (a worker binding in cloudflare.config.ts), restated as its RPC
   // shape. Missing = newsletter opt-ins are off.
   NEWSLETTER?: NewsletterSink;
-  // Eventbrite private token (`wrangler secret put EVENTBRITE_PRIVATE_TOKEN`), sent as
+  // Eventbrite private token (`cf workers secrets update EVENTBRITE_PRIVATE_TOKEN`), sent as
   // `Authorization: Bearer` on every order fetch. Optional in the type because secrets aren't
-  // declared in wrangler.jsonc; the consumer fails every message (retry, then DLQ) until it is set.
+  // declared in cloudflare.config.ts; the consumer fails every message (retry, then DLQ) until it is set.
   EVENTBRITE_PRIVATE_TOKEN?: string;
   // Shared secret required as `?secret=...` on the registered webhook URL, or as the
-  // X-Webhook-Secret header (`wrangler secret put EVENTBRITE_WEBHOOK_SECRET`). The route fails
+  // X-Webhook-Secret header (`cf workers secrets update EVENTBRITE_WEBHOOK_SECRET`). The route fails
   // closed (401 on every delivery) until it is set.
   EVENTBRITE_WEBHOOK_SECRET?: string;
-  // Shared secret the class email send page presents in X-Class-Email-Secret (`wrangler secret put
+  // Shared secret the class email send page presents in X-Class-Email-Secret (`cf workers secrets update
   // CLASS_EMAIL_SECRET`; the same value goes in the Apps Script's Script Properties). The
   // /class-emails routes answer 401 to everything while it is unset.
   CLASS_EMAIL_SECRET?: string;
-  // Set only by wrangler.jsonc's env.sandbox.vars. Unset = production. See src/environment.ts.
+  // Set only by cloudflare.config.ts's sandbox mode (a text binding). Unset = production. See src/environment.ts.
   ENVIRONMENT?: string;
 }

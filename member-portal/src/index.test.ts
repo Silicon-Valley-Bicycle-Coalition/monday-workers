@@ -1,8 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, it, expect, vi } from 'vitest';
 import worker, { routeQueueBatch, emailBindingFor } from './index';
-import { parseJsonc } from '../test/jsonc';
-import wranglerText from '../wrangler.jsonc?raw';
+import { bindingsOfType, configFor, queueConsumers } from '../test/cloudflareConfig';
 import { HttpMondayClient } from './monday/client';
 import { tokenProviderFor } from './monday/graphql';
 import type { LetterSendStore } from './db/letterSends';
@@ -277,25 +276,23 @@ describe('routeQueueBatch (write switch)', () => {
 });
 
 describe('the portal never calls a Monday mutation', () => {
-  type Services = { binding: string; entrypoint: string }[];
-  const wrangler = parseJsonc(wranglerText) as {
-    queues: { consumers: { queue: string }[] };
-    services: Services;
-    env: { sandbox: { queues: { consumers: { queue: string }[] }; services: Services } };
-  };
+  const portalConfigs = [configFor('production'), configFor('sandbox')];
 
   it('has no change-requests consumer in either environment', () => {
-    for (const consumers of [wrangler.queues.consumers, wrangler.env.sandbox.queues.consumers]) {
-      expect(consumers.map((c) => c.queue).filter((q) => q.startsWith('member-portal-change-requests'))).toEqual([]);
+    for (const config of portalConfigs) {
+      expect(queueConsumers(config).map((c) => c.name).filter((q) => q.startsWith('member-portal-change-requests'))).toEqual([]);
     }
   });
 
   it('binds the broker read-only (PortalToken) in both environments', () => {
     // Its only other binding is mailchimp-sync's MemberEmails (src/emailSettings/), which holds its
     // own Monday access and changes one checkbox: the portal itself still has no write token.
-    const memberEmails = expect.objectContaining({ binding: 'MEMBER_EMAILS', entrypoint: 'MemberEmails' });
-    expect(wrangler.services).toEqual([expect.objectContaining({ binding: 'MONDAY_AUTH', entrypoint: 'PortalToken' }), memberEmails]);
-    expect(wrangler.env.sandbox.services).toEqual([expect.objectContaining({ binding: 'MONDAY_AUTH', entrypoint: 'PortalToken' }), memberEmails]);
+    for (const config of portalConfigs) {
+      expect(bindingsOfType(config, 'worker')).toEqual([
+        ['MONDAY_AUTH', expect.objectContaining({ exportName: 'PortalToken' })],
+        ['MEMBER_EMAILS', expect.objectContaining({ exportName: 'MemberEmails' })],
+      ]);
+    }
   });
 
   it('builds its Monday client from the MONDAY_AUTH binding when bound', async () => {

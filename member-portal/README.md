@@ -318,11 +318,11 @@ kept separate from the main domain's mail flow, is standard practice for transac
 `DEPLOY.md` Phase 3 for the onboarding steps.
 
 **Read-only portal, separate writer.** Monday access comes from the `svbc-monday-auth` OAuth
-broker, not a stored token (`MONDAY_AUTH` service binding; `tokenProviderFor` in
+broker, not a stored token (`MONDAY_AUTH` worker binding; `tokenProviderFor` in
 `src/monday/graphql.ts` falls back to a `MONDAY_API_TOKEN` secret only while that binding is
 absent). The portal binds the broker's **`PortalToken`** entrypoint (read scope) and never calls a
 Monday mutation: it enqueues change requests to `member-portal-change-requests` and does not
-consume that queue. **`svbc-member-portal-writer`** (`wrangler.writer.jsonc`, entry
+consume that queue. **`svbc-member-portal-writer`** (`cloudflare.config.ts`'s `writer` mode, entry
 `src/writer.ts`; sandbox `svbc-member-portal-writer-sandbox`) is the sole consumer: it binds
 **`SyncToken`**, shares the portal's D1 database and `FLAGS` namespace (so the same write switch
 governs it), serves no traffic, and throws on any other queue. The portal keeps the letter-emails
@@ -334,11 +334,11 @@ sandbox detach);
 `config/split.test.ts` and `src/index.test.ts` pin the split.
 
 **Sandbox environment — inbound only, no outbound data.** `pnpm run deploy:sandbox` deploys
-`svbc-member-portal-sandbox` (`wrangler.jsonc` `env.sandbox`) against the CRM Sandbox boards
+`svbc-member-portal-sandbox` (`cloudflare.config.ts`'s `sandbox` mode) against the CRM Sandbox boards
 (`config/sandbox.json`, chosen at request time by the `ENVIRONMENT` var — see
 `src/environment.ts`). In the sandbox every email goes to `sandbox@bikesiliconvalley.org`, and
 nowhere else, two ways at once: the `EMAIL` binding is declared with
-`allowed_destination_addresses` of that one address, so Cloudflare rejects any other recipient
+`allowedDestinationAddresses` of that one address, so Cloudflare rejects any other recipient
 with `E_RECIPIENT_NOT_ALLOWED`; and `src/email/sandboxBinding.ts` rewrites every recipient to
 it, prefixing the subject with `[sandbox → <original recipient>]` and prepending a notice. Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. Staff
 can therefore request a login link as any real donor to test the portal end to end. The
@@ -433,7 +433,7 @@ can open the portal instead of a one-purpose page. Design:
   even after staff correct or remove an email in Monday or merge the contact. To end it sooner,
   run `node scripts/end-sessions.mjs --env production --email <address>` (sessions opened with
   that address) or `--person <People item id>` (every session and unused letter or sign-in link
-  that lists the item, an organization rep's work-email sign-in included). It counts first and deletes only with `--apply`; it uses wrangler's login.
+  that lists the item, an organization rep's work-email sign-in included). It counts first and deletes only with `--apply`; it runs `cf d1 query`, so it uses cf's login (`pnpm exec cf auth login`).
   The member can sign in again with any address still on their People item.
 * Sign-in alert: wrong codes are capped per code, per address and client, and per address; a
   guess spread across many addresses is caught by a global count instead. When wrong codes
@@ -464,7 +464,7 @@ can open the portal instead of a one-purpose page. Design:
   to `auth.portalBaseUrl`'s origin, else 403. `SameSite=Lax` alone isn't enough here: it still
   sends the session cookie on POSTs from sibling `*.bikesiliconvalley.org` hosts (same-site,
   cross-origin). `config/split.test.ts` pins each environment's `portalBaseUrl` to its
-  `wrangler.jsonc` custom domain, so the allowed origin is exactly the served one. The Monday
+  custom domain in `cloudflare.config.ts`, so the allowed origin is exactly the served one. The Monday
   webhook is exempt (server-to-server, no `Origin`; it authenticates with its shared secret).
 * Response headers on every route (`src/securityHeaders.ts`, Hono `secureHeaders()`): no framing
   (`X-Frame-Options: DENY` + CSP `frame-ancestors 'none'` — nothing embeds the portal), a
@@ -584,7 +584,7 @@ Operator setup, in addition to v1/v2 steps:
    access.
    The route refuses a delivery whose `boardId` is not `monday.donorsBoardId`; one with no
    `boardId` is accepted and logged (`carries no boardId`), since the payload shape is unconfirmed.
-3. Set the `LETTER_WEBHOOK_SECRET` Worker secret (`wrangler secret put LETTER_WEBHOOK_SECRET`) —
+3. Set the `LETTER_WEBHOOK_SECRET` Worker secret (`pnpm exec cf workers secrets update LETTER_WEBHOOK_SECRET --worker svbc-member-portal`) —
    must match the `secret` query param used in the webhook URL above.
 
    **Why a query param, and what it costs.** Monday doesn't sign these deliveries, and the
@@ -592,7 +592,7 @@ Operator setup, in addition to v1/v2 steps:
    to ride in the URL. The Worker compares it in constant time, but a URL secret also lands
    wherever request URLs are recorded: Workers observability logs (the dashboard's invocation
    log shows the full URL), and the automation's own config and run history in Monday. Treat
-   read access to both as access to the secret; rotate it (new `wrangler secret put`, then
+   read access to both as access to the secret; rotate it (a new `cf workers secrets update`, then
    update the automation's URL) if logs are ever exported or shared, or someone with Monday
    board-admin access leaves. The blast radius is bounded: a leaked secret can only trigger
    "your letter is ready" emails for donors with gifts, each donor+year at most once
@@ -600,8 +600,8 @@ Operator setup, in addition to v1/v2 steps:
    future tooling) should send `X-Webhook-Secret: <secret>` instead, which keeps it out of the
    URL; when that header is present it's the only value checked.
 4. Create the `member-portal-letter-emails` queue and its `member-portal-letter-emails-dlq` dead-letter
-   queue before deploying (`wrangler queues create member-portal-letter-emails` and
-   `wrangler queues create member-portal-letter-emails-dlq`).
+   queue before deploying (`pnpm exec cf queues create --queue-name member-portal-letter-emails` and
+   `pnpm exec cf queues create --queue-name member-portal-letter-emails-dlq`).
 5. Apply D1 migration `0004_create_letter_sends.sql`.
 
 ## v2.2 — Communication preferences
@@ -614,7 +614,7 @@ they're **applied automatically, with no staff step**:
 
 | Preference | Shown from | Applied by member-portal-writer to |
 |---|---|---|
-| Email | People → **Personal Email Consent** (`donorEmailConsent`), which mailchimp-sync keeps at the address's Mailchimp status hourly; only Subscribed reads as receiving email | **Mailchimp**, through mailchimp-sync's `PreferenceSync` entrypoint (service binding `MAILCHIMP_PREFS`): opting out unsubscribes the **Personal Email**; opting back in sets it to pending, so Mailchimp emails a confirm link and only the member's click subscribes them. The Household Email is never touched (it may be shared). |
+| Email | People → **Personal Email Consent** (`donorEmailConsent`), which mailchimp-sync keeps at the address's Mailchimp status hourly; only Subscribed reads as receiving email | **Mailchimp**, through mailchimp-sync's `PreferenceSync` entrypoint (worker binding `MAILCHIMP_PREFS`): opting out unsubscribes the **Personal Email**; opting back in sets it to pending, so Mailchimp emails a confirm link and only the member's click subscribes them. The Household Email is never touched (it may be shared). |
 | SMS | People → **SMS Opt-Out** checkbox (`donorSmsOptOut`; created 2026-11-19) | That checkbox, so staff texting through the Zoom integration see it on the person. |
 | Postal mail | People → **Do Not Mail** checkbox (`donorDoNotMail`) | That checkbox. |
 
@@ -651,7 +651,7 @@ Compliance notes:
 
 **Gated per column:** each preference appears only once its column id is filled in, so one can
 ship at a time; with none, the section is absent. Email also needs the writer's `MAILCHIMP_PREFS`
-binding (`wrangler.writer.jsonc`). Deploy order: mailchimp-sync (it exports `PreferenceSync`),
+binding (`cloudflare.config.ts`'s writer modes). Deploy order: mailchimp-sync (it exports `PreferenceSync`),
 then member-portal-writer, then the portal.
 
 ## v2.3 — Automatic January letter emails, staff-controlled from a Monday board
@@ -1177,8 +1177,8 @@ and creates `org_statement_sends`. Apply it to the sandbox and production D1 dat
 deploying code that reads it (`getSession` selects the new column), as for 0007/0008:
 
 ```sh
-pnpm exec wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
-pnpm exec wrangler d1 migrations apply svbc-member-portal --remote
+pnpm exec cf d1 migrations apply 490a0d98-e168-46eb-a4ee-ef28ecf92043 --mode sandbox   # svbc-member-portal-sandbox
+pnpm exec cf d1 migrations apply de5bdf9d-d1fd-4f8c-aeb5-d49df43a6c41                  # svbc-member-portal
 ```
 
 **Acknowledgment switch.** The organization acknowledgment section (the only part that counts
@@ -1204,10 +1204,10 @@ fresh one (or, for a row stuck in `sending` where the rep got no email, the same
 that the rep's email did not go out.
 
 ```sh
-pnpm exec wrangler d1 execute svbc-member-portal --remote --command \
+pnpm exec cf d1 query de5bdf9d-d1fd-4f8c-aeb5-d49df43a6c41 --sql \
   "SELECT id, org_item_id, affiliation_item_id, year, status, sent_at FROM org_statement_sends WHERE status IN ('skipped','sending')"
-# e.g. staff added a Work Email after a "no email on file" skip. Delete by id; add --env sandbox / the sandbox database name for the sandbox.
-pnpm exec wrangler d1 execute svbc-member-portal --remote --command "DELETE FROM org_statement_sends WHERE id = <id>"
+# e.g. staff added a Work Email after a "no email on file" skip. Delete by id; for the sandbox use its database id, 490a0d98-e168-46eb-a4ee-ef28ecf92043.
+pnpm exec cf d1 query de5bdf9d-d1fd-4f8c-aeb5-d49df43a6c41 --sql "DELETE FROM org_statement_sends WHERE id = <id>"
 ```
 
 **Translations.** The nine non-English locales' organization strings are drafts and need a native
@@ -1220,7 +1220,7 @@ Staff steps are in [`docs/uat/member-portal.md`](../docs/uat/member-portal.md#gi
 Every write the portal makes on a donor's behalf is gated by the shared write switch (spec
 `../docs/superpowers/specs/2026-10-26-write-switch-design.md`; this Worker holds the canonical
 `src/flags.ts`, and its gating is `src/writeSwitch.ts`), read from the `FLAGS` KV namespace
-(`wrangler.jsonc` binds both namespace ids, `FLAGS` and `sandbox-FLAGS`):
+(`cloudflare.config.ts` binds both namespace ids, `FLAGS` and `sandbox-FLAGS`):
 
 - `member-portal:writes` — `on` writes normally; `hold` writes nothing and keeps messages on the
   queues (retrying at 1 minute doubling to an hour); `off` runs both consumers against recording
@@ -1264,27 +1264,28 @@ boards are staff-created and may survive; D1 holds no ids for either.
 
 ```sh
 # 1. Export, to somewhere outside the repo — change requests hold donors' contact details. The
-#    database is unavailable while the export runs (seconds).
-pnpm exec wrangler d1 export svbc-member-portal --remote --output <dir>/svbc-member-portal.sql
+#    database is unavailable while the export runs (seconds). cf has no D1 export, so this step
+#    still uses Wrangler (a devDependency), which needs the account id now that no wrangler.jsonc names it.
+CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 pnpm exec wrangler d1 export svbc-member-portal --remote --output <dir>/svbc-member-portal.sql
 
 # 2. Change requests donors submitted that never reached the board. Hand any real ones to staff
 #    (keep the output out of tickets and chat); they can't be replayed after the reset.
-pnpm exec wrangler d1 execute svbc-member-portal --remote --command \
+pnpm exec cf d1 query de5bdf9d-d1fd-4f8c-aeb5-d49df43a6c41 --sql \
   "SELECT id, donor_name, field, old_value, new_value, created_at FROM change_requests WHERE status = 'queued' ORDER BY created_at"
 
-# 3. Reset. -y answers any wrangler confirmation prompt; unanswered without a TTY, one cancels
-#    silently with exit 0.
-pnpm exec wrangler d1 execute svbc-member-portal --remote -y --command \
+# 3. Reset. cf d1 query runs it without a confirmation prompt.
+pnpm exec cf d1 query de5bdf9d-d1fd-4f8c-aeb5-d49df43a6c41 --sql \
   "DELETE FROM sessions; DELETE FROM magic_link_tokens; DELETE FROM card_tokens; DELETE FROM change_requests;"
 
 # 4. Check: 0 for each cleared table, and what letter_sends still holds.
-pnpm exec wrangler d1 execute svbc-member-portal --remote --command \
+pnpm exec cf d1 query de5bdf9d-d1fd-4f8c-aeb5-d49df43a6c41 --sql \
   "SELECT 'sessions' AS t, COUNT(*) AS n FROM sessions UNION ALL SELECT 'magic_link_tokens', COUNT(*) FROM magic_link_tokens UNION ALL SELECT 'card_tokens', COUNT(*) FROM card_tokens UNION ALL SELECT 'change_requests', COUNT(*) FROM change_requests"
-pnpm exec wrangler d1 execute svbc-member-portal --remote --command \
+pnpm exec cf d1 query de5bdf9d-d1fd-4f8c-aeb5-d49df43a6c41 --sql \
   "SELECT year, status, COUNT(*) AS n FROM letter_sends GROUP BY year, status"
 ```
 
-Sandbox: `svbc-member-portal-sandbox`, with `--env sandbox` on every command. (The check is two
+Sandbox: database id `490a0d98-e168-46eb-a4ee-ef28ecf92043` in place of the production id (and `svbc-member-portal-sandbox` in the
+export). (The check is two
 queries because D1 caps a compound `SELECT` at five terms.)
 
 | Table | Reset | Why |
@@ -1310,8 +1311,8 @@ without 0007 every sign-in fails, existing emailed links and letter-ready links 
 `consumeToken` selects `email_hash`. From `member-portal/`:
 
 ```sh
-pnpm exec wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
-pnpm exec wrangler d1 migrations apply svbc-member-portal --remote
+pnpm exec cf d1 migrations apply 490a0d98-e168-46eb-a4ee-ef28ecf92043 --mode sandbox   # svbc-member-portal-sandbox
+pnpm exec cf d1 migrations apply de5bdf9d-d1fd-4f8c-aeb5-d49df43a6c41                  # svbc-member-portal
 ```
 
 The same holds for any later migration: apply it to both databases before merging the code that
@@ -1320,17 +1321,27 @@ reads it (DEPLOY.md, "Schema migrations").
 ```sh
 pnpm install
 pnpm test            # vitest in workerd (@cloudflare/vitest-plugin), D1 migrations applied per run
-pnpm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
+pnpm run typecheck   # cf workers types, then tsc --noEmit — the only supported typecheck
 ```
 
 Type-check with `pnpm run typecheck`, never a bare `tsc --noEmit`. Binding types (`DB`, the queues,
-`LOGIN_RATE_LIMITER`, `REQUEST_RATE_LIMITER`, …) come from `worker-configuration.d.ts`, which
-`wrangler types` generates from `wrangler.jsonc` and which is deliberately not committed (root
-`.gitignore`: it can absorb local `.dev.vars` names, and every Worker here regenerates it). A bare
+`LOGIN_RATE_LIMITER`, `REQUEST_RATE_LIMITER`, …) come from `.cloudflare/types`, which
+`cf workers types` generates from `cloudflare.config.ts` and which is deliberately not committed (root
+`.gitignore`: every Worker here regenerates it). A bare
 `tsc` reads whatever copy is on disk — missing on a fresh clone, stale after a binding is added —
 and fails with errors like `Property 'REQUEST_RATE_LIMITER' does not exist on type 'Env'` that
 say nothing about the code. CI (`.github/workflows/workers.yml`) already runs `pnpm test` and
-`pnpm run typecheck`. The local preview's driver is `.claude/skills/run-member-portal/`.
+`pnpm run typecheck`.
+
+**Local preview.** `pnpm run dev:local` runs `cf dev --mode local`: `src/index.local.ts` with
+in-memory fakes for Monday and email, local D1 and queues, no secrets, on `http://localhost:8787`.
+Its `predev:local` step first applies the migrations to the local D1 (`cf d1 migrations apply
+00000000-0000-4000-8000-00000000d1d1 --local --mode local`; cf's d1 commands take an id, so the
+local mode's database has that fixed one). Local state lives in `.cloudflare/state`. The magic link
+is printed to the terminal. The driver, `.claude/skills/run-member-portal/smoke.sh`, does the
+whole login with curl. In local dev, cf's dev server reads `.dev.vars.<mode>` if it exists,
+else `.dev.vars`: `dev:sandbox` (`--mode sandbox`) reads `.dev.vars.sandbox`, `dev:local` reads
+`.dev.vars.local` if present (it needs none), and `pnpm run dev` reads `.dev.vars`.
 
 ## Future candidates
 

@@ -59,7 +59,7 @@ export default {
     });
   },
 
-  // Daily trigger (wrangler.jsonc). The write mode is read once per run: `on` writes, `off` plans
+  // Daily trigger (cloudflare.config.ts). The write mode is read once per run: `on` writes, `off` plans
   // only (a dry run still records its plan in the ledger), `hold`/`unknown` skip the run without
   // touching Monday or the ledger. src/daily.ts says what the morning does.
   async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {

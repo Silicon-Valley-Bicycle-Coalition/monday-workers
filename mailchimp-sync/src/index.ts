@@ -111,7 +111,7 @@ export default {
     const config = configFor(env);
 
     // Checked before any routing, D1, or Monday/Mailchimp work — see README "Reliability:
-    // traffic and cost limits". REQUEST_RATE_LIMITER is provisioned in wrangler.jsonc.
+    // traffic and cost limits". REQUEST_RATE_LIMITER is provisioned in cloudflare.config.ts.
     // A Monday webhook delivery that already passed verification skips it: Monday's own bulk-edit
     // traffic must not be throttled.
     return isVerifiedMondayWebhook(request, env.MONDAY_WEBHOOK_SECRET).then((verified) => verified
@@ -230,7 +230,7 @@ export default {
   async scheduled(event: ScheduledEvent, env: Env): Promise<void> {
     if (!(await firstDelivery(event, env))) return;
     const config = configFor(env);
-    // Three crons (wrangler.jsonc): the hourly consent sync (with the Mailchimp Profile links and
+    // Three crons (cloudflare.config.ts): the hourly consent sync (with the Mailchimp Profile links and
     // the employer-answer hand-over),
     // the hourly Journey send log, and the daily one that keeps the renewal-due tag and runs the
     // Campaigns reconcile. Any other cron string, or none, runs the daily work, as the one cron
@@ -327,7 +327,7 @@ export default {
       console.error(`mailchimp-sync renewal-due: run failed: ${(err as Error).name}: ${redactEmails((err as Error).message)}`);
     }
     // Then the stewardship emails, also on their own. In the sandbox every send goes to the sink
-    // (sandboxEmailBinding), behind wrangler.jsonc's allowed_destination_addresses.
+    // (sandboxEmailBinding), behind cloudflare.config.ts's allowedDestinationAddresses.
     try {
       const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 3, requestTimeoutMs: 20_000 });
       const settings = config.stewardship;

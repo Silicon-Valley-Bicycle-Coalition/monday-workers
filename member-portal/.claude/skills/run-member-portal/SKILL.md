@@ -5,7 +5,7 @@ description: Build, run, and drive member-portal (SVBC's Cloudflare Worker donor
 
 member-portal is a Hono + TypeScript Cloudflare Worker (server-rendered HTML, no SPA
 framework). It has a purpose-built local-preview entrypoint
-(`src/index.local.ts` + `wrangler.local.jsonc`) that swaps Monday's API and Cloudflare
+(`src/index.local.ts` + the `local` mode of `cloudflare.config.ts`) that swaps Monday's API and Cloudflare
 Email Sending for in-memory fakes, so it runs with **no secrets, no Monday token, and
 no network calls**. Drive it with the committed curl-based driver —
 `.claude/skills/run-member-portal/smoke.sh` — rather than a browser: every route here is
@@ -41,7 +41,7 @@ Use the driver, `.claude/skills/run-member-portal/smoke.sh`:
 .claude/skills/run-member-portal/smoke.sh demo
 ```
 
-That one command: runs D1 migrations, boots `wrangler dev:local` in the background,
+That one command: runs D1 migrations, boots `pnpm run dev:local` (`cf dev --mode local`) in the background,
 waits for it to be ready, logs in as the fake household donor
 (`family@example.com`), fetches the authenticated portal page, prints which donor
 names it found, and shuts the server down. Exit code 0 = it worked.
@@ -58,10 +58,10 @@ For interactive debugging, drive it step by step instead of the all-in-one `demo
 
 | command | what it does |
 |---|---|
-| `start` | applies D1 migrations, boots `wrangler dev:local` in the background on :8787, polls until it responds |
+| `start` | applies D1 migrations (`pnpm run predev:local`), boots `pnpm run dev:local` in the background on :8787, polls until it responds |
 | `login [email]` | clears that email's rate-limit counter, POSTs the login form, pulls the magic link from the server log, submits its token to `POST /auth/callback` (what the link page's Continue button does), saves the session cookie |
 | `reset` | clears the `login_attempts` table directly (rarely needed standalone — `login` already does this) |
-| `stop` | kills the :8787 listener *and* the `wrangler dev` process itself (see Gotchas) |
+| `stop` | kills the :8787 listener *and* the `cf dev` processes themselves (see Gotchas) |
 | `demo [email]` | `start` → `login` → print matched donor names → `stop`, default email `family@example.com` |
 
 **Fake donor emails** (`src/monday/fakeClient.ts`):
@@ -75,7 +75,7 @@ For interactive debugging, drive it step by step instead of the all-in-one `demo
 `/tmp` on macOS (`$TMPDIR` is a per-user path like
 `/var/folders/xx/.../T/`); always resolve the env var rather than hardcoding `/tmp`.
 
-- `server.log` — the running wrangler dev output, including `[dev email] Login link
+- `server.log` — the running `cf dev` output, including `[dev email] Login link
   for ...` lines (the "sent" magic links — nothing is actually emailed)
 - `cookies.txt` — curl cookie jar from the last `login`
 - `portal.html` — the authenticated portal page from the last `login`
@@ -98,8 +98,8 @@ Runs in the foreground; `Ctrl-C` to stop. Same local-preview entrypoint as the d
 just without the login automation — open `http://localhost:8787` in a real browser,
 submit an email, and read the magic link from the terminal output.
 
-`pnpm run dev` (no `:local`) boots the **real** entrypoint (`src/index.ts` against
-`wrangler.jsonc`) — that needs a real Monday API token and Cloudflare Email Sending
+`pnpm run dev` (no `:local`) boots the **real** entrypoint (`src/index.ts` with
+`cloudflare.config.ts`'s production mode) — that needs a real Monday API token and Cloudflare Email Sending
 configured, and is not what you want for local debugging.
 
 ## Test
@@ -132,22 +132,23 @@ pnpm run typecheck
   anywhere in the response. `smoke.sh login` clears the `login_attempts` D1 table
   before every attempt so this never bites during normal use; if you're driving it by
   hand outside the script and logins mysteriously stop working, that's why — run
-  `smoke.sh reset` or `pnpm exec wrangler d1 execute svbc-member-portal-local --local
-  --config wrangler.local.jsonc --command "DELETE FROM login_attempts;"`.
+  `smoke.sh reset` or `pnpm exec cf d1 raw 00000000-0000-4000-8000-00000000d1d1 --local
+  --mode local --sql "DELETE FROM login_attempts;"` (the local mode's D1 id; cf d1
+  commands take ids, not names).
 
-- **Killing the `:8787` listener doesn't kill `wrangler dev`.** `wrangler dev` forks a
-  separate `workerd` process that's the actual TCP listener; killing just that PID
-  (e.g. `lsof -ti:8787 | xargs kill`) leaves the parent `wrangler`/npm process running
-  orphaned. Do that a few times while iterating manually and you get a pile of zombie
-  wrangler processes all watching (and rewriting) the same `.wrangler/state`
+- **Killing the `:8787` listener doesn't kill `cf dev`.** `cf dev` runs a Wrangler dev
+  server (`cf-wrangler.js dev`), which forks a separate `workerd` process that's the
+  actual TCP listener; killing just that PID (e.g. `lsof -ti:8787 | xargs kill`) leaves
+  the parent `cf`/npm processes running orphaned. Do that a few times while iterating
+  manually and you get a pile of zombie dev servers all watching (and rewriting) the same `.cloudflare/state`
   directory — which makes the *next* server flap ("Connection status updated" over and
   over in the log, never reaching "Ready on") instead of booting cleanly. `smoke.sh
-  stop` kills both the port listener and the `wrangler dev --config
-  wrangler.local.jsonc` process by exact command line; if you're stopping it by hand,
-  do the same — `pkill -f` with that specific config-file pattern is safe (it won't
+  stop` kills both the port listener and the `cf dev --mode local` /
+  `cf-wrangler.js dev --mode local` processes by exact command line; if you're stopping it by hand,
+  do the same — `pkill -f` with that specific pattern is safe (it won't
   match anything else), a bare port-kill isn't enough.
 
-- **The server log can lag a beat behind the response.** wrangler's console output is
+- **The server log can lag a beat behind the response.** The dev server's console output is
   block-buffered when redirected to a file, so the `[dev email] Login link for ...`
   line can appear up to ~1s after the POST that triggered it already returned 200.
   `smoke.sh login` polls for the line (up to 5s) rather than grepping once

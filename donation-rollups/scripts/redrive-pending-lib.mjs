@@ -1,5 +1,5 @@
 // Pure planning helpers for scripts/redrive-pending.mjs, split out so they can be unit-tested
-// without wrangler or the network (same pattern as bootstrap-gifts-lib.mjs).
+// without cf or the network (same pattern as bootstrap-gifts-lib.mjs).
 
 // One synthetic webhook per distinct owner is enough: the consumer does a full per-owner
 // rebuild from the D1 reverse index, so re-driving any one of an owner's stuck donations
@@ -50,4 +50,19 @@ export function renderBookkeepingSql(template, sinceISO) {
   if (!/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(sinceISO)) throw new Error(`renderBookkeepingSql: sinceISO must be an ISO UTC timestamp, got "${sinceISO}"`);
   if (!template.includes('{{SINCE}}')) throw new Error('renderBookkeepingSql: template has no {{SINCE}} placeholder');
   return template.replaceAll('{{SINCE}}', sinceISO);
+}
+
+// The D1 database id from a loaded cloudflare.config.ts (scripts/lib/cloudflare-config.mjs
+// loadConfig): the one d1 binding's id. Throws if there isn't exactly one.
+export function d1DatabaseId(config) {
+  const d1 = Object.values(config?.worker?.env ?? {}).filter((b) => b?.type === 'd1');
+  if (d1.length !== 1) throw new Error(`d1DatabaseId: expected one d1 binding, found ${d1.length}`);
+  if (typeof d1[0].id !== 'string' || d1[0].id === '') throw new Error('d1DatabaseId: the d1 binding has no id');
+  return d1[0].id;
+}
+
+// pnpm arguments for one remote D1 query. cf prints the API's result JSON: an array with one
+// { results, success, meta } per statement.
+export function d1QueryArgs(databaseId, sql, mode = 'production') {
+  return ['exec', 'cf', 'd1', 'query', databaseId, '--sql', sql, ...(mode === 'production' ? [] : ['--mode', mode])];
 }

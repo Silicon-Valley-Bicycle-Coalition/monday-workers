@@ -46,7 +46,7 @@ The Worker has no Monday token; access comes from the `MONDAY_AUTH` service bind
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
-| `ACCESS_DEV_BYPASS` | Local development only, in `.dev.vars`. Set to `1`, it skips the Access check for requests to `localhost`. | You, locally | Never deploy it. Never put it in `wrangler.jsonc` or a Worker secret. |
+| `ACCESS_DEV_BYPASS` | Local development only, in `.dev.vars`. Set to `1`, it skips the Access check for requests to `localhost`. | You, locally | Never deploy it. Never put it in `cloudflare.config.ts` or a Worker secret. |
 
 ## Write switch
 
@@ -77,13 +77,13 @@ No write switch. The Worker never writes to Monday. Its only writes are to its o
 - `src/monday/graphql.ts` is a byte-identical copy of the canonical transport. See [Development](../05-development.md).
 - Local development needs `.dev.vars` with `ACCESS_DEV_BYPASS=1` and a local fixture snapshot:
   ```sh
-  pnpm exec wrangler r2 object put svbc-member-map/snapshot.json --file test/fixtures/snapshot.json --local
+  pnpm exec cf r2 objects put snapshot.json --bucket-name svbc-member-map --file test/fixtures/snapshot.json --local
   pnpm run dev
   ```
   `pnpm run dev` passes `--infer-origin-from-routes=false` so the URL host stays `localhost` and the bypass applies.
 - Tests: `pnpm test` (Vitest plus the reference-build script tests), `pnpm run typecheck`.
 - Deploy: CI deploys the sandbox, then production, on merges to `main` that touch `member-map/` ([chapter 6](../06-ci-and-deploy.md#what-deploys-when)). By hand: `pnpm run deploy:sandbox`, `pnpm run deploy`.
-- D1 migrations: `pnpm exec wrangler d1 migrations apply svbc-member-map --remote` (sandbox: `svbc-member-map-sandbox --remote --env sandbox`).
+- D1 migrations: `pnpm exec cf d1 migrations apply fb237d4e-5214-45ce-a982-a639863814d4` (sandbox: `pnpm exec cf d1 migrations apply fc87c3f0-e2b3-47dd-8b8d-7397a5021141 --mode sandbox`).
 - Privacy: the map shows exact home addresses on purpose. The protections are Access, no `workers.dev` route, the Worker-side JWT check, and `no-store` on the snapshot. Keep all four. Logs must carry counts and error names only.
 
 ## Further reading

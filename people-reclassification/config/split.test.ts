@@ -1,22 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import production from './svbc.json';
 import sandbox from './sandbox.json';
-import wranglerText from '../wrangler.jsonc?raw';
-import { parseJsonc } from '../test/jsonc';
+import { binding, bindingsOfType, configFor, crons, textBindings } from '../test/cloudflareConfig';
 import { validateConfig } from '../src/config';
 
 // Keeps the sandbox and production deployments apart at the repo level: sandbox.json is the
 // real, complete CRM Sandbox config; svbc.json is production and may hold no sandbox id; and
-// env.sandbox in wrangler.jsonc shares no resource with the top level. See the design doc
+// cloudflare.config.ts's sandbox mode shares no resource with production. See the design doc
 // docs/superpowers/specs/2026-09-18-sandbox-environment-design.md §5. This Worker names columns
 // by title, not id, so the id checks here are board ids only.
 
-type Json = Record<string, unknown>;
-const get = (obj: unknown, path: string): unknown =>
-  path.split('.').reduce<unknown>((o, key) => (o as Json | undefined)?.[key], obj);
-
-const wrangler = parseJsonc(wranglerText) as Json;
-const sandboxEnv = get(wrangler, 'env.sandbox') as Json;
+const prodConfig = configFor('production');
+const sandboxConfig = configFor('sandbox');
 
 // Production ids are placeholders (0) until the production boards exist at cutover; once
 // they're real, they must differ from every sandbox id. Either state passes.
@@ -65,39 +60,43 @@ describe('config split: board ids', () => {
   });
 });
 
-describe('wrangler.jsonc env.sandbox', () => {
-  it('sets ENVIRONMENT only under env.sandbox, requires the webhook JWT in both, and carries no DRY_RUN', () => {
-    expect(sandboxEnv.vars).toEqual({ ENVIRONMENT: 'sandbox', MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
-    expect(wrangler.vars).toEqual({ MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
-    expect(wranglerText).not.toContain('DRY_RUN');
+describe('cloudflare.config.ts sandbox mode', () => {
+  it('sets ENVIRONMENT only in sandbox mode, requires the webhook JWT in both, and carries no DRY_RUN', () => {
+    expect(textBindings(sandboxConfig)).toEqual({ ENVIRONMENT: 'sandbox', MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+    expect(textBindings(prodConfig)).toEqual({ MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+    for (const config of [prodConfig, sandboxConfig]) expect(binding(config, 'DRY_RUN')).toBeUndefined();
   });
 
   it('has its own FLAGS KV namespace, never production’s', () => {
-    const prodKv = (wrangler.kv_namespaces as Json[]).find((k) => k.binding === 'FLAGS')!;
-    const sbKv = (sandboxEnv.kv_namespaces as Json[]).find((k) => k.binding === 'FLAGS')!;
-    expect(sbKv.id).not.toBe(prodKv.id);
+    expect(binding(sandboxConfig, 'FLAGS')!.id).not.toBe(binding(prodConfig, 'FLAGS')!.id);
   });
 
   it('has its own D1 database, never production’s', () => {
-    const prodDb = (wrangler.d1_databases as Json[])[0]!;
-    const sbDb = (sandboxEnv.d1_databases as Json[])[0]!;
-    expect(sbDb.database_name).toBe('svbc-people-reclassification-sandbox');
-    expect(sbDb.database_name).not.toBe(prodDb.database_name);
-    expect(sbDb.database_id).not.toBe(prodDb.database_id);
+    const [, prodDb] = bindingsOfType(prodConfig, 'd1')[0]!;
+    const [, sbDb] = bindingsOfType(sandboxConfig, 'd1')[0]!;
+    expect(sbDb.name).toBe('svbc-people-reclassification-sandbox');
+    expect(sbDb.name).not.toBe(prodDb.name);
+    expect(sbDb.id).not.toBe(prodDb.id);
   });
 
-  it('has its own rate-limit namespace and the same cron, CPU cap and Issues setting as production', () => {
-    const prodLimiter = (wrangler.ratelimits as Json[])[0]!;
-    const sbLimiter = (sandboxEnv.ratelimits as Json[])[0]!;
-    expect(sbLimiter.namespace_id).not.toBe(prodLimiter.namespace_id);
-    expect((sandboxEnv.triggers as Json).crons).toEqual([]); // sandbox crons are disabled to save cost
-    expect(sandboxEnv.limits).toEqual(wrangler.limits);
-    expect(get(sandboxEnv, 'observability.issues.enabled')).toBe(true);
-    expect(get(wrangler, 'observability.issues.enabled')).toBe(true);
+  it('has its own rate-limit namespace and the same CPU cap and Issues setting as production, and no cron', () => {
+    const [, prodLimiter] = bindingsOfType(prodConfig, 'rate-limit')[0]!;
+    const [, sbLimiter] = bindingsOfType(sandboxConfig, 'rate-limit')[0]!;
+    expect(sbLimiter.namespace).not.toBe(prodLimiter.namespace);
+    expect(crons(sandboxConfig)).toEqual([]); // sandbox crons are disabled to save cost
+    expect(sandboxConfig.worker.limits).toEqual(prodConfig.worker.limits);
+    const issuesEnabled = (config: typeof prodConfig) =>
+      (config.worker.observability as { issues?: { enabled?: boolean } } | undefined)?.issues?.enabled;
+    expect(issuesEnabled(sandboxConfig)).toBe(true);
+    expect(issuesEnabled(prodConfig)).toBe(true);
   });
 
-  it('derives its own name', () => {
-    expect(sandboxEnv.name).toBeUndefined();
-    expect(wrangler.name).toBe('svbc-people-reclassification');
+  it('names the sandbox Worker svbc-people-reclassification-sandbox', () => {
+    expect(sandboxConfig.worker.name).toBe('svbc-people-reclassification-sandbox');
+    expect(prodConfig.worker.name).toBe('svbc-people-reclassification');
+  });
+
+  it('throws on a mode it does not know, rather than deploying production', () => {
+    expect(() => configFor('sandox')).toThrow(/no mode "sandox"/);
   });
 });

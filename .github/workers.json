@@ -43,10 +43,10 @@
     "dir": "member-portal",
     "extraPaths": ["scripts/lib/**"],
     "sandbox": {
-      "config": "wrangler.writer.jsonc"
+      "mode": "writer-sandbox"
     },
     "production": {
-      "config": "wrangler.writer.jsonc"
+      "mode": "writer"
     }
   },
   {
@@ -124,25 +124,31 @@
       "scripts/lib/donation-form.mjs",
       "scripts/lib/column-titles.mjs",
       "monday-backup/src/monday/graphql.ts",
-      "benevity-import/wrangler.jsonc",
-      "bp-feedback-notify/wrangler.jsonc",
-      "contact-roles/wrangler.jsonc",
-      "donation-rollups/wrangler.jsonc",
-      "dtd-sync/wrangler.jsonc",
-      "eventbrite-sync/wrangler.jsonc",
-      "funraise-sync/wrangler.jsonc",
-      "impact-attribution/wrangler.jsonc",
-      "mailchimp-sync/wrangler.jsonc",
-      "member-map/wrangler.jsonc",
-      "member-portal/wrangler.jsonc",
-      "monday-auth/wrangler.jsonc",
-      "monday-backup/wrangler.jsonc",
-      "nearby-search/wrangler.jsonc",
-      "people-reclassification/wrangler.jsonc",
-      "quickbooks-sync/wrangler.jsonc",
-      "report-digests/wrangler.jsonc",
-      "svbc-calendars/wrangler.jsonc",
-      "zoom-phone-sync/wrangler.jsonc"
+      "attendance-report/cloudflare.config.ts",
+      "benevity-import/cloudflare.config.ts",
+      "bp-feedback-notify/cloudflare.config.ts",
+      "contact-roles/cloudflare.config.ts",
+      "dashboard-feed/cloudflare.config.ts",
+      "donation-rollups/cloudflare.config.ts",
+      "dtd-sync/cloudflare.config.ts",
+      "email-signature/cloudflare.config.ts",
+      "eventbrite-sync/cloudflare.config.ts",
+      "funraise-sync/cloudflare.config.ts",
+      "impact-attribution/cloudflare.config.ts",
+      "mailchimp-sync/cloudflare.config.ts",
+      "member-map/cloudflare.config.ts",
+      "member-portal/cloudflare.config.ts",
+      "monday-auth/cloudflare.config.ts",
+      "monday-backup/cloudflare.config.ts",
+      "nearby-search/cloudflare.config.ts",
+      "people-reclassification/cloudflare.config.ts",
+      "quickbooks-sync/cloudflare.config.ts",
+      "report-digests/cloudflare.config.ts",
+      "status-page/cloudflare.config.ts",
+      "svbc-bike-lanes/cloudflare.config.ts",
+      "svbc-calendars/cloudflare.config.ts",
+      "tracker-list/cloudflare.config.ts",
+      "zoom-phone-sync/cloudflare.config.ts"
     ],
     "production": {}
   },

@@ -7,30 +7,33 @@ production boards. Design:
 
 ## How the split works
 
-Every deployed Worker has a `sandbox` Wrangler environment: an `env.sandbox` block in its
-`wrangler.jsonc`. `svbc-calendars`' sandbox is different: it only isolates its cache and
-analytics, and it doesn't follow the rest of this chapter. `member-portal`'s writer has one too, in
-`wrangler.writer.jsonc`.
+Every deployed Worker has a `sandbox` mode: a `case "sandbox"` in its `cloudflare.config.ts`,
+selected with `--mode sandbox`. `svbc-calendars`' sandbox is different: it only isolates its cache and
+analytics, and it doesn't follow the rest of this chapter. `member-portal`'s writer has one too:
+the `writer-sandbox` mode beside `writer` in the same file. An unknown mode throws, so a typo
+can't fall through to production.
 
 | | Production | Sandbox |
 |---|---|---|
-| Deploy command | `pnpm run deploy` (`wrangler deploy`) | `pnpm run deploy:sandbox` (`wrangler deploy --env sandbox`) |
+| Deploy command | `pnpm run deploy` (`cf deploy`) | `pnpm run deploy:sandbox` (`cf deploy --mode sandbox`) |
 | Worker name | `svbc-<worker>` | `svbc-<worker>-sandbox` |
 | Config file | `config/svbc.json` | `config/sandbox.json` |
-| `ENVIRONMENT` var | unset or `production` | `sandbox` |
+| `ENVIRONMENT` text binding | unset or `production` | `sandbox` |
 | D1, queues, KV, R2 | Their own | Their own, with names suffixed `-sandbox` |
 | Write switch namespace | `FLAGS` | `sandbox-FLAGS` |
 | Monday broker | `svbc-monday-auth` (SVBC Integration) | `svbc-monday-auth-sandbox` (Sandbox Integration) |
 | Monday boards | Production workspaces (e.g. Donors & Contacts) | The CRM Sandbox workspace |
 | Email | Real recipients | Only `sandbox@bikesiliconvalley.org` |
 | Alerts | Slack, Workers Issues automations | None |
-| Crons | On | Off (`crons: []` in every sandbox) to save cost; run handlers by hand |
+| Crons | On | Off (no scheduled triggers in any sandbox mode) to save cost; run handlers by hand |
 
-Wrangler doesn't let an environment inherit **bindings** (vars, D1, queues, KV, services, email,
-secrets) from the top level, so a sandbox deployment can't pick up a production binding by
-accident. It does inherit some keys, such as routes, triggers, limits and observability. A new
-`env` block must set `routes: []` explicitly, or its first deploy can take over production's
-custom domain. Appendix A shows each environment's resolved values.
+Each mode of `cloudflare.config.ts` is a whole config and lists its own **bindings** (text, D1,
+queues, KV, services, email) and secrets are set per Worker name, so a sandbox deployment can't
+pick up a production binding by accident. Nothing else is inherited either: domains, triggers,
+limits and observability are restated in every mode. (Under Wrangler an `env` block did inherit
+routes, which once moved production's custom domains to the sandbox Worker; a mode can't.) A
+new mode must still never list a production hostname in `worker.domains`. Appendix A shows each
+mode's resolved values.
 
 ### Choosing the config at runtime
 
@@ -48,7 +51,7 @@ because Monday shows every Main board in open workspaces to every member. The gu
    `svbc.json` and `sandbox.json` share any board id, column id, audience, address or other
    sink.
 2. **No shared bindings.** Separate D1, queues, KV namespaces and secrets.
-3. **Platform email allowlist.** The sandbox `send_email` binding can only deliver to the sandbox
+3. **Platform email allowlist.** The sandbox `bindings.sendEmail` binding can only deliver to the sandbox
    sink. Code also rewrites the subject to `[sandbox → original recipient]`.
 4. **Separate vendor sandboxes** where the vendor has one: a separate Mailchimp audience and
    Intuit's sandbox company.
@@ -75,8 +78,11 @@ Sandbox Mailchimp traffic goes to the "SVBC Sandbox" audience.
    ```sh
    cd <worker>
    pnpm install --frozen-lockfile
-   pnpm exec wrangler d1 migrations apply svbc-<worker>-sandbox --env sandbox --remote
+   pnpm exec cf d1 migrations apply <sandbox database id> --mode sandbox
    ```
+
+   cf's D1 commands take the database's id (the `id` of the `bindings.d1` entry in the sandbox
+   mode of `cloudflare.config.ts`), not its name.
 
 2. Merge the change to `main` through a pull request. CI deploys the sandbox Workers it touches
    ([chapter 6](06-ci-and-deploy.md#what-deploys-when) lists the exceptions). Check that the
@@ -89,19 +95,21 @@ Sandbox Mailchimp traffic goes to the "SVBC Sandbox" audience.
    - trigger the vendor's test webhook;
    - change an item on a sandbox board;
    - call a cron handler on demand, through the Worker's operator route or with
-     `pnpm exec wrangler dev --remote --test-scheduled --env sandbox`, which runs against the real
-     sandbox bindings, and then `curl "http://localhost:8787/__scheduled?cron=<url-encoded cron>"`.
-5. Watch it with `pnpm exec wrangler tail svbc-<worker>-sandbox` in another terminal.
+     `pnpm exec cf dev --mode sandbox -- --remote --test-scheduled` (the flags after `--` go to the
+     dev server), which runs against the real sandbox bindings, and then `curl "http://localhost:8787/__scheduled?cron=<url-encoded cron>"`.
+5. Watch it with `pnpm exec cf observability tail --worker svbc-<worker>-sandbox` in another terminal.
 6. Walk through the Worker's staff test script in [`docs/uat/`](../uat/README.md) if the change is
    visible to staff.
 
 ## Local development
 
-`pnpm run dev` runs a Worker on your laptop with simulated D1, queues and KV (Miniflare). It
-reads secrets from `<worker>/.dev.vars`, which is gitignored.
+`pnpm run dev` runs a Worker on your laptop with simulated D1, queues and KV (Miniflare), keeping
+their state in `<worker>/.cloudflare/state`. It reads secrets from `<worker>/.dev.vars.<mode>`
+if that exists (`.dev.vars.sandbox` for `--mode sandbox`), else from `<worker>/.dev.vars`. Both are
+gitignored.
 
 > **Careful:** `pnpm run dev` uses the **production** config. If `.dev.vars` holds real secrets,
-> local runs write to production sinks. Use `pnpm run dev:sandbox` (`wrangler dev --env sandbox`)
+> local runs write to production sinks. Use `pnpm run dev:sandbox` (`cf dev --mode sandbox`)
 > unless you specifically need production behavior.
 
 Tests (`pnpm test`) never touch real services. They run in workerd with simulated bindings and

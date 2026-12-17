@@ -83,7 +83,7 @@ The full pipeline (`extract` → `geocode` → `transform` → `load --batched` 
 - Key files: `src/cli.ts` and `src/commands.ts` (subcommand registry), one directory per stage under `src/`, `src/configure/spec.ts` and `overviewSpecs.ts` (board setup), `src/load/monday.ts` (its own Monday client).
 - It deliberately does **not** use the shared `graphql.ts` transport. `gqlPartial()` handles per-alias results, and `gqlLegacy()` must stay verbatim for `load --sequential`. Port any new Monday failure mode by hand. See [Development](../05-development.md).
 - Things `configure` does not do (by design): automations, doc views, stripping stock status labels, pinning Overview tabs, widget sizes. Those are UI steps.
-- Tests: `pnpm test`, `pnpm run typecheck` (a plain `tsc --noEmit`; there's no Wrangler config).
+- Tests: `pnpm test`, `pnpm run typecheck` (a plain `tsc --noEmit`; there's no `cloudflare.config.ts`).
 - No deploy. No D1.
 
 ## Further reading

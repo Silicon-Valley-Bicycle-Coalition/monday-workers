@@ -9,11 +9,13 @@
 //
 // Usage:
 //   MONDAY_API_TOKEN=... node scripts/bootstrap-links.mjs [--out bootstrap.sql] [--config config/sandbox.json]
-//   wrangler d1 execute <database-name> --remote --file=bootstrap.sql
+//   pnpm exec wrangler d1 execute <database-name> --remote --file=bootstrap.sql
+// (This stays on Wrangler, still a devDependency: cf has no D1 file import. Set
+// CLOUDFLARE_ACCOUNT_ID to the accountId in cloudflare.config.ts.)
 //
 // Deliberately writes a SQL file for `wrangler d1 execute` rather than writing to D1
-// directly — D1 has no public non-Workers write API, and this keeps the one-time
-// bootstrap on the same tooling path as every other D1 migration in this monorepo.
+// directly — D1 has no public non-Workers write API, and a file import applies the one-time
+// bootstrap atomically, like a D1 migration.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -105,4 +107,4 @@ for (let i = 0; i < rows.length; i += BATCH) {
   );
 }
 writeFileSync(OUT, lines.join('\n\n') + '\n');
-console.log(`bootstrap-links: done. Apply with:\n  wrangler d1 execute <database-name> --remote --file=${OUT}`);
+console.log(`bootstrap-links: done. Apply with (Wrangler: cf has no D1 file import):\n  pnpm exec wrangler d1 execute <database-name> --remote --file=${OUT}`);

@@ -257,7 +257,7 @@ export class FakeMondayClient implements MondayClient {
     submittedAtISO: string;
   }): Promise<void> {
     // Local preview has no real Change Requests board to write to — log instead so the
-    // submission is visible in `wrangler dev`'s console output.
+    // submission is visible in `cf dev`'s console output.
     console.log(
       `[fakeMondayClient] would create change-request item on board ${params.boardId}: ` +
         `donor ${params.donorItemId} — ${params.fieldLabel}: "${params.oldValue}" -> "${params.newValue}"`

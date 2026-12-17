@@ -10,7 +10,7 @@
 #
 # Three jobs, so no credential shares a job with the project's dependencies: `build` runs pnpm and
 # the site's code with no secret and no write token, `deploy` holds the Cloudflare token and runs
-# only Wrangler on the built files, and `record-history` holds the repository write token.
+# only cf on the built files, and `record-history` holds the repository write token.
 #
 # Deploy: gated on the CLOUDFLARE_API_TOKEN secret of the `svbc-bike-lanes` GitHub environment
 # (restrict it to `main`), so the workflow stays inert until that secret exists. Mint the token
@@ -101,8 +101,8 @@ jobs:
           retention-days: 1
 
   # The only job with the Cloudflare token. It runs none of the site's code: the built files arrive
-  # as an artifact, and the install skips every package's install scripts, so only Wrangler (pinned
-  # by the lockfile) runs beside the token.
+  # as an artifact, and the install skips every package's install scripts, so only cf (pinned
+  # in package.json and the lockfile) runs beside the token.
   deploy:
     needs: build
     runs-on: ubuntu-latest
@@ -146,7 +146,8 @@ jobs:
         working-directory: svbc-bike-lanes
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: pnpm exec wrangler deploy -c wrangler.jsonc
+          CF_SEND_TELEMETRY: 'false'
+        run: pnpm exec cf deploy _site
 
   # The only job with write access: commits the snapshot the build produced to the history branch.
   # It runs no project code, so the write token never shares a job with pnpm.

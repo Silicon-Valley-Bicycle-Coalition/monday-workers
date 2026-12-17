@@ -20,13 +20,13 @@ export interface Env extends EnvironmentBindings {
   SANDBOX_EMAIL_SINK?: string;
   // Monday access — reads the organizer's address and event name off the item
   // (src/feedbackItem.ts), and writes the send status back when config.sendStatus is set
-  // (src/sendStatus.ts). The monday-auth broker's SyncToken entrypoint (wrangler.jsonc services);
+  // (src/sendStatus.ts). The monday-auth broker's SyncToken entrypoint (cloudflare.config.ts worker binding);
   // the OAuth cutover is done and no deployment sets MONDAY_API_TOKEN (deleted 2026-11-19); it is
-  // read only when the binding is missing, as under local `wrangler dev` with a token in .dev.vars.
+  // read only when the binding is missing, as under local `cf dev` with a token in .dev.vars.
   // tokenProviderFor (src/mondayApi.ts) prefers the binding.
   MONDAY_AUTH?: MondayTokenSource;
   MONDAY_API_TOKEN?: string;
-  // Provisioned in wrangler.jsonc — see README "Reliability: traffic and cost limits".
+  // Provisioned in cloudflare.config.ts — see README "Reliability: traffic and cost limits".
   REQUEST_RATE_LIMITER: RateLimit;
   // Write-switch flags KV (src/flags.ts); a missing binding reads as mode `unknown`.
   FLAGS?: KVNamespace;
@@ -53,7 +53,7 @@ app.use('*', async (c, next) => {
 // it. A missing/mismatched secret is rejected before the body is even parsed.
 //
 // The query-param path means WEBHOOK_SECRET lands in this Worker's Cloudflare access logs
-// (Logpush/`wrangler tail`) on every monday-triggered request — there's no way around that as
+// (Logpush/`cf observability tail`) on every monday-triggered request — there's no way around that as
 // long as monday's webhook action stays header-less. Treat those logs as holding a live secret:
 // restrict who can read them, and rotate WEBHOOK_SECRET if that access ever widens.
 function isAuthorized(c: { req: { header: (name: string) => string | undefined; query: (name: string) => string | undefined } }, env: Env): boolean {

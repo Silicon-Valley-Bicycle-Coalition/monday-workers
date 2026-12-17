@@ -1,20 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import production from './svbc.json';
 import sandbox from './sandbox.json';
-import wranglerText from '../wrangler.jsonc?raw';
-import { parseJsonc } from '../test/jsonc';
+import { binding, bindingsOfType, configFor, crons, domains, queueConsumers, queueProducers } from '../test/cloudflareConfig';
 import { validateConfig } from '../src/config';
 
 // Guards the "inbound only, no outbound data" rule at the repo level — same intent as
 // report-digests/config/split.test.ts. See docs/superpowers/specs/2026-09-18-sandbox-environment-design.md §5.
 
-type Json = Record<string, unknown>;
-const get = (obj: unknown, path: string): unknown => path.split('.').reduce<unknown>((o, key) => (o as Json | undefined)?.[key], obj);
-
-const wrangler = parseJsonc(wranglerText) as Json;
-const sandboxEnv = get(wrangler, 'env.sandbox') as Json;
+const prodConfig = configFor('production');
+const sandboxConfig = configFor('sandbox');
 const isPlaceholder = (id: unknown) => id === 0;
-const first = (scope: Json, key: string) => (scope[key] as Json[])[0]!;
+const only = (config: typeof prodConfig, type: string) => {
+  const found = bindingsOfType(config, type);
+  expect(found, type).toHaveLength(1);
+  return found[0]![1];
+};
 
 describe('config split', () => {
   it('both configs validate', () => {
@@ -31,51 +31,57 @@ describe('config split', () => {
   });
 });
 
-describe('wrangler.jsonc env.sandbox', () => {
-  it('has its own D1 database_name, R2 bucket_name, rate-limit namespace and route, and the same cron', () => {
-    expect(first(sandboxEnv, 'd1_databases').database_name).not.toBe(first(wrangler, 'd1_databases').database_name);
-    expect(first(sandboxEnv, 'r2_buckets').bucket_name).not.toBe(first(wrangler, 'r2_buckets').bucket_name);
-    expect(first(sandboxEnv, 'ratelimits').namespace_id).not.toBe(first(wrangler, 'ratelimits').namespace_id);
-    expect(first(sandboxEnv, 'routes').pattern).not.toBe(first(wrangler, 'routes').pattern);
-    expect((sandboxEnv.triggers as Json).crons).toEqual([]); // sandbox crons are disabled to save cost
-    expect(sandboxEnv.limits).toEqual(wrangler.limits);
+describe('cloudflare.config.ts sandbox mode', () => {
+  it('has its own D1 database, R2 bucket, rate-limit namespace and custom domain, no cron, and the same limits', () => {
+    expect(only(sandboxConfig, 'd1').name).not.toBe(only(prodConfig, 'd1').name);
+    expect(only(sandboxConfig, 'd1').id).not.toBe(only(prodConfig, 'd1').id);
+    expect(only(sandboxConfig, 'r2').name).not.toBe(only(prodConfig, 'r2').name);
+    expect(only(sandboxConfig, 'rate-limit').namespace).not.toBe(only(prodConfig, 'rate-limit').namespace);
+    expect(domains(sandboxConfig)[0]).not.toBe(domains(prodConfig)[0]);
+    expect(crons(sandboxConfig)).toEqual([]); // sandbox crons are disabled to save cost
+    expect(crons(prodConfig).length).toBeGreaterThan(0);
+    expect(sandboxConfig.worker.limits).toEqual(prodConfig.worker.limits);
   });
 
   it('has its own refresh queue, produced and consumed by this Worker, with no retries', () => {
-    type Queues = { producers: { queue: string; binding: string }[]; consumers: { queue: string; max_batch_size?: number; max_retries?: number }[] };
-    const prod = wrangler.queues as Queues;
-    const sb = sandboxEnv.queues as Queues;
-    expect(prod.producers).toEqual([{ queue: 'svbc-member-map-refresh', binding: 'REFRESH_QUEUE' }]);
-    expect(sb.producers).toEqual([{ queue: 'svbc-member-map-refresh-sandbox', binding: 'REFRESH_QUEUE' }]);
-    expect(prod.consumers.map((c) => c.queue)).toEqual(['svbc-member-map-refresh']);
-    expect(sb.consumers.map((c) => c.queue)).toEqual(['svbc-member-map-refresh-sandbox']);
-    for (const c of [...prod.consumers, ...sb.consumers]) {
-      expect(c.max_batch_size).toBe(1);
-      expect(c.max_retries).toBe(0);
+    expect(queueProducers(prodConfig)).toEqual([{ binding: 'REFRESH_QUEUE', queue: 'svbc-member-map-refresh' }]);
+    expect(queueProducers(sandboxConfig)).toEqual([{ binding: 'REFRESH_QUEUE', queue: 'svbc-member-map-refresh-sandbox' }]);
+    expect(queueConsumers(prodConfig).map((c) => c.name)).toEqual(['svbc-member-map-refresh']);
+    expect(queueConsumers(sandboxConfig).map((c) => c.name)).toEqual(['svbc-member-map-refresh-sandbox']);
+    for (const c of [...queueConsumers(prodConfig), ...queueConsumers(sandboxConfig)]) {
+      expect(c.maxBatchSize).toBe(1);
+      expect(c.maxRetries).toBe(0);
     }
   });
 
-  it('derives its own name', () => {
-    expect(sandboxEnv.name).toBeUndefined();
-    expect(wrangler.name).toBe('svbc-member-map');
+  it('names its own Worker', () => {
+    expect(sandboxConfig.worker.name).toBe('svbc-member-map-sandbox');
+    expect(prodConfig.worker.name).toBe('svbc-member-map');
   });
 
-  it('workers_dev is false in both environments', () => {
-    expect(wrangler.workers_dev).toBe(false);
-    expect(sandboxEnv.workers_dev).toBe(false);
+  it('workersDev is false in both modes', () => {
+    expect(prodConfig.worker.workersDev).toBe(false);
+    expect(sandboxConfig.worker.workersDev).toBe(false);
   });
 
-  it('assets run the Worker first in both environments', () => {
-    expect((wrangler.assets as Json).run_worker_first).toBe(true);
-    expect((sandboxEnv.assets as Json).run_worker_first).toBe(true);
+  it('assets run the Worker first in both modes', () => {
+    expect((prodConfig.worker.assets as { runWorkerFirst?: unknown }).runWorkerFirst).toBe(true);
+    expect((sandboxConfig.worker.assets as { runWorkerFirst?: unknown }).runWorkerFirst).toBe(true);
   });
 
-  it('no ACCESS_DEV_BYPASS var is ever deployed', () => {
-    expect(JSON.stringify(wrangler)).not.toContain('ACCESS_DEV_BYPASS');
+  it('no ACCESS_DEV_BYPASS binding is ever deployed', () => {
+    expect(JSON.stringify(prodConfig)).not.toContain('ACCESS_DEV_BYPASS');
+    expect(JSON.stringify(sandboxConfig)).not.toContain('ACCESS_DEV_BYPASS');
   });
 
   it('production MONDAY_AUTH binds ReadOnlyToken on svbc-monday-auth; sandbox on svbc-monday-auth-sandbox', () => {
-    expect(first(wrangler, 'services')).toEqual({ binding: 'MONDAY_AUTH', service: 'svbc-monday-auth', entrypoint: 'ReadOnlyToken' });
-    expect(first(sandboxEnv, 'services')).toEqual({ binding: 'MONDAY_AUTH', service: 'svbc-monday-auth-sandbox', entrypoint: 'ReadOnlyToken' });
+    expect(binding(prodConfig, 'MONDAY_AUTH')).toEqual({ type: 'worker', worker: 'svbc-monday-auth', exportName: 'ReadOnlyToken' });
+    expect(binding(sandboxConfig, 'MONDAY_AUTH')).toEqual({ type: 'worker', worker: 'svbc-monday-auth-sandbox', exportName: 'ReadOnlyToken' });
+    expect(bindingsOfType(prodConfig, 'worker')).toHaveLength(1);
+    expect(bindingsOfType(sandboxConfig, 'worker')).toHaveLength(1);
+  });
+
+  it('throws on a mode it does not know, rather than deploying production', () => {
+    expect(() => configFor('sandox')).toThrow(/no mode "sandox"/);
   });
 });

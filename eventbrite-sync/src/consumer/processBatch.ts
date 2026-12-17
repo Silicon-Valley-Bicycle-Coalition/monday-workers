@@ -189,8 +189,8 @@ export async function processOrderQueueBatch(
       }
       // A terminal failure (GL#75) is acked once it's on the row: retrying the same request can only
       // fail the same way. If it couldn't be recorded, retry so it isn't lost silently. Anything
-      // else retries with the shared delay — 1 minute doubling to an hour, across wrangler.jsonc's
-      // max_retries of 100 (about four days), raised to Monday's hint on an outage.
+      // else retries with the shared delay — 1 minute doubling to an hour, across cloudflare.config.ts's
+      // maxRetries of 100 (about four days), raised to Monday's hint on an outage.
       if (terminal && recorded) message.ack();
       else if (outage) breaker.defer(message);
       else message.retry({ delaySeconds: retryDelaySeconds(message.attempts) });

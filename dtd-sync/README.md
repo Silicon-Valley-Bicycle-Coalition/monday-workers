@@ -291,7 +291,7 @@ node scripts/flags.mjs status --env sandbox
 
 ## Sandbox environment
 
-`wrangler deploy --env sandbox` deploys `svbc-dtd-sync-sandbox` against CRM Sandbox v4 and a sandbox
+`cf deploy --mode sandbox` (pnpm run deploy:sandbox) deploys `svbc-dtd-sync-sandbox` against CRM Sandbox v4 and a sandbox
 DTD Sync board, with its own D1 (`svbc-dtd-sync-sandbox`), queues, flags namespace and broker. Nothing
 is sent to DTD from either environment; the sandbox only reads an export file dropped on its board.
 `push.allowEmails` is `null` in `config/sandbox.json`, so the post-gift email (when on) reaches no one
@@ -308,7 +308,7 @@ that follows, is in [`docs/runbooks/dtd-weekly-sync.md`](../docs/runbooks/dtd-we
 `production` entry**) in `.github/workers.json`, so a merge to `main` deploys the sandbox only. A
 production deploy would be refused anyway while D1 has migrations `0005` and `0006` unapplied, and
 the go-live change (production step 4) adds `"production": {}`. The sandbox deploy
-(`wrangler deploy --env sandbox`) has **no** migrations check: it fails only if the sandbox queues
+(`cf deploy --mode sandbox`) has **no** migrations check: it fails only if the sandbox queues
 `dtd-sync-exports-sandbox` and `dtd-sync-exports-sandbox-dlq` don't exist, so **create them
 before merging** (sandbox step 2), or `main` goes red. Unapplied sandbox migrations don't fail it: the
 deployed sandbox build is inert until the board id is set (no cron, flag `off`, the route ignores
@@ -325,11 +325,12 @@ handler, so even an accidental production deploy reads and writes nothing.
    `config/sandbox.json`, and set `dtdSyncBoard.ownerUserId` to a sandbox staff user. Add staff to the
    board by hand.
 2. *(dtd-sync/)* **Pre-merge:** create the two sandbox queues, and apply migrations:
-   `pnpm exec wrangler queues create dtd-sync-exports-sandbox`, the same for
+   `pnpm exec cf queues create --queue-name dtd-sync-exports-sandbox`, the same for
    `dtd-sync-exports-sandbox-dlq`, then
-   `pnpm exec wrangler d1 migrations apply svbc-dtd-sync-sandbox --remote --env sandbox`.
+   `pnpm exec cf d1 migrations apply <database id> --mode sandbox` (the sandbox mode's `DB` id in
+   `cloudflare.config.ts`, `svbc-dtd-sync-sandbox`).
 3. Add staff test addresses to `push.allowEmails` in `config/sandbox.json` (only the post-gift email reads it).
-4. *(dtd-sync/)* `pnpm exec wrangler secret put MONDAY_SIGNING_SECRET --env sandbox` (the sandbox
+4. *(dtd-sync/)* `pnpm exec cf workers secrets update MONDAY_SIGNING_SECRET --worker svbc-dtd-sync-sandbox` (the sandbox
    Staff sync app's signing secret, from its Monday developer page). Never paste it in chat or commit it.
 5. Deploy by merging (CI deploys the sandbox) or `pnpm run deploy:sandbox`. The flag is unset, so
    `off`.
@@ -338,10 +339,10 @@ handler, so even an accidental production deploy reads and writes nothing.
    The broker needs `WEBHOOKS_ENABLED` and the Worker's URL in `WEBHOOK_URL_PREFIXES`.
 7. `node scripts/flags.mjs dtd-sync writes on --env sandbox`.
 8. Run [`docs/uat/dtd-sync.md`](../docs/uat/dtd-sync.md). It needs the weekly step to run once: in your
-   working copy only, set `env.sandbox.triggers.crons` to `["0 15 * * 1"]` (the weekly job runs only
-   for exactly that cron string), `pnpm run deploy:sandbox`, and wait for a Monday 15:00 UTC, or create
-   the item by hand to test the upload half. Restore `[]` afterwards and deploy
-   again; don't commit the cron (`config/split.test.ts` fails on it).
+   working copy only, add `triggers.scheduled({ schedule: "0 15 * * 1" })` to the sandbox mode's
+   `triggers` in `cloudflare.config.ts` (the weekly job runs only for exactly that cron string),
+   `pnpm run deploy:sandbox`, and wait for a Monday 15:00 UTC, or create the item by hand to test the
+   upload half. Remove it afterwards and deploy again; don't commit the cron (`config/split.test.ts` fails on it).
 
 #### Checking the signing secret
 
@@ -349,7 +350,7 @@ Monday stops sending from a webhook after it refuses one delivery, so check the 
 subscribe again. Each refused delivery logs `signing secret fingerprint <8 hex>`
 (`src/secretFingerprint.ts`); the fingerprint shows nothing usable about the secret.
 
-1. *(dtd-sync/)* `pnpm exec wrangler tail --env sandbox --format pretty`, and in another terminal
+1. *(dtd-sync/)* `pnpm exec cf observability tail --worker svbc-dtd-sync-sandbox`, and in another terminal
    `curl -s -X POST -H 'Content-Type: application/json' -d '{}' https://svbc-dtd-sync-sandbox.<subdomain>.workers.dev/webhooks/monday/dtd-export`.
    The curl has no JWT, so the tail shows `JWT missing (signing secret fingerprint …)`.
 2. Copy the app's Signing Secret (Developer Center → `SVBC Staff Sync (sandbox)` → Basic Information)
@@ -374,8 +375,8 @@ Only after the sandbox UAT passes.
 2. Create the queues `dtd-sync-exports` and `dtd-sync-exports-dlq` and confirm the
    production D1 `svbc-dtd-sync` still exists (the Worker was deleted on 2026-12-02; its database may
    remain), then apply migrations `0005` and `0006` (all of `0001` to `0006` if it is new):
-   `pnpm exec wrangler d1 migrations apply svbc-dtd-sync --remote`.
-3. `pnpm exec wrangler secret put MONDAY_SIGNING_SECRET` (production Staff sync app).
+   `pnpm exec cf d1 migrations apply <database id>` (the `DB` id in `cloudflare.config.ts`).
+3. `pnpm exec cf workers secrets update MONDAY_SIGNING_SECRET --worker svbc-dtd-sync` (production Staff sync app).
 4. Add `"production": {}` to the `dtd-sync` entry in `.github/workers.json` in the same change as the
    `config/svbc.json` ids, and merge; CI deploys production once the migrations are applied. The flag
    is unset, so `off`. Subscribe the webhook as in the sandbox, with the production config and Worker URL.
@@ -453,7 +454,7 @@ Match pairing `Staff`), which the counts then include.
 5. *(dtd-sync/)* Apply migration `0004_create_prompts.sql`.
 6. Set `outreach`, sandbox first, with one staff address in `push.allowEmails`, and
    `push.backfillFromISO` `null` (otherwise it widens the window for this email too). For
-   production, add `"send_email": [{ "name": "EMAIL" }]` back to the top level of `wrangler.jsonc` in
+   production, add `EMAIL: bindings.sendEmail({})` back to production's `env` in `cloudflare.config.ts` in
    the same change: production carries no email binding while outreach is off, and
    `config/split.test.ts` fails if the two disagree:
 
@@ -499,11 +500,12 @@ Match pairing `Staff`), which the counts then include.
    Employer field is on. The two environments must use different hosts (`config/split.test.ts`, which
    also asserts both ship `null` today: change that test in the same pull request).
 7. **Rehearse in the sandbox.** It has no cron and the Worker has no route, so nothing runs there until
-   you give it one: set `env.sandbox.triggers.crons` to `["15 * * * *"]` in your working copy only, and
-   `pnpm run deploy:sandbox`. With writes `off`, `pnpm exec wrangler tail --env sandbox` shows a run's
+   you give it one: add `triggers.scheduled({ schedule: "15 * * * *" })` to the sandbox mode's `triggers`
+   in your working copy only, and `pnpm run deploy:sandbox`. With writes `off`,
+   `pnpm exec cf observability tail --worker svbc-dtd-sync-sandbox` shows a run's
    `would-send` and `skip` lines. With writes `on`, one email reaches the sandbox inbox and the next
-   run sends nothing. Then restore `[]` and deploy again; don't commit the cron (`config/split.test.ts`
-   fails on it). `wrangler dev` can't rehearse this: it has no broker and simulates email.
+   run sends nothing. Then remove it and deploy again; don't commit the cron (`config/split.test.ts`
+   fails on it). `cf dev` can't rehearse this: it has no broker and simulates email.
 8. **Production**, writes `off` first. The first live run covers the whole 30-day window, so read how
    many it would send before turning it `on`.
 

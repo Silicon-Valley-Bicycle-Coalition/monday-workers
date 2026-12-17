@@ -122,7 +122,7 @@ node scripts/windfall-board.mjs verify --people 18437342592 --historical 1843734
 
 ```sh
 openssl rand -hex 32   # paste this value at the prompt below and into the editor after it
-pnpm exec wrangler secret put RECLASSIFY_SECRET --env sandbox
+pnpm exec cf workers secrets update RECLASSIFY_SECRET --worker svbc-people-reclassification-sandbox
 node ../scripts/keychain-env.mjs edit --env sandbox   # add RECLASSIFY_SECRET_SANDBOX=<the value>
 ```
 
@@ -243,7 +243,9 @@ node scripts/windfall-board.mjs verify --people 18437909781 --historical 1843790
    `monday-auth/README.md`, "Measuring production scope with the probe". From `monday-auth/`:
 
 ```sh
-pnpm exec wrangler deploy --var PROBE_ENABLED:true
+# in cloudflare.config.ts, set the production mode's PROBE_ENABLED to bindings.text("true")
+pnpm run deploy
+git checkout cloudflare.config.ts   # never commit it on
 ```
 
    Open `https://auth.workers.bikesiliconvalley.org/oauth/probe/<app>` for `portal`, `sync` and

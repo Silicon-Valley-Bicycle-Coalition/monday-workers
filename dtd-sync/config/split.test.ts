@@ -1,23 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import production from './svbc.json';
 import sandbox from './sandbox.json';
-import wranglerText from '../wrangler.jsonc?raw';
-import { parseJsonc } from '../test/jsonc';
+import { binding, bindingsOfType, configFor, crons, domains, queueConsumers, queueProducers, textBindings, type WorkerConfig } from '../test/cloudflareConfig';
 import { validateConfig } from '../src/config';
 
 // Keeps the sandbox and production deployments apart at the repo level: sandbox.json targets the
 // CRM Sandbox boards and may only push allow-listed addresses to DTD (which has no sandbox);
-// svbc.json is production and holds no sandbox id; and env.sandbox in wrangler.jsonc shares no
-// resource with the top level.
+// svbc.json is production and holds no sandbox id; and cloudflare.config.ts's sandbox mode shares
+// no resource with production.
 
 const SINK = 'sandbox@bikesiliconvalley.org';
 
-type Json = Record<string, unknown>;
-const get = (obj: unknown, path: string): unknown =>
-  path.split('.').reduce<unknown>((o, key) => (o as Json | undefined)?.[key], obj);
-
-const wrangler = parseJsonc(wranglerText) as Json;
-const sandboxEnv = get(wrangler, 'env.sandbox') as Json;
+const prodConfig = configFor('production');
+const sandboxConfig = configFor('sandbox');
 
 function leafStrings(value: unknown): string[] {
   if (typeof value === 'string') return [value];
@@ -85,66 +80,70 @@ describe('config split', () => {
   });
 });
 
-describe('wrangler.jsonc env.sandbox', () => {
-  it('sets ENVIRONMENT, the email sink and the JWT switch, and only the JWT switch at the top level', () => {
-    expect(sandboxEnv.vars).toEqual({ ENVIRONMENT: 'sandbox', SANDBOX_EMAIL_SINK: SINK, MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
-    expect(wrangler.vars).toEqual({ MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+describe('cloudflare.config.ts sandbox mode', () => {
+  it('sets ENVIRONMENT, the email sink and the JWT switch, and only the JWT switch in production', () => {
+    expect(textBindings(sandboxConfig)).toEqual({ ENVIRONMENT: 'sandbox', SANDBOX_EMAIL_SINK: SINK, MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+    expect(textBindings(prodConfig)).toEqual({ MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
   });
 
-  it('shares no queue, dead-letter queue or rate-limit namespace between the environments, and takes no route', () => {
-    const queues = (scope: Json) => {
-      const q = scope.queues as { producers: { queue: string }[]; consumers: { queue: string; dead_letter_queue?: string }[] };
-      return [...q.producers.map((p) => p.queue), ...q.consumers.flatMap((c) => [c.queue, c.dead_letter_queue ?? ''])].filter(Boolean);
-    };
-    const shared = queues(wrangler).filter((name) => queues(sandboxEnv).includes(name));
+  it('shares no queue, dead-letter queue or rate-limit namespace between the modes, and takes no custom domain', () => {
+    const queues = (config: WorkerConfig) =>
+      [...queueProducers(config).map((p) => p.queue), ...queueConsumers(config).flatMap((c) => [c.name, c.deadLetterQueue ?? ''])].filter(Boolean);
+    expect(queues(prodConfig).length).toBeGreaterThan(0);
+    const shared = queues(prodConfig).filter((name) => queues(sandboxConfig).includes(name));
     expect(shared).toEqual([]);
-    const ns = (scope: Json) => (scope.ratelimits as { namespace_id: string }[]).map((r) => r.namespace_id);
-    expect(ns(wrangler)).not.toEqual(ns(sandboxEnv));
-    expect(sandboxEnv.routes).toEqual([]);
-    expect(wrangler.routes).toBeUndefined();
+    const ns = (config: WorkerConfig) => bindingsOfType(config, 'rate-limit').map(([, r]) => r.namespace);
+    expect(ns(prodConfig)).not.toEqual(ns(sandboxConfig));
+    expect(domains(sandboxConfig)).toEqual([]);
+    expect(domains(prodConfig)).toEqual([]);
   });
 
   it('locks the sandbox EMAIL binding to exactly the sink', () => {
-    expect(sandboxEnv.send_email).toEqual([{ name: 'EMAIL', allowed_destination_addresses: [SINK] }]);
+    expect(binding(sandboxConfig, 'EMAIL')).toEqual({ type: 'send-email', allowedDestinationAddresses: [SINK] });
   });
 
   // Production may send only while outreach is on: the binding can write to any address.
   it('binds EMAIL in production only when outreach is on', () => {
-    if (production.outreach === null) expect(wrangler.send_email).toBeUndefined();
-    else expect(wrangler.send_email).toEqual([{ name: 'EMAIL' }]);
+    if (production.outreach === null) expect(binding(prodConfig, 'EMAIL')).toBeUndefined();
+    else expect(binding(prodConfig, 'EMAIL')).toEqual({ type: 'send-email' });
   });
 
   it('binds FLAGS to a different KV namespace than production', () => {
-    const flagsId = (scope: Json) => (scope.kv_namespaces as { binding: string; id: string }[] | undefined)?.find((ns) => ns.binding === 'FLAGS')?.id;
-    expect(flagsId(wrangler)).toBeTruthy();
-    expect(flagsId(sandboxEnv)).toBeTruthy();
-    expect(flagsId(sandboxEnv)).not.toBe(flagsId(wrangler));
+    const flagsId = (config: WorkerConfig) => binding(config, 'FLAGS')?.id;
+    expect(flagsId(prodConfig)).toBeTruthy();
+    expect(flagsId(sandboxConfig)).toBeTruthy();
+    expect(flagsId(sandboxConfig)).not.toBe(flagsId(prodConfig));
   });
 
   it('has its own D1 database, never production’s', () => {
-    const prodDb = (wrangler.d1_databases as Json[])[0]!;
-    const sbDb = (sandboxEnv.d1_databases as Json[])[0]!;
-    expect(prodDb.database_name).toBe('svbc-dtd-sync');
-    expect(sbDb.database_name).toBe('svbc-dtd-sync-sandbox');
-    expect(sbDb.database_id).not.toBe(prodDb.database_id);
+    const [, prodDb] = bindingsOfType(prodConfig, 'd1')[0]!;
+    const [, sbDb] = bindingsOfType(sandboxConfig, 'd1')[0]!;
+    expect(prodDb.name).toBe('svbc-dtd-sync');
+    expect(sbDb.name).toBe('svbc-dtd-sync-sandbox');
+    expect(sbDb.id).not.toBe(prodDb.id);
   });
 
   it('binds a different monday-auth broker than production', () => {
-    const broker = (scope: Json) => (scope.services as { binding: string; service: string; entrypoint: string }[]).find((s) => s.binding === 'MONDAY_AUTH')!;
-    expect(broker(wrangler).service).toBe('svbc-monday-auth');
-    expect(broker(sandboxEnv).service).toBe('svbc-monday-auth-sandbox');
-    expect(broker(wrangler).entrypoint).toBe('SyncToken');
-    expect(broker(sandboxEnv).entrypoint).toBe('SyncToken');
+    const broker = (config: WorkerConfig) => binding(config, 'MONDAY_AUTH')!;
+    expect(broker(prodConfig)).toMatchObject({ type: 'worker', worker: 'svbc-monday-auth' });
+    expect(broker(sandboxConfig)).toMatchObject({ type: 'worker', worker: 'svbc-monday-auth-sandbox' });
+    expect(broker(prodConfig).exportName).toBe('SyncToken');
+    expect(broker(sandboxConfig).exportName).toBe('SyncToken');
   });
 
-  it('keeps the same cron schedule as production and derives its own name', () => {
-        expect((sandboxEnv.triggers as Json).crons).toEqual([]); // sandbox crons are disabled to save cost
-    expect(sandboxEnv.name).toBeUndefined();
-    expect(wrangler.name).toBe('svbc-dtd-sync');
+  it('runs no cron schedule in the sandbox and names the sandbox Worker svbc-dtd-sync-sandbox', () => {
+    expect(crons(sandboxConfig)).toEqual([]); // sandbox crons are disabled to save cost
+    expect(crons(prodConfig).length).toBeGreaterThan(0);
+    expect(sandboxConfig.worker.name).toBe('svbc-dtd-sync-sandbox');
+    expect(prodConfig.worker.name).toBe('svbc-dtd-sync');
   });
 
-  it('restates the CPU limit in both environments', () => {
-    expect((wrangler.limits as Json).cpu_ms).toBe(30000);
-    expect((sandboxEnv.limits as Json).cpu_ms).toBe(30000);
+  it('restates the CPU limit in both modes', () => {
+    expect(prodConfig.worker.limits?.cpuMs).toBe(30000);
+    expect(sandboxConfig.worker.limits?.cpuMs).toBe(30000);
+  });
+
+  it('throws on a mode it does not know, rather than deploying production', () => {
+    expect(() => configFor('sandox')).toThrow(/no mode "sandox"/);
   });
 });

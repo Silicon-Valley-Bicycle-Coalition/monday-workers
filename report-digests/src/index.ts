@@ -18,9 +18,9 @@ const WORKER = 'report-digests';
 
 export interface Env {
   EMAIL: SendEmail;
-  // Monday access: the monday-auth broker's ReadOnlyToken entrypoint (wrangler.jsonc services). The
+  // Monday access: the monday-auth broker's ReadOnlyToken entrypoint (the worker binding in cloudflare.config.ts). The
   // OAuth cutover is done and no deployment sets MONDAY_API_TOKEN (deleted 2026-11-19); it is read
-  // only when the binding is missing, as under local `wrangler dev` with a token in .dev.vars.
+  // only when the binding is missing, as under local `cf dev` with a token in .dev.vars.
   // tokenProviderFor (src/monday/graphql.ts) prefers the binding and throws if neither is set.
   MONDAY_AUTH?: MondayTokenSource;
   MONDAY_API_TOKEN?: string;
@@ -154,7 +154,7 @@ export default {
     }
   },
 
-  // Hourly (wrangler.jsonc); see runScheduledDigests.
+  // Hourly (cloudflare.config.ts); see runScheduledDigests.
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     await runScheduledDigests(new Date(controller.scheduledTime), () => deps(env), await skipContext(env));
   },

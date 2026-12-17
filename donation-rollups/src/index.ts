@@ -32,8 +32,8 @@ const bulkBudget = new BulkBudget();
 
 const configFor = createConfigSelector({ production: productionConfig, sandbox: sandboxConfig, validate: validateConfig });
 
-// Must match the dead_letter_queue names in wrangler.jsonc: the production name at the top
-// level, and the same name with "-sandbox" before "-dlq" under env.sandbox.
+// Must match the deadLetterQueue names in cloudflare.config.ts: the production name in
+// production, and the same name with "-sandbox" before "-dlq" in sandbox mode.
 const DEAD_LETTER_QUEUE = 'donation-rollups-recompute-dlq';
 const SANDBOX_DEAD_LETTER_QUEUE = 'donation-rollups-recompute-sandbox-dlq';
 
@@ -78,7 +78,7 @@ export default {
     // Checked before any routing, D1, or Monday work — see README "Reliability: traffic and
     // cost limits". Covers both branches below, except a Monday webhook delivery that already
     // passed verification (issue GL#27 — Monday's own bulk-edit traffic must not be throttled).
-    // REQUEST_RATE_LIMITER is provisioned in wrangler.jsonc.
+    // REQUEST_RATE_LIMITER is provisioned in cloudflare.config.ts.
     const jwtPolicy = {
       signingSecret: env.MONDAY_SIGNING_SECRET, required: jwtRequired(env.MONDAY_WEBHOOK_JWT_REQUIRED),
       ...(config.monday.accountId !== undefined ? { accountId: String(config.monday.accountId) } : {}),
@@ -127,7 +127,7 @@ export default {
     });
   },
 
-  // Both queues are consumed by this one Worker; wrangler.jsonc's consumers list names them.
+  // Both queues are consumed by this one Worker; cloudflare.config.ts's queue triggers name them.
   // The dead-letter consumer runs before any write-switch read and in every mode: it marks
   // pending rows failed and raises the alert a human needs (src/consumer/processDeadLetters.ts).
   async queue(batch: MessageBatch<RecomputeQueueMessage>, env: Env): Promise<void> {

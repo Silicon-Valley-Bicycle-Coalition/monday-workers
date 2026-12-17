@@ -1,4 +1,4 @@
-# Repo-wide consistency checks: the byte-identical copy rosters, the Wrangler config checks and
+# Repo-wide consistency checks: the byte-identical copy rosters, the Worker config checks and
 # the log-safety scan. Ported from the GitLab CI jobs of the same names; all run unconditionally
 # (each is seconds), so `checks` is one required status check.
 name: checks
@@ -117,8 +117,8 @@ jobs:
         run: node scripts/check-monday-auth-bindings.mjs
 
       # Preview URLs default to on, which would expose non-main code with production bindings
-      # (GL#108). Every wrangler*.jsonc with env.sandbox must set "preview_urls": false at the top
-      # level and in env.sandbox.
+      # (GL#108). Every mode of every cloudflare.config.ts must set previewUrls: false (member-portal's
+      # local-only mode is the one exception, and the check refuses it if anything deploys it).
       - name: preview-urls
         if: ${{ !cancelled() }}
         run: |
@@ -126,22 +126,24 @@ jobs:
           node scripts/check-preview-urls.mjs
 
       # Rate-limit bindings that share a namespace_id share per-IP counters even with different
-      # limits, so one Worker's traffic can 429 another's (GL#113). Every ratelimits[].namespace_id
-      # must be unique.
+      # limits, so one Worker's traffic can 429 another's (GL#113). Every rate-limit binding's namespace
+      # must be unique across Workers and modes.
       - name: rate-limit-namespaces
         if: ${{ !cancelled() }}
         run: |
           node --test scripts/check-rate-limit-namespaces.test.mjs
           node scripts/check-rate-limit-namespaces.mjs
 
-      # Wrangler reads wrangler.json before wrangler.jsonc, then wrangler.toml, and follows a
-      # .wrangler/deploy redirect, none of which the checks above or CODEOWNERS' wrangler*.jsonc
-      # rule would see. So the only tracked config is <worker>/wrangler*.jsonc, and every
-      # `wrangler deploy` in a workflow names its config with -c. Its tests run in the log-safety
-      # step's scripts/*.test.mjs glob.
-      - name: wrangler-configs
+      # The only deploy config is <worker>/cloudflare.config.ts (plus the Wrangler bundler's
+      # <worker>/wrangler.config.ts), the paths CODEOWNERS covers and the checks above load. A
+      # leftover wrangler.json/jsonc/toml or a .wrangler/deploy redirect would be a second, unchecked
+      # description of a Worker, so the check refuses them (except the two Workers Builds still deploys
+      # from, listed in the script), and every workflow deploy must be
+      # `pnpm exec cf deploy` with a mode the config defines. Its tests run in the log-safety step's
+      # scripts/*.test.mjs glob.
+      - name: cloudflare-configs
         if: ${{ !cancelled() }}
-        run: node scripts/check-wrangler-configs.mjs
+        run: node scripts/check-cloudflare-configs.mjs
 
       # Blocks logging email addresses: Workers Issues forwards the logs around a failure to its
       # automation targets (see root README "Error monitoring: Workers Issues"). A dependency-free
@@ -154,7 +156,7 @@ jobs:
           node scripts/check-log-safety.mjs
 
       # The IT manual (docs/manual/): every Worker in .github/workers.json has a chapter with the
-      # template headings, relative links resolve, and every Wrangler config parses for the
+      # template headings, relative links resolve, and every cloudflare.config.ts loads for the
       # generated Appendix A. Its tests run in the log-safety step's scripts/*.test.mjs glob.
       - name: manual
         if: ${{ !cancelled() }}

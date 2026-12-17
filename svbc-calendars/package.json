@@ -2,12 +2,13 @@
   "name": "svbc-calendars",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Cloudflare Worker + Squarespace widget to display SVBC Eventbrite events",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "tail": "wrangler tail",
-    "typecheck": "wrangler types --include-runtime=false && tsc --noEmit",
+    "dev": "cf dev",
+    "deploy": "cf deploy",
+    "tail": "cf observability tail --worker svbc-calendars",
+    "typecheck": "cf workers types --no-include-runtime && tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
@@ -17,6 +18,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.11.3",
     "@cloudflare/workers-types": "^5.20261209.1",
+    "cf": "^1.1.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.173.1"

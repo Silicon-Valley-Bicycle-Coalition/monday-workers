@@ -198,7 +198,7 @@ Do this once end to end in the sandbox, then record the result below and close i
    v4 also has real-shaped subitems by now (Sponsorships (sandbox v4), about 3,000), and other
    rehearsals add boards to it; leave those alone and restore the drill boards plus Campaigns.
 3. Take a snapshot: deploy (`pnpm run deploy:sandbox`) and wait for the 09:00 UTC run, or trigger one
-   with `pnpm exec wrangler workflows trigger svbc-monday-backup-snapshot-sandbox`. Done 2026-11-16,
+   with `pnpm exec cf workflows instances create svbc-monday-backup-snapshot-sandbox`. Done 2026-11-16,
    run 55 (`monday-backup/3`, 42 boards, 1 doc, 64 minutes).
 4. Confirm the run folder and a `manifest.json` with `errors: []`. Done: run 55 has every seed
    object (`18440274843` 12 items and 4 updates, `18440274955` 6 and 1, `18440274846` 3 and 1,

@@ -35,7 +35,7 @@ Only `Received` gifts count. Dollar cells are suppressed so the all-staff dashbo
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
-| `FEED_TOKEN` | Bearer token the Google Sheet sends. Unset refuses every request. | You (`openssl rand -base64 32`), `wrangler secret put FEED_TOKEN` per environment | If it leaks or a maintainer leaves: put a new one, then update the Sheet's `FEED_TOKEN` Script Property |
+| `FEED_TOKEN` | Bearer token the Google Sheet sends. Unset refuses every request. | You (`openssl rand -base64 32`), `cf workers secrets update FEED_TOKEN --worker svbc-dashboard-feed` per environment | If it leaks or a maintainer leaves: put a new one, then update the Sheet's `FEED_TOKEN` Script Property |
 
 The Worker has no Monday token; access comes from the `MONDAY_AUTH` service binding.
 

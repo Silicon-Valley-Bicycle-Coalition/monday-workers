@@ -72,7 +72,7 @@ These are landmines in the repo itself that break the cutover MR if left alone.
       (`300000`), `donation-rollups` and `dtd-sync` (`30000`), `nearby-search` (`2000`),
       `people-reclassification` (`1000`, a board sweep) and `report-digests` (`500`). Keep those
       exceptions; re-check
-      the rest before the production deploy if a `wrangler.jsonc` changes.
+      the rest before the production deploy if a `cloudflare.config.ts` changes.
 - [x] **Rate-limit `namespace_id`s are unique per account** (resolved 2026-10-01). Cloudflare's
       docs: the id "uniquely defines this rate limiting namespace within your Cloudflare
       account", and two bindings with the same id share counters, even across Workers. Every
@@ -114,12 +114,12 @@ Provision what doesn't depend on Monday, so cutover weekend is only config + dep
 
 For each row:
 
-- [ ] D1 created and its id committed to `wrangler.jsonc` (split tests compare `database_id`s,
+- [ ] D1 created and its id committed to `cloudflare.config.ts` (split tests compare D1 ids,
       so a production id equal to the sandbox one fails CI — good).
-- [ ] `pnpm exec wrangler d1 migrations apply <db> --remote` — **before** the build that needs them
+- [ ] `pnpm exec cf d1 migrations apply <database id>` — **before** the build that needs them
       goes live (`donation-rollups/README.md`).
 - [ ] Queues and DLQs created.
-- [ ] Secrets set with `pnpm exec wrangler secret put` (top-level env, not `--env sandbox`):
+- [ ] Secrets set with `pnpm exec cf workers secrets update <NAME> --worker <production worker name>` (not the `-sandbox` Worker):
 
 | Worker | Secrets |
 |---|---|
@@ -137,7 +137,7 @@ Monday access comes from the `MONDAY_AUTH` binding, not a secret: a `MONDAY_API_
 cutover-era fallback where a Worker still declares one, and is not set for production.
 
 Webhook secrets must be **fresh production values**, never the sandbox ones. Save each in
-the IT keychain before `wrangler secret put` — the same value goes into the registration URL
+the IT keychain before `cf workers secrets update` — the same value goes into the registration URL
 below, and a lost copy means re-setting the secret and re-registering the webhook.
 
 **The store is the IT keychain** (`scripts/keychain-env.mjs`, environment `it-production`; chosen
@@ -223,12 +223,13 @@ has run, and both `configure`'s dashboards and the go/no-go sample review look a
         writes do not pass `createLabelsIfMissing`.
   - [ ] Bootstrap D1 from the load's artifacts: `bootstrap-links-from-artifacts.mjs` and
         `bootstrap-gifts-from-artifacts.mjs`, then apply each SQL file with
-        `pnpm exec wrangler d1 execute svbc-donation-rollups --remote --file <file> -y`. Keep the
+        `CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 pnpm exec wrangler d1 execute svbc-donation-rollups --remote --file <file> -y`
+        (Wrangler, with its own login: cf has no D1 file import). Keep the
         `-y`: without a TTY, wrangler's prompt cancels silently with exit 0.
   - [ ] If the D1 carries Annual Giving Summary rows from an earlier board set (it was kept
         through the sandbox move; also true on any cutover retry), clear the stale pointers
         right after the bootstrap, or `archive` fails with "Item not found in board":
-        `pnpm exec wrangler d1 execute svbc-donation-rollups --remote -y --command "UPDATE annual_summaries SET monday_item_id = NULL"`
+        `pnpm exec cf d1 query 58bbaabb-acab-437a-9786-1e6a5cce256e --sql "UPDATE annual_summaries SET monday_item_id = NULL"`
   - [ ] Monday webhooks via `scripts/setup-webhooks.mjs` →
         `/webhooks/monday/donations?secret=`. Subscribed **before** the first sweep.
   - [ ] Custodian passes, in this order: **`classify`**
@@ -297,7 +298,7 @@ why it was already deployed, bootstrapped and subscribed in Phase 3.
   - [ ] `node scripts/flags.mjs funraise-sync writes on --env production` **before the walk**:
         the local walk reads production `FLAGS`; under `off` it dry-runs but still advances its
         cursor, so the walk is wasted, and under `hold` it doesn't run.
-  - [ ] Bootstrap the subscriptions poller locally (`funraise-sync/README.md`, `wrangler dev
+  - [ ] Bootstrap the subscriptions poller locally (`funraise-sync/README.md`, `cf dev --
         --remote --test-scheduled`), starting right after :00; since [GL#25](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/25) an overlap with the
         deployed cron is safe.
   - [ ] **Repoint Funraise's single webhook** from the `-sandbox` Worker to
@@ -312,8 +313,8 @@ why it was already deployed, bootstrapped and subscribed in Phase 3.
         already carried.
         1. `node scripts/replay-window.mjs --since <extract start, ISO UTC> --dry-run` prints
            the plan from the sandbox D1 and needs no secret or URL. It is also the reachability
-           check: a failure is reported with wrangler's own reason (most likely an expired
-           `wrangler login`); fix it before the real run.
+           check: a failure is reported with cf's own reason (most likely an expired
+           `cf auth login`); fix it before the real run.
         2. `FUNRAISE_WEBHOOK_SECRET=<production's secret> node scripts/replay-window.mjs
            --since <same> --worker-url https://<production-host>`, at the default
            `--pause-ms 2000`. The route allows 60 requests a minute per client address, shared
@@ -382,7 +383,7 @@ why it was already deployed, bootstrapped and subscribed in Phase 3.
       `success` with no errors (264 to 272 boards, 24 to 25 docs, 37 to 54 minutes).**
 - [ ] **7. `bp-feedback-notify`** — deploy, then add the `Post-Event Feedback` column and the
       automation (`bp-feedback-notify/README.md`, "Monday automation setup"); verify with
-      `wrangler tail` on one real trigger.
+      `cf observability tail` on one real trigger.
 - **8. `quickbooks-sync`** — postponed indefinitely (decided 2026-10-28); nothing to do at
   cutover. Its production D1 and `quickbooks-sync-writes` queue were provisioned 2026-10-08 and
   are left in place, unused.
@@ -409,8 +410,8 @@ why it was already deployed, bootstrapped and subscribed in Phase 3.
       `member-portal` does not, so it needs a human to look. A `not retried: ` row never
       reaches a DLQ: also check each D1 for `status = 'failed'`.
 - [ ] Daily: D1 write usage per database, now that the Free cap is gone and nothing stops a loop.
-- [ ] Each cron fired once and did what it should (Workers → Logs, or `wrangler tail`).
-- [ ] Per-Worker CPU time well under each Worker's `limits.cpu_ms`.
+- [ ] Each cron fired once and did what it should (Workers → Logs, or `cf observability tail`).
+- [ ] Per-Worker CPU time well under each Worker's `worker.limits.cpuMs`.
 - [ ] Update the root README status table and each Worker's README "Status" line.
 - [ ] Sandbox Workers still deploy and still can't reach production sinks.
 
@@ -428,7 +429,8 @@ Decide these before deploying, not during.
 
 **How:**
 
-- **Code regression:** `pnpm exec wrangler versions list` then `pnpm exec wrangler rollback <version-id>`
+- **Code regression:** `pnpm exec cf workers deployments list --worker <name>` then
+  `pnpm exec cf workers deployments create --worker <name> --versions '[{"version_id":"<version-id>","percentage":100}]'`
   — for a D1 schema change, only if the old code tolerates the new schema.
 - **Stop inbound without redeploying:** disable the Monday webhook/automation, repoint or
   disable the Funraise/Mailchimp/Eventbrite webhook, or remove `member-portal`'s custom domain.

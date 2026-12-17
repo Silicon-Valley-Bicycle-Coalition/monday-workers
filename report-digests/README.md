@@ -88,7 +88,7 @@ curl -X POST -H "Authorization: Bearer $DIGESTS_SECRET" \
 
 Every send — the hourly cron and the operator route — is gated by the shared write switch (root
 README, "Write switch: off / hold / on"; module `src/flags.ts`, a byte-identical copy of
-`member-portal/src/flags.ts`), read from the `FLAGS` KV namespace (`wrangler.jsonc` binds both namespace
+`member-portal/src/flags.ts`), read from the `FLAGS` KV namespace (`cloudflare.config.ts` binds both namespace
 ids, `FLAGS` and `sandbox-FLAGS`). The Worker's only sink is email: Monday is only read,
 and it has no queue, D1 or cursor.
 
@@ -133,16 +133,16 @@ picks one, and `src/config.ts` validates it.
 |---|---|
 | `DIGESTS_SECRET` | Bearer secret for `POST /digests/run`. Any random string. |
 
-Set it once per environment: `wrangler secret put DIGESTS_SECRET` and `wrangler secret put DIGESTS_SECRET --env sandbox`.
+Set it once per environment: `cf workers secrets update DIGESTS_SECRET --worker svbc-report-digests` and `cf workers secrets update DIGESTS_SECRET --worker svbc-report-digests-sandbox`.
 
 Monday access (reads Donations, People and users) comes from the `monday-auth` broker, not a
-stored token. Both deployments bind `MONDAY_AUTH` (`wrangler.jsonc` `services`) to its
+stored token. Both deployments bind `MONDAY_AUTH` (a worker binding in `cloudflare.config.ts`) to its
 `ReadOnlyToken` entrypoint — the *SVBC Read-only* OAuth app — production to `svbc-monday-auth`,
 sandbox to `svbc-monday-auth-sandbox`; `src/monday/graphql.ts` `tokenProviderFor` asks it per
 request and re-asks once on a 401. The cutover is done: neither deployment has a `MONDAY_API_TOKEN`
 secret (the last copies were deleted 2026-11-19), and none should be added. The code still reads one
 only when the binding is missing; with neither, building the Monday client throws a config error
-naming both. Local `wrangler dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars`
+naming both. Local `cf dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars`
 (or the `--env-file`) for it. Design:
 `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
 
@@ -167,7 +167,7 @@ Worker now sends to the sandbox mailbox (#45).
 2. Run `salesforce-import`'s `configure` for `donations` and `people-live` (the normal step 4),
    which creates the three new views.
 3. Confirm the production broker's Read-only app is consented (`MONDAY_AUTH`), and
-   `wrangler secret put DIGESTS_SECRET`, then
+   `cf workers secrets update DIGESTS_SECRET --worker svbc-report-digests`, then
    `node scripts/flags.mjs report-digests writes on --env production` (repo root), then
    `pnpm run deploy`.
 4. Check one digest with the operator route, e.g. `key=fiscal-year-by-size`.

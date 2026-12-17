@@ -93,7 +93,7 @@ across every webhook-driven Worker in this plan.
   signature — so this Worker does not rely on it for request authenticity. Instead, every
   delivery must carry a shared secret in the webhook URL's query string, checked on every POST:
 
-  1. `wrangler secret put FUNRAISE_WEBHOOK_SECRET` (generate a long random value, e.g.
+  1. `cf workers secrets update FUNRAISE_WEBHOOK_SECRET --worker <worker name>` (generate a long random value, e.g.
      `openssl rand -hex 32`).
   2. Register the webhook URL in Funraise **with that secret embedded**:
      `https://<worker-host>/webhooks/funraise/transaction?secret=<value>`.
@@ -107,7 +107,7 @@ across every webhook-driven Worker in this plan.
   wherever the full request URL is recorded — Cloudflare's Workers Logs / observability
   invocation records for this Worker, and anyone with dashboard access to them. Mitigations:
   keep observability access limited to people who could read the secret anyway, never log
-  `c.req.url` in this Worker, and rotate the secret (new `wrangler secret put` + Edit the URL
+  `c.req.url` in this Worker, and rotate the secret (new `cf workers secrets update` + Edit the URL
   in Funraise) if logs are ever shared. The `x-hook-secret` handshake is
   still honored, but only after the secret check passes, and only when the request body isn't a
   valid event payload (empty body or non-event shape); a valid event that happens to carry an
@@ -127,19 +127,19 @@ across every webhook-driven Worker in this plan.
   (transaction id `-1`, supporter "Lorem Ipsum", `donor@example.com`, amount 123.12, status
   Complete); the Worker treats it like any gift, so expect a donor and a Donations item to clean
   up afterwards (see "Deployed and verified").
-* **Funraise REST API key** — `wrangler secret put FUNRAISE_API_KEY`, sent as `X-Api-Key` to
+* **Funraise REST API key** — `cf workers secrets update FUNRAISE_API_KEY --worker <worker name>`, sent as `X-Api-Key` to
   `https://api.funraise.io` by the subscriptions poller and the consumer's never-seen-subscription
   lookup only (read-only use; nothing here writes to Funraise). Rate limit 3,000 requests/month
   on the base plan — see "Recurring gifts and registrations" for the budget.
 * **Monday.com GraphQL API** — from the `monday-auth` broker, not a stored token. Both deployments bind `MONDAY_AUTH`
-  (`wrangler.jsonc` `services`) to its `SyncToken` entrypoint — the *SVBC Staff Sync* OAuth app — production
-  (`svbc-funraise-sync`) to `svbc-monday-auth`, sandbox (`--env sandbox`) to `svbc-monday-auth-sandbox`;
+  (`bindings.worker` in `cloudflare.config.ts`) to its `SyncToken` entrypoint — the *SVBC Staff Sync* OAuth app — production
+  (`svbc-funraise-sync`) to `svbc-monday-auth`, sandbox (`--mode sandbox`) to `svbc-monday-auth-sandbox`;
   `src/monday/graphql.ts` `tokenProviderFor` asks it per request and re-asks once on a 401. The
   cutover is done: neither deployment has a `MONDAY_API_TOKEN` secret (the last copies were deleted
   2026-11-19), and none should be added. The code still reads one only when the binding is missing;
   with neither, building the Monday client throws a config error naming both.
   Operator scripts (`scripts/*.mjs`) keep reading `MONDAY_API_TOKEN` from the operator's shell. Local
-  `wrangler dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for it. Design:
+  `cf dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for it. Design:
   `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
 
 ## Donor matching
@@ -234,11 +234,12 @@ message is acked (no retries), and one `console.error` line names the transactio
 edit is judged afresh. Staff list them with
 
 ```sh
-wrangler d1 execute svbc-funraise-sync --remote \
-  --command "SELECT entity_id, error, received_at FROM events WHERE status = 'needs_review'"
+# from funraise-sync/; the id is the DB binding's in cloudflare.config.ts (svbc-funraise-sync)
+pnpm exec cf d1 query 526c360c-0aa9-476d-af51-3de46b5e2f0b \
+  --sql "SELECT entity_id, error, received_at FROM events WHERE status = 'needs_review'"
 ```
 
-(`svbc-funraise-sync-sandbox` for the sandbox) and either update the archived item by hand or, for a
+(`svbc-funraise-sync-sandbox`, id `2a4c4171-740b-4d09-a118-2ce055749d71`, with `--mode sandbox` for the sandbox) and either update the archived item by hand or, for a
 back-dated gift that was never migrated, add it. Nothing writes these to a Monday board yet.
 `null` disables the check; a gift with an unparseable date is created as before.
 
@@ -308,7 +309,7 @@ their company goes to Recurring Gifts → Match Employer.
 * **Switch:** `employerAnswers.enabled` in `config/*.json`: `true` in the sandbox (2026-11-24) and in
   production (2026-12-16, after a replayed matching gift reached the sandbox `employer_answers`
   table end to end).
-  Removing the `EMPLOYER_ANSWERS` service binding (`wrangler.jsonc`, both environments) also turns
+  Removing the `EMPLOYER_ANSWERS` worker binding (`cloudflare.config.ts`, both modes) also turns
   it off.
 * **Best effort:** it runs once the donor is matched, before the Donations write. A thrown RPC is
   logged and swallowed, so it never fails or delays a donation; a redelivery sends it again, and
@@ -336,7 +337,7 @@ path the same; the API also returns the card fields the route strips). To re-che
 Funraise change (paths and verdicts only, never values; exit 0 = every mapped path matches):
 
 ```sh
-FUNRAISE_API_KEY=<production key> node scripts/compare-donation-shape.mjs [--id <transaction id>] [--env sandbox]
+FUNRAISE_API_KEY=<production key> node scripts/compare-donation-shape.mjs [--id <transaction id>] [--mode sandbox]
 ```
 
 ## Acknowledgment / receipting
@@ -430,8 +431,8 @@ or replaced by a newer Funraise delivery, since then is left alone. Nothing re-d
 DLQ automatically — fix the cause, then:
 
 ```sh
-FUNRAISE_WEBHOOK_SECRET=... node scripts/redrive-failed.mjs --worker-url https://<worker-host> [--env sandbox] --dry-run
-FUNRAISE_WEBHOOK_SECRET=... node scripts/redrive-failed.mjs --worker-url https://<worker-host> [--env sandbox]
+FUNRAISE_WEBHOOK_SECRET=... node scripts/redrive-failed.mjs --worker-url https://<worker-host> [--mode sandbox] --dry-run
+FUNRAISE_WEBHOOK_SECRET=... node scripts/redrive-failed.mjs --worker-url https://<worker-host> [--mode sandbox]
 ```
 
 A failure no retry can fix ([GL#75](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/75), `src/errors.ts`) skips the four days: a Monday 4xx, or a 200
@@ -461,8 +462,8 @@ those deliveries are replayed into production. In order:
    in the ledger instead of fetching it from Funraise.
 2. **Plan with `--dry-run`.** It reads the source D1 and prints what would be sent, and needs no
    secret or `--worker-url`. It is also the reachability check: the read is
-   `wrangler d1 execute --remote` with the local wrangler login, and a failure is reported with
-   wrangler's own reason (an expired login, an unknown database) before anything is sent.
+   `cf d1 query` with the local cf login (`cf auth login`; cf does not reuse a Wrangler login), and a
+   failure is reported with cf's own reason (an expired login, an unknown database) before anything is sent.
 3. **Replay**, with the **target** Worker's secret in `FUNRAISE_WEBHOOK_SECRET`.
 4. **Re-run until every row reads `already present`**, then run the window check (below).
 
@@ -480,7 +481,7 @@ already put on the board. `--until` is an exclusive upper bound (default: none).
 names whose D1 to read (default `sandbox`; `production` turns it round, for replaying production
 deliveries into the sandbox host). `--pause-ms` is the wait between deliveries (default 2000; the
 consumer writes one gift at a time). Both timestamps are validated before they reach
-`wrangler d1 execute`.
+`cf d1 query`.
 
 How it differs from `redrive-failed.mjs`, which it reuses `planRedrive` from:
 
@@ -524,7 +525,7 @@ can land — only the first is a query, and check 3 (nothing doubled) is scripte
 Window check 3 (one Donations item per Funraise ID) is scripted and read-only:
 
 ```sh
-MONDAY_API_TOKEN=... node scripts/check-funraise-ids.mjs [--env sandbox]
+MONDAY_API_TOKEN=... node scripts/check-funraise-ids.mjs [--mode sandbox]
 ```
 
 It pages through the Donations board (`monday.boards["donations:live"]`, Funraise ID column
@@ -555,30 +556,36 @@ deployed: while the old boards exist and the old config is live, it starts re-ad
 items into the emptied ledger; once they're gone its Monday calls fail and it writes nothing.
 
 ```sh
+# From funraise-sync/. DB is the DB binding's id in cloudflare.config.ts (svbc-funraise-sync).
+DB=526c360c-0aa9-476d-af51-3de46b5e2f0b
+
 # 1. Export, to somewhere outside the repo (it holds donor payloads). Besides being the backup,
 #    it is the record of the gifts received against the old boards. The database is unavailable
-#    while the export runs (seconds). `wrangler d1 time-travel info` gives a restore point too.
-pnpm exec wrangler d1 export svbc-funraise-sync --remote --output <dir>/svbc-funraise-sync.sql
+#    while the export runs (seconds). cf has no D1 export command, so this one step still uses
+#    Wrangler (a devDependency here, with its own login: `pnpm exec wrangler login`; it finds the
+#    database by name). `pnpm exec cf d1 time-travel get-bookmark "$DB"` gives a restore point too.
+CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 \
+  pnpm exec wrangler d1 export svbc-funraise-sync --remote --output <dir>/svbc-funraise-sync.sql
 
-# 2. The subscriptions ledger, always. -y answers any wrangler confirmation prompt; unanswered
-#    without a TTY, one cancels silently with exit 0.
-pnpm exec wrangler d1 execute svbc-funraise-sync --remote -y --command \
+# 2. The subscriptions ledger, always.
+pnpm exec cf d1 query "$DB" --sql \
   "DELETE FROM subscriptions; DELETE FROM subscription_claims; DELETE FROM poll_cursors;"
 
 # 3. events: pick 3a or 3b (see the table).
 # 3a. Keep the gifts and hand them to the redrive.
-pnpm exec wrangler d1 execute svbc-funraise-sync --remote -y --command \
+pnpm exec cf d1 query "$DB" --sql \
   "DELETE FROM events WHERE entity_id = '-1'; UPDATE events SET matched_donor_item_id = NULL WHERE status = 'failed'; UPDATE events SET status = 'failed', monday_item_id = NULL, matched_donor_item_id = NULL, written_at = NULL, error = 'boards rebuilt: was written to the old Donations board; re-drive' WHERE status = 'written';"
 # 3b. Or forget them.
-pnpm exec wrangler d1 execute svbc-funraise-sync --remote -y --command "DELETE FROM events;"
+pnpm exec cf d1 query "$DB" --sql "DELETE FROM events;"
 
 # 4. Check: the ledger tables are 0, and no events row still names an item. Run it again just
 #    before deploying the new config, and repeat step 2 if the poll has written anything back.
-pnpm exec wrangler d1 execute svbc-funraise-sync --remote --command \
+pnpm exec cf d1 query "$DB" --sql \
   "SELECT 'subscriptions' AS t, COUNT(*) AS n FROM subscriptions UNION ALL SELECT 'subscription_claims', COUNT(*) FROM subscription_claims UNION ALL SELECT 'poll_cursors', COUNT(*) FROM poll_cursors UNION ALL SELECT 'events with an item id', COUNT(*) FROM events WHERE monday_item_id IS NOT NULL OR matched_donor_item_id IS NOT NULL"
 ```
 
-Sandbox: `svbc-funraise-sync-sandbox`, with `--env sandbox` on every command.
+Sandbox: `svbc-funraise-sync-sandbox` (`DB=2a4c4171-740b-4d09-a118-2ce055749d71`), with `--mode sandbox` on every `cf` command
+(and the sandbox database's name on the Wrangler export).
 
 | Table | Reset | Why |
 |---|---|---|
@@ -605,7 +612,7 @@ ran on local D1 copies only.
 
 **The running deployment is `svbc-funraise-sync-sandbox`** (`pnpm run deploy:sandbox`; D1
 `svbc-funraise-sync-sandbox`, queues `funraise-sync-writes-sandbox` and `-sandbox-dlq`, secrets
-`FUNRAISE_WEBHOOK_SECRET`, `MONDAY_API_TOKEN`, `FUNRAISE_API_KEY` under `--env sandbox`). It was
+`FUNRAISE_WEBHOOK_SECRET`, `MONDAY_API_TOKEN`, `FUNRAISE_API_KEY` on the sandbox Worker). It was
 moved there on 2026-09-19 per the sandbox design's §9: D1 created and migrations 0001–0004
 applied, data copied from `svbc-funraise-sync` with counts verified equal, secrets set, deployed,
 Funraise's webhook repointed to the `…-sandbox` host (its verify call reached the new Worker and
@@ -739,7 +746,7 @@ anything writes.
 Every Monday write and ledger update is gated by the shared write switch (spec
 `../docs/superpowers/specs/2026-10-26-write-switch-design.md`, module `src/flags.ts`, a
 byte-identical copy of `member-portal/src/flags.ts`). It is read from the `FLAGS` KV namespace
-(`sandbox-FLAGS` under `--env sandbox`; ids in `wrangler.jsonc`):
+(`sandbox-FLAGS` in sandbox mode; ids in `cloudflare.config.ts`):
 
 - `funraise-sync:writes` — `on` writes normally; `hold` writes nothing and keeps work queued (the
   hourly poll skips without moving its cursor); `off` writes nothing and logs one
@@ -782,23 +789,22 @@ there.
 
 ## Sandbox environment — inbound only, no outbound data
 
-This Worker has a permanent `sandbox` Wrangler environment (`wrangler.jsonc` `env.sandbox`):
+This Worker has a permanent `sandbox` mode (`case "sandbox"` in `cloudflare.config.ts`):
 `pnpm run deploy:sandbox` deploys `svbc-funraise-sync-sandbox` against the CRM Sandbox boards in
-`config/sandbox.json`, chosen at request time by the `ENVIRONMENT` var (`src/environment.ts`).
+`config/sandbox.json`, chosen at request time by the `ENVIRONMENT` text binding (`src/environment.ts`).
 It has its own D1 (`svbc-funraise-sync-sandbox`), queues (`funraise-sync-writes-sandbox` and
-`-sandbox-dlq`), and secrets (`wrangler secret put … --env sandbox`); it shares nothing with
+`-sandbox-dlq`), and secrets (`cf workers secrets update … --worker svbc-funraise-sync-sandbox`); it shares nothing with
 the production-named Worker. Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. This Worker writes only to Monday, so there is no outbound sink to
 lock — the split exists so the sandbox and production deployments can coexist after cutover.
-`config/split.test.ts` fails if the two configs ever share an id or if `env.sandbox` shares a
-resource with the top level. Design:
+`config/split.test.ts` fails if the two configs ever share an id or if sandbox mode shares a
+resource with production. Design:
 `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`; the move of the existing
 deployment onto this environment is its §9, run once from the runbook in the step 2 plan.
-`pnpm run deploy:sandbox` fails until `env.sandbox.d1_databases[0].database_id` in
-`wrangler.jsonc` is replaced with the id `wrangler d1 create` prints — see the step 2 plan's
-Task 9.
+The sandbox D1 id in `cloudflare.config.ts` is the one `wrangler d1 create` printed on 2026-09-19
+(a fork creates its own with `cf d1 create`) — see the step 2 plan's Task 9.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+`cf deploy --mode sandbox` on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
@@ -877,7 +883,7 @@ migration `0004`, `src/scheduled.ts`). How it runs:
 * **Never-seen subscription on the webhook side.** An installment whose subscription isn't in
   the ledger triggers one `GET /api/v1/crm/subscription/{id}` and the same upsert, then the
   Donations item gets its Recurring Gift link — a new monthly donor's first gift links at once.
-* **Secret:** `wrangler secret put FUNRAISE_API_KEY` (the key used for the 2026-08-24 and
+* **Secret:** `cf workers secrets update FUNRAISE_API_KEY --worker <worker name>` (the key used for the 2026-08-24 and
   2026-09-18 probes lives locally in `funraise-sync/.env` under the misspelled name
   `FUNRISE_API_KEY`; rename when storing). Unset → the poll logs and skips; the webhook path
   still writes gifts, minus the Recurring Gift link. `subscriptionsPoll.enabled: false` also
@@ -885,12 +891,13 @@ migration `0004`, `src/scheduled.ts`). How it runs:
 * **Budget (Funraise API):** hourly idle 744 requests/month + one page per ten changed
   subscriptions + one request per never-seen subscription on the webhook side; under 900 of
   the base plan's 3,000. The bootstrap walk is ~60 requests, once.
-* **Bootstrap walk, run locally.** Wrangler's limits are not enforced in local development, so
+* **Bootstrap walk, run locally.** Workers' CPU limits are not enforced in local development, so
   the one-time reconciliation of the importer's items runs from a laptop against the *remote*
   D1 and the real APIs: put `MONDAY_API_TOKEN` and `FUNRAISE_API_KEY` in `funraise-sync/.dev.vars`
-  (gitignored; delete it afterwards), start `pnpm exec wrangler dev --remote --test-scheduled
-  --env sandbox` (since the 2026-09-19 move: the sandbox D1, queues and `ENVIRONMENT` var come
-  from `env.sandbox`; before it, `--var ENVIRONMENT:sandbox` against the top-level binding), and hit
+  (gitignored; delete it afterwards), start `pnpm exec cf dev --mode sandbox -- --remote
+  --test-scheduled` (the sandbox D1, queues and `ENVIRONMENT` text binding come from sandbox mode;
+  the 2026-09-19 walk ran as `wrangler dev --remote --test-scheduled --env sandbox`, and before
+  the move with `--var ENVIRONMENT:sandbox` against the top-level binding), and hit
   `http://localhost:8788/__scheduled?cron=0+*+*+*+*` once per page — each invocation is one
   deployed-shaped run that advances the cursors. Read the `subscriptions poll read …` log line
   each time. The walk is done when the log line ends `caught up` (since [GL#25](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/25)'s keyset change an
@@ -957,12 +964,12 @@ migration `0004`, `src/scheduled.ts`). How it runs:
 ```sh
 pnpm install
 pnpm test            # vitest
-pnpm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
+pnpm run typecheck   # cf workers types, then tsc --noEmit — the only supported typecheck
 ```
 
 Type-check with `pnpm run typecheck`, never a bare `tsc --noEmit`. Binding types (`DB`,
-`WRITE_QUEUE`, `REQUEST_RATE_LIMITER`, …) come from `worker-configuration.d.ts`, which
-`wrangler types` generates from `wrangler.jsonc` and which is deliberately not committed (root
+`WRITE_QUEUE`, `REQUEST_RATE_LIMITER`, …) come from `.cloudflare/types`, which
+`cf workers types` generates from `cloudflare.config.ts` and which is deliberately not committed (root
 `.gitignore`: it can absorb local `.dev.vars` names, and every Worker here regenerates it). A bare
 `tsc` reads whatever copy is on disk — missing on a fresh clone, stale after a binding is added —
 and fails with errors like `Property 'REQUEST_RATE_LIMITER' does not exist on type 'Env'` that

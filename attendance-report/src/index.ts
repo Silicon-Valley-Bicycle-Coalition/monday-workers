@@ -12,7 +12,7 @@ import { parseCountRequest, runCount } from './report';
 
 export interface Env {
   ASSETS: Fetcher;
-  // monday-auth's ReadOnlyToken entrypoint (wrangler.jsonc services).
+  // monday-auth's ReadOnlyToken entrypoint (a worker binding in cloudflare.config.ts).
   MONDAY_AUTH: MondayTokenSource;
   REQUEST_RATE_LIMITER: RateLimit;
   ENVIRONMENT?: string;

@@ -24,7 +24,7 @@ README here is written to be buildable without them, and the private references 
 SVBC-specific background exists.
 
 Shared stack, used by every Worker here unless its README says otherwise: **Hono + TypeScript +
-D1** (`npm create cloudflare@latest`), secrets via `wrangler secret put`, deployed to SVBC's
+D1** (`npm create cloudflare@latest`), secrets via `cf workers secrets update`, deployed to SVBC's
 existing Cloudflare account. This is the default pattern set in the plan's Guiding Philosophy
 (build over subscription) and repeated build-for-build rather than restated per worker.
 
@@ -243,7 +243,7 @@ deliveries. Mitigations, in every such Worker:
 - **Never log `c.req.url`** (or the raw query string) in Worker code. Callers that *can* set
   headers — scripts, hand replays — use `X-Webhook-Secret` where the route accepts it, so their
   secret never reaches a URL.
-- **Rotate if logs are ever shared or exported:** `wrangler secret put <NAME>` with a new value,
+- **Rotate if logs are ever shared or exported:** `cf workers secrets update <NAME> --worker <worker name>` with a new value,
   then edit the URL at the sender (Monday subscriptions must be deleted and re-registered).
 - A secret used only in a URL authenticates webhooks and nothing else. Operator endpoints take
   their own secret in a header (`Authorization: Bearer`, as `report-digests` does), not
@@ -279,10 +279,10 @@ deploy ahead of the secret drops nothing:
 Operator path, per Worker and per environment (sandbox first):
 
 1. Copy the Signing Secret of the app that will own the subscriptions: monday.com Developer
-   Center → *SVBC Staff Sync* (the sandbox's own Staff sync app for `--env sandbox`) → Basic
+   Center → *SVBC Staff Sync* (the sandbox's own Staff sync app for `--mode sandbox`) → Basic
    Information → Signing Secret. It is not the OAuth client secret (`SYNC_CLIENT_SECRET`).
-2. `wrangler secret put MONDAY_SIGNING_SECRET` (add `--env sandbox` for the sandbox) in
-   `donation-rollups/` and `people-reclassification/`. Any JWT that arrives is now checked.
+2. `cf workers secrets update MONDAY_SIGNING_SECRET --worker <worker name>` (the `-sandbox`
+   Worker's name for the sandbox) in `donation-rollups/` and `people-reclassification/`. Any JWT that arrives is now checked.
 3. Re-register the subscriptions as that app, through the monday-auth broker's
    `/oauth/webhooks/sync` route (the broker never hands its token out): turn the route on for one
    deploy, then run `setup-webhooks.mjs --prune <boards>` (donation-rollups) and
@@ -290,11 +290,11 @@ Operator path, per Worker and per environment (sandbox first):
    set. Steps in `monday-auth/README.md` "Re-registering webhooks". Until this is done,
    deliveries stay unsigned and the warning above keeps firing.
 4. Confirm on a live sandbox delivery that the warning stops and nothing is rejected
-   (`wrangler tail --env sandbox`, look for `JWT`). A `wrong-audience` or `wrong-account`
+   (`cf observability tail --worker <sandbox worker name>`, look for `JWT`). A `wrong-audience` or `wrong-account`
    rejection (or `no-expiry`) means Monday's webhook claims have changed from the ones above:
    fix the binding in `src/mondayJwt.ts` before production.
-5. Then set `"MONDAY_WEBHOOK_JWT_REQUIRED": "true"` in that environment's `vars` in
-   `wrangler.jsonc` and deploy. Keep `?secret=` as well: it gates the per-IP limiter exemption
+5. Then set the `MONDAY_WEBHOOK_JWT_REQUIRED` text binding to `"true"` in that mode of
+   `cloudflare.config.ts` and deploy. Keep `?secret=` as well: it gates the per-IP limiter exemption
    and costs nothing.
 
 ## Write switch: off / hold / on
@@ -335,7 +335,7 @@ keys one Worker at a time, **never `all writes on`**: a new `contact-roles` depl
 its staged one-item live check passes, and `donation-rollups` goes `on` only after its webhooks
 are subscribed.
 
-**Operator CLI** (`scripts/flags.mjs`, shells out to `pnpm exec wrangler`; run from the repo root):
+**Operator CLI** (`scripts/flags.mjs`, shells out to `pnpm exec cf`; run from the repo root):
 
 ```sh
 node scripts/flags.mjs member-portal writes hold --env production
@@ -362,28 +362,31 @@ queues, so a consumer never sees a delivered message while KV still says `hold`;
 paused. For `on` it waits 60 s between the KV write and the resume (printing a one-line notice),
 so the flip has reached every KV edge cache first. If the KV write succeeds but the queue step
 fails, the command exits non-zero and says KV and the queue disagree; `status` then marks the row
-`MISMATCH`. A queue wrangler reports missing is a failure, never a skip: create a Worker's queues
-(deploy it once) before setting its key. `all` runs every Worker even after one fails, then lists
-each failure (Worker, step, and any KV/queue mismatch) and exits non-zero. wrangler runs from
-`member-portal/` (its pinned version), with a 120 s timeout per call. `status` prints, per Worker,
+`MISMATCH`. A queue missing from the account's queue list is a failure, never a skip: create a
+Worker's queues (deploy it once) before setting its key. `all` runs every Worker even after one
+fails, then lists each failure (Worker, step, and any KV/queue mismatch) and exits non-zero. cf
+runs from `member-portal/` (its pinned version, with `--mode sandbox` for `--env sandbox`), with a
+120 s timeout per call; its KV commands take the FLAGS namespace id from
+`member-portal/cloudflare.config.ts`, and its queue commands take a queue's id, which each run
+looks up once with `cf queues list`. `status` prints, per Worker,
 the mode, log level, and each queue's paused/delivering state and backlog (`?` where a value could
-not be read or wrangler's output could not be parsed), and exits non-zero on any `MISMATCH` or
+not be read or cf's output could not be parsed), and exits non-zero on any `MISMATCH` or
 `?`. `retention` sets 14-day message retention (1,209,600 s) on every main
-queue and DLQ; it is operational, not in `wrangler.jsonc`. Leave `hold` with `on`, not `off`:
+queue and DLQ; it is operational, not in `cloudflare.config.ts`. Leave `hold` with `on`, not `off`:
 `hold` to `off` drops what was held. After a `writes hold`, wait about a minute (the KV cache
 window) before starting anything that relies on it, such as the load; the CLI already waits
 before resuming queues on `on`.
 
 **Outage retry.** Main-queue consumers retry with a delay of `min(60 x 2^(attempts-1), 3600)`
 seconds (1 minute doubling to 1 hour), raised to any longer hint (`Retry-After`, midnight for a
-daily limit; hinted waits capped at 12 h), with `max_retries: 100` (about 4 days) before the DLQ.
+daily limit; hinted waits capped at 12 h), with `maxRetries: 100` (about 4 days) before the DLQ.
 Combined with 14-day retention, a multi-day Monday outage or a long `hold` queues up instead of
 dead-lettering. Error classification (retryable vs terminal) is unchanged per Worker.
 
 **KV namespaces** were created 2026-10-27: `FLAGS` (`1dec1f10ebcc41e7a464179ba2b37628`) and
-`sandbox-FLAGS` (`a80c21a348064e07bb9c1bff16bee1a4`). All 14 in-scope `wrangler.jsonc` files carry
-both ids (forks: create your own with `pnpm exec wrangler kv namespace create FLAGS` and
-`pnpm exec wrangler kv namespace create sandbox-FLAGS`, and replace them);
+`sandbox-FLAGS` (`a80c21a348064e07bb9c1bff16bee1a4`). All 14 in-scope `cloudflare.config.ts` files carry
+both ids (forks: create your own with `pnpm exec cf kv namespaces create --title FLAGS` and
+`pnpm exec cf kv namespaces create --title sandbox-FLAGS`, and replace them);
 `node scripts/check-worker-flags.mjs --strict` (`worker-flags-copies` step of `.github/workflows/checks.yml`) verifies they match and that every Worker's `src/flags.ts` is
 byte-identical to the canonical `member-portal/src/flags.ts`.
 
@@ -418,12 +421,12 @@ exception: `donation-rollups` exempts deliveries that pass its webhook-secret ch
 bulk edit on the Donations board makes Monday itself exceed 60/min from a handful of IPs); the two
 public-facing Workers (`svbc-calendars`, and `member-portal`'s blanket limit on top of its
 existing tighter login/change/verify limits) are set to 120/min/IP. `monday-backup` has no public
-HTTP surface (`workers_dev`/`preview_urls` both `false`, no routes) and is excluded;
+HTTP surface (`worker.workersDev`/`worker.previewUrls` both `false`, no domains) and is excluded;
 `salesforce-import` is a local CLI, not a deployed Worker, and is excluded too. Tune the numbers
-in each Worker's `wrangler.jsonc` `ratelimits` block as real traffic patterns emerge.
+in each Worker's `cloudflare.config.ts` rate-limit bindings as real traffic patterns emerge.
 
-**A per-invocation CPU cap**, via [`limits.cpu_ms`](https://developers.cloudflare.com/workers/wrangler/configuration/#limits)
-in every Worker's `wrangler.jsonc` — a cost guardrail against a runaway invocation, not only a
+**A per-invocation CPU cap**, via `worker.limits.cpuMs` ([`limits.cpu_ms`](https://developers.cloudflare.com/workers/wrangler/configuration/#limits) in Wrangler's terms)
+in every Worker's `cloudflare.config.ts` — a cost guardrail against a runaway invocation, not only a
 traffic one. Cloudflare's own pricing
 docs name this the specific mitigation for "accidental runaway bills or denial-of-wallet attacks."
 It matters because Workers Paid's *default* is 30 seconds/request (up to 5 minutes, or 15
@@ -432,7 +435,7 @@ minutes for a cron on a >=1hr interval), a 3000x jump from Workers Free's 10ms h
 2–20ms as normal for most workloads, including ones parsing large payloads), so it shouldn't
 interfere with real work, but it means the account can never accidentally bill 30 seconds of CPU
 for one request. Cron Workers that do real work per run are capped higher, each sized to its job
-(see its `wrangler.jsonc`): `report-digests` 500ms; `contact-roles`, `mailchimp-sync`,
+(see its `cloudflare.config.ts`): `report-digests` 500ms; `contact-roles`, `mailchimp-sync`,
 `people-reclassification` and `sync-watchdog` 1,000ms; `nearby-search` 2,000ms;
 `donation-rollups` (its nightly custodian reads every People item for the donor roll call),
 `dtd-sync` and `impact-attribution` 30,000ms; `monday-backup` and `member-map` 300,000ms (the
@@ -441,7 +444,7 @@ backup run, [GL#29](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-mon
 usage approaches it — the Cloudflare dashboard's per-Worker CPU-time metrics are the source of
 truth for that, not a guess made here.
 
-**Account-level spend alerting is not code-configurable** — Cloudflare has no API/wrangler-managed
+**Account-level spend alerting is not code-configurable** — Cloudflare has no API/CLI-managed
 hard spend cap, only a dashboard Notification on a usage threshold. One already exists on this
 account: a Cloudflare-auto-created "Billing Budget Alert" at **$10/month**, emailing SVBC staff.
 Project Galileo covers the zone's Business plan, not Workers Paid, so expect the $5/month Workers
@@ -451,12 +454,12 @@ in the Cloudflare dashboard.
 
 ## Error monitoring: Workers Issues
 
-Every Worker, production and sandbox, sets `observability.issues.enabled` in its `wrangler.jsonc`
+Every Worker, production and sandbox, sets `worker.observability.issues.enabled` in every mode of its `cloudflare.config.ts`
 ([Workers Issues](https://developers.cloudflare.com/workers/observability/issues/), open beta, free
 during the beta). The runtime groups uncaught exceptions, 5xx responses, `console.error()` output,
 and logs that carry a stack trace into one issue per bug, with no SDK involved. Keep the key in
-every env block: a Wrangler deploy whose config omits it turns Issues **off** for that Worker. It
-also needs Wrangler ≥ 4.145, since older versions don't recognize the key.
+every mode: a deploy whose config omits it turns Issues **off** for that Worker. (Under Wrangler
+it needed Wrangler ≥ 4.145, since older versions don't recognize the key.)
 
 **Automations** (sending an issue to a coding agent, webhook, or chat when it crosses an occurrence
 threshold or comes back after a quiet period) live in the Cloudflare dashboard, or the `cf` CLI,
@@ -500,7 +503,7 @@ composer can't run this repo's code.
 cross-Worker checklist around the `salesforce-import` production load.
 
 **Production deploys come from GitHub Actions too.** `workers.yml`'s `deploy-production` job runs
-`pnpm exec wrangler deploy -c <config>` on pushes to `main`, after the sandbox deploy, for each changed Worker with a
+`pnpm exec cf deploy --mode production` (or the entry's own `mode`) on pushes to `main`, after the sandbox deploy, for each changed Worker with a
 `production` entry in `.github/workers.json`. It stops before deploying while the Worker's D1 has
 unapplied migrations, and never changes a write switch, so a merge that needs a migration, secret
 or flag still needs that step done by hand first. `svbc-calendars` and `monday-backup` keep their
@@ -517,7 +520,7 @@ the label comes off or the PR closes unmerged
 ([setup and caveats](docs/manual/06-ci-and-deploy.md#deploying-a-pull-request-to-the-sandbox)).
 
 **Sandbox deploys come from GitHub Actions.** `.github/workflows/workers.yml`'s `deploy-sandbox`
-job runs `pnpm exec wrangler deploy -c <config> --env sandbox` on pushes to `main`, for each changed Worker with a
+job runs `pnpm exec cf deploy --mode sandbox` (or the entry's own `mode`) on pushes to `main`, for each changed Worker with a
 `sandbox` entry in `.github/workers.json`. Cloudflare Workers Builds isn't used for the sandbox: if
 a Worker ever gets a dashboard sandbox connection, take it out of the job's roster first so the two
 don't double-deploy. The job's `CLOUDFLARE_API_TOKEN` ([GL#58](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/58)) is a secret of the GitHub `sandbox`
@@ -530,7 +533,7 @@ and `checks` required, no force push) and Actions' approval requirement for firs
 contributors are the rest of the boundary.
 
 **Keep non-production branch builds off on every Workers Builds connection ([GL#58](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/58)).** A branch build
-installs that branch's `package.json` and runs its `wrangler`, so branch code runs with the
+installs that branch's `package.json` and runs its deploy command, so branch code runs with the
 connection's build token, the same token production deploys use. GitHub's environment secrets
 and fork settings don't apply to it. Cloudflare's docs don't say whether fork PRs can trigger these
 builds, so answer that before turning them on in a public repo. `svbc-calendars` builds `main` only;
@@ -540,7 +543,10 @@ its "Deploy non-production branches" trigger was removed on 2026-11-03.
 `svbc-monday-backup` to production.** These two production Workers are the only Workers Builds connections on SVBC's account (34 Workers
 checked). Both track GitHub `Silicon-Valley-Bicycle-Coalition/monday-workers` (moved from GitLab
 on 2026-11-17), branch `main` only, non-production branch builds off, deploy command
-`pnpm exec wrangler deploy`, build token "svbc-events-widgets build token":
+`pnpm exec wrangler deploy`, build token "svbc-events-widgets build token". That command still
+reads each Worker's `wrangler.jsonc`, which is why those two files outlive the move to cf
+(allow-listed in `scripts/check-cloudflare-configs.mjs`); once dwk changes the dashboard deploy
+command to `pnpm exec cf deploy`, delete both files and their entries:
 
 | Worker | Root directory | Watch paths |
 |---|---|---|

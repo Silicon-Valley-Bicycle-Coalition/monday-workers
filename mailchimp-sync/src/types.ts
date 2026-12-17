@@ -313,34 +313,34 @@ export interface Env {
   DB: D1Database;
   OUTBOUND_QUEUE: Queue<OutboundSyncMessage>;
   INBOUND_QUEUE: Queue<InboundSyncMessage>;
-  // Monday access: the monday-auth broker's SyncToken entrypoint (wrangler.jsonc services). The
+  // Monday access: the monday-auth broker's SyncToken entrypoint (a worker binding in cloudflare.config.ts). The
   // OAuth cutover is done and no deployment sets MONDAY_API_TOKEN (deleted 2026-11-19); it is read
-  // only when the binding is missing, as under local `wrangler dev` with a token in .dev.vars.
+  // only when the binding is missing, as under local `cf dev` with a token in .dev.vars.
   // tokenProviderFor (src/monday/graphql.ts) prefers the binding and throws if neither is set.
   MONDAY_AUTH?: MondayTokenSource;
   MONDAY_API_TOKEN?: string;
   MONDAY_WEBHOOK_SECRET: string;
   // The app's Signing Secret (src/mondayJwt.ts): set = verify any webhook JWT present;
-  // MONDAY_WEBHOOK_JWT_REQUIRED = "true" (a var) also rejects deliveries without one.
+  // MONDAY_WEBHOOK_JWT_REQUIRED = "true" (a text binding) also rejects deliveries without one.
   MONDAY_SIGNING_SECRET?: string;
   MONDAY_WEBHOOK_JWT_REQUIRED?: string;
   MAILCHIMP_API_KEY: string;
   MAILCHIMP_WEBHOOK_SECRET: string;
   // Email Service binding for the stewardship emails (src/stewardship/send.ts); locked to one
-  // address in the sandbox (wrangler.jsonc).
+  // address in the sandbox (cloudflare.config.ts).
   EMAIL: SendEmail;
   // Signs the one-click unsubscribe links in the stewardship emails.
   STEWARDSHIP_UNSUBSCRIBE_SECRET: string;
   // Optional Slack incoming-webhook URL for dead-letter alerts (GL#37, src/alert.ts). Unset = the
   // DLQ consumer's console.error is the only signal.
   SLACK_WEBHOOK_URL?: string;
-  // Provisioned in wrangler.jsonc — see README "Reliability: traffic and cost limits".
+  // Provisioned in cloudflare.config.ts — see README "Reliability: traffic and cost limits".
   REQUEST_RATE_LIMITER: RateLimit;
   // The write switch (src/flags.ts): holds `mailchimp-sync:writes` and `mailchimp-sync:log`.
   FLAGS?: KVNamespace;
-  // Set only by wrangler.jsonc's env.sandbox.vars. Unset = production. See src/environment.ts.
+  // Set only by cloudflare.config.ts's sandbox mode (a text binding). Unset = production. See src/environment.ts.
   ENVIRONMENT?: string;
-  // impact-attribution's EmployerAnswers entrypoint (wrangler.jsonc services). Optional: removing
+  // impact-attribution's EmployerAnswers entrypoint (a worker binding in cloudflare.config.ts). Optional: removing
   // the binding switches the employer-answer hand-over off.
   EMPLOYER_ANSWERS?: EmployerAnswerSink;
 }

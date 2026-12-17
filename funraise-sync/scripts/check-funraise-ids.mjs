@@ -5,9 +5,9 @@
 // the overlap with the final extract adopted rather than doubled.
 //
 // Usage (from funraise-sync/):
-//   MONDAY_API_TOKEN=... node scripts/check-funraise-ids.mjs [--env sandbox] [--board-id <id>] [--column-id <id>]
+//   MONDAY_API_TOKEN=... node scripts/check-funraise-ids.mjs [--mode sandbox] [--board-id <id>] [--column-id <id>]
 //
-// Board and column come from config/svbc.json (sandbox.json with --env sandbox):
+// Board and column come from config/svbc.json (sandbox.json with --mode sandbox; --env sandbox still works):
 // monday.boards["donations:live"] and funraiseSync.entityIdColumn. Exit 0 = no duplicates,
 // 1 = duplicates found (or the read failed), 2 = bad usage/config.
 //
@@ -20,6 +20,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MondayGraphQL } from '../src/monday/graphql.ts';
 import { findDuplicateFunraiseIds } from './check-funraise-ids-lib.mjs';
+import { modeFromArgs } from './cf-d1-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argValue = (name, dflt) => {
@@ -32,12 +33,14 @@ if (!token) {
   console.error('check-funraise-ids: MONDAY_API_TOKEN is required');
   process.exit(2);
 }
-const wranglerEnv = argValue('--env', null);
-if (wranglerEnv !== null && wranglerEnv !== 'sandbox') {
-  console.error('check-funraise-ids: --env must be sandbox (or omitted for production)');
+let mode;
+try {
+  mode = modeFromArgs(process.argv, 'check-funraise-ids');
+} catch (err) {
+  console.error(err.message);
   process.exit(2);
 }
-const config = JSON.parse(readFileSync(join(HERE, '..', 'config', wranglerEnv === 'sandbox' ? 'sandbox.json' : 'svbc.json'), 'utf8'));
+const config = JSON.parse(readFileSync(join(HERE, '..', 'config', mode === 'sandbox' ? 'sandbox.json' : 'svbc.json'), 'utf8'));
 const boardId = Number(argValue('--board-id', config.monday.boards['donations:live']));
 const columnId = argValue('--column-id', config.funraiseSync.entityIdColumn);
 if (!Number.isInteger(boardId) || boardId <= 0 || !columnId || columnId.startsWith('REPLACE_')) {

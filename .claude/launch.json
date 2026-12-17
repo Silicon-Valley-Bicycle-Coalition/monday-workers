@@ -15,7 +15,7 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "cd svbc-bike-lanes && pnpm exec wrangler dev --port 8790"
+        "cd svbc-bike-lanes && pnpm exec wrangler dev --assets _site --compatibility-date 2026-11-20 --port 8790"
       ],
       "port": 8790
     },
@@ -24,7 +24,7 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "cd status-page && pnpm exec wrangler dev --infer-origin-from-routes=false --port 8791"
+        "cd status-page && pnpm exec cf dev -- --infer-origin-from-routes=false --port 8791"
       ],
       "port": 8791
     },
@@ -33,7 +33,7 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "cd mailchimp-sync && pnpm exec wrangler dev --env sandbox --port 8792"
+        "cd mailchimp-sync && pnpm exec cf dev --mode sandbox -- --port 8792"
       ],
       "port": 8792
     },
@@ -42,7 +42,7 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "cd email-signature && pnpm exec wrangler d1 migrations apply svbc-email-signature --local && pnpm exec wrangler dev --port 8793 --infer-origin-from-routes=false"
+        "cd email-signature && pnpm exec cf d1 migrations apply 8b647ee7-05a1-476a-bc3a-e197e8f37f10 --local && pnpm exec cf dev -- --port 8793 --infer-origin-from-routes=false"
       ],
       "port": 8793
     }

@@ -105,13 +105,13 @@ pnpm install
 ### 2. Authenticate with Cloudflare
 
 ```sh
-pnpm exec wrangler login
+pnpm exec cf auth login   # cf keeps its own login; a Wrangler login doesn't carry over
 ```
 
 ### 3. Set the Eventbrite token as a secret
 
 ```sh
-pnpm exec wrangler secret put EVENTBRITE_TOKEN
+pnpm exec cf workers secrets update EVENTBRITE_TOKEN --worker svbc-calendars
 ```
 
 Paste the **Private token** from Eventbrite when prompted. This is stored encrypted in Cloudflare — it never appears in code or logs.
@@ -119,7 +119,7 @@ Paste the **Private token** from Eventbrite when prompted. This is stored encryp
 ### 4. Set the Slack webhook as a secret
 
 ```sh
-pnpm exec wrangler secret put SLACK_WEBHOOK_URL
+pnpm exec cf workers secrets update SLACK_WEBHOOK_URL --worker svbc-calendars
 ```
 
 Paste a Slack incoming-webhook URL. Used to alert when a calendar source's failure streak first reaches 3.
@@ -131,7 +131,7 @@ answers 403. Tokens are issued per client by that city's or agency's clerk (or G
 all in one secret, a JSON object of client name (the `client` in `config/sources.json`) to token:
 
 ```sh
-pnpm exec wrangler secret put LEGISTAR_TOKENS   # e.g. {"sanjose":"…","cupertino":"…"}
+pnpm exec cf workers secrets update LEGISTAR_TOKENS --worker svbc-calendars   # e.g. {"sanjose":"…","cupertino":"…"}
 ```
 
 A client missing from the object is fetched without a token, so tokens can be added one client at a
@@ -146,24 +146,26 @@ any web address out of it: since about 2026-12-08 Legistar's edge answers `403 A
 **Deployed and live** on both custom domains (checked 2026-09-30: both secrets set, both domains
 attached to `svbc-calendars`, and the two predecessor Workers deleted). It has a Workers Builds
 connection to GitHub `main` (moved from GitLab 2026-11-17), so every merge to `main` redeploys it — see the root `README.md`'s Deploys section.
+Its deploy command is still `pnpm exec wrangler deploy`, which reads `wrangler.jsonc`, so that file stays
+(a copy of `cloudflare.config.ts`; keep the two in step) until the command is changed to `pnpm run deploy`.
 Web Analytics (step 2) comes from Cloudflare's automatic setup, and step 8 (embedding the widget on the live site) is only partly done. The feeds also
 depend on a WAF rule that lives outside this repo — see step 7. The checklist below is the cutover as it
 was done, kept for forks and for a rebuild from scratch:
 
 ### 1. ~~Provision the KV namespace~~ Done 2026-09-23
 
-`CALENDAR_KV` is provisioned (id in `wrangler.jsonc`). A separate `sandbox-CALENDAR_KV` namespace
-backs `env.sandbox` (`pnpm run deploy -- --env sandbox` deploys `svbc-calendars-sandbox` on
-`calendars.workers.sandbox.bikesiliconvalley.org`, #379, and on its `workers.dev` URL until that is done). Unlike the migration Workers' `env.sandbox`, this is a plain staging tier with
-nothing to do with the "inbound only" convention — and it **must keep its explicit `"routes"`, listing only its own sandbox hostname**:
-without it the env inherits the production custom domains, and the first sandbox deploy silently
+`CALENDAR_KV` is provisioned (id in `cloudflare.config.ts`). A separate `sandbox-CALENDAR_KV` namespace
+backs sandbox mode (`pnpm run deploy -- --mode sandbox` deploys `svbc-calendars-sandbox` on
+`calendars.workers.sandbox.bikesiliconvalley.org`, #379, and on its `workers.dev` URL until that is done). Unlike the migration Workers' sandbox mode, this is a plain staging tier with
+nothing to do with the "inbound only" convention — and its `domains` **must list only its own sandbox hostname**:
+under Wrangler the sandbox env inherited the production custom domains unless it listed its own, and the first sandbox deploy silently
 took `events.`/`committees.bikesiliconvalley.org` over to the untested Worker. Set the sandbox
-secrets separately with `--env sandbox` (see the comment above `env` in `wrangler.jsonc`).
+secrets separately with `--worker svbc-calendars-sandbox` (see the comment above the sandbox mode in `cloudflare.config.ts`).
 
 ### 2. Cloudflare Web Analytics — automatic setup, leave the token empty
 
 Checked 2026-11-24 (GitHub #47): Cloudflare injects the beacon at the edge into this Worker's HTML
-pages, `/widget` and `/calendars`, on both custom domains. Keep `vars.CF_WEB_ANALYTICS_TOKEN` empty,
+pages, `/widget` and `/calendars`, on both custom domains. Keep the `CF_WEB_ANALYTICS_TOKEN` text binding empty,
 or those pages load a second beacon. `/events` returns JSON and never carries one. To check, send an
 HTML `Accept` header; without it the beacon isn't injected:
 
@@ -172,14 +174,14 @@ curl -s -H 'Accept: text/html' https://events.bikesiliconvalley.org/widget | gre
 ```
 
 To use a token instead (a fork outside a proxied zone, say), turn automatic setup off first, then
-set the var. Left empty, the Worker emits no beacon of its own.
+set the text binding. Left empty, the Worker emits no beacon of its own.
 
 ### 3. ~~Set the secrets~~ Done
 
 ```sh
-pnpm exec wrangler secret put EVENTBRITE_TOKEN
-pnpm exec wrangler secret put SLACK_WEBHOOK_URL
-pnpm exec wrangler secret put LEGISTAR_TOKENS   # optional, see Setup step 5
+pnpm exec cf workers secrets update EVENTBRITE_TOKEN --worker svbc-calendars
+pnpm exec cf workers secrets update SLACK_WEBHOOK_URL --worker svbc-calendars
+pnpm exec cf workers secrets update LEGISTAR_TOKENS --worker svbc-calendars   # optional, see Setup step 5
 ```
 
 See "Setup" above for where each value comes from.
@@ -195,10 +197,10 @@ instead of a now-deleted one.
 ### 5. ~~Deploy~~ Done
 
 ```sh
-pnpm exec wrangler deploy
+pnpm run deploy   # cf deploy
 ```
 
-Deploys to both custom domains configured in `wrangler.jsonc`: `events.bikesiliconvalley.org`
+Deploys to both custom domains configured in `cloudflare.config.ts`: `events.bikesiliconvalley.org`
 (widget + JSON events API) and `committees.bikesiliconvalley.org` (calendar feeds + staff
 listing page).
 
@@ -236,7 +238,7 @@ Action: **Skip → All Super Bot Fight Mode rules** (API: `action_parameters.pha
 Only `/` and unknown paths are still challenged, so a script hitting the bare host gets the
 challenge page — don't read that `403` as the Worker being down.
 
-The rule lives only in the Cloudflare zone, not in `wrangler.jsonc` — a deploy neither creates nor
+The rule lives only in the Cloudflare zone, not in `cloudflare.config.ts` — a deploy neither creates nor
 checks it, and a fork on a zone with bot protection needs its own. To check it's still in place:
 
 ```sh
@@ -296,9 +298,9 @@ The widget posts its content height to the parent page via `postMessage`, and th
 ```sh
 pnpm install
 pnpm test           # vitest run
-pnpm run dev         # wrangler dev — local Worker at http://localhost:8787
-                     # no separate build step — Wrangler transpiles on deploy
-pnpm run typecheck   # wrangler types && tsc --noEmit
-pnpm run deploy      # wrangler deploy
-pnpm run tail        # wrangler tail — stream live Worker logs
+pnpm run dev         # cf dev — local Worker at http://localhost:8787
+                     # no separate build step — cf bundles on deploy
+pnpm run typecheck   # cf workers types && tsc --noEmit
+pnpm run deploy      # cf deploy (add `-- --mode sandbox` for svbc-calendars-sandbox)
+pnpm run tail        # cf observability tail — stream live Worker logs
 ```
