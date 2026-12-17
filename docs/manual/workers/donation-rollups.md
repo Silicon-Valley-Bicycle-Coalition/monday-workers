@@ -4,7 +4,7 @@
 
 `donation-rollups` deploys as `svbc-donation-rollups` (production,
 `rollups.workers.bikesiliconvalley.org`) and `svbc-donation-rollups-sandbox` (sandbox,
-`rollups.workers.sandbox.bikesiliconvalley.org`), both Custom Domains; the `workers.dev` address still answers until every caller has moved ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)). It gets Monday
+`rollups.workers.sandbox.bikesiliconvalley.org`), both Custom Domains; the production `workers.dev` address is off ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)); the sandbox one still answers. It gets Monday
 access from the `monday-auth` broker through the `SyncToken` entrypoint.
 
 ## What it does
