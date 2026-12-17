@@ -3,7 +3,8 @@
 [Appendix A](../reference/onecause-embeds.md) lists this Worker's routes, crons, queues, storage and bindings.
 
 A static site with no Worker script and no Monday access, not part of the CRM migration. The draft
-is deployed as `svbc-onecause-embeds-sandbox` on its workers.dev URL. Production is not set up.
+is deployed as `svbc-onecause-embeds-sandbox` on the Custom Domain
+`onecause.embeds.bikesiliconvalley.org`. Production is not set up.
 
 ## What it does
 

@@ -15,12 +15,14 @@
     "not_found_handling": "none"
   },
   "env": {
-    // The draft. Public event pages, no data, so it serves on its workers.dev URL.
+    // The draft, and for now the only deploy. Public event pages with no data. The OneCause
+    // Story Editor iframes load it from its Custom Domain, so workers.dev is off.
     "sandbox": {
-      "workers_dev": true,
+      "workers_dev": false,
       "preview_urls": false,
-      // Explicit, so a production route added above is never inherited here.
-      "routes": []
+      // Explicit, so a production route added above is never inherited here. sync-watchdog
+      // checks this hostname (config/svbc.json, domains).
+      "routes": [{ "pattern": "onecause.embeds.bikesiliconvalley.org", "custom_domain": true }]
     }
   }
 }

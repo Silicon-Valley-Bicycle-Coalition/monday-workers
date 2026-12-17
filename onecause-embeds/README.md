@@ -20,9 +20,10 @@ Replace it with a file of the same name.
 
 Static assets only: no Worker script, no secrets, no Monday access.
 
-- **Draft (sandbox):** `svbc-onecause-embeds-sandbox`, on its workers.dev URL. CI deploys it on
-  a merge to `main`, or from a pull request with the `deploy-sandbox` label. By hand:
-  `pnpm run deploy:sandbox`.
+- **Draft (sandbox):** `svbc-onecause-embeds-sandbox`, at
+  `https://onecause.embeds.bikesiliconvalley.org/countdown` and `/tabs`. CI deploys it on a merge
+  to `main`, or from a pull request with the `deploy-sandbox` label. By hand:
+  `pnpm run deploy:sandbox`. `sync-watchdog/config/svbc.json` lists the hostname.
 - **Production:** not set up. No custom domain is chosen, and `.github/workers.json` has no
   `production` entry for this Worker.
 
