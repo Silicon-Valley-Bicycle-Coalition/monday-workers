@@ -63,13 +63,20 @@ delete them through the broker **before** step 5 changes its app. Sandbox delive
 here until step 7; that is expected.
 
 - [ ] From `monday-auth/`: `pnpm exec wrangler deploy --env sandbox --var WEBHOOKS_ENABLED:true`.
-- [ ] For each sandbox board with a Worker webhook (Donations and the other rollups boards,
-      People and People (Historical), the mailchimp-sync boards, Benevity Uploads, DTD Sync),
-      list them and delete them through the broker's `/oauth/webhooks/sync` route (`op=list`,
-      then `op=delete` with each id; client: `scripts/lib/broker-webhooks.mjs`). Keep the list of
-      what you deleted; step 7 makes the same set again. This matters: the setup scripts skip an
-      event a board already has, and once the broker holds the new app's token it can no longer
-      delete these.
+- [ ] From the repo root, list them (dry run; it also saves the list to
+      `delete-app-webhooks.sandbox.json`, which step 7 uses to check that the same set comes back):
+
+      MONDAY_AUTH_URL=https://svbc-monday-auth-sandbox.svbc-account.workers.dev \
+        node scripts/keychain-env.mjs run --env sandbox -- \
+        node scripts/delete-app-webhooks.mjs --env sandbox
+
+      (The broker's workers.dev host, because Cloudflare's bot check on the custom domain can
+      answer a script with 403.)
+
+- [ ] Read the list, then run the same command with `--apply` at the end. It reports how many it
+      deleted. A webhook made by another user or app is left, and listed as left. This step
+      matters: the setup scripts skip an event a board already has, and once the broker holds the
+      new app's token it can no longer delete these.
 - [ ] Leave `WEBHOOKS_ENABLED` on for step 7, or redeploy without the `--var` to close it now.
 
 ## 5. Point the sandbox broker at the new apps and user
