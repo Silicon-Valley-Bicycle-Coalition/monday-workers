@@ -68,7 +68,7 @@
         // Off by default, like production; turn it on only while verifying (README "Measuring ... probe").
         "PROBE_ENABLED": "false",
         "WEBHOOKS_ENABLED": "false",
-        "WEBHOOK_URL_PREFIXES": "https://rollups.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://reclassify.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://email.sandbox.bikesiliconvalley.org/webhooks/monday/,https://benevity.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://svbc-donation-rollups-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-mailchimp-sync-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-benevity-import-sandbox.svbc-account.workers.dev/webhooks/monday/",
+        "WEBHOOK_URL_PREFIXES": "https://rollups.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://reclassify.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://email.sandbox.bikesiliconvalley.org/webhooks/monday/,https://benevity.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://svbc-donation-rollups-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-mailchimp-sync-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-benevity-import-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-dtd-sync-sandbox.svbc-account.workers.dev/webhooks/monday/",
         // Sandbox Integration
         "EXPECTED_USER_ID": "117112617",
         "MONDAY_SUBDOMAIN": "bikesiliconvalley"
