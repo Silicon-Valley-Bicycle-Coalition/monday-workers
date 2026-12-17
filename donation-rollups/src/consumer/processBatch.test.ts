@@ -1143,7 +1143,7 @@ describe('D1 quota outage handling (fix 4)', () => {
     return {
       pendingStore: over.pendingStore ?? fakePendingStore(), linksStore: over.linksStore ?? fakeLinksStore(),
       giftsStore: fakeGiftsStore(), recomputesStore: fakeRecomputesStore(), affiliationsStore: fakeAffiliationsStore(), volunteerStore: fakeVolunteerStore(),
-      mondayClient: over.mondayClient ?? fakeMondayClient(), config, now: STALL,
+      mondayClient: over.mondayClient ?? fakeMondayClient(), config, now: STALL, random: () => 0,
     };
   }
 
@@ -1202,7 +1202,7 @@ describe('Monday rate-limit handling (issue #27)', () => {
     return {
       pendingStore: fakePendingStore(), linksStore: fakeLinksStore(), giftsStore: fakeGiftsStore(),
       recomputesStore: fakeRecomputesStore(), affiliationsStore: fakeAffiliationsStore(), volunteerStore: fakeVolunteerStore(),
-      mondayClient, config,
+      mondayClient, config, random: () => 0,
     };
   }
   const budget = (retryInSeconds?: number) => new MondayRateLimitError('monday API: Complexity budget exhausted', retryInSeconds);
@@ -1239,6 +1239,14 @@ describe('Monday rate-limit handling (issue #27)', () => {
 
       expect(mondayClient.getDonorLinkForDonation).toHaveBeenCalledTimes(1);
       for (const m of messages) expect(m.retry).toHaveBeenCalledWith({ delaySeconds: 3 * 3600 + 51 * 60 });
+    });
+
+    it('spreads the deferral past midnight by a random offset, so held batches return over hours, not at 00:00', async () => {
+      const mondayClient = fakeMondayClient({ getDonorLinkForDonation: vi.fn().mockRejectedValue(daily()) });
+      const messages = [{ ...fakeMessage('dn1'), attempts: 3 }, fakeMessage('dn2')];
+      await processRecomputeBatch(messages, { ...base(mondayClient), now: new Date('2026-09-03T20:09:00Z'), random: () => 0.5 });
+
+      for (const m of messages) expect(m.retry).toHaveBeenCalledWith({ delaySeconds: 3 * 3600 + 51 * 60 + 3 * 3600 });
     });
 
     it("caps at Queues' 12 h when midnight UTC is further away, like the D1-quota path", async () => {
@@ -1802,7 +1810,7 @@ describe('write switch (consumeRecomputeBatch)', () => {
       getDonationsByIds: donationsRead([{ id: 'dn1', amountCents: 5000, dateISO: '2026-01-15', fiscalYear: 2026, status: 'Received' }]),
     });
     const deps: ProcessBatchDeps = { pendingStore, linksStore, giftsStore, recomputesStore, affiliationsStore, volunteerStore,
-      mondayClient, config: configWithAlert, queue, now: over.now ?? new Date('2026-01-01') };
+      mondayClient, config: configWithAlert, queue, now: over.now ?? new Date('2026-01-01'), random: () => 0 };
     return { deps, pendingStore, linksStore, giftsStore, recomputesStore, affiliationsStore, volunteerStore, queue, mondayClient };
   }
 
@@ -1887,15 +1895,15 @@ describe('write switch (consumeRecomputeBatch)', () => {
   });
 
   it('a D1 quota error under on keeps its midnight-UTC delay as the retry hint, past the one-hour backoff cap', async () => {
-    const s = setup({ now: new Date('2026-10-26T14:00:00Z') });
+    const s = setup({ now: new Date('2026-10-26T20:00:00Z') });
     (s.giftsStore.refreshFacts as ReturnType<typeof vi.fn>).mockRejectedValue(
       new Error("D1_ERROR: Your account has exceeded D1's free tier daily row write limit."));
     const message = fakeMessage('dn1');
     const next = fakeMessage('dn2');
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await consumeRecomputeBatch([message, next], s.deps, gate('on'));
-    expect(message.retry).toHaveBeenCalledWith({ delaySeconds: 10 * 3600 });
-    expect(next.retry).toHaveBeenCalledWith({ delaySeconds: 10 * 3600 });
+    expect(message.retry).toHaveBeenCalledWith({ delaySeconds: 4 * 3600 });
+    expect(next.retry).toHaveBeenCalledWith({ delaySeconds: 4 * 3600 });
     expect(message.ack).not.toHaveBeenCalled();
   });
 

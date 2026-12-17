@@ -14,10 +14,12 @@
 // the guard must never stop the backfill it is only pacing, and Monday's own daily-limit
 // error still defers the batch (processBatch.ts).
 //
-// A deferral further than Queues' 12-hour cap comes back once mid-way, finds the gate still
-// closed for the day, and defers again with no Monday call (secondsUntilMidnightUTC's cap).
+// Every hold aims at midnight plus a random offset of up to 6 hours (quota.ts
+// secondsUntilSpreadMidnightUTC), so a held backlog comes back between 00:00 and 06:00 UTC, not
+// all at 00:00. A hold made before 18:00 UTC first comes back at 18:00 (Queues' 12-hour cap),
+// finds the gate still closed for the day, and defers again with no Monday call.
 
-import { secondsUntilMidnightUTC } from './quota';
+import { secondsUntilSpreadMidnightUTC } from './quota';
 
 export interface DailyLimitReading {
   total: number;        // the account's limit today, add-on units included
@@ -30,6 +32,8 @@ export const READ_TTL_MS = 60_000;
 const utcDay = (now: Date): string => now.toISOString().slice(0, 10);
 
 export class BulkBudget {
+  constructor(private readonly random: () => number = Math.random) {}
+
   private closedForDay: string | null = null;
   private lastRead: { at: number; reading: DailyLimitReading | null } | null = null;
   private loggedReadFailure = false;
@@ -37,7 +41,7 @@ export class BulkBudget {
   // Seconds to hold a bulk message, or null to let it run now.
   async delaySeconds(read: () => Promise<DailyLimitReading | null>, share: number, now: Date): Promise<number | null> {
     const day = utcDay(now);
-    if (this.closedForDay === day) return secondsUntilMidnightUTC(now);
+    if (this.closedForDay === day) return secondsUntilSpreadMidnightUTC(now, this.random);
     this.closedForDay = null;
 
     if (this.lastRead === null || now.getTime() - this.lastRead.at >= READ_TTL_MS || this.lastRead.at > now.getTime()) {
@@ -59,6 +63,6 @@ export class BulkBudget {
 
     this.closedForDay = day;
     console.log(`donation-rollups consumer: Monday daily limit ${reading.consumption}/${reading.total} used, at or over the ${Math.round(share * 100)}% bulk share; holding bulk recomputes to midnight UTC`);
-    return secondsUntilMidnightUTC(now);
+    return secondsUntilSpreadMidnightUTC(now, this.random);
   }
 }

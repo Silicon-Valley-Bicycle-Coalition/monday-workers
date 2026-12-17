@@ -749,6 +749,14 @@ hand over HTTP reads for itself and keeps only its own cap.
   Monday may fail calls over the limit. A failed read lets bulk work run (fail open); Monday's own
   daily-limit error still defers the batch. Each wait is a queue retry: a backfill that takes
   three weeks spends about 40 of a message's 100 retries.
+* **Midnight deferrals are spread over six hours.** Every hold to midnight UTC (this gate,
+  Monday's daily-limit error, D1's daily quota) now aims at midnight plus a random offset of up
+  to 6 hours (`MIDNIGHT_SPREAD_SECONDS`, `src/consumer/quota.ts`), so held work returns between
+  00:00 and 06:00 UTC (4-10 PM Pacific) instead of all at 00:00. Why: on 2026-12-17 about 1,540
+  held owners recomputed between 00:00 and 00:20 UTC, roughly 6,800 calls before the gate's next
+  reading could close it, and the account passed 10,000 calls by 10:30 UTC. Queues caps a
+  delay at 12 hours, so a hold made before 18:00 UTC first waits until 18:00 UTC and draws its
+  offset then: one or two retries per held day, three for a hold made before 06:00 UTC.
 * **reconcile** (nightly) — per-owner ledger cents vs Monday's Lifetime Giving (rounded-cents
   comparison — values written before issue [GL#27](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/27) carry float noise; since then every money column
   is written from integer cents as two-decimal text) plus summaries vs fresh ledger totals. First full

@@ -16,7 +16,7 @@ import {
   buildGiftLedgerJson, buildGiftHistoryMarkdown, countTableRows, DESCRIPTION_TABLE_ROW_BUDGET,
   GIFT_LEDGER_ALERT_BYTES, type GiftLedgerProjection, type GiftHistoryRow,
 } from '../projections/giftHistory';
-import { isD1QuotaError, secondsUntilMidnightUTC } from './quota';
+import { isD1QuotaError, secondsUntilSpreadMidnightUTC } from './quota';
 import { isMondayOutage } from '../monday/outage';
 import { logDebug, messageDisposition, retryDelaySeconds } from '../flags';
 import { dryRunConsumerDeps, type BatchSkipContext } from '../writeSwitch';
@@ -61,6 +61,7 @@ export interface ProcessBatchDeps {
   // tests and forks without the table still run; production wires it in index.ts.
   runsStore?: MembershipRunsStore;
   now?: Date; // injectable for tests; defaults to the real current time
+  random?: () => number; // injectable for tests; spreads midnight deferrals (quota.ts)
   // Seconds to hold a bulk message (body.bulk) for Monday's daily limit, or null to run it now
   // (consumer/bulkBudget.ts; index.ts wires it). Absent = bulk runs like any other message.
   bulkGate?: () => Promise<number | null>;
@@ -178,8 +179,9 @@ async function runBatch(
       if (err instanceof NonRetryableError) {
         message.ack();
       } else if (isD1QuotaError(err)) {
-        // D1's daily limit resets at midnight UTC — the retry worth making is the one after it.
-        batchDelaySeconds = retryDelaySeconds(message.attempts, secondsUntilMidnightUTC(deps.now ?? new Date()));
+        // D1's daily limit resets at midnight UTC — the retry worth making is the one after it,
+        // spread over the first hours of the day so the backlog doesn't return at once.
+        batchDelaySeconds = retryDelaySeconds(message.attempts, secondsUntilSpreadMidnightUTC(deps.now ?? new Date(), deps.random));
         console.error(`donation-rollups consumer: D1 daily quota exhausted — deferring this and the rest of the batch ${batchDelaySeconds}s (to midnight UTC)`);
         message.retry({ delaySeconds: batchDelaySeconds });
       } else if (err instanceof MondayRateLimitError) {
@@ -190,7 +192,7 @@ async function runBatch(
         // capped retry fails fast on its first Monday call and defers again; an unhinted one at
         // the shared backoff's hour.
         const hintSeconds = err.daily && err.retryInSeconds === undefined
-          ? secondsUntilMidnightUTC(deps.now ?? new Date())
+          ? secondsUntilSpreadMidnightUTC(deps.now ?? new Date(), deps.random)
           : err.retryInSeconds === undefined ? undefined : Math.ceil(err.retryInSeconds);
         batchDelaySeconds = retryDelaySeconds(message.attempts, hintSeconds);
         console.error(`donation-rollups consumer: Monday rate limit (retry hint ${err.retryInSeconds ?? 'none'}s, attempt ${message.attempts ?? '?'}) — deferring this and the rest of the batch ${batchDelaySeconds}s`);
