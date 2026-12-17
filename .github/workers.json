@@ -118,6 +118,10 @@
   { "dir": "svbc-calendars" },
   { "dir": "svbc-bike-lanes" },
   {
+    "dir": "onecause-embeds",
+    "sandbox": {}
+  },
+  {
     "dir": "sync-watchdog",
     "extraPaths": [
       "scripts/check-worker-flags.mjs",
