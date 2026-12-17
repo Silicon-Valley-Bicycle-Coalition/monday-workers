@@ -383,7 +383,9 @@ Design: [`docs/superpowers/specs/2026-11-16-post-gift-match-email-design.md`](..
 (issue #7). **Built, off in both environments, and it has never sent an email.** It is the only
 outbound contact with donors about matching (decided 2026-12-02: no gifts are sent to DTD): this Worker
 sends one email itself for each eligible non-Funraise gift, 2 to 30 days after the gift. An employer SVBC has seen match gets that employer's steps; a donor
-with no employer on file is asked "Where do you work?"; anyone else gets nothing.
+with no employer on file is asked to tell SVBC where they work; anyone else gets nothing. Most of the
+copy is the wording staff already approved for Double the Donation's own Match Eligible and
+Identification in Progress emails (see the comment at the top of `src/outreach/email.ts`).
 
 **The switch is `outreach` in `config/*.json`.** `null`, as shipped, is off. `mode: "email"` runs
 pairing and then `prompt` on the hourly cron. `mode: "dtd"` is the same as off apart from the
@@ -473,7 +475,7 @@ Match pairing `Staff`), which the counts then include.
    }
    ```
 
-   `employerFormUrl: null` stops the "Where do you work?" email. Set it only while the portal's
+   `employerFormUrl: null` stops the "Tell us where you work" email. Set it only while the portal's
    Employer field is on. The two environments must use different hosts (`config/split.test.ts`, which
    also asserts both ship `null` today: change that test in the same pull request).
 7. **Rehearse in the sandbox.** It has no cron and the Worker has no route, so nothing runs there until

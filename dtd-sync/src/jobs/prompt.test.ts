@@ -89,9 +89,9 @@ describe('runPrompt', () => {
     expect(h.mail).toHaveLength(1);
     expect(h.mail[0]).toMatchObject({
       to: 'pat@example.org', from: { email: 'giving@mail.example.org', name: 'SVBC Giving' }, replyTo: 'giving@example.org',
-      subject: 'Your gift to SVBC could go twice as far',
+      subject: 'Can Google match your gift?',
     });
-    expect(h.mail[0]!.text).toContain('Google matches employee donations');
+    expect(h.mail[0]!.text).toContain('Your employer, Google, offers a matching gift program');
     expect(h.writes).toEqual([{ id: '500', values: { [SENT_COL]: { date: '2026-11-03' }, [STATUS]: { label: 'Prompted' } } }]);
     expect(await getPrompt(env.DB, '500')).toMatchObject({ state: 'sent', variant: 'known', donorItemId: '900', giftDate: '2026-10-30' });
     expect((await getPrompt(env.DB, '500'))!.mondayWrittenAt).not.toBeNull();
@@ -111,7 +111,7 @@ describe('runPrompt', () => {
     h.items = [item()];
     h.people.set('900', person({ employerName: null }));
     await runPrompt(h.deps, NOW);
-    expect(h.mail[0]!.text).toContain('Where do you work?');
+    expect(h.mail[0]!.text).toContain('Tell us where you work');
     expect(await getPrompt(env.DB, '500')).toMatchObject({ variant: 'ask' });
   });
 
