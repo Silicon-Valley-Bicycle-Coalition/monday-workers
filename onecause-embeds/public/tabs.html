@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SVBC Event Details Tabs</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: transparent;
+    color: #231f20;
+    padding: 4px;
+  }
+  a { 
+    color: #b88600;
+    text-decoration: underline; 
+  } 
+  a:link { 
+    color: #b88600; 
+    text-decoration: underline; 
+  } 
+  a:visited { 
+    color: #b88600; 
+    text-decoration: underline; 
+  } 
+  a:hover { 
+    color: #ffc20e; 
+    text-decoration: underline; 
+  } 
+  .tabs-wrapper {
+    width: 100%;
+    max-width: 800px;
+    margin: 0 auto;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+  }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    background-color: #231f20;
+  }
+  /* Hide actual radio inputs */
+  .tabs input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* Tab buttons */
+  .tabs label {
+    flex: 1 1 auto;
+    text-align: center;
+    padding: 14px 16px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+    cursor: pointer;
+    border-bottom: 1px solid transparent;
+    transition: background-color 0.2s ease, color 0.2s ease;
+    user-select: none;
+  }
+  .tabs label:hover {
+    background-color: #332e30;
+    color: #ffc20e;
+  }
+  /* Active tab styling */
+  .tabs input[type="radio"]:checked + label {
+    background-color: #ffc20e;
+    color: #231f20;
+    border-bottom-color: #231f20;
+  }
+  /* Tab content panels */
+  .tab-panel {
+    order: 99;
+    width: 100%;
+    height: 900px; /* Adjust OneCause source code to be 100px taller */
+    overflow-y: auto; /* Adds a clean scrollbar only if text exceeds 290px on mobile */
+    display: none;
+    padding: 30px 30px;
+    line-height: 1.6;
+    font-size: 15px;
+    background-color: #ecebe5; /* Canvas background color */
+  }
+  .tabs input[type="radio"]:checked + label + .tab-panel {
+    display: block;
+  }
+  .tab-panel h3 {
+    font-size: 36px;
+    font-weight: 600; 
+    margin-bottom: 10px;
+    color: #b88600;
+  }
+  .tab-panel p {
+    margin-bottom: 12px;
+  }
+  .tab-panel p:last-child {
+    margin-bottom: 0;
+  }
+  .tab-panel ul {
+    margin-left: 20px;
+    margin-bottom: 12px;
+  }
+  .tab-panel li {
+    margin-bottom: 6px;
+  }
+  .schedule-row {
+    display: flex;
+    gap: 14px;
+    padding: 8px 0;
+    border-bottom: 1px solid #ccc;
+  }
+  .schedule-row:last-child {
+    border-bottom: none;
+  }
+  .time {
+    font-weight: 700;
+    color: #231f20;
+    min-width: 85px;
+  }
+  .badge {
+    display: inline-block;
+    background: #ffc20e;
+    color: #231f20;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+  }
+  @media (max-width: 540px) {
+    .tabs label {
+      flex: 1 1 50%;
+      font-size: 13px;
+      padding: 12px 10px;
+      border-bottom: 1px solid #3a3537;
+    }
+    .tab-panel {
+      padding: 18px 16px;
+      font-size: 14px;
+    }
+  }
+  transit-list {
+    list-style: none;
+    margin-left: 0;
+    padding-left: 0;
+  }
+  .transit-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .transit-icon {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    background-color: #444;
+    color: #ffc20e;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+  }
+  .transit-icon svg {
+    width: 26px;
+    height: 26px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+</style>
+</head>
+<body>
+
+<div class="tabs-wrapper">
+  <div class="tabs">
+
+    <!-- TAB 1: Getting There *************************************** -->
+    <input type="radio" name="svbc-tabs" id="tab-getting-there" checked>
+    <label for="tab-getting-there">Getting There</label>
+    <div class="tab-panel">
+      <h3>Venue</h3>
+      &nbsp;<br>
+      <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; margin-top: 12px; margin-bottom: 12px;">
+        <!-- Left Column: Address & Link -->
+        <div style="flex: 1 1 200px; height: 200px; box-sizing: border-box; background-color: #231f20; border-left: 8px solid #ffc20e; border-radius: 10px; padding: 14px 25px; display: flex; flex-direction: column; justify-content: center;">
+          <p style="margin: 0; line-height: 1.55; color: #fff;">
+            <strong>The Quad Conference Center</strong><br>
+            2400 Sand Hill Road<br>
+            Menlo Park, CA 94025<br>
+			<i style="color: #999";>Access road: Saga Way</i><br>
+            <a href="https://maps.app.goo.gl/877byitMWsUyCRFk7" target="_blank" rel="noopener noreferrer">Google Map</a>
+          </p>
+        </div>
+        <!-- Right Column: Embedded Map -->
+        <div style="flex: 1.5 1 280px; height: 200px; box-sizing: border-box; border-radius: 10px; overflow: hidden; border: 1px solid #bbb; position: relative; z-index: 1;">
+          <iframe
+      src="https://maps.google.com/maps?q=2400+Sand+Hill+Rd,+Menlo+Park,+CA+94025&t=&z=15&ie=UTF8&iwloc=&output=embed"
+      width="100%"
+      height="200"
+      style="border: 0; display: block;"
+      loading="lazy"
+      referrerpolicy="no-referrer-when-downgrade"
+      title="Map to The Quad Conference Center, 2400 Sand Hill Rd, Menlo Park, CA">
+          </iframe>
+        </div>
+      </div>
+      &nbsp;<br>
+      <h3>Bike, Transit &amp; Car</h3>
+      &nbsp;<br>
+      <ul class="transit-list">
+        <li class="transit-item">
+          <span class="transit-icon" aria-hidden="true">
+            <!-- Bicycle Icon -->
+            <svg viewBox="0 0 24 24">
+              <circle cx="5.5" cy="17.5" r="3.5" />
+              <circle cx="18.5" cy="17.5" r="3.5" />
+              <path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5V14l-3-3 4-3 2 3h2" />
+            </svg>
+          </span>
+          <div><strong>By Bike</strong><br>Complimentary monitored bike parking available right near the main entrance.</div>
+        </li>
+        &nbsp;<br>
+        <li class="transit-item">
+          <span class="transit-icon" aria-hidden="true">
+            <!-- Caltrain / Rail Icon -->
+            <svg viewBox="0 0 24 24">
+              <rect x="4" y="3" width="16" height="15" rx="3" />
+              <path d="M4 11h16" />
+              <path d="M12 3v8" />
+              <circle cx="8.5" cy="14.5" r="1" fill="currentColor" />
+              <circle cx="15.5" cy="14.5" r="1" fill="currentColor" />
+              <path d="M7 18l-2 3" />
+              <path d="M17 18l2 3" />
+            </svg>
+          </span>
+          <div><strong>By Caltrain/Bike</strong><br>The venue is conveniently located near the <a href="https://www.caltrain.com/station/menlopark" target="_blank">Menlo Park</a> and <a href="https://www.caltrain.com/station/paloalto" target="_blank">Palo Alto</a> Caltrain stations. The bike ride from either station is about 3.3 miles.</div>
+		  &nbsp;<br>
+        </li>
+        &nbsp;<br>
+        <li class="transit-item">
+          <span class="transit-icon" aria-hidden="true">
+            <!-- Car Icon -->
+            <svg viewBox="0 0 24 24">
+              <path d="M5 17H3v-5l2-5h14l2 5v5h-2" />
+              <circle cx="7.5" cy="17.5" r="2.5" />
+              <circle cx="16.5" cy="17.5" r="2.5" />
+              <path d="M5 12h14" />
+            </svg>
+          </span>
+          <div><strong>By Car</strong><br>Free on-site parking is available at the venue.</div>
+		  &nbsp;<br>
+        </li>
+        &nbsp;<br>
+      </ul>
+    </div>
+	
+    <!-- TAB 2: Program *************************************** -->
+    <input type="radio" name="svbc-tabs" id="tab-program">
+    <label for="tab-program">Program</label>
+    <div class="tab-panel">
+      <h3>Evening Run of Show</h3>
+	  &nbsp;<br>
+      <span class="badge">Friday, March 26, 2027</span><br>
+	  &nbsp;<br>
+      <div class="schedule-row">
+        <span class="time">5:30 PM</span>
+        <span><strong>Reception &amp; Happy Hour</strong><br>Drinks, appetizers, networking, and silent auction preview</span>
+      </div>
+      <div class="schedule-row">
+        <span class="time">7:00 PM</span>
+        <span><strong>Seated Dinner</strong><br>Welcome remarks and community highlights</span>
+      </div>
+      <div class="schedule-row">
+        <span class="time">7:45 PM</span>
+        <span><strong>Keynote &amp; Paddle Raise</strong><br>Stories from across Silicon Valley and live Fund-a-Need</span>
+      </div>
+      <div class="schedule-row">
+        <span class="time">8:30 PM</span>
+        <span><strong>Silent Auction Closes</strong><br>Final bids and item checkout</span>
+      </div>
+	  &nbsp;<br>
+	  &nbsp;<br>
+    </div>
+
+    <!-- TAB 3: Fund a Need *************************************** -->
+    <input type="radio" name="svbc-tabs" id="tab-fund-a-need">
+    <label for="tab-fund-a-need">Fund A Need</label>
+    <div class="tab-panel">
+      <h3>Fund A Need</h3>
+	  &nbsp;<br>
+	  <p>Join us for the most inspiring moment of the evening during our <strong>Fund A Need</strong> paddle raise! Every gift is a direct, 100% tax-deductible contribution that goes straight toward advancing our mission.</p>
+	  &nbsp;<br>
+	  <img src="paddles.png" width="100%" alt="">
+	  &nbsp;<br>
+	  &nbsp;<br>
+    </div>
+
+    <!-- TAB 3: FAQ *************************************** -->
+    <input type="radio" name="svbc-tabs" id="tab-faq">
+    <label for="tab-faq">FAQ</label>
+    <div class="tab-panel">
+      <h3>Frequently Asked Questions</h3>
+	  &nbsp;<br>
+      <p><strong>What is the dress code?</strong><br>Business casual attire—bike-friendly outfits are always welcome.</p>
+	  &nbsp;<br>
+      <p><strong>Are vegetarian, vegan, or gluten-free meals available?</strong><br>Yes. You can specify dietary preferences when purchasing your ticket.</p>
+	  &nbsp;<br>
+      <p><strong>Can I bid on the silent auction if I cannot attend?</strong><br>Yes—register online to bid from anywhere once the auction opens.</p>
+	  &nbsp;<br>
+	  &nbsp;<br>
+    </div>
+
+    <!-- TAB 4: CONTACT US *************************************** -->
+    <input type="radio" name="svbc-tabs" id="tab-contact">
+    <label for="tab-contact">Contact Us</label>
+    <div class="tab-panel">
+      <h3>Questions &amp; Sponsorship Inquiries</h3>
+	  &nbsp;<br>
+      <p>Do you need help with tickets, table reservations, dietary accommodations, auction items, corporate sponsorship opportunities, or anything else?</p>
+      &nbsp;<br>
+      <ul class="transit-list">
+        <li class="transit-item" style="display: flex; align-items: center;">
+          <span class="transit-icon" aria-hidden="true" style="display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+            <!-- Email Icon -->
+            <svg viewBox="0 0 24 24" style="display: block;">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="M3 7l9 6 9-6" />
+            </svg>
+          </span>
+          <div><a href="mailto:membership@bikesiliconvalley.org">membership@bikesiliconvalley.org</a></div>
+        </li>
+      </ul>
+      &nbsp;<br>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>

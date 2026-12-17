@@ -118,6 +118,10 @@
   { "dir": "svbc-calendars" },
   { "dir": "svbc-bike-lanes" },
   {
+    "dir": "onecause-embeds",
+    "sandbox": {}
+  },
+  {
     "dir": "sync-watchdog",
     "extraPaths": [
       "scripts/check-worker-flags.mjs",
@@ -141,6 +145,7 @@
       "monday-auth/cloudflare.config.ts",
       "monday-backup/cloudflare.config.ts",
       "nearby-search/cloudflare.config.ts",
+      "onecause-embeds/cloudflare.config.ts",
       "people-reclassification/cloudflare.config.ts",
       "quickbooks-sync/cloudflare.config.ts",
       "report-digests/cloudflare.config.ts",

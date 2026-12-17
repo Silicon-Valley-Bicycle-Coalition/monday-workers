@@ -87,7 +87,7 @@ jobs:
         env:
           EXTRA_TEST: ${{ matrix.worker.extraTest }}
         run: pnpm run "$EXTRA_TEST"
-      # svbc-bike-lanes is plain JavaScript with no typecheck script.
+      # svbc-bike-lanes and onecause-embeds are plain JavaScript with no typecheck script.
       - run: pnpm run --if-present typecheck
 
   # The sandbox deploy path (see each Worker's README "Sandbox environment" section and

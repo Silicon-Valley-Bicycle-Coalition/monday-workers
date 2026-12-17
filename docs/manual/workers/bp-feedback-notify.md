@@ -4,7 +4,7 @@
 
 Deployed as `svbc-bp-feedback-notify` (production) and `svbc-bp-feedback-notify-sandbox`
 (sandbox). A Monday automation calls it on
-`https://bp-feedback.workers.bikesiliconvalley.org` (sandbox: `bp-feedback.workers.sandbox.bikesiliconvalley.org`). It reads Monday through the
+`https://bp-feedback.workers.bikesiliconvalley.org` (sandbox: `bp-feedback.workers.sandbox.bikesiliconvalley.org`), both Custom Domains; the production `workers.dev` address is off ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)); the sandbox one still answers. It reads Monday through the
 `monday-auth` broker's `SyncToken` entrypoint (the Staff sync OAuth app) and sends email through a
 Cloudflare send-email binding (`bindings.sendEmail`).
 

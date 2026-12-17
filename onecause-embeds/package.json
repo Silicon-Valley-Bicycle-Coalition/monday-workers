@@ -1,0 +1,22 @@
+{
+  "name": "onecause-embeds",
+  "version": "0.1.0",
+  "description": "Pages that the Connect Silicon Valley OneCause event site embeds in iframes",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "dev": "cf dev --mode sandbox",
+    "deploy:sandbox": "cf deploy --mode sandbox"
+  },
+  "author": "Silicon Valley Bicycle Coalition",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "cf": "1.1.0",
+    "wrangler": "4.173.1"
+  },
+  "private": true,
+  "packageManager": "pnpm@12.25.1"
+}
