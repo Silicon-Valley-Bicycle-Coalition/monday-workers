@@ -16,6 +16,9 @@ JavaScript, with the same layout, text and colours, so it updates live and needs
 `public/paddles.png` (the Fund A Need image) is a placeholder until Collin sends the real file.
 Replace it with a file of the same name.
 
+Both pages send Google Analytics 4 page views to SVBC's website property (`public/analytics.js`),
+and `tabs.html` sends one `select_content` event (`content_type` `event_tab`) per tab opened.
+
 ## Deploy
 
 Static assets only: no Worker script, no secrets, no Monday access.

@@ -18,6 +18,12 @@ iframes on the event site are empty; nothing else depends on it.
 None at run time. Cloudflare serves the files in `public/`. The countdown is computed in the
 visitor's browser by `public/countdown.js`.
 
+Both pages load Google Analytics 4 (`G-2LL402KZR6`, the same property as bikesiliconvalley.org)
+through `public/analytics.js`. Their page views carry the content group `OneCause 2027 embeds`, and
+opening a tab in `tabs.html` sends a `select_content` event with `content_type` `event_tab` and the
+tab's label. In the OneCause iframe the GA cookie is a third-party cookie, so browsers that block
+those (Safari, Firefox) count each view as a new visitor.
+
 ## Monday boards and columns
 
 None. The pages don't read or write Monday.
