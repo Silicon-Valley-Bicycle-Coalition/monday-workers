@@ -124,8 +124,12 @@
         "reason": "zoom-phone-sync Custom Domain (#379) is not deployed yet; move to customDomains after the first deploy"
       },
       "onecause.embeds.bikesiliconvalley.org": {
+        "script": "svbc-onecause-embeds",
+        "reason": "onecause-embeds production is not deployed yet; move to customDomains after the first deploy"
+      },
+      "onecause.embeds.sandbox.bikesiliconvalley.org": {
         "script": "svbc-onecause-embeds-sandbox",
-        "reason": "onecause-embeds deploys on merge; move to customDomains after the first deploy"
+        "reason": "onecause-embeds sandbox deploys on merge; move to customDomains after the first deploy"
       },
       "quickbooks.workers.sandbox.bikesiliconvalley.org": {
         "script": "svbc-quickbooks-sync-sandbox",

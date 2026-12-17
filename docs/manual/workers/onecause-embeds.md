@@ -4,7 +4,8 @@
 
 A static site with no Worker script and no Monday access, not part of the CRM migration. The draft
 is deployed as `svbc-onecause-embeds-sandbox` on the Custom Domain
-`onecause.embeds.bikesiliconvalley.org`. Production is not set up.
+`onecause.embeds.sandbox.bikesiliconvalley.org`. Production (`svbc-onecause-embeds` on
+`onecause.embeds.bikesiliconvalley.org`) is not deployed yet.
 
 ## What it does
 

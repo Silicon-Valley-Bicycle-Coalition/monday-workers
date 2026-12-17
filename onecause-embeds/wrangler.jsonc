@@ -6,10 +6,11 @@
   "name": "svbc-onecause-embeds",
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-11-20",
-  // Production is not set up yet: no custom domain is chosen, and .github/workers.json gives this
-  // Worker no `production` entry, so CI never deploys it. Add the domain here when it is.
+  // Production is not deployed yet: .github/workers.json gives this Worker no `production` entry,
+  // so CI never deploys it. Its hostname is chosen; sync-watchdog lists it as pending.
   "workers_dev": false,
   "preview_urls": false,
+  "routes": [{ "pattern": "onecause.embeds.bikesiliconvalley.org", "custom_domain": true }],
   "assets": {
     "directory": "./public",
     "not_found_handling": "none"
@@ -20,9 +21,10 @@
     "sandbox": {
       "workers_dev": false,
       "preview_urls": false,
-      // Explicit, so a production route added above is never inherited here. sync-watchdog
+      // Explicit, so the production route above is never inherited here. Never list a
+      // production hostname here. sync-watchdog
       // checks this hostname (config/svbc.json, domains).
-      "routes": [{ "pattern": "onecause.embeds.bikesiliconvalley.org", "custom_domain": true }]
+      "routes": [{ "pattern": "onecause.embeds.sandbox.bikesiliconvalley.org", "custom_domain": true }]
     }
   }
 }
