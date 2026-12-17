@@ -66,6 +66,14 @@ describe('POST /webhooks/monday/dtd-export', () => {
     expect(sent).toEqual([]);
   });
 
+  it('logs the signing secret fingerprint, never the secret, when it refuses a delivery', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect((await post(event())).status).toBe(401);
+    const line = String(error.mock.calls.at(-1)?.[0]);
+    expect(line).toContain('JWT missing (signing secret fingerprint d402bd95)');
+    expect(line).not.toContain(SIGNING_SECRET);
+  });
+
   it('fails closed when JWT is required but no signing secret is set', async () => {
     const a = app({ jwtPolicy: { required: true, accountId: String(config.monday.accountId) } });
     expect((await post(event(), { Authorization: await jwt() }, a)).status).toBe(401);
