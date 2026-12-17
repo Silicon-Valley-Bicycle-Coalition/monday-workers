@@ -133,6 +133,12 @@ describe('promptDecision', () => {
     expect(decide({ date: '2026-11-01' }, person(), {}, new Date('2026-11-03T05:00:00Z'))).toEqual(no('too-recent'));
   });
   it('does not send for a future-dated gift', () => expect(decide({ date: '2026-12-25' })).toEqual(no('too-recent')));
+  it('sends up to maxDelayDays after the gift, by the Los Angeles date', () => {
+    expect(decide({ date: '2026-10-04' })).toMatchObject({ send: true });
+    expect(decide({ date: '2026-10-03' })).toEqual(no('too-old'));
+    // 05:00 UTC on Nov 3 is still Nov 2 in Los Angeles, so the Oct 3 gift is only 30 days old.
+    expect(decide({ date: '2026-10-03' }, person(), {}, new Date('2026-11-03T05:00:00Z'))).toMatchObject({ send: true });
+  });
   it('honours Do Not Solicit', () => expect(decide({}, person({ doNotSolicit: true }))).toEqual(no('do-not-solicit')));
   it('skips a gift already matched', () => {
     expect(decide({}, person(), { pairedGiftIds: new Set(['500']) })).toEqual(no('paired'));

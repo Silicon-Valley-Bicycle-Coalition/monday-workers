@@ -78,6 +78,7 @@ export function promptDecision(
   // DTD's own limits: no email below the lower or above the upper amount; both ends send.
   if (item.amount === null || item.amount < outreach.minAmount || item.amount > outreach.maxAmount) return no('amount-limit');
   if (item.date === null || item.date > daysBefore(todayLosAngeles(now), outreach.delayDays)) return no('too-recent');
+  if (item.date < daysBefore(todayLosAngeles(now), outreach.maxDelayDays)) return no('too-old');
   if (item.matchStatus === MATCHED_LABEL || facts.pairedGiftIds.has(item.id)) return no('paired');
   if (facts.knownToDtd) return no('known-to-dtd');
 

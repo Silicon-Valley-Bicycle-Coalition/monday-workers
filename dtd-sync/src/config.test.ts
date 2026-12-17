@@ -222,6 +222,11 @@ describe('outreach', () => {
     }
   });
 
+  it('rejects a delay above the last day', () => {
+    expect(validateConfig(withOutreach(() => {})).outreach).toMatchObject({ delayDays: 2, maxDelayDays: 30 });
+    expect(() => validateConfig(withOutreach((o) => { o.delayDays = 31; }))).toThrow(/maxDelayDays/);
+  });
+
   it('reads the amount limits and rejects a lower limit above the upper', () => {
     expect(validateConfig(withOutreach(() => {})).outreach).toMatchObject({ minAmount: 10, maxAmount: 10000 });
     expect(() => validateConfig(withOutreach((o) => { o.minAmount = 500; o.maxAmount = 100; }))).toThrow(/minAmount/);
@@ -229,7 +234,7 @@ describe('outreach', () => {
   });
 
   it('rejects a zero or negative delay, cooldown, attempt limit or amount limit', () => {
-    for (const key of ['delayDays', 'donorCooldownDays', 'maxAttempts', 'minAmount', 'maxAmount']) {
+    for (const key of ['delayDays', 'maxDelayDays', 'donorCooldownDays', 'maxAttempts', 'minAmount', 'maxAmount']) {
       expect(() => validateConfig(withOutreach((o) => { o[key] = 0; })), key).toThrow(new RegExp(key));
     }
   });
