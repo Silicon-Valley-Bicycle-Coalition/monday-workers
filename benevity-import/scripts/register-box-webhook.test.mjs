@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { WEBHOOK_PATH, boxErrorReason, checkAddress, createRequest, loadBoxConfig, parseArgs } from './register-box-webhook.mjs';
+import { WEBHOOK_PATH, boxErrorReason, checkAddress, createRequest, formatWebhook, listWebhooks, loadBoxConfig, parseArgs } from './register-box-webhook.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -40,4 +40,18 @@ test('boxErrorReason reads both the token endpoint and the API error shapes', ()
   assert.equal(boxErrorReason({ error: 'invalid_grant', error_description: 'Grant credentials are invalid' }), 'invalid_grant: Grant credentials are invalid');
   assert.equal(boxErrorReason({ code: 'conflict', message: 'Webhook already exists' }), 'conflict: Webhook already exists');
   assert.equal(boxErrorReason(null), '');
+});
+
+test('listWebhooks reads each webhook by id, because the list holds no address', async () => {
+  const api = 'https://api.box.com/2.0';
+  const full = { id: '7', target: { id: '1', type: 'folder' }, triggers: ['FILE.UPLOADED'], address: `https://x.example${WEBHOOK_PATH}` };
+  const bodies = { [`${api}/webhooks`]: { entries: [{ id: '7', target: { id: '1', type: 'folder' } }] }, [`${api}/webhooks/7`]: full };
+  const seen = [];
+  const hooks = await listWebhooks(api, async (url) => {
+    seen.push(url);
+    return bodies[url];
+  });
+  assert.deepEqual(seen, [`${api}/webhooks`, `${api}/webhooks/7`]);
+  assert.equal(formatWebhook(hooks[0]), `7\tfolder 1\tFILE.UPLOADED\thttps://x.example${WEBHOOK_PATH}`);
+  assert.deepEqual(await listWebhooks(api, async () => ({ entries: [] })), []);
 });

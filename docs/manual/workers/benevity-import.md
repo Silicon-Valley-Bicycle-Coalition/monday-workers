@@ -186,7 +186,8 @@ pnpm exec wrangler d1 execute svbc-benevity-import --remote --command \
 Operator actions are Wrangler, the repo-root CLIs and one Worker script:
 
 - Register, list or delete the Box webhook (from the repo root; the keychain asks for its
-  password, and the address is the Worker's workers.dev URL ending `/webhooks/box/benevity-dropoff`):
+  password, and the address is the Worker's Custom Domain URL
+  `https://benevity.workers[.sandbox].bikesiliconvalley.org/webhooks/box/benevity-dropoff`):
   `node scripts/keychain-env.mjs run --env production -- node benevity-import/scripts/register-box-webhook.mjs --env production --address <url>`
   (also `--dry-run`, `--list`, `--delete <id>`). Runbook:
   [Box drop-off](../../runbooks/benevity-box-dropoff.md).
