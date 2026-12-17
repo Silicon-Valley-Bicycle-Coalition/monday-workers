@@ -10,7 +10,7 @@
 //   2. wrangler secret put PROMOTE_WEBHOOK_SECRET, then deploy
 //   3. MONDAY_API_TOKEN=... MONDAY_AUTH_URL=https://auth.workers[.sandbox].bikesiliconvalley.org \
 //        START_KEY=... WEBHOOK_SECRET=... node scripts/setup-promote.mjs \
-//        --config config/<env>.json --worker-url https://<worker>.workers.dev [--replace-webhooks] --apply
+//        --config config/<env>.json --worker-url https://reclassify.workers[.sandbox].bikesiliconvalley.org [--replace-webhooks] --apply
 //
 // Without --apply it only prints what it would create, subscribe and delete.
 //

@@ -82,6 +82,19 @@ export function boxErrorReason(body) {
   return [body?.code ?? body?.error, body?.message ?? body?.error_description].filter(Boolean).join(': ');
 }
 
+// GET /webhooks returns mini webhook objects (id and target only), so each one is read again by id
+// to get its address and triggers. getJson(url) returns the parsed body.
+export async function listWebhooks(apiUrl, getJson) {
+  const list = await getJson(`${apiUrl}/webhooks`);
+  const hooks = [];
+  for (const mini of list?.entries ?? []) hooks.push(await getJson(`${apiUrl}/webhooks/${mini.id}`));
+  return hooks;
+}
+
+export function formatWebhook(hook) {
+  return `${hook.id}\t${hook.target?.type} ${hook.target?.id}\t${(hook.triggers ?? []).join(',')}\t${hook.address ?? '(no address)'}`;
+}
+
 async function boxFetch(url, init) {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
   const text = await res.text();
@@ -146,11 +159,9 @@ async function main(argv, environ) {
 
     const auth = { Authorization: `Bearer ${await accessToken(box, creds)}` };
     if (args.list) {
-      const body = await boxFetch(`${box.apiUrl}/webhooks`, { headers: auth });
-      for (const hook of body?.entries ?? []) {
-        console.log(`${hook.id}\t${hook.target?.type} ${hook.target?.id}\t${(hook.triggers ?? []).join(',')}\t${hook.address}`);
-      }
-      if ((body?.entries ?? []).length === 0) console.log('no webhooks');
+      const hooks = await listWebhooks(box.apiUrl, (url) => boxFetch(url, { headers: auth }));
+      for (const hook of hooks) console.log(formatWebhook(hook));
+      if (hooks.length === 0) console.log('no webhooks');
     } else if (args.deleteId !== undefined) {
       await boxFetch(`${box.apiUrl}/webhooks/${args.deleteId}`, { method: 'DELETE', headers: auth });
       console.log(`deleted webhook ${args.deleteId}`);
