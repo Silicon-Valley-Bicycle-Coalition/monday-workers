@@ -18,6 +18,8 @@ export interface OutreachConfig {
   /** 'email': prompt runs and push/pull never do. 'dtd': push/pull run and prompt never does. */
   mode: 'email' | 'dtd';
   delayDays: number; donorCooldownDays: number; maxAttempts: number; excludeGiftTypes: string[];
+  /** Gift Amount limits, inclusive, matching DTD's Lower and Upper Donation Amount Limits. */
+  minAmount: number; maxAmount: number;
   /** The member portal's Employer field. Null: nobody is asked where they work. */
   employerFormUrl: string | null;
   /** The day the development team approved the copy in src/outreach/email.ts. */
@@ -197,12 +199,17 @@ function outreach(raw: unknown): OutreachConfig | null {
   const people = columns(o.people, 'outreach.people', ['employerName', 'doNotSolicit'] as const);
   if (people.employerName === people.doNotSolicit) throw new Error('config: outreach.people.doNotSolicit and employerName are the same column');
   if (o.mode !== 'email' && o.mode !== 'dtd') throw new Error('config: outreach.mode must be "email" or "dtd"');
+  const minAmount = positiveNumber(o, 'minAmount', path);
+  const maxAmount = positiveNumber(o, 'maxAmount', path);
+  if (minAmount > maxAmount) throw new Error('config: outreach.minAmount is above outreach.maxAmount');
   return {
     mode: o.mode,
     delayDays: positiveNumber(o, 'delayDays', path),
     donorCooldownDays: positiveNumber(o, 'donorCooldownDays', path),
     maxAttempts: positiveNumber(o, 'maxAttempts', path),
     excludeGiftTypes: stringArray(o, 'excludeGiftTypes', path),
+    minAmount,
+    maxAmount,
     employerFormUrl: orNull(o, 'employerFormUrl', () => httpsUrl(o, 'employerFormUrl', path)),
     wordingApprovedOn: day(o, 'wordingApprovedOn', path),
     ein: string(o, 'ein', path),

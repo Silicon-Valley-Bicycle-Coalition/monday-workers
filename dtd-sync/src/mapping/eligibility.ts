@@ -75,6 +75,8 @@ export function promptDecision(
   // lets staff hold one gift back by dating it. The counterpart of pushDecision's already-sent.
   if (item.matchPromptSent || item.matchStatus === PROMPTED_LABEL) return no('already-prompted');
   if (item.giftType === null || outreach.excludeGiftTypes.includes(item.giftType)) return no('gift-type');
+  // DTD's own limits: no email below the lower or above the upper amount; both ends send.
+  if (item.amount === null || item.amount < outreach.minAmount || item.amount > outreach.maxAmount) return no('amount-limit');
   if (item.date === null || item.date > daysBefore(todayLosAngeles(now), outreach.delayDays)) return no('too-recent');
   if (item.matchStatus === MATCHED_LABEL || facts.pairedGiftIds.has(item.id)) return no('paired');
   if (facts.knownToDtd) return no('known-to-dtd');

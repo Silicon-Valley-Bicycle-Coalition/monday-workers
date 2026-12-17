@@ -6,6 +6,8 @@ export function rawOutreach(): Record<string, any> {
     donorCooldownDays: 90,
     maxAttempts: 3,
     excludeGiftTypes: ['Event Ticket'],
+    minAmount: 10,
+    maxAmount: 10000,
     employerFormUrl: 'https://member.example.org/en/portal/info?field=employer',
     wordingApprovedOn: '2026-12-01',
     ein: '12-3456789',

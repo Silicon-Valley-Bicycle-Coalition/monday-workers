@@ -121,6 +121,11 @@ describe('promptDecision', () => {
     expect(decide({ matchStatus: 'Prompted' })).toEqual(no('already-prompted'));
   });
   it('excludes Event Tickets, which push does send', () => expect(decide({ giftType: 'Event Ticket' })).toEqual(no('gift-type')));
+  it('sends only from the lower to the upper amount limit, both included', () => {
+    for (const amount of [10, 10.01, 9999.99, 10000]) expect(decide({ amount }), String(amount)).toMatchObject({ send: true });
+    for (const amount of [0.5, 9.99, 10000.01, 25000]) expect(decide({ amount }), String(amount)).toEqual(no('amount-limit'));
+  });
+  it('judges the amount limit before the donor', () => expect(decide({ amount: 5 }, null)).toEqual(no('amount-limit')));
   it('waits until the gift is delayDays old, by the Los Angeles date', () => {
     expect(decide({ date: '2026-11-02' })).toEqual(no('too-recent'));
     expect(decide({ date: '2026-11-01' })).toMatchObject({ send: true });
