@@ -382,7 +382,8 @@ The first weekly run is the next Monday 15:00 UTC.
 Design: [`docs/superpowers/specs/2026-11-16-post-gift-match-email-design.md`](../docs/superpowers/specs/2026-11-16-post-gift-match-email-design.md)
 (issue #7). **Built, off in both environments, and it has never sent an email.** It is the only
 outbound contact with donors about matching (decided 2026-12-02: no gifts are sent to DTD): this Worker
-sends one email itself for each eligible non-Funraise gift, 2 to 30 days after the gift. An employer SVBC has seen match gets that employer's steps; a donor
+sends one email itself for each eligible non-Funraise gift of $10 to $10,000 (DTD's own Lower and
+Upper Donation Amount Limits), 2 to 30 days after the gift. An employer SVBC has seen match gets that employer's steps; a donor
 with no employer on file is asked to tell SVBC where they work; anyone else gets nothing. Most of the
 copy is the wording staff already approved for Double the Donation's own Match Eligible and
 Identification in Progress emails (see the comment at the top of `src/outreach/email.ts`).
@@ -406,7 +407,7 @@ log, and delete that row only if the email did not go out. At most 100 emails go
 
 **Skip reasons**, logged per gift in a dry run: push's own (`gift-type`, `funraise`, `benevity`,
 `anonymous`, `status`, `amount`, `window`, `no-email`, `not-allow-listed`, `already-sent`), then
-`already-prompted`, `too-recent`, `paired`, `known-to-dtd`, `do-not-solicit`, `cooldown` (another prompt to this donor in
+`already-prompted`, `amount-limit` (Amount below `outreach.minAmount` or above `outreach.maxAmount`), `too-recent`, `paired`, `known-to-dtd`, `do-not-solicit`, `cooldown` (another prompt to this donor in
 90 days), `employer-not-known`. Event Tickets are excluded: their Amount is the whole order. Nothing
 is sent in a run where pairing failed.
 
@@ -447,6 +448,8 @@ Match pairing `Staff`), which the counts then include.
      "donorCooldownDays": 90,
      "maxAttempts": 3,
      "excludeGiftTypes": ["Event Ticket"],
+     "minAmount": 10,
+     "maxAmount": 10000,
      "employerFormUrl": "https://member.sandbox.bikesiliconvalley.org/en/portal/info?field=employer",
      "wordingApprovedOn": "REPLACE_AFTER_SIGNOFF",
      "ein": "REPLACE_AFTER_SIGNOFF",
