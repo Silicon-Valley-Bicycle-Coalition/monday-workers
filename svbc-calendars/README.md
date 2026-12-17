@@ -43,6 +43,21 @@ manually checking a handful of different city, transit-agency, and Eventbrite pa
 | SVBC Public Events, SVBC Volunteer Opportunities | Eventbrite Organizer Events API | `eventbrite-public-events`, `eventbrite-volunteer-opportunities` |
 | Local Team calendars (none configured yet) | Google Calendar public iCal feed | one per team |
 
+### When Legistar refuses: the agency's own page
+
+Since 2026-12-06, Legistar's Web API answers `403` to requests from cloud networks, Cloudflare
+Workers included, with or without a token (GH#310). A Legistar source can name a `fallback`: a
+page on the agency's own site that lists the same meetings. The Worker reads it only when the
+Legistar fetch fails, and logs a warning when it does. If the page fails too, the source fails
+with both reasons and the usual KV copy and alert apply.
+
+| Source | Fallback adapter | Page | What it gives |
+|---|---|---|---|
+| BART | `bartAdvisoryPage` | `bart.gov/about/bod/advisory/bicycle`, this year's and last year's `?year=` tables | Meetings from 90 days back, each once its agenda is posted (about a week ahead). The page has dates only, so the time is the configured `meetingTime`, and `location` is the configured one |
+| Cupertino | `openCitiesMeetings` | the commission's page on `cupertino.gov`, its "Upcoming Meetings" box | The next few meetings with time and place. The Legistar event id comes from each link, so a meeting keeps its UID |
+
+San José (3 feeds) and Santa Clara have no fallback: their city sites refuse cloud networks too.
+
 ### Local Team Google Calendars
 
 A `googleCalendar` source serves a Local Team's own Google Calendar: team and sub-team meetings,

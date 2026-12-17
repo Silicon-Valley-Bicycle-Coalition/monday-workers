@@ -1,5 +1,6 @@
 import type { NormalizedEvent, SourceConfig } from '../types';
 import { fetchLegistarEvents } from './legistar';
+import { withLegistarFallback } from './legistarFallback';
 import { fetchCivicPlusEvents } from './civicplus';
 import { fetchCaltrainBatacEvents } from './caltrainBatac';
 import { fetchIqm2Events } from './iqm2';
@@ -39,7 +40,9 @@ export function createFetchSourceEvents(eventbriteToken: string, legistarTokens?
         if (tokens instanceof Error) {
           return Promise.reject(tokens);
         }
-        return fetchLegistarEvents(source, now, Object.hasOwn(tokens, source.client) ? tokens[source.client] : undefined);
+        return withLegistarFallback(source, now, () =>
+          fetchLegistarEvents(source, now, Object.hasOwn(tokens, source.client) ? tokens[source.client] : undefined)
+        );
       case 'civicplus':
         return fetchCivicPlusEvents(source);
       case 'caltrainBatac':

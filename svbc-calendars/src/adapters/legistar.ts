@@ -15,7 +15,7 @@ interface LegistarEventRecord {
 const TIME_PATTERN = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})/;
 
-function parseEventTime(eventTime: string | null | undefined): { hour: number; minute: number } {
+export function parseEventTime(eventTime: string | null | undefined): { hour: number; minute: number } {
   if (!eventTime || typeof eventTime !== 'string') {
     return { hour: 0, minute: 0 };
   }
