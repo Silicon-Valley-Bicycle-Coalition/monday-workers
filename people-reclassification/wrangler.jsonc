@@ -4,9 +4,8 @@
   "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
   "compatibility_date": "2026-08-01",
   "preview_urls": false,
-  // workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
-  // with routes set, Wrangler would otherwise turn it off.
-  "workers_dev": true,
+  // Off: every production caller now uses the Custom Domain (issue #379).
+  "workers_dev": false,
   "routes": [{ "pattern": "reclassify.workers.bikesiliconvalley.org", "custom_domain": true }],
   "upload_source_maps": true,
   // Reject promote-webhook deliveries that lack Monday's signed JWT (issue #3, src/mondayJwt.ts).

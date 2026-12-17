@@ -4,7 +4,7 @@
 
 Deployed as `svbc-eventbrite-sync` (production) and `svbc-eventbrite-sync-sandbox` (sandbox). It
 answers on `eventbrite.workers.bikesiliconvalley.org` (sandbox: `eventbrite.workers.sandbox.bikesiliconvalley.org`),
-where Eventbrite and the send page call it; the `workers.dev` address still answers until every caller has moved ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)). It gets
+where Eventbrite and the send page call it; the production `workers.dev` address is off ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)); the sandbox one still answers. It gets
 Monday access from the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync OAuth app),
 and hands employer answers to `impact-attribution` over the `EMPLOYER_ANSWERS` service binding.
 
