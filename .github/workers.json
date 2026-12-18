@@ -95,6 +95,11 @@
     "production": {}
   },
   {
+    "dir": "sponsor-outreach",
+    "extraPaths": ["scripts/lib/**", "donation-rollups/config/svbc.json"],
+    "sandbox": {}
+  },
+  {
     "dir": "member-map",
     "extraPaths": ["scripts/lib/**"],
     "sandbox": {},
@@ -153,6 +158,7 @@
       "people-reclassification/cloudflare.config.ts",
       "quickbooks-sync/cloudflare.config.ts",
       "report-digests/cloudflare.config.ts",
+      "sponsor-outreach/cloudflare.config.ts",
       "status-page/cloudflare.config.ts",
       "svbc-bike-lanes/cloudflare.config.ts",
       "svbc-calendars/cloudflare.config.ts",

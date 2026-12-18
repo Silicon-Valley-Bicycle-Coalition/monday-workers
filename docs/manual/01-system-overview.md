@@ -43,6 +43,7 @@ of a dedicated integration user. No Worker holds a Monday token of its own.
 | [`donation-rollups`](workers/donation-rollups.md) | Keep current | Monday webhooks, crons | Lifetime and yearly giving, membership, tier and last gift on People and Organizations |
 | [`people-reclassification`](workers/people-reclassification.md) | Keep current | Daily cron, webhook | Moves people inactive for 7 years to People (Historical), and back |
 | [`contact-roles`](workers/contact-roles.md) | Keep current | 10-minute cron | Fills the read-only Contacts column on opportunity boards from affiliations |
+| [`sponsor-outreach`](workers/sponsor-outreach.md) | Serve | Monday button webhook, queue | Fills a Sponsor Outreach item's companies and sponsor contacts for the yearly sponsor email. **Sandbox only so far** |
 | [`impact-attribution`](workers/impact-attribution.md) | Keep current | Nightly cron | Proposes draft employer affiliations from matching gifts and email domains |
 | [`member-portal`](workers/member-portal.md) | Serve | HTTP (donors), daily cron | Donors sign in by email link, see their giving and membership, request changes |
 | [`bp-feedback-notify`](workers/bp-feedback-notify.md) | Serve | Monday webhook | Emails an event organizer a feedback request after a bike-parking event |
@@ -61,13 +62,8 @@ of a dedicated integration user. No Worker holds a Monday token of its own.
 | [`salesforce-import`](workers/salesforce-import.md) | One-time | Local CLI | The Salesforce → Monday migration pipeline, kept for reference and re-runs |
 | [`geo-filter`](workers/geo-filter.md) | Tool | Local CLI | Lists contacts near a point, zip code or corridor, on request |
 
-Two more items in the repository aren't on that list:
+One more item in the repository isn't on that list:
 
-- **`sponsor-outreach/`** holds requirements and a board-setup script
-  ([`scripts/sponsor-outreach-setup.mjs`](../../scripts/sponsor-outreach-setup.mjs), runbook
-  [`docs/runbooks/sponsor-outreach-setup.md`](../runbooks/sponsor-outreach-setup.md)) for the
-  yearly corporate-sponsor email. No Worker exists for it yet. If one is built, it gets a chapter
-  here.
 - **[`scripts/`](../../scripts/)** at the repository root holds CI checks and operator tools that
   span Workers ([chapter 7](07-operations.md#operator-scripts-at-the-repo-root)).
 

@@ -139,6 +139,9 @@ export const MARKED_COLUMNS = {
   // Hours is unmarked (#182): eventbrite-sync fills it once on Completed sign-ups, and staff corrections stay.
   'Volunteers': { locked: ['Eventbrite Listing', 'Eventbrite Attendee ID', 'Attendee Name', 'Attendee Email', 'Shift', 'Phone Number', 'Shift Time'], history: [...SALESFORCE, 'Job', 'Date', 'Status', 'Historical', 'Volunteer'] },
   'Activities': { locked: [], history: [...SALESFORCE, 'Owner'] },
+  // Written only by sponsor-outreach's Build list button. Companies and Recipients stay editable:
+  // Martha trims them by hand, and Build list warns before it overwrites her edits.
+  'Sponsor Outreach': { locked: ['No Contact', 'Excluded', 'Built'], history: [] },
 };
 
 // Column descriptions (GitHub #297). The 🔒 alone didn't stop a staff member typing into Contacts on
@@ -250,7 +253,16 @@ const ANNUAL_SUMMARY = 'Written by the donation-rollups integration from its gif
 const ATTRIBUTED = 'From the gifts made on behalf of this affiliation (gifts whose Acting for names it). Recomputed by ' +
   'the donation-rollups integration whenever one of those gifts changes. Edits are overwritten.';
 
+const BUILD_LIST = 'Written by the sponsor-outreach integration each time someone presses Build list. Edits are overwritten.';
+
 export const COLUMN_DESCRIPTIONS = {
+  'Sponsor Outreach': {
+    'No Contact': 'Companies on this list with nobody to email: no Current sponsor contact with a work email and ' +
+      `consent. ${BUILD_LIST}`,
+    'Excluded': 'Who Build list left out and why (Do Not Solicit, no work email, unsubscribed), and a build check ' +
+      `line it uses to spot hand edits to Companies or Recipients. ${BUILD_LIST}`,
+    'Built': `The day Build list last filled this list. ${BUILD_LIST}`,
+  },
   'People': PEOPLE_DESCRIPTIONS,
   'People (Historical)': PEOPLE_HISTORICAL_DESCRIPTIONS,
   'Organizations': OWNER_ROLLUP_DESCRIPTIONS,

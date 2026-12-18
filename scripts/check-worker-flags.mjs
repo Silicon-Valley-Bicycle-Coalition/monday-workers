@@ -19,7 +19,7 @@ import { CONFIG_FILE, bindingsOfType, configModes, loadConfig } from './lib/clou
 export const IN_SCOPE = [
   'benevity-import', 'bp-feedback-notify', 'contact-roles', 'donation-rollups', 'dtd-sync', 'eventbrite-sync',
   'funraise-sync', 'impact-attribution', 'mailchimp-sync', 'member-portal', 'monday-backup', 'nearby-search',
-  'people-reclassification', 'quickbooks-sync', 'report-digests', 'zoom-phone-sync',
+  'people-reclassification', 'quickbooks-sync', 'report-digests', 'sponsor-outreach', 'zoom-phone-sync',
 ];
 const CANONICAL = 'member-portal/src/flags.ts';
 

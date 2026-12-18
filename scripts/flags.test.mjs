@@ -144,7 +144,7 @@ describe('applyCommand', () => {
     assert.ok(!calls.includes('queues edit id-donation-rollups-recompute --settings-delivery-paused'));
     assert.ok(calls.includes('queues edit id-eventbrite-sync-writes --settings-delivery-paused'));
     assert.ok(calls.includes('kv keys put report-digests:writes --namespace-id prod-id --body hold'));
-    assert.match(result.message, /^1 of 16 Workers failed:/);
+    assert.match(result.message, /^1 of 17 Workers failed:/);
     assert.match(result.message, /donation-rollups: kv-put donation-rollups:writes failed \(boom\)/);
   });
   it('all reports a mid-worker queue failure with its KV/queue mismatch, and keeps going', async () => {
