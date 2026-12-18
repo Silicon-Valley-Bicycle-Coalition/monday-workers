@@ -36,9 +36,9 @@ export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH'> {
   // The monday-auth broker's SyncToken entrypoint: the nightly index reads People with it.
   MONDAY_AUTH?: MondayTokenSource;
   MONDAY_API_TOKEN?: string;
-  // The Zoom app's webhook secret token (`wrangler secret put ZOOM_WEBHOOK_SECRET`), used for both
+  // The Zoom app's webhook secret token (`cf workers secrets update ZOOM_WEBHOOK_SECRET --worker <name>`), used for both
   // the signature check and URL validation. Unset = every delivery is rejected with 401.
   ZOOM_WEBHOOK_SECRET?: string;
-  // Set only by wrangler.jsonc's env.sandbox.vars. Unset = production. See src/environment.ts.
+  // Set only by cloudflare.config.ts's sandbox mode (a text binding). Unset = production. See src/environment.ts.
   ENVIRONMENT?: string;
 }

@@ -61,7 +61,7 @@ hide it from. It never creates a person.
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
-| `ZOOM_WEBHOOK_SECRET` | The Zoom app's webhook secret token: signature check and URL validation. Unset: every delivery gets 401 | Zoom App Marketplace → Manage → Created Apps → the S2S app → Feature (Secret Token under Token, one for each app) | Regenerate in Zoom, `pnpm exec wrangler secret put ZOOM_WEBHOOK_SECRET` (`--env sandbox`) at once; deliveries fail until both match. The sandbox app's token is also on the temporary capture Worker while that exists |
+| `ZOOM_WEBHOOK_SECRET` | The Zoom app's webhook secret token: signature check and URL validation. Unset: every delivery gets 401 | Zoom App Marketplace → Manage → Created Apps → the S2S app → Feature (Secret Token under Token, one for each app) | Regenerate in Zoom, `pnpm exec cf workers secrets update ZOOM_WEBHOOK_SECRET --worker svbc-zoom-phone-sync` (`--worker svbc-zoom-phone-sync-sandbox` for sandbox) at once; deliveries fail until both match. The sandbox app's token is also on the temporary capture Worker while that exists |
 
 No Zoom client secret: v1 makes no Zoom REST calls. No Monday secret: access comes from the
 broker's `SyncToken`.

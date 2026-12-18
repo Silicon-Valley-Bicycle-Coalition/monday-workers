@@ -42,7 +42,7 @@ GET /privacy/trackers.json ──► the same list as JSON
 ## Provisioning
 
 1. ✓ Done 2026-12-14: KV namespaces `tracker-list-reports` and `tracker-list-reports-sandbox`,
-   with their ids in `wrangler.jsonc`.
+   with their ids in `cloudflare.config.ts`.
 2. ✓ Done 2026-12-14: deploy the sandbox once by hand from this directory: `pnpm run deploy:sandbox`. It serves on
    `trackers.sandbox.bikesiliconvalley.org`. The first visit shows "We are checking our pages now"
    and starts a scan; reload after a minute.
@@ -62,7 +62,7 @@ All of these need a yes from the IT volunteer; none happen on merge.
 2. In Squarespace, add a page at `/privacy/trackers-shell` (unlisted, not in navigation) with a
    Code Block holding `<div id="svbc-tracker-list"></div>`, and the page heading and intro text.
 3. ✓ Done 2026-12-14: the production routes `bikesiliconvalley.org/privacy/trackers` and
-   `/privacy/trackers.json` are in `wrangler.jsonc`, and `.github/workers.json` has a `production`
+   `/privacy/trackers.json` are in `cloudflare.config.ts`, and `.github/workers.json` has a `production`
    entry. Exact paths, not `trackers*`, so the shell page at `/privacy/trackers-shell` never reaches
    the Worker. Before that merge, `svbc-tracker-list` had to exist (a dashboard placeholder) and be
    on the `github-production-deploy` token ([06-ci-and-deploy](../docs/manual/06-ci-and-deploy.md#the-production-deploy-token)).

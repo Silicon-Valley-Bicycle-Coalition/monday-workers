@@ -186,7 +186,8 @@ Ending in the older report), the date staff enter in QuickBooks, and `<net>` its
 ### Secrets
 
 One Box app per environment, Client Credentials Grant. Set per environment with
-`wrangler secret put <NAME>` (add `--env sandbox` for the sandbox):
+`cf workers secrets update <NAME> --worker svbc-benevity-import` (`--worker svbc-benevity-import-sandbox`
+for the sandbox):
 
 | Name | Purpose |
 |---|---|
@@ -441,7 +442,7 @@ the file are imported.
 
 ## Dead letters
 
-A gift whose Monday write keeps failing is retried for about four days (`max_retries: 100`,
+A gift whose Monday write keeps failing is retried for about four days (`maxRetries: 100`,
 backing off to an hour), then dead-lettered to `benevity-import-writes-dlq`
 (`benevity-import-writes-sandbox-dlq` in sandbox). This Worker consumes both ([GL#60](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/60),
 `src/consumer/deadLetters.ts`), so a dead gift is never silently lost — which matters here more
@@ -456,7 +457,7 @@ message:
   Staff fix the cause and set **Retry**, exactly as for any other worklist item;
 * leaves a row that is no longer `ingested` (written, held for review, or skipped since the
   message was sent) alone, and acks a body with no Transaction ID;
-* always acks. Only a D1 failure retries the dead message (60 s, at most `max_retries: 2`, no
+* always acks. Only a D1 failure retries the dead message (60 s, at most `maxRetries: 2`, no
   further DLQ).
 
 Posting the worklist item is a Monday write, so it happens only while writes are `on`, and a
@@ -475,7 +476,9 @@ disbursements and rows already recorded.
 To find dead-lettered rows directly:
 
 ```sh
-pnpm exec wrangler d1 execute svbc-benevity-import --remote --command \
+# from benevity-import/; the id is the DB binding's in cloudflare.config.ts (svbc-benevity-import;
+# the sandbox's is e71ba272-31f4-41d1-ae35-6a5c8a108631, with --mode sandbox)
+pnpm exec cf d1 query 0f52790b-9707-4160-9cbf-54e8a560198e --sql \
   "SELECT transaction_id, worklist_item_id, error FROM rows WHERE error LIKE 'dead-lettered after retries: %'"
 ```
 
@@ -539,22 +542,28 @@ private runbook, Rollback step 8 — or a sandbox rebuild), D1 still says which 
 boards. Reset D1 before deploying against the new boards, with the Uploads-board webhooks off.
 
 ```sh
+# From benevity-import/. DB is the DB binding's id in cloudflare.config.ts (svbc-benevity-import).
+DB=0f52790b-9707-4160-9cbf-54e8a560198e
+
 # 1. Export, to somewhere outside the repo — raw rows hold donor names and addresses. The
-#    database is unavailable while the export runs (seconds).
-pnpm exec wrangler d1 export svbc-benevity-import --remote --output <dir>/svbc-benevity-import.sql
+#    database is unavailable while the export runs (seconds). cf has no D1 export command, so
+#    this one step still uses Wrangler (a devDependency here, with its own login:
+#    `pnpm exec wrangler login`; it finds the database by name).
+CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 \
+  pnpm exec wrangler d1 export svbc-benevity-import --remote --output <dir>/svbc-benevity-import.sql
 
 # 2. Reset, in this order: rows → disbursements → uploads are foreign keys, and D1 enforces
-#    them. -y answers any wrangler confirmation prompt; unanswered without a TTY, one cancels
-#    silently with exit 0.
-pnpm exec wrangler d1 execute svbc-benevity-import --remote -y --command \
+#    them.
+pnpm exec cf d1 query "$DB" --sql \
   "DELETE FROM rows; DELETE FROM disbursements; DELETE FROM uploads; DELETE FROM aliases;"
 
 # 3. Check: every count is 0.
-pnpm exec wrangler d1 execute svbc-benevity-import --remote --command \
+pnpm exec cf d1 query "$DB" --sql \
   "SELECT 'rows' AS t, COUNT(*) AS n FROM rows UNION ALL SELECT 'disbursements', COUNT(*) FROM disbursements UNION ALL SELECT 'uploads', COUNT(*) FROM uploads UNION ALL SELECT 'aliases', COUNT(*) FROM aliases"
 ```
 
-Sandbox: `svbc-benevity-import-sandbox`, with `--env sandbox` on every command.
+Sandbox: `svbc-benevity-import-sandbox` (`DB=e71ba272-31f4-41d1-ae35-6a5c8a108631`), with `--mode sandbox` on every `cf` command
+(and the sandbox database's name on the Wrangler export).
 
 | Table | Reset | Why |
 |---|---|---|
@@ -598,23 +607,23 @@ All ids in `config/sandbox.json` (the CRM Sandbox) or `config/svbc.json` (produc
 | Benevity Uploads board: worklist `Key` text column (`uploadsBoard.worklistKeyColumn`) | each worklist item's stable key — the row's Transaction ID, or `disbursement <id>` for a block — looked up before posting so a retried write adopts the item instead of posting a second one; `null` until provisioned (the lookup is then skipped) |
 
 Monday access comes from the `monday-auth` broker, not a stored token. Both deployments bind
-`MONDAY_AUTH` (`wrangler.jsonc` `services`) to its `SyncToken` entrypoint — the *SVBC Staff Sync*
-OAuth app — production (`svbc-benevity-import`) to `svbc-monday-auth`, sandbox (`--env sandbox`) to
+`MONDAY_AUTH` (`bindings.worker` in `cloudflare.config.ts`) to its `SyncToken` entrypoint — the *SVBC Staff Sync*
+OAuth app — production (`svbc-benevity-import`) to `svbc-monday-auth`, sandbox (`--mode sandbox`) to
 `svbc-monday-auth-sandbox`; `src/monday/graphql.ts` `tokenProviderFor` asks it per request and
 re-asks once on a 401. The cutover is done: neither deployment has a `MONDAY_API_TOKEN` secret (the
 last copies were deleted 2026-11-19), and none should be added. The code still reads one only when
 the binding is missing; with neither, building the Monday client throws a config error naming both.
 Operator scripts (`scripts/*.mjs`) keep reading `MONDAY_API_TOKEN` from the operator's shell. Local
-`wrangler dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for it. Design:
+`cf dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for it. Design:
 `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
 
 ## Sandbox environment — inbound only, no outbound data
 
-`pnpm run deploy:sandbox` deploys `svbc-benevity-import-sandbox` (`wrangler.jsonc` `env.sandbox`)
+`pnpm run deploy:sandbox` deploys `svbc-benevity-import-sandbox` (`cloudflare.config.ts` sandbox mode)
 against the CRM Sandbox boards in `config/sandbox.json`, chosen at request time by the
-`ENVIRONMENT` var (`src/environment.ts`); `config/svbc.json` is production and holds
+`ENVIRONMENT` text binding (`src/environment.ts`); `config/svbc.json` is production and holds
 placeholders until cutover. Own D1, queue (`benevity-import-writes-sandbox` and its `-dlq`), no cron (disabled to save cost),
-and secrets (`wrangler secret put … --env sandbox`). Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. This Worker writes only to Monday, so the
+and secrets (`cf workers secrets update … --worker svbc-benevity-import-sandbox`). Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. This Worker writes only to Monday, so the
 split exists so the two deployments can coexist. `config/split.test.ts` fails if any of the
 sandbox column ids appears in `config/svbc.json`. The Benevity Uploads board webhook must point at
 the sandbox Worker's `/webhooks/monday/benevity-upload` route (see "Data flow") with the sandbox
@@ -636,11 +645,11 @@ The two Monday routes authenticate with `?secret=<BENEVITY_WEBHOOK_SECRET>` beca
 custom header. That is an accepted trade-off: the full request URL, secret included, is recorded
 in this Worker's Workers Logs invocation records, readable by anyone with dashboard log access to
 it. Keep that access limited to people who could read the secret anyway, never log `c.req.url`
-here, and rotate the secret (new `wrangler secret put`, then delete and re-register **both**
+here, and rotate the secret (new `cf workers secrets update`, then delete and re-register **both**
 Monday webhooks with the new URL) if logs are ever shared. See the root README's "Webhook
 secrets in the URL" for who holds log access.
 
-Provisioned and verified 2026-09-19: D1 `svbc-benevity-import-sandbox` (id in `wrangler.jsonc`),
+Provisioned and verified 2026-09-19: D1 `svbc-benevity-import-sandbox` (id in `cloudflare.config.ts`),
 both queues, both secrets, and Monday webhook `639785248` on the sandbox Uploads board. Register
 that webhook as `change_specific_column_value` with `config: {"columnId": "<file column id>"}` —
 Monday rejects `change_column_value` with a column config ("This event doesn't support config"),
@@ -694,7 +703,7 @@ writes the bare year too (see the column table above).
 Design: `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+`cf deploy --mode sandbox` on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
@@ -704,7 +713,7 @@ Every Monday write (worklist items and labels, Donations and the archive of a du
 every row-status write is gated by the shared write switch (spec
 `../docs/superpowers/specs/2026-10-26-write-switch-design.md`, module `src/flags.ts`, a
 byte-identical copy of `member-portal/src/flags.ts`), read from the `FLAGS` KV namespace
-(`wrangler.jsonc` binds both namespace ids, `FLAGS` and `sandbox-FLAGS`):
+(`cloudflare.config.ts` binds both namespace ids, `FLAGS` and `sandbox-FLAGS`):
 
 - `benevity-import:writes` — `on` writes normally; `hold` writes nothing; `off` writes nothing
   and logs one `"writeSwitch":"skipped"` line per would-be Monday write. **A missing key means
@@ -724,7 +733,7 @@ covers both webhook routes directly (the subscribe challenge is always echoed):
   logged, not made, and the worklist item id is not saved.
 - Queue consumer, writing a row: `off` (or a `dropped` stamp) logs the Monday
   writes and skips `updateStatus` / `requeue*` / `claimWorklistItemId`; `hold` retries at 1 minute
-  doubling to an hour (`max_retries` is 100, about four days). A message queued before this
+  doubling to an hour (`maxRetries` is 100, about four days). A message queued before this
   build has no stamp and is written under `on`. The daily `raw_row` purge is D1-only and runs in
   every mode.
 - Dead-letter consumer: marks the row in D1 in every mode (a record of what happened, not a

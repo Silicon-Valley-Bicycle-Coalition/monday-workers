@@ -127,30 +127,30 @@ export interface FunraiseSyncConfig {
 }
 
 // Bindings (DB, queues, rate limiters) come from the generated Cloudflare.Env
-// (`pnpm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
+// (`pnpm run typecheck` regenerates .cloudflare/types from cloudflare.config.ts with `cf workers types`);
 // only secrets and narrowed queue message and binding types are declared here. MONDAY_AUTH is
 // generated as an untyped Service, so it is omitted and restated as the broker's RPC shape;
 // EMPLOYER_ANSWERS likewise, as impact-attribution's EmployerAnswers RPC.
 export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'EMPLOYER_ANSWERS'> {
   WRITE_QUEUE: Queue<FunraiseQueueMessage>;
-  // Monday access: the monday-auth broker's SyncToken entrypoint (wrangler.jsonc services). The
+  // Monday access: the monday-auth broker's SyncToken entrypoint (cloudflare.config.ts worker binding). The
   // OAuth cutover is done and no deployment sets MONDAY_API_TOKEN (deleted 2026-11-19); it is read
-  // only when the binding is missing, as under local `wrangler dev` with a token in .dev.vars.
+  // only when the binding is missing, as under local `cf dev` with a token in .dev.vars.
   // tokenProviderFor (src/monday/graphql.ts) prefers the binding and throws if neither is set.
   MONDAY_AUTH?: MondayTokenSource;
   MONDAY_API_TOKEN?: string;
-  // impact-attribution's EmployerAnswers entrypoint (wrangler.jsonc services). Optional: removing
+  // impact-attribution's EmployerAnswers entrypoint (cloudflare.config.ts worker binding). Optional: removing
   // the binding switches the hand-over off.
   EMPLOYER_ANSWERS?: EmployerAnswerSink;
   // Shared secret required as `?secret=...` on the registered Funraise webhook URL
-  // (`wrangler secret put FUNRAISE_WEBHOOK_SECRET`). Optional in the type because
-  // secrets aren't declared in wrangler.jsonc — the webhook route fails closed
+  // (`cf workers secrets update FUNRAISE_WEBHOOK_SECRET --worker <name>`). Optional in the type because
+  // secrets aren't declared in cloudflare.config.ts — the webhook route fails closed
   // (401 on every delivery) until it is set.
   FUNRAISE_WEBHOOK_SECRET?: string;
-  // Funraise REST API key (`wrangler secret put FUNRAISE_API_KEY`), used only by the
+  // Funraise REST API key (`cf workers secrets update FUNRAISE_API_KEY --worker <name>`), used only by the
   // subscriptions poller and the consumer's never-seen-subscription lookup. Optional for the
   // same reason; the poll logs and skips until it is set.
   FUNRAISE_API_KEY?: string;
-  // Set only by wrangler.jsonc's env.sandbox.vars. Unset = production. See src/environment.ts.
+  // Set only by the ENVIRONMENT text binding in cloudflare.config.ts's sandbox mode. Unset = production. See src/environment.ts.
   ENVIRONMENT?: string;
 }

@@ -1,21 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import production from './svbc.json';
 import sandbox from './sandbox.json';
-import wranglerText from '../wrangler.jsonc?raw';
-import { parseJsonc } from '../test/jsonc';
+import { binding, bindingsOfType, configFor, crons, queueConsumers, queueProducers, textBindings } from '../test/cloudflareConfig';
 import { validateConfig } from '../src/config';
 import { queueBaseName } from '../src/environment';
 
 // Keeps the sandbox and production deployments apart at the repo level: sandbox.json is the
-// real, complete CRM Sandbox config; svbc.json is production and may hold no sandbox id.
-// See the design doc docs/superpowers/specs/2026-09-18-sandbox-environment-design.md §5.
+// real, complete CRM Sandbox config; svbc.json is production and may hold no sandbox id; and
+// cloudflare.config.ts's sandbox mode shares no resource with production. See the design doc docs/superpowers/specs/2026-09-18-sandbox-environment-design.md §5.
 
 type Json = Record<string, unknown>;
-const get = (obj: unknown, path: string): unknown =>
-  path.split('.').reduce<unknown>((o, key) => (o as Json | undefined)?.[key], obj);
 
-const wrangler = parseJsonc(wranglerText) as Json;
-const sandboxEnv = get(wrangler, 'env.sandbox') as Json;
+const prodConfig = configFor('production');
+const sandboxConfig = configFor('sandbox');
 
 const BOARD_KEYS = ['donations', 'organizations', 'people', 'affiliations', 'benevityUploads'];
 
@@ -66,67 +63,72 @@ describe('config split: Box drop-off', () => {
   });
 });
 
-describe('wrangler.jsonc env.sandbox', () => {
+describe('cloudflare.config.ts sandbox mode', () => {
   it('sets ENVIRONMENT only in the sandbox, and requires the webhook JWT in both', () => {
-    expect(sandboxEnv.vars).toEqual({ ENVIRONMENT: 'sandbox', MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
-    expect(wrangler.vars).toEqual({ MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+    expect(textBindings(sandboxConfig)).toEqual({ ENVIRONMENT: 'sandbox', MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+    expect(textBindings(prodConfig)).toEqual({ MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
   });
 
   it('uses sandbox-suffixed queue names that map back to the production queues', () => {
-    const prodProducers = ((wrangler.queues as Json).producers as { queue: string }[]).map((p) => p.queue);
-    const sbQueues = sandboxEnv.queues as Json;
-    for (const producer of sbQueues.producers as { queue: string }[]) {
+    const prodProducers = queueProducers(prodConfig).map((p) => p.queue);
+    for (const producer of queueProducers(sandboxConfig)) {
       expect(producer.queue.endsWith('-sandbox')).toBe(true);
       expect(prodProducers).toContain(queueBaseName(producer.queue));
     }
-    for (const consumer of (sbQueues.consumers as { queue: string; dead_letter_queue?: string }[]).filter((c) => c.dead_letter_queue !== undefined)) {
-      expect(consumer.queue.endsWith('-sandbox')).toBe(true);
-      expect(consumer.dead_letter_queue).toBe(`${consumer.queue}-dlq`);
+    const writers = queueConsumers(sandboxConfig).filter((c) => c.deadLetterQueue !== undefined);
+    expect(writers.length).toBeGreaterThan(0);
+    for (const consumer of writers) {
+      expect(consumer.name.endsWith('-sandbox')).toBe(true);
+      expect(consumer.deadLetterQueue).toBe(`${consumer.name}-dlq`);
     }
   });
 
   it('binds FLAGS to a different KV namespace than production', () => {
-    const flagsId = (scope: Json) => (scope.kv_namespaces as { binding: string; id: string }[] | undefined)?.find((ns) => ns.binding === 'FLAGS')?.id;
-    expect(flagsId(wrangler)).toBeTruthy();
-    expect(flagsId(sandboxEnv)).toBeTruthy();
-    expect(flagsId(sandboxEnv)).not.toBe(flagsId(wrangler));
+    const flagsId = (config: typeof prodConfig) => binding(config, 'FLAGS')?.id;
+    expect(flagsId(prodConfig)).toBeTruthy();
+    expect(flagsId(sandboxConfig)).toBeTruthy();
+    expect(flagsId(sandboxConfig)).not.toBe(flagsId(prodConfig));
   });
 
-  it('gives the write consumer about four days of retries (max_retries 100) in both environments', () => {
-    for (const queues of [wrangler.queues as Json, sandboxEnv.queues as Json]) {
-      const consumers = (queues.consumers as { max_retries: number; dead_letter_queue?: string }[]).filter((c) => c.dead_letter_queue !== undefined);
+  it('gives the write consumer about four days of retries (maxRetries 100) in both modes', () => {
+    for (const config of [prodConfig, sandboxConfig]) {
+      const consumers = queueConsumers(config).filter((c) => c.deadLetterQueue !== undefined);
       expect(consumers).toHaveLength(1);
-      expect(consumers[0]!.max_retries).toBe(100);
+      expect(consumers[0]!.maxRetries).toBe(100);
     }
   });
 
-  it('consumes each environment’s own dead-letter queue, with bounded retries and no further DLQ (#60)', () => {
-    const cases: [Json, string][] = [
-      [wrangler.queues as Json, 'benevity-import-writes-dlq'],
-      [sandboxEnv.queues as Json, 'benevity-import-writes-sandbox-dlq'],
+  it('consumes each mode’s own dead-letter queue, with bounded retries and no further DLQ (#60)', () => {
+    const cases: [typeof prodConfig, string][] = [
+      [prodConfig, 'benevity-import-writes-dlq'],
+      [sandboxConfig, 'benevity-import-writes-sandbox-dlq'],
     ];
-    for (const [queues, dlq] of cases) {
-      const consumers = queues.consumers as { queue: string; max_retries?: number; dead_letter_queue?: string }[];
-      expect(consumers.find((c) => c.dead_letter_queue !== undefined)!.dead_letter_queue).toBe(dlq);
-      const dlqConsumer = consumers.find((c) => c.queue === dlq);
+    for (const [config, dlq] of cases) {
+      const consumers = queueConsumers(config);
+      expect(consumers.find((c) => c.deadLetterQueue !== undefined)!.deadLetterQueue).toBe(dlq);
+      const dlqConsumer = consumers.find((c) => c.name === dlq);
       expect(dlqConsumer, dlq).toBeDefined();
-      expect(dlqConsumer!.max_retries).toBe(2);
-      expect(dlqConsumer!.dead_letter_queue).toBeUndefined();
+      expect(dlqConsumer!.maxRetries).toBe(2);
+      expect(dlqConsumer!.deadLetterQueue).toBeUndefined();
     }
   });
 
   it('has its own D1 database, never production’s', () => {
-    const prodDb = (wrangler.d1_databases as Json[])[0]!;
-    const sbDb = (sandboxEnv.d1_databases as Json[])[0]!;
-    expect(sbDb.database_name).toBe('svbc-benevity-import-sandbox');
-    expect(sbDb.database_name).not.toBe(prodDb.database_name);
-    const bothPlaceholders = sbDb.database_id === 'REPLACE_AFTER_WRANGLER_D1_CREATE' && prodDb.database_id === sbDb.database_id;
-    expect(bothPlaceholders || sbDb.database_id !== prodDb.database_id).toBe(true);
+    const [, prodDb] = bindingsOfType(prodConfig, 'd1')[0]!;
+    const [, sbDb] = bindingsOfType(sandboxConfig, 'd1')[0]!;
+    expect(sbDb.name).toBe('svbc-benevity-import-sandbox');
+    expect(sbDb.name).not.toBe(prodDb.name);
+    expect(sbDb.id).not.toBe(prodDb.id);
   });
 
-  it('keeps the same cron schedule as production and derives its own name', () => {
-    expect((sandboxEnv.triggers as Json).crons).toEqual([]); // sandbox crons are disabled to save cost
-    expect(sandboxEnv.name).toBeUndefined();
-    expect(wrangler.name).toBe('svbc-benevity-import');
+  it('runs no cron schedule in the sandbox, and names each Worker', () => {
+    expect(crons(sandboxConfig)).toEqual([]); // sandbox crons are disabled to save cost
+    expect(crons(prodConfig).length).toBeGreaterThan(0);
+    expect(sandboxConfig.worker.name).toBe('svbc-benevity-import-sandbox');
+    expect(prodConfig.worker.name).toBe('svbc-benevity-import');
+  });
+
+  it('throws on a mode it does not know, rather than deploying production', () => {
+    expect(() => configFor('sandox')).toThrow(/no mode "sandox"/);
   });
 });

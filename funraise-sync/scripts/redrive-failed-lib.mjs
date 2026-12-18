@@ -1,5 +1,5 @@
 // Pure planning helpers for scripts/redrive-failed.mjs, split out so they can be unit-tested
-// without wrangler or the network (same pattern as donation-rollups' redrive-pending-lib.mjs).
+// without cf or the network (same pattern as donation-rollups' redrive-pending-lib.mjs).
 
 // rows: { entity_id, sent_at | null, raw_payload, status, error, received_at } from D1 `events`.
 // Each replayable row becomes the Funraise envelope it arrived in — `{ sentAt, event, data }`
@@ -33,7 +33,7 @@ export function planRedrive(rows) {
 }
 
 // SQL for the rows to re-drive. Statuses and the cutoff are validated here because the script
-// passes the result to `wrangler d1 execute --command`. Only 'failed' and 'received' are
+// passes the result to `cf d1 query --sql`. Only 'failed' and 'received' are
 // accepted: those are the statuses the route re-enqueues on an identical redelivery
 // (src/webhook/route.ts); any other status would come back { duplicate: true } and do nothing.
 export function selectFailedSql(statuses, receivedBefore) {

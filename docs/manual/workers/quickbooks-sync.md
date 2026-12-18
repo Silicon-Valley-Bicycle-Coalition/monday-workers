@@ -57,7 +57,7 @@ Amounts are home currency (`quickbooksSync.currency`, `USD`).
 
 ## Secrets
 
-Set per environment with `pnpm exec wrangler secret put <NAME> [--env sandbox]`. Sandbox and production use different Intuit keys: a sandbox company accepts only the app's development keys.
+Set per environment with `pnpm exec cf workers secrets update <NAME> --worker svbc-quickbooks-sync` (sandbox: `--worker svbc-quickbooks-sync-sandbox`). Sandbox and production use different Intuit keys: a sandbox company accepts only the app's development keys.
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
@@ -65,7 +65,7 @@ Set per environment with `pnpm exec wrangler secret put <NAME> [--env sandbox]`.
 | `QB_CLIENT_SECRET` | Intuit OAuth app secret, used to refresh tokens | Intuit Developer portal | Same as above |
 | `QB_WEBHOOK_VERIFIER_TOKEN` | Verifies Intuit webhook signatures | Intuit Developer portal (Webhooks settings) | When regenerated in the portal |
 | `QB_TOKEN_ENCRYPTION_KEY` | Encrypts the token pair in D1 | You: `openssl rand -base64 32` | Rotating means re-seeding the token pair; there is no re-encrypt step. |
-| `MONDAY_WEBHOOK_SECRET` | Authenticates Monday's webhook (in the URL) | You: any random value | New value, `secret put`, then re-register the Monday subscription with the new URL. Rotate if Workers Logs are ever shared. |
+| `MONDAY_WEBHOOK_SECRET` | Authenticates Monday's webhook (in the URL) | You: any random value | New value, `cf workers secrets update`, then re-register the Monday subscription with the new URL. Rotate if Workers Logs are ever shared. |
 | `MONDAY_API_TOKEN` (optional) | Fallback if the `MONDAY_AUTH` binding fails; also used in `.dev.vars` for local dev | Sandbox Integration / SVBC Integration user | Delete once the broker binding works. Don't add new uses. |
 
 The QuickBooks token pair itself lives in D1, not in a secret. Seed it from Intuit's OAuth Playground; see "Operator scripts".
@@ -100,8 +100,10 @@ Reads stay live in every mode, so OAuth refresh keeps working. Both webhooks rec
 **Find failed rows:**
 
 ```sh
-pnpm exec wrangler d1 execute <db> --remote [--env sandbox] --command "SELECT event_id, error FROM monday_events WHERE status = 'failed'"
+pnpm exec cf d1 query <db id> [--mode sandbox] --sql "SELECT event_id, error FROM monday_events WHERE status = 'failed'"
 ```
+
+`<db id>` is `51d31f9e-fee9-45ef-b90b-164f29ede5a4` (sandbox `4f814e75-a35d-4b29-9370-e215fb5315bb`); cf's D1 commands take the database id.
 
 (Same for `qb_events`.) **Redrive:** Cloudflare dashboard → Queues → `quickbooks-sync-writes` → Send message, body `{"direction":"monday-to-qb","eventId":"<Monday item id>"}` or `{"direction":"qb-to-monday","eventId":"<qb_events.event_id>"}`. Every step is idempotent against its D1 row.
 
@@ -111,8 +113,8 @@ The Worker has no `scripts/` directory. Operator tasks are D1 commands:
 
 | Task | Command |
 |---|---|
-| Seed or re-seed the QuickBooks token pair (from Intuit's OAuth Playground, expiry in the past so the first call refreshes and encrypts it) | The `INSERT … ON CONFLICT` statement under "OAuth tokens" in the README, via `pnpm exec wrangler d1 execute <db> --remote [--env sandbox] --command "..."` |
-| Advance a create's `requestid` | `pnpm exec wrangler d1 execute <db> --remote [--env sandbox] --command "UPDATE monday_events SET create_attempt = create_attempt + 1, create_sends = 0 WHERE event_id = '<Monday item id>'"` |
+| Seed or re-seed the QuickBooks token pair (from Intuit's OAuth Playground, expiry in the past so the first call refreshes and encrypts it) | The `INSERT … ON CONFLICT` statement under "OAuth tokens" in the README, via `pnpm exec cf d1 query <db id> [--mode sandbox] --sql "..."` |
+| Advance a create's `requestid` | `pnpm exec cf d1 query <db id> [--mode sandbox] --sql "UPDATE monday_events SET create_attempt = create_attempt + 1, create_sends = 0 WHERE event_id = '<Monday item id>'"` |
 | Write switch | `node scripts/flags.mjs quickbooks-sync writes on\|hold\|off --env sandbox\|production` |
 
 ## Changing it
@@ -120,7 +122,7 @@ The Worker has no `scripts/` directory. Operator tasks are D1 commands:
 - Key files: `src/index.ts` (routes, cron), `src/consumer/processBatch.ts` and `processDeadLetters.ts`, `src/mapping/fieldMap.ts`, `src/quickbooks/` (client, token store, `tokenCipher.ts`), `src/db/retention.ts`, `src/writeSwitch.ts`.
 - `src/flags.ts` and `src/monday/graphql.ts` are byte-identical copies. See [Development](../05-development.md).
 - **Before resuming:** create production Customers, Invoices and Products boards and fill `config/svbc.json`; create an Intuit developer account and app; complete Intuit's app self-assessment questionnaire (about 40 minutes, required for production keys even for a private app); set every secret; seed tokens; register both webhooks; set the write switch deliberately.
-- D1 migrations must be applied before a deploy that needs them. Check with `pnpm exec wrangler d1 migrations list <db> --remote [--env sandbox]`, apply with `pnpm exec wrangler d1 migrations apply <db> --remote [--env sandbox]` (`<db>` is `svbc-quickbooks-sync` or `svbc-quickbooks-sync-sandbox`).
+- D1 migrations must be applied before a deploy that needs them. Check with `pnpm exec cf d1 migrations list <db id> [--mode sandbox]`, apply with `pnpm exec cf d1 migrations apply <db id> [--mode sandbox]` (`<db id>` is `51d31f9e-fee9-45ef-b90b-164f29ede5a4`, or `4f814e75-a35d-4b29-9370-e215fb5315bb` for the sandbox).
 - Tests: `pnpm test`, `pnpm run typecheck`. Deploy: `pnpm run deploy`, `pnpm run deploy:sandbox` (by hand; not in CI).
 - QuickBooks API limits: 500 requests per minute per company.
 

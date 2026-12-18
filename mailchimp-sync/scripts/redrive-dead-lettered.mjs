@@ -12,7 +12,8 @@
 //
 // Usage (from mailchimp-sync/):
 //   node scripts/redrive-dead-lettered.mjs
-//     [--env sandbox]                  read the sandbox D1 (svbc-mailchimp-sync-sandbox) instead
+//     [--mode sandbox]                 read the sandbox D1 (svbc-mailchimp-sync-sandbox) instead
+//                                      (--env sandbox, the Wrangler-era spelling, still works)
 //     [--direction outbound|inbound|both]  default both
 //     [--since 2026-09-01]             received_at >= (YYYY-MM-DD or ISO UTC timestamp)
 //     [--until 2026-09-25]             received_at <
@@ -23,15 +24,16 @@
 //
 // --apply needs the route's shared secret for each direction it sends, from the environment:
 // MONDAY_WEBHOOK_SECRET (outbound) and MAILCHIMP_WEBHOOK_SECRET (inbound) — the values set with
-// `wrangler secret put` for the same --env. Both routes only accept the secret as ?secret=, so it
+// `cf workers secrets update` for the same Worker. Both routes only accept the secret as ?secret=, so it
 // is in the request URL (as on every real delivery); this script never prints that URL. Output
 // names Donor item ids and Mailchimp member ids, never email addresses. D1 is read with
-// `wrangler d1 execute --remote` using the local wrangler login.
+// `cf d1 query` using the local cf login (`pnpm exec cf auth login`), on the database cloudflare.config.ts names for the mode.
 
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { directionInfo, parseBound, parseDirections, planRedrive, redactEmails, redriveUrl, selectDeadLetteredSql } from './redrive-dead-lettered-lib.mjs';
+import { loadConfig } from '../../scripts/lib/cloudflare-config.mjs';
+import { cfD1QueryArgs, d1Database, d1Rows, directionInfo, parseBound, parseDirections, planRedrive, redactEmails, redriveUrl, selectDeadLetteredSql } from './redrive-dead-lettered-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argIdx = (name) => process.argv.indexOf(name);
@@ -42,12 +44,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const apply = flag('--apply');
 const workerUrl = argValue('--worker-url', null);
-const wranglerEnv = argValue('--env', null);
-if (wranglerEnv !== null && wranglerEnv !== 'sandbox') {
-  console.error('redrive-dead-lettered: --env must be "sandbox" or omitted (production)');
+const modeArg = argValue('--mode', null) ?? argValue('--env', null);
+if (modeArg !== null && modeArg !== 'sandbox') {
+  console.error('redrive-dead-lettered: --mode must be "sandbox" or omitted (production)');
   process.exit(1);
 }
-const database = wranglerEnv === 'sandbox' ? 'svbc-mailchimp-sync-sandbox' : 'svbc-mailchimp-sync';
+const mode = modeArg ?? 'production';
+const { name: database, id: databaseId } = d1Database(await loadConfig(join(HERE, '..', 'cloudflare.config.ts'), mode));
 const directions = parseDirections(argValue('--direction', undefined));
 const since = parseBound(argValue('--since', undefined));
 const until = parseBound(argValue('--until', undefined));
@@ -64,16 +67,14 @@ if (apply) {
   }
 }
 
-function d1Rows(sql) {
-  const args = ['wrangler', 'd1', 'execute', database, '--remote', '--json', '--command', sql];
-  if (wranglerEnv) args.push('--env', wranglerEnv);
-  const out = execFileSync('pnpm', ['exec', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: join(HERE, '..') });
-  return JSON.parse(out)[0].results;
+function queryRows(sql) {
+  const out = execFileSync('pnpm', cfD1QueryArgs(databaseId, sql, mode), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: join(HERE, '..') });
+  return d1Rows(out);
 }
 
 const deliveries = [];
 for (const direction of directions) {
-  const rows = d1Rows(selectDeadLetteredSql(direction, { since, until }));
+  const rows = queryRows(selectDeadLetteredSql(direction, { since, until }));
   const planned = planRedrive(direction, rows, { ids });
   log(`${direction}: ${rows.length} dead-lettered row(s) in ${database}${since ? ` since ${since}` : ''}${until ? ` until ${until}` : ''}; ${planned.length} planned`);
   for (const d of planned) log(`  ${direction} ${d.id} (received ${d.receivedAt}): ${redactEmails(d.error) ?? '(no recorded error)'}`);

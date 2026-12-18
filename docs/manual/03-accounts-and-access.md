@@ -9,7 +9,7 @@ is stored, is in the **private appendix** ([chapter 0](00-about.md#whats-public-
 - **Least privilege, by design.** Workers never use a person's credentials. Monday access goes
   through the broker's OAuth apps ([chapter 2](02-architecture.md#monday-access-the-token-broker)).
   Other vendors' keys are issued to SVBC's account and stored only as Cloudflare Worker secrets.
-- **Secrets belong in two places only:** as Cloudflare Worker secrets (`pnpm exec wrangler secret put`),
+- **Secrets belong in two places only:** as Cloudflare Worker secrets (`pnpm exec cf workers secrets update`),
   and in the IT keychain, a locked macOS keychain held by the IT owner and copied to a backup
   holder ([below](#where-secret-values-live-the-it-keychain)). Operators also keep their own personal
   tokens for running scripts on their laptop: on a Mac in a locked keychain of their own
@@ -28,7 +28,7 @@ is stored, is in the **private appendix** ([chapter 0](00-about.md#whats-public-
 
 | What | Detail |
 |---|---|
-| Account | "SVBC Account", id `f323cb191edeb5d30acc4d289427a010` (public in every `wrangler.jsonc`) |
+| Account | "SVBC Account", id `f323cb191edeb5d30acc4d289427a010` (public in every `cloudflare.config.ts`) |
 | Plan | Workers Paid; the zone is on Business through Project Galileo |
 | Zone | `bikesiliconvalley.org`: Worker custom domains, Email sending, Access, WAF |
 | `workers.dev` subdomain | `svbc-account.workers.dev` (e.g. `https://svbc-monday-auth.svbc-account.workers.dev`); being retired in favour of `*.workers.bikesiliconvalley.org` Custom Domains (#379) |
@@ -41,8 +41,9 @@ Things to know:
   [chapter 2](02-architecture.md#webhook-secrets-in-the-url)). Don't add a member with Workers
   observability or Log Share access unless they could rotate secrets anyway. Never mint an API
   token with those permissions for a third party.
-- **Your own access from a terminal:** run `pnpm exec wrangler login`, which opens a browser to sign
-  in, then `pnpm exec wrangler whoami`. Wrangler stores an OAuth token in your user profile.
+- **Your own access from a terminal:** run `pnpm exec cf auth login`, which opens a browser to sign
+  in, then `pnpm exec cf auth whoami`. cf stores an OAuth token in your user profile. It keeps its
+  own login and doesn't reuse a Wrangler one.
 - **API tokens in use:**
   - `sync-watchdog` holds a `CLOUDFLARE_API_TOKEN` to read queue backlogs, cron history and the
     zone's Custom Domains and routes. It is an account token with only Account Analytics Read,
@@ -77,9 +78,9 @@ Things to know:
   the Squarespace RSS/iCal feeds, `robots.txt` and `sitemap.xml` through, so no Worker route is
   affected. Its owner and reasons are in the Box "Google Analytics Protocol", section 10.
 - **Billing alert:** Manage account → Notifications → "Billing Budget Alert", $10 a month.
-- **Email sending** (`send_email` bindings) from `member-portal`, `bp-feedback-notify` and
+- **Email sending** (`bindings.sendEmail`) from `member-portal`, `bp-feedback-notify` and
   `report-digests` uses Cloudflare Email Routing on the zone. Sandbox bindings may send only to
-  `sandbox@bikesiliconvalley.org` (`allowed_destination_addresses` in `wrangler.jsonc`).
+  `sandbox@bikesiliconvalley.org` (`allowedDestinationAddresses` in the sandbox mode of `cloudflare.config.ts`).
 
 ## GitHub
 
@@ -184,7 +185,7 @@ node scripts/keychain-env.mjs edit --env it-sandbox
 # Copy a value into its Worker without it touching your screen or shell history
 cd monday-auth
 node ../scripts/keychain-env.mjs run --env it-sandbox -- \
-  sh -c 'printf %s "$MONDAY_AUTH_START_KEY" | pnpm exec wrangler secret put START_KEY --env sandbox'
+  sh -c 'printf %s "$MONDAY_AUTH_START_KEY" | pnpm exec cf workers secrets update START_KEY --worker svbc-monday-auth-sandbox'
 
 node scripts/keychain-env.mjs names --env it-production   # names only, never values
 ```
@@ -262,19 +263,20 @@ data, and Drive and Maps appear to be covered by their own terms.
 
 ```sh
 cd funraise-sync
-pnpm exec wrangler secret list                  # production names (never values)
-pnpm exec wrangler secret list --env sandbox    # sandbox names
-pnpm exec wrangler secret put FUNRAISE_API_KEY  # prompts for the new value; takes effect on the next request
+pnpm exec cf workers secrets list --worker svbc-funraise-sync            # production names (never values)
+pnpm exec cf workers secrets list --worker svbc-funraise-sync-sandbox    # sandbox names
+pnpm exec cf workers secrets update FUNRAISE_API_KEY --worker svbc-funraise-sync  # takes the new value; takes effect on the next request
 ```
 
 **No `MONDAY_API_TOKEN` should be set on any Worker.** Several Workers' code still falls back to
 that secret when their `MONDAY_AUTH` binding is missing. The leftover copies from before the
 broker were deleted on 2026-11-19, along with an unused `FUNRAISE_WEBHOOK_SECRET` on production
-`report-digests`. If `pnpm exec wrangler secret list` ever shows `MONDAY_API_TOKEN` again:
+`report-digests`. If `pnpm exec cf workers secrets list --worker <worker name>` ever shows `MONDAY_API_TOKEN` again:
 
-1. Confirm the deployed version has its `MONDAY_AUTH` binding (`pnpm exec wrangler deployments status`,
-   then `pnpm exec wrangler versions view <id>`).
-2. Delete the secret with `pnpm exec wrangler secret delete MONDAY_API_TOKEN [--env sandbox]`.
+1. Confirm the deployed version has its `MONDAY_AUTH` binding (`pnpm exec cf workers deployments list --worker <worker name>`,
+   then `pnpm exec cf workers versions get <id> --worker <worker name>`).
+2. Delete the secret with `pnpm exec cf workers secrets delete MONDAY_API_TOKEN --worker <worker name>`
+   (the `-sandbox` name for the sandbox).
 
 Secret listings can lag a minute or two after a change. Check the deployed version's bindings
 rather than trusting a single listing.
@@ -287,8 +289,8 @@ sender. A secret change applies immediately and needs no deploy.
 
 1. IT keychain, if you are the owner or backup holder: a copy of it and its password from the
    current owner ([above](#where-secret-values-live-the-it-keychain)), then `node scripts/keychain-env.mjs names --env it-production`.
-2. Cloudflare: invited as a member of SVBC Account. Run `pnpm exec wrangler login`, then
-   `pnpm exec wrangler whoami`.
+2. Cloudflare: invited as a member of SVBC Account. Run `pnpm exec cf auth login`, then
+   `pnpm exec cf auth whoami`.
 3. GitHub: a member of the `Silicon-Valley-Bicycle-Coalition` organization with write access to
    both repos.
 4. Monday: an admin seat for yourself and a personal API token in your `.env.production` and

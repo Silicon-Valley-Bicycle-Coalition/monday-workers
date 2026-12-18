@@ -62,7 +62,7 @@ describe('signServiceAccountJwt', () => {
     expect(valid).toBe(true);
   });
 
-  it('accepts a private key with literal backslash-n newlines (as stored via wrangler secret put)', async () => {
+  it('accepts a private key with literal backslash-n newlines (as stored via cf workers secrets update)', async () => {
     const { privateKeyPem } = await generateTestCredentials();
     const escaped = privateKeyPem.replace(/\n/g, '\\n');
     const jwt = await signServiceAccountJwt(

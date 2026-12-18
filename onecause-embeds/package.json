@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "dev": "wrangler dev --env sandbox",
-    "deploy:sandbox": "wrangler deploy --env sandbox"
+    "dev": "cf dev --mode sandbox",
+    "deploy:sandbox": "cf deploy --mode sandbox"
   },
   "author": "Silicon Valley Bicycle Coalition",
   "license": "MIT",
@@ -14,6 +14,7 @@
     "node": ">=22"
   },
   "devDependencies": {
+    "cf": "1.1.0",
     "wrangler": "4.173.1"
   },
   "private": true,

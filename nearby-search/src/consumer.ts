@@ -7,7 +7,7 @@
 // row may already exist (an ambiguous create), and creating it again would duplicate it.
 //
 // A takeover is itself a compare-and-set on created_at, so two deliveries can't both take over one
-// stale claim; the queue also runs with max_concurrency: 1 (wrangler.jsonc).
+// stale claim; the queue also runs with maxConcurrency: 1 (cloudflare.config.ts).
 //
 // Messages run one at a time, in order: addNearbyLabel is read-modify-write on a dropdown, so two
 // concurrent writes to the same contact would lose a label.

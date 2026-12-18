@@ -85,15 +85,15 @@ Sheet for the same protection.
 `config/svbc.json` (production) and `config/sandbox.json`, chosen by `ENVIRONMENT`: board ids,
 column ids (each board's own, as in `eventbrite-sync` and `mailchimp-sync`), the Received,
 Attended and Canceled labels, `months` and `minCellGifts`. `config/split.test.ts` fails if the two
-share a board, or the Wrangler environments share a KV namespace, rate-limit namespace or route.
+share a board, or the production and sandbox modes share a KV namespace, rate-limit namespace or domain.
 
 ## Provisioning
 
-1. KV namespaces, then put their ids in `wrangler.jsonc` (replacing the `REPLACE_WITH_…` ids):
+1. KV namespaces, then put their ids in `cloudflare.config.ts` (replacing the `REPLACE_WITH_…` ids):
 
    ```sh
-   pnpm exec wrangler kv namespace create svbc-dashboard-feed
-   pnpm exec wrangler kv namespace create svbc-dashboard-feed-sandbox
+   pnpm exec cf kv namespaces create --title svbc-dashboard-feed
+   pnpm exec cf kv namespaces create --title svbc-dashboard-feed-sandbox
    ```
 
 2. Change this Worker's `.github/workers.json` entry to `{ "dir": "dashboard-feed", "sandbox": {}, "production": {} }`
@@ -101,15 +101,15 @@ share a board, or the Wrangler environments share a KV namespace, rate-limit nam
 3. The token, one per environment (any long random string; keep a copy for the Sheet):
 
    ```sh
-   openssl rand -base64 32 | pnpm exec wrangler secret put FEED_TOKEN
-   openssl rand -base64 32 | pnpm exec wrangler secret put FEED_TOKEN --env sandbox
+   openssl rand -base64 32 | pnpm exec cf workers secrets update FEED_TOKEN --worker svbc-dashboard-feed
+   openssl rand -base64 32 | pnpm exec cf workers secrets update FEED_TOKEN --worker svbc-dashboard-feed-sandbox
    ```
 
    To see the production value for the Sheet, generate it into your keychain or password manager
    first and pipe it from there instead.
 4. First run: wait for the 13:30 UTC cron, or locally `pnpm run dev:sandbox` and open
    `http://localhost:8787/__scheduled` (needs a `MONDAY_API_TOKEN` in `.dev.vars` that can read
-   the sandbox boards, since `wrangler dev` has no monday-auth binding). Check
+   the sandbox boards, since `cf dev` has no monday-auth binding). Check
    `https://dashboard-feed.bikesiliconvalley.org/health` shows a `generatedAt`.
 5. Exempt the routes from Super Bot Fight Mode. The zone challenges non-browser clients, and
    Google Apps Script is one, so without this the Sheet's pull gets a `403` challenge page. Add

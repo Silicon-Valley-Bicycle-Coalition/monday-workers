@@ -20,10 +20,12 @@
 //     --payloads <path>/payloads.ndjson --ledger <path>/ledger.ndjson \
 //     --boards <path>/boards.json [--out bootstrap-gifts.sql] \
 //     [--out-affiliations bootstrap-affiliations.sql] [--force]
-//   wrangler d1 execute <database-name> --remote --file=bootstrap-gifts.sql -y
-//   wrangler d1 execute <database-name> --remote --file=bootstrap-affiliations.sql -y
+//   pnpm exec wrangler d1 execute <database-name> --remote --file=bootstrap-gifts.sql -y
+//   pnpm exec wrangler d1 execute <database-name> --remote --file=bootstrap-affiliations.sql -y
 //
 // (-y matters: without a TTY, wrangler's confirm prompt silently cancels with exit 0.)
+// (This stays on Wrangler, still a devDependency: cf has no D1 file import. Set
+// CLOUDFLARE_ACCOUNT_ID to the accountId in cloudflare.config.ts.)
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import {

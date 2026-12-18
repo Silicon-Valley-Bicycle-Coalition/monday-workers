@@ -207,7 +207,7 @@ backfill) would silently lose recomputes the same way.
    queries count against the 50-subrequest budget and a full recompute costs ~16–26, so two
    worst-case recomputes fit and three don't (the default 10 is what produced the three
    "Too many subrequests" rows). Raised to 10, with `max_concurrency` 3, on Workers Paid
-   (cap 1,000) on 2026-10-28; `wrangler.jsonc` has the sizing and the sandbox measurements.
+   (cap 1,000) on 2026-10-28; `cloudflare.config.ts` has the sizing and the sandbox measurements.
    Concurrency > 1 needs the per-owner lease (migration `0010_owner_leases.sql`, see "Concurrent
    gifts"): apply it to each remote D1 **before** deploying a build that takes the lease, or every
    recompute fails on the missing table.
@@ -254,7 +254,8 @@ abort are what made a one-off hand run safe. Usage:
 ```sh
 MONDAY_WEBHOOK_SECRET=... node scripts/redrive-pending.mjs \
   --worker-url https://rollups.workers.bikesiliconvalley.org --dry-run   # plan only
-# then without --dry-run; add --bookkeep to mark each owner's other rows written once settled
+# then without --dry-run; add --bookkeep to mark each owner's other rows written once settled,
+# and --mode sandbox to read the sandbox's D1 (the default is production's)
 ```
 
 ### 2. "No pending row since 09-09" — webhooks are delivering; the evidence was cleaned up
@@ -292,10 +293,10 @@ Two things worth knowing from this exercise:
   plus the reconcile duty are what make that tolerable.
 * **How to verify delivery without trusting D1 row counts:** Cloudflare GraphQL
   `workersInvocationsAdaptive` grouped by `datetimeMinute` for `svbc-donation-rollups`, compared
-  against the board's `activity_logs` for the same minute. It works with the local wrangler
-  OAuth token (the Workers Observability log API does not — that token lacks the
-  `workers_observability` scope, and `wrangler tail` is live-only). For a live check, run
-  `pnpm exec wrangler tail` while creating one throwaway item, confirm the `POST /webhooks/monday/donations`
+  against the board's `activity_logs` for the same minute. It worked with the local Wrangler
+  OAuth token (the Workers Observability log API did not — that token lacked the
+  `workers_observability` scope, and a tail is live-only). For a live check, run
+  `pnpm exec cf observability tail --worker svbc-donation-rollups` while creating one throwaway item, confirm the `POST /webhooks/monday/donations`
   and the queue invocation, then check `pending_recomputes` **before** cleaning up.
 
 ## The ask
@@ -394,10 +395,13 @@ for the single v2 board from the archive-in-place rehearsal's artifacts — **37
 board `18428131791`** (17 anonymous gifts and 11,231 excluded-owner gifts skipped by design),
 `pending_recomputes` cleared. Re-run `bootstrap-gifts-from-artifacts.mjs` (it writes both
 `bootstrap-gifts.sql` and `bootstrap-affiliations.sql`), then
-`wrangler d1 execute svbc-donation-rollups --remote --file bootstrap-gifts.sql -y` and
-`wrangler d1 execute svbc-donation-rollups --remote --file bootstrap-affiliations.sql -y` — the
+`pnpm exec wrangler d1 execute svbc-donation-rollups --remote --file bootstrap-gifts.sql -y` and
+`pnpm exec wrangler d1 execute svbc-donation-rollups --remote --file bootstrap-affiliations.sql -y` — the
 `-y` matters: without a TTY, wrangler's confirm prompt silently cancels with exit 0 — after any
-fresh load, since item ids change between loads.
+fresh load, since item ids change between loads. These two stay on Wrangler (still a devDependency,
+with its own `wrangler login`; set `CLOUDFLARE_ACCOUNT_ID` to the `accountId` in `cloudflare.config.ts`,
+since there is no wrangler.jsonc to name the account): `cf` has no D1 file import, and the files are
+too large to pass to `cf d1 query --sql`.
 
 ## Membership — the activity rule (spec `docs/superpowers/specs/2026-10-09-membership-activity-rule-design.md`)
 
@@ -482,7 +486,7 @@ owner was fetched since, it is coalesced with no Monday call; and each webhook i
   other database (a fresh fork, the production cutover) the safe first deploy
   sets `donationRollups.membership` to `null` until 0009 is applied and the ids are filled. In
   order:
-  1. `CI=1 wrangler d1 migrations apply svbc-donation-rollups --remote`
+  1. `pnpm exec cf d1 migrations apply <database id>` (the `DB` binding's `id` in `cloudflare.config.ts`)
   2. `MONDAY_API_TOKEN=… node scripts/setup-membership-columns.mjs <peopleBoardId> [<peopleBoardId> …] [--registrations <eventRegistrationsBoardId>]`
      — finds the four existing columns by title, creates Current Term Start, Member Type, Lapse
      Count and Last Lapsed, and (with `--registrations`) an Hours column on Event Registrations;
@@ -674,8 +678,8 @@ way.
   It needs the `membership` block. Run key must be a text column (the lost-create lookup searches it);
   Covers until a date column; Voter email an email column. Without the block, an owner with no
   qualifying activity costs no extra People read.
-* **Order.** Apply `0016_membership_runs.sql` first (`pnpm exec wrangler d1 migrations apply
-  svbc-donation-rollups[-sandbox] [--env sandbox] --remote`); the production deploy refuses to run
+* **Order.** Apply `0016_membership_runs.sql` first (`pnpm exec cf d1 migrations apply
+  <database id> [--mode sandbox]`, the `DB` binding's `id` in `cloudflare.config.ts` for that mode); the production deploy refuses to run
   until it is applied. Then set `membershipTerms`, deploy, and run the `membership` duty with
   `all=true&since=<the deploy time>` (so owners recomputed before the deploy are done again) to
   fill every owner's runs (about 9,000 Terms items on production, a few nights at the
@@ -915,11 +919,12 @@ fiscal-start sweep includes them; a manual sweep on any other day, or with `?all
 every owner.
 
 **Owner check (read-only).** Sponsorships are only shown on Organizations, so check who owns the
-paid sponsorship gifts (substitute the configured `giftTypes` plus `inKindGiftTypes`; sandbox adds
-`--env sandbox`):
+paid sponsorship gifts (substitute the configured `giftTypes` plus `inKindGiftTypes`; `<database id>`
+is the `DB` binding's `id` in `cloudflare.config.ts`, and the sandbox uses its own id and adds
+`--mode sandbox`):
 
 ```sh
-pnpm exec wrangler d1 execute svbc-donation-rollups --remote --command \
+pnpm exec cf d1 query <database id> --sql \
   "SELECT owner_board_id, gift_type, COUNT(*) AS n FROM gifts WHERE status = 'Received' AND gift_type IN ('Sponsorship', 'In Kind Donation / Sponsorship') GROUP BY owner_board_id, gift_type"
 ```
 
@@ -930,7 +935,7 @@ List them (substitute the configured `giftTypes`; `18437909779` is the productio
 board id):
 
 ```sh
-pnpm exec wrangler d1 execute svbc-donation-rollups --remote --command \
+pnpm exec cf d1 query <database id> --sql \
   "SELECT monday_item_id, substr(gift_date, 1, 4) AS year, amount_cents FROM gifts WHERE status = 'Received' AND gift_type = 'Sponsorship' AND removed_at IS NULL AND owner_board_id <> '18437909779' ORDER BY monday_item_id"
 ```
 
@@ -1061,7 +1066,7 @@ can grow to complete cycles faster — not yet done.
 affiliation touched. A single gift touches at most two affiliations (its own, plus one it moved
 away from), so this is nowhere near the Free plan's 50-subrequest cap — but a bulk re-point
 (many gifts changing "Acting for" in one deploy) could approach it if it ever landed in one
-consumer invocation. `wrangler.jsonc`'s consumer `max_batch_size` (10 on Workers Paid's
+consumer invocation. `cloudflare.config.ts`'s consumer `maxBatchSize` (10 on Workers Paid's
 1,000-subrequest cap) keeps that bounded — phase 1 costs `4 + ceil(gifts / 100)` Monday
 subrequests per message, plus phase 2 adds 3 calls per affected affiliation and 1 call per
 affected person.
@@ -1238,7 +1243,7 @@ rows can differ from what a live run would write.
    run adds as **Mailing Address**; without it, the optional `address` and `doNotMail` ids under
    `people` and `organizations` aren't read. `"rollCall": null` (or omitted) turns the duty off.
 3. **Deploy order: apply migrations `0011` and `0013` to the remote D1 BEFORE deploying** a build that carries
-   the duty (`pnpm exec wrangler d1 migrations apply <db> --remote`), or the nightly run fails on the
+   the duty (`pnpm exec cf d1 migrations apply <database id>`), or the nightly run fails on the
    missing `roll_call_credits` table or its `recognition_fiscal_year` column. Then set the write switch `on` and trigger a first run
    with `POST /custodian/run/rollcall`.
 
@@ -1392,27 +1397,27 @@ sandbox gets rebuilt before cutover:
   the webhook URL, which is echoed back verbatim — handled in `src/webhook/route.ts`, and is
   also what a new subscription's secret check has to pass, so a wrong secret at subscribe-time
   fails loudly rather than silently. Note the API cannot read back a webhook's URL, so a lost
-  secret means rotate (`wrangler secret put MONDAY_WEBHOOK_SECRET`, redeploy, re-run
+  secret means rotate (`cf workers secrets update MONDAY_WEBHOOK_SECRET --worker svbc-donation-rollups`, redeploy, re-run
   `setup-webhooks.mjs`), not recover.
 * **Custodian routes** — `CUSTODIAN_SECRET`, a separate random value sent as
   `Authorization: Bearer <secret>` (issue [GL#63](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/63)). It never appears in a URL, so it stays out of
-  Monday's config and request logs, and rotating it (`wrangler secret put CUSTODIAN_SECRET`)
+  Monday's config and request logs, and rotating it (`cf workers secrets update CUSTODIAN_SECRET --worker svbc-donation-rollups`)
   touches no webhook subscription. Same constant-time, fail-closed check as the webhook.
 * **Monday.com GraphQL API** — from the `monday-auth` broker, not a stored token. Both
-  deployments bind `MONDAY_AUTH` (`wrangler.jsonc` `services`) to its `SyncToken` entrypoint — the
+  deployments bind `MONDAY_AUTH` (a worker binding in `cloudflare.config.ts`) to its `SyncToken` entrypoint — the
   *SVBC Staff Sync* OAuth app — which owns the token and its refresh;
   `src/monday/graphql.ts` `tokenProviderFor` asks it per request and re-asks once on a 401.
   Design: `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
 
-  | Setting | Production (`svbc-donation-rollups`) | Sandbox (`--env sandbox`) | Operator scripts (`scripts/*.mjs`) |
+  | Setting | Production (`svbc-donation-rollups`) | Sandbox (`--mode sandbox`, `svbc-donation-rollups-sandbox`) | Operator scripts (`scripts/*.mjs`) |
   | --- | --- | --- | --- |
   | Monday access | `MONDAY_AUTH` → `svbc-monday-auth` / `SyncToken` | `MONDAY_AUTH` → `svbc-monday-auth-sandbox` / `SyncToken` | `MONDAY_API_TOKEN` in the operator's shell; `setup-webhooks.mjs` prefers `MONDAY_AUTH_URL` + `START_KEY` (the broker's `/oauth/webhooks`, so deliveries are signed, [GL#110](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/110)) |
   | `MONDAY_API_TOKEN` secret | none (deleted 2026-11-19 after the cutover; do not add one back) | none (same) | — |
-  | `MONDAY_WEBHOOK_SECRET`, `CUSTODIAN_SECRET` | `wrangler secret put` | `wrangler secret put … --env sandbox` | `setup-webhooks.mjs` needs `WEBHOOK_SECRET` |
-  | `MONDAY_SIGNING_SECRET` (required, [GL#110](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/110)) | `wrangler secret put` | `wrangler secret put … --env sandbox` | — |
+  | `MONDAY_WEBHOOK_SECRET`, `CUSTODIAN_SECRET` | `cf workers secrets update … --worker svbc-donation-rollups` | `cf workers secrets update … --worker svbc-donation-rollups-sandbox` | `setup-webhooks.mjs` needs `WEBHOOK_SECRET` |
+  | `MONDAY_SIGNING_SECRET` (required, [GL#110](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/110)) | `cf workers secrets update … --worker svbc-donation-rollups` | `cf workers secrets update … --worker svbc-donation-rollups-sandbox` | — |
 
   With neither the binding nor the secret, building the Monday client throws a config error
-  naming both, rather than sending an empty `Authorization` header. Local `wrangler dev` has no
+  naming both, rather than sending an empty `Authorization` header. Local `cf dev` has no
   broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for it.
 
 ## Non-destructive by design
@@ -1439,21 +1444,24 @@ production`): the daily custodian run is skipped and the recompute queue pauses,
 writes back what this clears. Disable the old boards' webhooks (or delete the old boards).
 
 ```sh
-# 1. Export, to somewhere outside the repo (it holds donor amounts and item ids).
-pnpm exec wrangler d1 export svbc-donation-rollups --remote --output <dir>/svbc-donation-rollups.sql
+# 1. Export, to somewhere outside the repo (it holds donor amounts and item ids). cf has no D1
+#    export, so this one stays on Wrangler (still a devDependency; it has its own `wrangler login`,
+#    and CLOUDFLARE_ACCOUNT_ID names the account, the accountId in cloudflare.config.ts).
+CLOUDFLARE_ACCOUNT_ID=<account id> pnpm exec wrangler d1 export svbc-donation-rollups --remote --output <dir>/svbc-donation-rollups.sql
 
-# 2. Clear every table keyed by an old item id, and the old summary items. -y answers any
-#    wrangler confirmation prompt; unanswered without a TTY, one cancels silently with exit 0.
-pnpm exec wrangler d1 execute svbc-donation-rollups --remote -y --command \
+# 2. Clear every table keyed by an old item id, and the old summary items. <database id> is the
+#    DB binding's id in cloudflare.config.ts.
+pnpm exec cf d1 query <database id> --sql \
   "DELETE FROM donation_links; DELETE FROM pending_recomputes; DELETE FROM gifts; DELETE FROM affiliations; DELETE FROM volunteer_activity; DELETE FROM owner_recomputes; DELETE FROM owner_leases; DELETE FROM membership_baseline; DELETE FROM custodian_runs; UPDATE annual_summaries SET monday_item_id = NULL;"
 
 # 3. Check: every column is 0. (One row of subqueries: D1 refuses a UNION ALL this long,
 #    "too many terms in compound SELECT".)
-pnpm exec wrangler d1 execute svbc-donation-rollups --remote --command \
+pnpm exec cf d1 query <database id> --sql \
   "SELECT (SELECT COUNT(*) FROM donation_links) AS donation_links, (SELECT COUNT(*) FROM pending_recomputes) AS pending_recomputes, (SELECT COUNT(*) FROM gifts) AS gifts, (SELECT COUNT(*) FROM affiliations) AS affiliations, (SELECT COUNT(*) FROM volunteer_activity) AS volunteer_activity, (SELECT COUNT(*) FROM owner_recomputes) AS owner_recomputes, (SELECT COUNT(*) FROM owner_leases) AS owner_leases, (SELECT COUNT(*) FROM membership_baseline) AS membership_baseline, (SELECT COUNT(*) FROM custodian_runs) AS custodian_runs, (SELECT COUNT(*) FROM annual_summaries WHERE monday_item_id IS NOT NULL) AS summaries_with_an_item"
 ```
 
-Sandbox: `svbc-donation-rollups-sandbox`, with `--env sandbox` on every command.
+Sandbox: `svbc-donation-rollups-sandbox` — the sandbox mode's `DB` id with `--mode sandbox` on the
+`cf` commands, and that database name in the Wrangler export.
 
 | Table | Reset | Why |
 |---|---|---|
@@ -1478,27 +1486,26 @@ check read 0. Not yet run against a deployed D1.
 
 ## Sandbox environment — inbound only, no outbound data
 
-This Worker has a permanent `sandbox` Wrangler environment (`wrangler.jsonc` `env.sandbox`):
+This Worker has a permanent sandbox mode (`cloudflare.config.ts`, `--mode sandbox`):
 `pnpm run deploy:sandbox` deploys `svbc-donation-rollups-sandbox` against the CRM Sandbox
-boards in `config/sandbox.json`, chosen at request time by the `ENVIRONMENT` var
+boards in `config/sandbox.json`, chosen at request time by the `ENVIRONMENT` text binding
 (`src/environment.ts`). It has its own D1 (`svbc-donation-rollups-sandbox`), queues
 (`donation-rollups-recompute-sandbox` and `-sandbox-dlq`, consumed by the same handler — see
-`isDeadLetterBatch` in `src/index.ts`), and secrets (`wrangler secret put … --env sandbox`);
+`isDeadLetterBatch` in `src/index.ts`), and secrets (`cf workers secrets update … --worker svbc-donation-rollups-sandbox`);
 it shares nothing with the production-named Worker. Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. This Worker writes only to Monday, so
 there is no outbound sink to lock — the split exists so the sandbox and production deployments
 can coexist after cutover. `config/split.test.ts` fails if any of the 60-odd sandbox column ids
-appears in `config/svbc.json` or if `env.sandbox` shares a resource with the top level. The
+appears in `config/svbc.json` or if the sandbox mode shares a resource with production. The
 four operator scripts that read config (`setup-webhooks.mjs`, `bootstrap-links.mjs`,
 `bootstrap-gifts-from-artifacts.mjs`, `setup-affiliation-columns.mjs`) take
 `--config config/sandbox.json`. Design:
 `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`; the move of the existing
 deployment onto this environment is its §9, run once from the runbook in the step 2 plan.
-`pnpm run deploy:sandbox` fails until `env.sandbox.d1_databases[0].database_id` in
-`wrangler.jsonc` is replaced with the id `wrangler d1 create` prints — see the step 2 plan's
-Task 9.
+The sandbox mode's D1 id in `cloudflare.config.ts` is the one `wrangler d1 create` printed on
+2026-09-19 — see the step 2 plan's Task 9.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+`cf deploy --mode sandbox` (pnpm run deploy:sandbox) on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
@@ -1509,7 +1516,7 @@ descriptions, archive, Annual Giving Summary items, alerts), every fan-out enque
 `donation-rollups-recompute`, and every D1 projection write is gated by the shared write switch
 (spec `../docs/superpowers/specs/2026-10-26-write-switch-design.md`, module `src/flags.ts`, a
 byte-identical copy of `member-portal/src/flags.ts`; the dry-run deps are `src/writeSwitch.ts`).
-It is read from the `FLAGS` KV namespace (`wrangler.jsonc` binds both namespace ids,
+It is read from the `FLAGS` KV namespace (`cloudflare.config.ts` binds both namespace ids,
 `FLAGS` and `sandbox-FLAGS`):
 
 - `donation-rollups:writes` — `on` writes normally; `hold` writes nothing, keeps recompute

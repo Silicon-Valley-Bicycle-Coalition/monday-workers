@@ -62,7 +62,9 @@ monday lets only a webhook's creator delete it. The old webhooks were made by th
 delete them through the broker **before** step 5 changes its app. Sandbox deliveries stop from
 here until step 7; that is expected.
 
-- [ ] From `monday-auth/`: `pnpm exec wrangler deploy --env sandbox --var WEBHOOKS_ENABLED:true`.
+- [ ] From `monday-auth/`: set the sandbox mode's `WEBHOOKS_ENABLED` to `bindings.text("true")` in an
+      uncommitted edit to `cloudflare.config.ts`, run `pnpm run deploy:sandbox`, then
+      `git checkout cloudflare.config.ts` (`cf deploy` has no `--var`).
 - [ ] From the repo root, list them (dry run; it also saves the list to
       `delete-app-webhooks.sandbox.json`, which step 7 uses to check that the same set comes back):
 
@@ -77,23 +79,23 @@ here until step 7; that is expected.
       deleted. A webhook made by another user or app is left, and listed as left. This step
       matters: the setup scripts skip an event a board already has, and once the broker holds the
       new app's token it can no longer delete these.
-- [ ] Leave `WEBHOOKS_ENABLED` on for step 7, or redeploy without the `--var` to close it now.
+- [ ] Leave `WEBHOOKS_ENABLED` on for step 7, or run `pnpm run deploy:sandbox` with a clean `cloudflare.config.ts` to close it now.
 
 ## 5. Point the sandbox broker at the new apps and user
 
-- [ ] PR: in `monday-auth/wrangler.jsonc`, `env.sandbox.vars.EXPECTED_USER_ID` = the new user
+- [ ] PR: in `monday-auth/cloudflare.config.ts`, the sandbox mode's `EXPECTED_USER_ID` = the new user
       id from step 2. In `scripts/lib/windfall-board.mjs`, add the new id to `FORBIDDEN_USERS`
       (keep the old one until step 9). Update the ids in `monday-auth/README.md` and
       `docs/manual/03-accounts-and-access.md`. Merge it.
 - [ ] From `monday-auth/`, set the six sandbox secrets from the step 3 apps (each prompts; nothing
       is echoed):
 
-      pnpm exec wrangler secret put PORTAL_CLIENT_ID --env sandbox
-      pnpm exec wrangler secret put PORTAL_CLIENT_SECRET --env sandbox
-      pnpm exec wrangler secret put SYNC_CLIENT_ID --env sandbox
-      pnpm exec wrangler secret put SYNC_CLIENT_SECRET --env sandbox
-      pnpm exec wrangler secret put READONLY_CLIENT_ID --env sandbox
-      pnpm exec wrangler secret put READONLY_CLIENT_SECRET --env sandbox
+      pnpm exec cf workers secrets update PORTAL_CLIENT_ID --worker svbc-monday-auth-sandbox
+      pnpm exec cf workers secrets update PORTAL_CLIENT_SECRET --worker svbc-monday-auth-sandbox
+      pnpm exec cf workers secrets update SYNC_CLIENT_ID --worker svbc-monday-auth-sandbox
+      pnpm exec cf workers secrets update SYNC_CLIENT_SECRET --worker svbc-monday-auth-sandbox
+      pnpm exec cf workers secrets update READONLY_CLIENT_ID --worker svbc-monday-auth-sandbox
+      pnpm exec cf workers secrets update READONLY_CLIENT_SECRET --worker svbc-monday-auth-sandbox
 
 - [ ] `pnpm run deploy:sandbox` from `main` after the PR merges.
 - [ ] In a private window, signed in to monday **as the new user**, run consent for `portal`,
@@ -120,7 +122,8 @@ Secret.
 
 - [ ] In each of `donation-rollups/`, `people-reclassification/`, `mailchimp-sync/`,
       `benevity-import/` and `dtd-sync/` (`quickbooks-sync` has no sandbox webhook yet):
-      `pnpm exec wrangler secret put MONDAY_SIGNING_SECRET --env sandbox`.
+      `pnpm exec cf workers secrets update MONDAY_SIGNING_SECRET --worker <that Worker's sandbox name>`
+      (for example `svbc-donation-rollups-sandbox`).
 - [ ] Before making `dtd-sync`'s webhook, compare its secret's fingerprint with the new app's,
       as in [`dtd-sync/README.md`](../../dtd-sync/README.md) "Checking the signing secret".
 - [ ] Make the webhooks again through the broker, from the repo root, with `WEBHOOKS_ENABLED` on
@@ -138,12 +141,12 @@ Secret.
       a secret is missing. Read the list, then run it again with `--apply`. It skips a webhook the
       board already has, so a second run is safe. (Each Worker's own setup script, as in its
       README, still works for one Worker at a time.)
-- [ ] Close the route: `pnpm run deploy:sandbox` from `monday-auth/` without the `--var`, then
+- [ ] Close the route: `pnpm run deploy:sandbox` from `monday-auth/` with a clean `cloudflare.config.ts`, then
       check that `POST /oauth/webhooks/sync` answers 404.
 
 ## 8. Test
 
-- [ ] With `wrangler tail --env sandbox` open on each Worker, make one change that fires its
+- [ ] With `pnpm exec cf observability tail --worker <sandbox name>` open on each Worker, make one change that fires its
       webhook (for `dtd-sync`: drop the DTD CSV on a new empty item on the sandbox DTD Sync
       board). Each must log no `JWT` refusal.
 - [ ] `sync-watchdog` and the sandbox Slack channel show no "needs consent" alert.

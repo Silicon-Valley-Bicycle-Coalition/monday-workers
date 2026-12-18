@@ -75,7 +75,7 @@ Add `--out <file>.csv` to name the output. The CSV contains contact names and lo
 - Key files: `src/cli.ts`, `src/args.ts` (flags), `src/geometry.ts` (zip, radius, corridor logic), `src/monday.ts` (board read), `src/csv.ts`.
 - `src/geometry.ts` is the **canonical** copy. `nearby-search/src/geometry.ts` must stay byte-identical (CI step `geo-geometry-copies`): edit this one, then copy it over.
 - `src/monday/graphql.ts` is a byte-identical copy of the shared transport; this CLI uses its defaults. `src/monday.ts` imports `bareTitle` from `scripts/lib/column-titles.mjs`. See [Development](../05-development.md).
-- Tests: `pnpm test` (geometry and flag parsing need no network), `pnpm run typecheck` (a plain `tsc --noEmit`; there is no Wrangler config).
+- Tests: `pnpm test` (geometry and flag parsing need no network), `pnpm run typecheck` (a plain `tsc --noEmit`; there is no `cloudflare.config.ts`).
 - No deploy.
 
 ## Further reading

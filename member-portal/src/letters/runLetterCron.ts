@@ -128,7 +128,7 @@ async function runLetterCronInner(deps: RunLetterCronDeps): Promise<RunLetterCro
   let triggered = 0;
   let failed = 0;
   // Sequential on purpose: same Monday complexity-budget reasoning as the queue consumers'
-  // max_concurrency: 1 in wrangler.jsonc.
+  // maxConcurrency: 1 in cloudflare.config.ts.
   for (const donorItemId of batch) {
     try {
       const result = await triggerLetterSend(donorItemId, {

@@ -5,11 +5,14 @@
 // The member can sign in again with an address still on their People item. Runbook:
 // member-portal/README.md, "Ending a person's sessions".
 //
-// Counts first; deletes only with --apply. Runs `wrangler d1 execute --remote` against the
-// environment's D1, so it uses wrangler's own login.
+// Counts first; deletes only with --apply. Runs `cf d1 query` against the environment's D1 (its
+// id from cloudflare.config.ts for that mode), so it uses cf's login (`pnpm exec cf auth
+// login`).
 //
 //   node scripts/end-sessions.mjs --env sandbox --email member@example.org
 //   node scripts/end-sessions.mjs --env production --person 1234567890 --apply
+//
+// --mode works as a synonym for --env.
 //
 // --email ends sessions opened by signing in with that address. --person ends every session and
 // unused link that lists that People item id, whichever address opened it (a household's shared
@@ -23,9 +26,10 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { endSessionsSql } from '../src/auth/endSessions.ts';
+import { loadConfig } from '../../scripts/lib/cloudflare-config.mjs';
+import { cfD1QueryArgs, d1Database, d1Results, MODES } from './end-sessions-lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DATABASES = { production: 'svbc-member-portal', sandbox: 'svbc-member-portal-sandbox' };
 
 function argValue(flag) {
   const i = process.argv.indexOf(flag);
@@ -37,8 +41,9 @@ function fail(message) {
   process.exit(1);
 }
 
-const envName = argValue('--env');
-if (!(envName in DATABASES)) fail('--env must be production or sandbox');
+const envName = argValue('--env') ?? argValue('--mode');
+if (!MODES.includes(envName)) fail('--env must be production or sandbox');
+const { id: databaseId } = d1Database(await loadConfig(join(ROOT, 'cloudflare.config.ts'), envName));
 const email = argValue('--email');
 const person = argValue('--person');
 if ((email === undefined) === (person === undefined)) fail('give exactly one of --email <address> or --person <People item id>');
@@ -57,12 +62,12 @@ try {
 }
 
 function d1(command) {
-  const out = execFileSync(
-    'pnpm',
-    ['exec', 'wrangler', 'd1', 'execute', DATABASES[envName], '--remote', '--json', '--command', command, ...(envName === 'sandbox' ? ['--env', 'sandbox'] : [])],
-    { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }
-  );
-  return JSON.parse(out);
+  const out = execFileSync('pnpm', cfD1QueryArgs(databaseId, command, envName), {
+    cwd: ROOT,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  return d1Results(out);
 }
 
 const label = email !== undefined ? 'that address' : `People item ${person}`;

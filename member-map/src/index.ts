@@ -15,7 +15,7 @@ export interface Env {
   DB: D1Database;
   SNAPSHOTS: R2Bucket;
   ASSETS: Fetcher;
-  // monday-auth's ReadOnlyToken entrypoint (wrangler.jsonc services).
+  // monday-auth's ReadOnlyToken entrypoint (a worker binding in cloudflare.config.ts).
   MONDAY_AUTH: MondayTokenSource;
   // The platform binding takes { key }; checkRequestRateLimit gets it through a small adapter.
   REQUEST_RATE_LIMITER: RateLimit;

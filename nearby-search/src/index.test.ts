@@ -12,7 +12,7 @@ describe('GET /health', () => {
 });
 
 describe('queue', () => {
-  it('recognizes both dead-letter queue names from wrangler.jsonc', async () => {
+  it('recognizes both dead-letter queue names from cloudflare.config.ts', async () => {
     const { isDeadLetterBatch } = await import('./index');
     expect(isDeadLetterBatch('nearby-search-writes-dlq')).toBe(true);
     expect(isDeadLetterBatch('nearby-search-writes-sandbox-dlq')).toBe(true);

@@ -1,3 +1,5 @@
+// Kept only for the Workers Builds deploy command (`pnpm exec wrangler deploy`) until it changes
+// to `pnpm run deploy` (cf deploy). cloudflare.config.ts is the config; keep this copy in step.
 {
   "name": "svbc-calendars",
   "main": "src/index.ts",

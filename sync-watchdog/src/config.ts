@@ -1,5 +1,5 @@
 // What the watchdog watches, per environment (config/svbc.json, config/sandbox.json).
-// config/coverage.test.ts keeps svbc.json in step with every Worker's wrangler.jsonc.
+// config/coverage.test.ts keeps svbc.json in step with every Worker's cloudflare.config.ts.
 
 import { cronMatcher } from './cron';
 
@@ -27,7 +27,7 @@ export interface DomainWatch {
   zone: string;
   customDomains: Record<string, string>; // hostname -> Worker script
   routes: Record<string, string | null>; // route pattern -> Worker script (null: runs no Worker)
-  // Declared in a wrangler file but maybe not deployed yet: fine absent or on `script`.
+  // Declared in a cloudflare.config.ts but maybe not deployed yet: fine absent or on `script`.
   pending: Record<string, { script: string; reason: string }>;
 }
 

@@ -30,7 +30,7 @@ const eventId = argValue('--event-id', null);
 const workerUrl = argValue('--worker-url', null);
 const dryRun = process.argv.includes('--dry-run');
 const pauseMs = Number(argValue('--pause-ms', 2000));
-const wranglerEnv = argValue('--env', null);
+const targetEnv = argValue('--env', null);
 if (!token || !eventId) {
   console.error('backfill-attendees: EVENTBRITE_PRIVATE_TOKEN and --event-id are required');
   process.exit(1);
@@ -40,12 +40,12 @@ if (!dryRun && (!secret || !workerUrl)) {
   process.exit(1);
 }
 try {
-  checkTarget(wranglerEnv, workerUrl);
+  checkTarget(targetEnv, workerUrl);
 } catch (err) {
   console.error(`backfill-attendees: ${err.message}`);
   process.exit(1);
 }
-const configFile = wranglerEnv === 'sandbox' ? 'sandbox.json' : 'svbc.json';
+const configFile = targetEnv === 'sandbox' ? 'sandbox.json' : 'svbc.json';
 const { eventbrite } = JSON.parse(readFileSync(join(HERE, '..', 'config', configFile), 'utf8'));
 const log = (m) => console.log(`${new Date().toISOString()} ${m}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

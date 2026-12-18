@@ -1,5 +1,5 @@
-// Which deployment this isolate is: production (the default — the top level of wrangler.jsonc)
-// or sandbox (`wrangler deploy --env sandbox`, which sets the ENVIRONMENT var). The sandbox is a
+// Which deployment this isolate is: production (the default — cloudflare.config.ts with no mode)
+// or sandbox (`cf deploy --mode sandbox`, which sets the ENVIRONMENT text binding). The sandbox is a
 // permanent parallel environment that runs against the CRM Sandbox boards and must never emit
 // data to a donor or a vendor's production account — see
 // ../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md.
@@ -43,7 +43,7 @@ export function createConfigSelector<T>(sources: ConfigSources<T>): (env: Enviro
 
 const SANDBOX_QUEUE_SUFFIX = '-sandbox';
 
-// Sandbox queues are the production names plus "-sandbox" (wrangler.jsonc env.sandbox.queues).
+// Sandbox queues are the production names plus "-sandbox" (cloudflare.config.ts sandbox mode).
 // The queue router compares against this so one router serves both environments. Strips exactly
 // one trailing suffix and nothing else, so "…-sandbox-dlq" never matches a consumer branch.
 export function queueBaseName(queueName: string): string {

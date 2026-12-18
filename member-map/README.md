@@ -131,23 +131,23 @@ For step 4: set `access.teamDomain` (SVBC's is `https://bikesiliconvalley.cloudf
 `access.aud` (the application's Audience tag, shown on its overview page) in `config/svbc.json`
 for the production application and in `config/sandbox.json` for the sandbox one. **Until both are
 set, every request gets a 403**, which is deliberate: a misconfigured route never serves
-addresses. `workers_dev` is `false`, so the only way in is the custom domain, which the Access
+addresses. `workersDev` is `false`, so the only way in is the custom domain, which the Access
 application covers.
 
-Hostnames are in `wrangler.jsonc`: `map.bikesiliconvalley.org` and
-`map.sandbox.bikesiliconvalley.org`. Forks: change them, `account_id`, and the Access values.
+Hostnames are in `cloudflare.config.ts` (`domains`): `map.bikesiliconvalley.org` and
+`map.sandbox.bikesiliconvalley.org`. Forks: change them, `accountId`, and the Access values.
 
 ## Provisioning
 
 Nothing here runs against Cloudflare until an operator does it. Production commands drop the
-`-sandbox` suffix and `--env sandbox`.
+`-sandbox` suffix and `--mode sandbox`.
 
 ```sh
 cd member-map
-pnpm exec wrangler d1 create svbc-member-map-sandbox        # put the id in wrangler.jsonc env.sandbox
-pnpm exec wrangler d1 migrations apply svbc-member-map-sandbox --remote --env sandbox
-pnpm exec wrangler r2 bucket create svbc-member-map-sandbox
-pnpm exec wrangler queues create svbc-member-map-refresh-sandbox
+pnpm exec cf d1 create --name svbc-member-map-sandbox   # put the id in cloudflare.config.ts's sandbox mode
+pnpm exec cf d1 migrations apply <that database id> --mode sandbox
+pnpm exec cf r2 buckets create --name svbc-member-map-sandbox
+pnpm exec cf queues create --queue-name svbc-member-map-refresh-sandbox
 pnpm run deploy:sandbox
 ```
 
@@ -170,18 +170,18 @@ cron fires (Mondays). Production's resources exist too (2026-11-03): `svbc-membe
 cd member-map
 pnpm install
 echo 'ACCESS_DEV_BYPASS=1' > .dev.vars     # git-ignored
-pnpm exec wrangler r2 object put svbc-member-map/snapshot.json --file test/fixtures/snapshot.json --local
+pnpm exec cf r2 objects put snapshot.json --bucket-name svbc-member-map --file test/fixtures/snapshot.json --local
 pnpm run dev
 ```
 
 `ACCESS_DEV_BYPASS=1` skips the Access check **only for requests whose URL host is localhost**.
 `pnpm run dev` passes `--infer-origin-from-routes=false` so `request.url` stays `localhost` instead
-of the route's hostname. Never put `ACCESS_DEV_BYPASS` in `wrangler.jsonc` or a deployed secret.
+of the route's hostname. Never put `ACCESS_DEV_BYPASS` in `cloudflare.config.ts` or a deployed secret.
 Plain `pnpm run dev` is the production config; use `pnpm run dev:sandbox` for the sandbox one.
 
 ```sh
 pnpm test            # vitest run, plus the reference-build script tests
-pnpm run typecheck   # wrangler types --include-runtime=false && tsc --noEmit
+pnpm run typecheck   # cf workers types --no-include-runtime && tsc --noEmit
 ```
 
 ## Geocoding

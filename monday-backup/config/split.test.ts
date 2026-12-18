@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import production from './backup.json';
 import sandbox from './backup.sandbox.json';
-import wranglerText from '../wrangler.jsonc?raw';
-import { parseJsonc } from '../test/jsonc';
+import { binding, bindingsOfType, configFor, crons, domains, textBindings } from '../test/cloudflareConfig';
 import { validateConfig } from '../src/config';
 
 // Guards the "inbound only, no outbound data" rule for this Worker's sinks (the Drive folder in
@@ -10,11 +9,9 @@ import { validateConfig } from '../src/config';
 // See the design doc docs/superpowers/specs/2026-09-18-sandbox-environment-design.md §3 and §5.
 
 type Json = Record<string, unknown>;
-const get = (obj: unknown, path: string): unknown =>
-  path.split('.').reduce<unknown>((o, key) => (o as Json | undefined)?.[key], obj);
 
-const wrangler = parseJsonc(wranglerText) as Json;
-const sandboxEnv = get(wrangler, 'env.sandbox') as Json;
+const prodConfig = configFor('production');
+const sandboxConfig = configFor('sandbox');
 
 describe('config split: the Drive sink', () => {
   it('the sandbox folder is never the production folder', () => {
@@ -43,30 +40,33 @@ describe('config split: the Drive sink', () => {
   });
 });
 
-describe('wrangler.jsonc env.sandbox', () => {
-  it('sets only the ENVIRONMENT var, and never at the top level', () => {
-    expect(sandboxEnv.vars).toEqual({ ENVIRONMENT: 'sandbox' });
-    expect((wrangler.vars as Json | undefined)?.ENVIRONMENT).toBeUndefined();
+describe('cloudflare.config.ts sandbox mode', () => {
+  it('sets only the ENVIRONMENT text binding, and never in production', () => {
+    expect(textBindings(sandboxConfig)).toEqual({ ENVIRONMENT: 'sandbox' });
+    expect(binding(prodConfig, 'ENVIRONMENT')).toBeUndefined();
   });
 
   it('stays cron-only with no public surface, like production', () => {
-    expect(sandboxEnv.workers_dev).toBe(false);
-    expect(sandboxEnv.preview_urls).toBe(false);
-    expect(sandboxEnv.routes).toBeUndefined();
-    expect((sandboxEnv.triggers as Json).crons).toEqual([]); // sandbox crons are disabled to save cost
+    expect(sandboxConfig.worker.workersDev).toBe(false);
+    expect(sandboxConfig.worker.previewUrls).toBe(false);
+    expect(domains(sandboxConfig)).toEqual([]);
+    expect(crons(sandboxConfig)).toEqual([]); // sandbox crons are disabled to save cost
   });
 
   it('has its own D1 database, never production’s', () => {
-    const prodDb = (wrangler.d1_databases as Json[])[0]!;
-    const sbDb = (sandboxEnv.d1_databases as Json[])[0]!;
-    expect(sbDb.database_name).toBe('svbc-monday-backup-sandbox');
-    expect(sbDb.database_name).not.toBe(prodDb.database_name);
-    const bothPlaceholders = sbDb.database_id === 'REPLACE_AFTER_WRANGLER_D1_CREATE' && prodDb.database_id === sbDb.database_id;
-    expect(bothPlaceholders || sbDb.database_id !== prodDb.database_id).toBe(true);
+    const [, prodDb] = bindingsOfType(prodConfig, 'd1')[0]!;
+    const [, sbDb] = bindingsOfType(sandboxConfig, 'd1')[0]!;
+    expect(sbDb.name).toBe('svbc-monday-backup-sandbox');
+    expect(sbDb.name).not.toBe(prodDb.name);
+    expect(sbDb.id).not.toBe(prodDb.id);
   });
 
-  it('derives its own name', () => {
-    expect(sandboxEnv.name).toBeUndefined();
-    expect(wrangler.name).toBe('svbc-monday-backup');
+  it('names the sandbox Worker svbc-monday-backup-sandbox', () => {
+    expect(sandboxConfig.worker.name).toBe('svbc-monday-backup-sandbox');
+    expect(prodConfig.worker.name).toBe('svbc-monday-backup');
+  });
+
+  it('throws on a mode it does not know, rather than deploying production', () => {
+    expect(() => configFor('sandox')).toThrow(/no mode "sandox"/);
   });
 });

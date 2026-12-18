@@ -175,7 +175,7 @@ async function runBatch(
         console.error(`donation-rollups consumer: could not record failed status for donation "${donationItemId}": ${errorText(statusErr)}`);
       }
       // The classification is unchanged; every delay is the shared retryDelaySeconds (1 minute
-      // doubling to an hour, across wrangler.jsonc's max_retries of 100), raised to a hint.
+      // doubling to an hour, across cloudflare.config.ts's maxRetries of 100), raised to a hint.
       if (err instanceof NonRetryableError) {
         message.ack();
       } else if (isD1QuotaError(err)) {

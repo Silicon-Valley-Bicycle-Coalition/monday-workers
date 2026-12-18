@@ -277,12 +277,12 @@ function checkTools() {
   return chrome;
 }
 
-export function assembleManual(root, sha) {
+export async function assembleManual(root, sha) {
   const manual = join(root, 'docs/manual');
   const roster = rosterDirs(JSON.parse(readFileSync(join(root, '.github/workers.json'), 'utf8')));
   const refDir = join(manual, 'reference');
   mkdirSync(refDir, { recursive: true });
-  for (const dir of roster) writeFileSync(join(refDir, `${dir}.md`), renderWorker(dir, loadWorker(dir, root), IN_SCOPE.includes(dir)));
+  for (const dir of roster) writeFileSync(join(refDir, `${dir}.md`), renderWorker(dir, await loadWorker(dir, root), IN_SCOPE.includes(dir)));
 
   const workerFiles = readdirSync(join(manual, 'workers')).filter((f) => f.endsWith('.md'));
   const parts = chapterOrder(workerFiles, roster.map((d) => `${d}.md`));
@@ -329,7 +329,7 @@ async function main() {
       const sha = git(root, 'rev-parse', 'HEAD');
       const short = sha.slice(0, 8);
       const built = `Built ${date} from ${short}${dirty ? ' with uncommitted changes' : ''}`;
-      markdown = assembleManual(root, sha);
+      markdown = await assembleManual(root, sha);
       meta = { title: TITLE, subtitle: 'For SVBC IT: operating, troubleshooting and extending SVBC\'s custom systems', date: built, toc: 'true', 'toc-title': 'Contents' };
       pdfName = `svbc-it-manual-${date}-${short}${dirty ? '-dirty' : ''}.pdf`;
       resourcePath = join(root, 'docs/manual');

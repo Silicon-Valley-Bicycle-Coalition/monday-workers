@@ -1,5 +1,5 @@
 {
-  "_comment": "Local-preview-only config (see src/index.local.ts / wrangler.local.jsonc). Board ids and column ids are unused by FakeMondayClient — they only need to be present and non-placeholder so validateConfig and the v2/v3 feature gates pass, unlocking letters/change-requests/card for preview. Never used by the real Worker entrypoint (src/index.ts reads config/svbc.json).",
+  "_comment": "Local-preview-only config (see src/index.local.ts / cloudflare.config.ts's local mode). Board ids and column ids are unused by FakeMondayClient — they only need to be present and non-placeholder so validateConfig and the v2/v3 feature gates pass, unlocking letters/change-requests/card for preview. Never used by the real Worker entrypoint (src/index.ts reads config/svbc.json).",
   "monday": {
     "apiUrl": "https://api.monday.com/v2",
     "donorsBoardId": 1,

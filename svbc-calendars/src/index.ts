@@ -167,7 +167,7 @@ export default {
       const icsMatch = ICS_PATH.exec(url.pathname);
 
       // Per-IP limit — see README "Reliability: traffic and cost limits". REQUEST_RATE_LIMITER is
-      // provisioned in wrangler.jsonc. A cacheable route checks it only on a cache MISS (inside
+      // provisioned in cloudflare.config.ts. A cacheable route checks it only on a cache MISS (inside
       // withCache's `generate`), so a cache HIT is never limited: calendar-subscription services
       // (Google, Apple, Outlook) poll every .ics feed from a handful of shared IPs, and throttling
       // them on responses that cost nothing to serve would just break subscriptions. Every

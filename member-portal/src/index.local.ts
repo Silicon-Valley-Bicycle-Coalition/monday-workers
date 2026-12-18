@@ -22,8 +22,8 @@ import { MEMBER_PORTAL_PII_KEYS, WORKER, type BatchSkipContext } from './writeSw
 // Local-preview-only entrypoint — see README's "Local preview with dummy data" section.
 // Mirrors src/index.ts but swaps every external dependency (Monday's API, Cloudflare Email
 // Sending) for an in-memory fake, so `pnpm run dev:local` never makes a network call or needs
-// any secret. D1 and the queues are still real bindings — wrangler dev --local simulates both
-// without touching any cloud resource. Never deploy this file or wrangler.local.jsonc.
+// any secret. D1 and the queues are still real bindings — cf dev simulates both locally without
+// touching any cloud resource. Never deploy this file or cloudflare.config.ts's local mode.
 
 interface LocalEnv {
   DB: D1Database;
@@ -31,8 +31,8 @@ interface LocalEnv {
   LETTER_SEND_QUEUE: Queue<LetterSendQueueMessage>;
 }
 
-// Always-succeed stand-in for the LOGIN_RATE_LIMITER binding (which wrangler.local.jsonc
-// deliberately omits) — rate limiting has nothing to prove in a single-user local preview.
+// Always-succeed stand-in for the LOGIN_RATE_LIMITER binding (which cloudflare.config.ts's local
+// mode deliberately omits) — rate limiting has nothing to prove in a single-user local preview.
 const noopIpLimiter = { limit: async () => ({ success: true }) };
 
 // Not a real secret — this Worker only ever runs on localhost with dummy data.

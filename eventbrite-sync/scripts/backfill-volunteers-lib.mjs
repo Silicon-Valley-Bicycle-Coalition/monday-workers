@@ -106,8 +106,9 @@ const sqlString = (s) => `'${String(s).replaceAll("'", "''")}'`;
 // Class-email statuses ranked for merging two claims of one (event, kind, round): sent > claimed > failed.
 const RANK = (col) => `CASE ${col} WHEN 'sent' THEN 3 WHEN 'claimed' THEN 2 ELSE 1 END`;
 
-// One statement per line (wrangler d1 execute --file, and D1 exec, both read that). Every statement
-// is safe to re-run and safe to stop after, because a --remote file may not apply atomically:
+// One statement per line (D1 exec reads that, and `cf d1 query --sql` runs the file as one batch).
+// Every statement is safe to re-run and safe to stop after, because the remote batch may not apply
+// atomically:
 //   1. the attendee ledger is keyed by attendee id (idempotent);
 //   2. class-email claims move from the old item id to the new one, except where the new id already
 //      has a row for that (event, kind, round) — two registrations of one attendee — which OR IGNORE leaves;

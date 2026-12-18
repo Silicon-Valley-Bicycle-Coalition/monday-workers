@@ -5,12 +5,12 @@
   "main": "src/index.ts",
   "scripts": {
     "test": "vitest run && node --test scripts/*.test.mjs",
-    "dev": "wrangler dev --infer-origin-from-routes=false",
-    "dev:sandbox": "wrangler dev --env sandbox --infer-origin-from-routes=false",
-    "deploy": "wrangler deploy",
-    "deploy:sandbox": "wrangler deploy --env sandbox",
+    "dev": "cf dev -- --infer-origin-from-routes=false",
+    "dev:sandbox": "cf dev --mode sandbox -- --infer-origin-from-routes=false",
+    "deploy": "cf deploy",
+    "deploy:sandbox": "cf deploy --mode sandbox",
     "build:reference": "node scripts/build-reference.mjs",
-    "typecheck": "wrangler types --include-runtime=false && tsc --noEmit"
+    "typecheck": "cf workers types --no-include-runtime && tsc --noEmit"
   },
   "keywords": [],
   "author": "",
@@ -28,6 +28,7 @@
     "@cloudflare/workers-types": "^5.20261209.1",
     "@turf/turf": "^7.5.1",
     "@types/geojson": "^7946.0.16",
+    "cf": "^1.1.0",
     "fflate": "^0.8",
     "mapshaper": "^0.8",
     "shapefile": "^0.6.6",

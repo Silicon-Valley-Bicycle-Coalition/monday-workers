@@ -5,15 +5,15 @@
   "main": "src/index.ts",
   "scripts": {
     "test": "vitest run",
-    "dev": "wrangler dev",
-    "dev:sandbox": "wrangler dev --env sandbox",
-    "predev:local": "wrangler d1 migrations apply svbc-member-portal-local --local --config wrangler.local.jsonc",
-    "dev:local": "wrangler dev --config wrangler.local.jsonc",
-    "deploy": "wrangler deploy",
-    "deploy:sandbox": "wrangler deploy --env sandbox",
-    "deploy:writer": "wrangler deploy -c wrangler.writer.jsonc",
-    "deploy:writer:sandbox": "wrangler deploy -c wrangler.writer.jsonc --env sandbox",
-    "typecheck": "wrangler types --include-runtime=false && tsc --noEmit"
+    "dev": "cf dev",
+    "dev:sandbox": "cf dev --mode sandbox",
+    "predev:local": "cf d1 migrations apply 00000000-0000-4000-8000-00000000d1d1 --local --mode local",
+    "dev:local": "cf dev --mode local",
+    "deploy": "cf deploy",
+    "deploy:sandbox": "cf deploy --mode sandbox",
+    "deploy:writer": "cf deploy --mode writer",
+    "deploy:writer:sandbox": "cf deploy --mode writer-sandbox",
+    "typecheck": "cf workers types --no-include-runtime && tsc --noEmit"
   },
   "keywords": [],
   "author": "",
@@ -27,6 +27,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.11.3",
     "@cloudflare/workers-types": "^5.20261209.1",
+    "cf": "^1.1.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.173.1"

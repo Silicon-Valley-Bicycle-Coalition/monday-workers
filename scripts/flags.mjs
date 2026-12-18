@@ -10,24 +10,27 @@
 // (on/off), so a consumer never sees a delivered message while KV still says `hold`. Before a
 // resume for `on` it waits out the KV edge cache (RESUME_WAIT_MS), so a consumer reading a cached
 // `hold` doesn't bounce the first resumed batch back into retries. DLQs are never paused. The FLAGS
-// namespace ids are read from member-portal/wrangler.jsonc; wrangler runs from member-portal/, so
-// its pinned local wrangler is the one used.
-import { readFileSync } from 'node:fs';
+// namespace ids are read from member-portal/cloudflare.config.ts (its production and sandbox
+// modes); cf runs from member-portal/, so its pinned cf and that config's account are the ones
+// used, with `--mode sandbox` for --env sandbox. cf's queue commands take a queue's id, not its
+// name, so each run lists the account's queues once and looks the names up there.
 import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { IN_SCOPE, flagsIds, stripJsonc } from './check-worker-flags.mjs';
+import { IN_SCOPE, flagsIdIn } from './check-worker-flags.mjs';
+import { CONFIG_FILE, loadConfig } from './lib/cloudflare-config.mjs';
 
 const ENVS = ['production', 'sandbox'];
 const MODES = ['on', 'hold', 'off'];
 const LOG_LEVELS = ['debug', 'normal'];
 const RETENTION_SECS = 1209600; // 14 days
-const WRANGLER_SOURCE = 'member-portal/wrangler.jsonc';
+const FLAGS_SOURCE = `member-portal/${CONFIG_FILE}`;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const WRANGLER_CWD = join(ROOT, 'member-portal');
+export const CF_CWD = join(ROOT, 'member-portal');
 // Twice the FLAGS reads' cacheTtl (30 s): a flip has reached every warm location by then.
 export const RESUME_WAIT_MS = 60_000;
-export const WRANGLER_TIMEOUT_MS = 120_000;
+export const CF_TIMEOUT_MS = 120_000;
+export const QUEUES_PER_PAGE = 100;
 const USAGE = `usage:
   flags.mjs <worker|all> writes <on|hold|off> --env <production|sandbox>
   flags.mjs <worker|all> log <debug|normal> --env <production|sandbox>
@@ -67,10 +70,9 @@ export function planWrites(worker, mode, env) {
   ];
 }
 
+// Every main queue and DLQ, by name; each is set to RETENTION_SECS.
 export function planRetention(workers, env) {
-  return workers.flatMap((worker) =>
-    [...queuesFor(worker, env), ...dlqsFor(worker, env)]
-      .map((queue) => ['queues', 'update', queue, '--message-retention-period-secs', String(RETENTION_SECS)]));
+  return workers.flatMap((worker) => [...queuesFor(worker, env), ...dlqsFor(worker, env)]);
 }
 
 export function parseArgs(argv) {
@@ -96,34 +98,79 @@ export function parseArgs(argv) {
 function namespaceId(ids, env) {
   const id = ids[env];
   if (!id || id.startsWith('REPLACE_WITH')) {
-    throw new Error(`FLAGS namespace id for ${env} is a placeholder — create the namespace and fill it in ${WRANGLER_SOURCE} first`);
+    throw new Error(`FLAGS namespace id for ${env} is a placeholder — create the namespace and fill it in ${FLAGS_SOURCE} first`);
   }
   return id;
 }
 
-// The Cloudflare account the Workers deploy to (member-portal's `account_id`).
-export function accountIdIn(wranglerText) {
-  const id = JSON.parse(stripJsonc(wranglerText)).account_id;
-  if (!id) throw new Error(`no account_id in ${WRANGLER_SOURCE}`);
-  return id;
+// The FLAGS namespace id of each --env, from member-portal's production and sandbox modes.
+export async function namespaceIds(root = ROOT) {
+  const file = join(root, FLAGS_SOURCE);
+  return {
+    production: flagsIdIn(await loadConfig(file, 'production')),
+    sandbox: flagsIdIn(await loadConfig(file, 'sandbox')),
+  };
 }
 
-const stepArgs = (step, id) =>
-  step.kind === 'kv-put' ? ['kv', 'key', 'put', '--namespace-id', id, '--remote', step.target, step.value]
-    : ['queues', step.kind === 'pause' ? 'pause-delivery' : 'resume-delivery', step.target];
+// cf picks the account from member-portal's cloudflare.config.ts; --env sandbox evaluates its sandbox mode.
+export const modeArgs = (env) => (env === 'sandbox' ? ['--mode', 'sandbox'] : []);
 
-// A wrangler reply that means the queue isn't there. It is a failure, never a skip: the Worker's
-// queues exist once it has been deployed, and the runbook creates them before any key is set.
-const QUEUE_MISSING = /not found|does not exist|no such queue/i;
+export const kvPutArgs = (key, value, id, env) => ['kv', 'keys', 'put', key, '--namespace-id', id, '--body', value, ...modeArgs(env)];
+export const kvGetArgs = (key, id, env) => ['kv', 'keys', 'get', key, '--namespace-id', id, '--text', ...modeArgs(env)];
+export const deliveryArgs = (queueId, paused, env) => ['queues', 'edit', queueId, paused ? '--settings-delivery-paused' : '--settings-delivery-paused=false', ...modeArgs(env)];
+export const retentionArgs = (queueId, env) => ['queues', 'edit', queueId, '--settings-message-retention-period', String(RETENTION_SECS), ...modeArgs(env)];
+
+// cf prints a list's `result` array; an envelope ({ result, result_info }) is read too.
+function parseJson(text) {
+  try { return JSON.parse(text); } catch { return undefined; }
+}
+const resultOf = (body) => (body && typeof body === 'object' && !Array.isArray(body) && 'result' in body ? body.result : body);
+
+/**
+ * The account's queues by name, listed once per run (`cf queues list`, every page). Returns
+ * `{ get(name) => Promise<queue | null> }`, where a queue is the API's object (queue_id,
+ * queue_name, settings). A failed list rejects every lookup with the reason, and the next
+ * lookup lists again.
+ */
+export function queueDirectory(runner, env) {
+  let listing = null;
+  const load = async () => {
+    const queues = new Map();
+    for (let page = 1; ; page++) {
+      const result = await runner(['queues', 'list', '--per-page', String(QUEUES_PER_PAGE), '--page', String(page), ...modeArgs(env)]);
+      if (result.code !== 0) throw new Error(`cf queues list failed: ${(result.stderr || result.stdout || '').trim()}`);
+      const body = parseJson(result.stdout);
+      const rows = resultOf(body);
+      if (!Array.isArray(rows)) throw new Error('cf queues list printed no queue list');
+      for (const q of rows) if (q?.queue_name) queues.set(q.queue_name, q);
+      const pages = body?.result_info?.total_pages;
+      if (rows.length < QUEUES_PER_PAGE || (pages !== undefined && page >= pages)) break;
+    }
+    return queues;
+  };
+  return {
+    async get(name) {
+      try {
+        listing ??= load();
+        return (await listing).get(name) ?? null;
+      } catch (error) {
+        listing = null;
+        throw error;
+      }
+    },
+  };
+}
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Runs a `set` command for every Worker in turn. A Worker whose step fails stops there (the rest of
- * its steps are not run), but the next Worker still runs; the result lists every failure. Options:
- * `sleep` and `resumeWaitMs` (tests pass 0) and `log` for the wait notice.
+ * its steps are not run), but the next Worker still runs; the result lists every failure. A queue
+ * that isn't in the account is a failure, never a skip: the Worker's queues exist once it has been
+ * deployed, and the runbook creates them before any key is set. Options: `sleep` and
+ * `resumeWaitMs` (tests pass 0), `log` for the wait notice, and `queues` (a queueDirectory).
  */
-export async function applyCommand({ workers, key, value, env }, ids, runner, { sleep = defaultSleep, resumeWaitMs = RESUME_WAIT_MS, log = console.log } = {}) {
+export async function applyCommand({ workers, key, value, env }, ids, runner, { sleep = defaultSleep, resumeWaitMs = RESUME_WAIT_MS, log = console.log, queues = queueDirectory(runner, env) } = {}) {
   const id = namespaceId(ids, env);
   const done = [];
   const failures = [];
@@ -140,12 +187,24 @@ export async function applyCommand({ workers, key, value, env }, ids, runner, { 
         await sleep(resumeWaitMs);
         waited = true;
       }
-      const result = await runner(stepArgs(step, id));
-      const output = `${result.stdout ?? ''} ${result.stderr ?? ''}`;
-      const queueMissing = step.kind !== 'kv-put' && QUEUE_MISSING.test(output);
-      if (result.code !== 0 || queueMissing) {
-        const detail = (result.stderr || result.stdout || '').trim();
-        const cause = queueMissing ? `queue ${step.target} does not exist — create it (deploy the Worker) first` : detail;
+      let cause = null;
+      if (step.kind === 'kv-put') {
+        const result = await runner(kvPutArgs(step.target, step.value, id, env));
+        if (result.code !== 0) cause = (result.stderr || result.stdout || '').trim();
+      } else {
+        let queue = null;
+        try {
+          queue = await queues.get(step.target);
+          if (!queue) cause = `queue ${step.target} does not exist — create it (deploy the Worker) first`;
+        } catch (error) {
+          cause = error.message;
+        }
+        if (queue) {
+          const result = await runner(deliveryArgs(queue.queue_id, step.kind === 'pause', env));
+          if (result.code !== 0) cause = (result.stderr || result.stdout || '').trim();
+        }
+      }
+      if (cause !== null) {
         const mismatch = kvWritten
           ? ` ${worker}:${key} is now ${value} but ${step.kind} of ${step.target} failed, so KV and the queue disagree — fix and rerun, then check \`flags.mjs status --env ${env}\`.`
           : '';
@@ -170,77 +229,55 @@ export async function applyCommand({ workers, key, value, env }, ids, runner, { 
   };
 }
 
-// Queue state comes from the Cloudflare API, not wrangler: `wrangler queues info` (4.x) prints
-// neither the paused flag nor the backlog. Paused is the queue's `settings.delivery_paused` from the
-// queues list; backlog is the latest `queueBacklogAdaptiveGroups` sample in the last BACKLOG_WINDOW_MS.
-// The analytics dataset records no row for an idle queue, so "no sample" reads as 0 and is flagged.
-// Auth reuses wrangler's own login (`wrangler auth token --json`).
-const API = 'https://api.cloudflare.com/client/v4';
-export const BACKLOG_WINDOW_MS = 15 * 60_000;
-
-// One query per status run for every queue (per-queue queries got rate-limited part-way through):
-// rows come newest first, so the first row seen for a queue is its latest sample.
-const BACKLOG_QUERY = `query Backlog($account: string!, $queueIds: [string!], $since: Time!) {
-  viewer { accounts(filter: { accountTag: $account }) {
-    queueBacklogAdaptiveGroups(limit: 10000, filter: { queueId_in: $queueIds, datetime_geq: $since }, orderBy: [datetimeMinute_DESC]) {
-      avg { messages }
-      dimensions { queueId datetimeMinute }
+// Sets RETENTION_SECS on each queue; returns one line per queue and the failure count.
+export async function applyRetention(names, env, runner, queues = queueDirectory(runner, env)) {
+  const lines = [];
+  let failed = 0;
+  for (const name of names) {
+    let cause = null;
+    try {
+      const queue = await queues.get(name);
+      if (!queue) cause = 'does not exist — create it (deploy the Worker) first';
+      else {
+        const result = await runner(retentionArgs(queue.queue_id, env));
+        if (result.code !== 0) cause = (result.stderr || result.stdout || '').trim();
+      }
+    } catch (error) {
+      cause = error.message;
     }
-  } }
-}`;
+    lines.push(cause === null ? `ok   ${name}` : `FAIL ${name} (${cause})`);
+    if (cause !== null) failed++;
+  }
+  return { lines, failed };
+}
+
+// Queue state: paused is the queue's `settings.delivery_paused` from the queues list, backlog is
+// `backlog_count` from `cf queues metrics get <queue id>`.
 
 /**
- * Returns `(queueName) => Promise<{ paused, backlog, sampled }>` for one status run: one token, one
- * queues list, one GraphQL call for every queue's backlog. Anything it can't read comes back as null (`?`).
- * `fetchImpl` and `now` are for tests.
+ * Returns `(queueName) => Promise<{ paused, backlog, missing? }>` for one status run: one queues
+ * list, one metrics call per queue. Anything it can't read comes back as null (`?`).
  */
-export function apiQueueState({ runner, accountId, fetchImpl = fetch, now = () => Date.now() }) {
-  let listing = null;
-  const load = async () => {
-    const auth = await runner(['auth', 'token', '--json']);
-    if (auth.code !== 0) throw new Error(`wrangler auth token failed: ${(auth.stderr || auth.stdout).trim()}`);
-    const { token } = JSON.parse(auth.stdout);
-    const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
-    const queues = new Map();
-    for (let page = 1, pages = 1; page <= pages; page++) {
-      const res = await fetchImpl(`${API}/accounts/${accountId}/queues?per_page=100&page=${page}`, { headers });
-      const body = await res.json();
-      if (!body.success) throw new Error(`queues list failed: ${JSON.stringify(body.errors)}`);
-      for (const q of body.result) queues.set(q.queue_name, q);
-      pages = body.result_info?.total_pages ?? 1;
-    }
-    const variables = { account: accountId, queueIds: [...queues.values()].map((q) => q.queue_id), since: new Date(now() - BACKLOG_WINDOW_MS).toISOString() };
-    const res = await fetchImpl(`${API}/graphql`, { method: 'POST', headers, body: JSON.stringify({ query: BACKLOG_QUERY, variables }) });
-    const body = await res.json();
-    const groups = body.errors ? null : body.data?.viewer?.accounts?.[0]?.queueBacklogAdaptiveGroups;
-    // null: the backlog couldn't be read at all (every queue shows `?`).
-    let backlogs = null;
-    if (Array.isArray(groups)) {
-      backlogs = new Map();
-      for (const g of groups) if (!backlogs.has(g.dimensions.queueId)) backlogs.set(g.dimensions.queueId, Math.round(g.avg.messages));
-    }
-    return { queues, backlogs };
-  };
+export function cfQueueState({ runner, env, queues = queueDirectory(runner, env) }) {
   return async (name) => {
+    let queue;
     try {
-      listing ??= load();
-      const { queues, backlogs } = await listing;
-      const queue = queues.get(name);
-      if (!queue) return { paused: null, backlog: null, sampled: false, missing: true };
-      const paused = queue.settings?.delivery_paused === true;
-      if (backlogs === null) return { paused, backlog: null, sampled: false };
-      return backlogs.has(queue.queue_id) ? { paused, backlog: backlogs.get(queue.queue_id), sampled: true } : { paused, backlog: 0, sampled: false };
+      queue = await queues.get(name);
     } catch {
-      listing = null;
-      return { paused: null, backlog: null, sampled: false };
+      return { paused: null, backlog: null };
     }
+    if (!queue) return { paused: null, backlog: null, missing: true };
+    const paused = queue.settings?.delivery_paused === true;
+    const result = await runner(['queues', 'metrics', 'get', queue.queue_id, ...modeArgs(env)]);
+    const count = result.code === 0 ? resultOf(parseJson(result.stdout))?.backlog_count : undefined;
+    return { paused, backlog: Number.isFinite(count) ? count : null };
   };
 }
 
 export async function readStatus(workers, ids, env, runner, queueState) {
   const id = namespaceId(ids, env);
   const getKey = async (key) => {
-    const result = await runner(['kv', 'key', 'get', '--namespace-id', id, '--remote', key]);
+    const result = await runner(kvGetArgs(key, id, env));
     if (result.code === 0) return result.stdout.trim();
     return /not found/i.test(`${result.stdout} ${result.stderr}`) ? null : '?';
   };
@@ -272,16 +309,16 @@ export function formatStatus(rows) {
   const width = Math.max(...rows.map((r) => r.worker.length));
   return rows.map((row) => {
     const queues = row.queues
-      .map((q) => `${q.queue} (${q.missing ? 'missing' : q.paused === null ? '?' : q.paused ? 'paused' : 'delivering'}, backlog ${q.backlog ?? '?'}${q.backlog !== null && q.sampled === false ? ' (no recent sample)' : ''})`)
+      .map((q) => `${q.queue} (${q.missing ? 'missing' : q.paused === null ? '?' : q.paused ? 'paused' : 'delivering'}, backlog ${q.backlog ?? '?'})`)
       .join('; ') || 'no queues';
     return `${row.worker.padEnd(width)}  writes=${row.mode.padEnd(4)}  log=${row.log.padEnd(6)}  ${queues}${row.mismatch ? '  MISMATCH' : ''}`;
   }).join('\n');
 }
 
-// Real runner: shells out to `pnpm exec wrangler …` from member-portal/ (its pinned wrangler) and never
-// throws. A call that runs past `timeoutMs` is killed and reported as code 1, "timed out".
-// `command` is for tests.
-export function wranglerRunner(args, { cwd = WRANGLER_CWD, timeoutMs = WRANGLER_TIMEOUT_MS, command = ['pnpm', 'exec', 'wrangler'] } = {}) {
+// Real runner: shells out to `pnpm exec cf …` from member-portal/ (its pinned cf and its
+// cloudflare.config.ts) and never throws. A call that runs past `timeoutMs` is killed and reported
+// as code 1, "timed out". `command` is for tests.
+export function cfRunner(args, { cwd = CF_CWD, timeoutMs = CF_TIMEOUT_MS, command = ['pnpm', 'exec', 'cf'] } = {}) {
   return new Promise((resolve) => {
     const [bin, ...pre] = command;
     const child = spawn(bin, [...pre, ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -296,7 +333,7 @@ export function wranglerRunner(args, { cwd = WRANGLER_CWD, timeoutMs = WRANGLER_
     };
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      finish({ code: 1, stdout, stderr: `${stderr}wrangler ${args.join(' ')} timed out after ${Math.round(timeoutMs / 1000)} s` });
+      finish({ code: 1, stdout, stderr: `${stderr}cf ${args.join(' ')} timed out after ${Math.round(timeoutMs / 1000)} s` });
     }, timeoutMs);
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.stderr.on('data', (chunk) => { stderr += chunk; });
@@ -305,29 +342,25 @@ export function wranglerRunner(args, { cwd = WRANGLER_CWD, timeoutMs = WRANGLER_
   });
 }
 
-export async function main(argv, runner = wranglerRunner, options = {}) {
+export async function main(argv, runner = cfRunner, options = {}) {
   const parsed = parseArgs(argv);
-  const wranglerText = readFileSync(join(ROOT, WRANGLER_SOURCE), 'utf8');
-  const ids = flagsIds(wranglerText);
+  const ids = options.ids ?? await namespaceIds();
+  const queues = options.queues ?? queueDirectory(runner, parsed.env);
 
   if (parsed.command === 'retention') {
-    let failed = 0;
-    for (const args of planRetention(IN_SCOPE, parsed.env)) {
-      const result = await runner(args);
-      console.log(`${result.code === 0 ? 'ok  ' : 'FAIL'} ${args[2]}`);
-      if (result.code !== 0) failed++;
-    }
+    const { lines, failed } = await applyRetention(planRetention(IN_SCOPE, parsed.env), parsed.env, runner, queues);
+    for (const line of lines) console.log(line);
     return failed ? 1 : 0;
   }
   if (parsed.command === 'status') {
-    const queueState = options.queueState ?? apiQueueState({ runner, accountId: accountIdIn(wranglerText) });
+    const queueState = options.queueState ?? cfQueueState({ runner, env: parsed.env, queues });
     const rows = await readStatus(IN_SCOPE, ids, parsed.env, runner, queueState);
     console.log(formatStatus(rows));
     if (statusOk(rows)) return 0;
     console.error('status: a MISMATCH or an unread value (?) — see the rows above');
     return 1;
   }
-  const result = await applyCommand(parsed, ids, runner, options);
+  const result = await applyCommand(parsed, ids, runner, { ...options, queues });
   (result.ok ? console.log : console.error)(result.message);
   return result.ok ? 0 : 1;
 }

@@ -67,17 +67,17 @@ What it watches is `config/svbc.json` (production) and `config/sandbox.json`:
 | `queues` | Production main queues and `maxBacklogAgeHours` |
 | `domains` | The zone, its expected `customDomains` (hostname → script, production and sandbox), `routes` (pattern → script; today only `tracker-list`'s two `/privacy/trackers` routes) and `pending` hostnames (declared, not deployed yet: fine absent or on their script). Production config only |
 
-`config/coverage.test.ts` fails CI when any Worker's `wrangler.jsonc` gains, loses or changes a
+`config/coverage.test.ts` fails CI when any Worker's `cloudflare.config.ts` gains, loses or changes a
 production cron that this config does not match, so every cron is either watched or explained.
-It also fails when `domains` doesn't list every Custom Domain in every `wrangler*.jsonc`, on the
+It also fails when `domains` doesn't list every Custom Domain in any mode of any `cloudflare.config.ts`, on the
 script that declares it.
 
 ## Secrets
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
-| `CLOUDFLARE_API_TOKEN` | Reads cron invocations, queue metrics, Custom Domains and the zone's Workers routes. Permissions: Account Analytics Read, Queues Read, Workers Scripts Read (account); Workers Routes Read (zone `bikesiliconvalley.org`) | Cloudflare dashboard → Account API Tokens | Create a new token with the same permissions, `wrangler secret put`, delete the old one |
-| `SLACK_WEBHOOK_URL` | The private staff channel's incoming webhook | Slack app incoming webhook | Issue a new URL, `wrangler secret put` |
+| `CLOUDFLARE_API_TOKEN` | Reads cron invocations, queue metrics, Custom Domains and the zone's Workers routes. Permissions: Account Analytics Read, Queues Read, Workers Scripts Read (account); Workers Routes Read (zone `bikesiliconvalley.org`) | Cloudflare dashboard → Account API Tokens | Create a new token with the same permissions, `cf workers secrets update`, delete the old one |
+| `SLACK_WEBHOOK_URL` | The private staff channel's incoming webhook | Slack app incoming webhook | Issue a new URL, `cf workers secrets update` |
 
 Bindings (not secrets): `FLAGS` (production namespace in production, `sandbox-FLAGS` in the
 sandbox) and `STATE`.
@@ -93,7 +93,7 @@ What its own messages mean:
 
 | Message | Meaning | What to do |
 |---|---|---|
-| `cron:<worker>:<cron>: no run since <time>` | That schedule has not fired within its gap | Check the Worker's Trigger Events in the dashboard. Usual causes: a deploy dropped the cron, or a cron changed in `wrangler.jsonc` without updating this config |
+| `cron:<worker>:<cron>: no run since <time>` | That schedule has not fired within its gap | Check the Worker's Trigger Events in the dashboard. Usual causes: a deploy dropped the cron, or a cron changed in `cloudflare.config.ts` without updating this config |
 | `writes:<worker>: writes are <value>, expected <value>` | Write switch differs from `expectedWrites` | `node scripts/flags.mjs status`; set it back on if a hold is over. If the new value is intended, update `expectedWrites` and redeploy |
 | `queue:<queue>: N messages waiting, oldest H h` | A production queue is not draining | Check the consumer's Workers Issues and logs. Expected while that Worker is on `hold` |
 | `… still failing: …` | Same problem 24 hours later | As above |
@@ -118,7 +118,7 @@ hours for hourly, 30 for daily, 192 for weekly), then redeploy.
 To see what it would say without posting, run the sandbox by hand:
 
 ```sh
-pnpm exec wrangler dev --env sandbox --test-scheduled
+pnpm exec cf dev --mode sandbox -- --test-scheduled
 curl 'http://localhost:8787/__scheduled?cron=40+*+*+*+*'
 ```
 
@@ -134,7 +134,7 @@ Gotchas:
   Worker's config, or CI fails.
 - A Worker added to the fleet with a production queue needs a `queues` entry here too.
 - It reads the production `FLAGS` namespace by id; if that namespace changes, update
-  `wrangler.jsonc`.
+  `cloudflare.config.ts`.
 
 Tests: `pnpm test`, `pnpm run typecheck`. Deploy: `pnpm run deploy` (sandbox: `pnpm run deploy:sandbox`).
 No D1 migrations.

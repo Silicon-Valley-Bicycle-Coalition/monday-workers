@@ -8,7 +8,7 @@ sponsor contact, board member. Current and Former Affiliations are separate boar
 
 **Binding.** A named handle a Worker uses to reach a Cloudflare resource (`DB` for D1,
 `WRITE_QUEUE` for a queue, `FLAGS` for KV, `MONDAY_AUTH` for a service). Bindings are declared in
-`wrangler.jsonc`, and Appendix A lists them.
+each mode of `cloudflare.config.ts`, and Appendix A lists them.
 
 **Board, group, item, subitem, column.** Monday's data model. A board is a table, an item is a
 row, and a column is a field with a type (status, text, date, connect-boards, mirror, formula…).
@@ -25,6 +25,10 @@ Workers.
 Workers. The canonical file is the one you edit. The roster is the CI list of copies that must
 match it.
 
+**cf.** Cloudflare's CLI, run as `pnpm exec cf`, for building, deploying and managing Workers.
+It reads each Worker's `cloudflare.config.ts` and bundles with Wrangler's bundler, whose settings
+are in `wrangler.config.ts`.
+
 **Challenge (Monday webhook).** The one-time request Monday sends when a webhook subscription is
 created. The route must echo it back.
 
@@ -34,7 +38,7 @@ example, a Donation links to a person on People.
 **Consent (OAuth).** The one-time authorization the integration user gives an OAuth app.
 "Re-consent" repeats it after a revocation or a scope change.
 
-**Cron Trigger.** A schedule in `wrangler.jsonc` (`triggers.crons`, in UTC) that invokes the
+**Cron Trigger.** A schedule in `cloudflare.config.ts` (`triggers.scheduled`, in UTC) that invokes the
 Worker's `scheduled()` handler.
 
 **Cursor.** A value in D1 recording how far a polling Worker has processed. It must advance only
@@ -66,11 +70,15 @@ some caches.
 member. A private board is visible only to its subscribers. This is why board privacy matters
 for token reach.
 
-**Miniflare / workerd.** The local simulator and the open-source Workers runtime that `wrangler
-dev` and the tests use.
+**Miniflare / workerd.** The local simulator and the open-source Workers runtime that `cf dev`
+and the tests use.
 
 **Mirror column.** A Monday column that displays a value from linked items. It's read-only, and
 the API can't write to it.
+
+**Mode.** One case of a Worker's `cloudflare.config.ts`, chosen with `--mode`: none (or
+`production`) for production, `sandbox` for the sandbox, plus `member-portal`'s `writer`,
+`writer-sandbox` and `local`. Each mode lists all its own settings. An unknown mode throws.
 
 **OAuth app.** A Monday Developer Center app (Portal, Staff sync, Read-only) whose token has a
 fixed set of scopes.
@@ -95,8 +103,8 @@ workspace.
 **SBFM (Super Bot Fight Mode).** The zone's bot protection, which challenges non-browser
 clients. A WAF rule exempts webhook and feed paths.
 
-**Secret (Worker secret).** An encrypted environment value set with `wrangler secret put`. It
-isn't in the repo or in `wrangler.jsonc`.
+**Secret (Worker secret).** An encrypted environment value set with `cf workers secrets update`.
+It isn't in the repo or in `cloudflare.config.ts`.
 
 **Service binding.** A direct Worker-to-Worker call inside Cloudflare, with no public HTTP.
 
@@ -121,8 +129,10 @@ invocation. `monday-backup` uses it.
 **Worktree.** A second working directory of the same Git repository on another branch. Here,
 each topic gets its own worktree.
 
-**Wrangler.** Cloudflare's CLI and config format (`wrangler.jsonc`) for building, deploying and
-managing Workers.
+**Wrangler.** Cloudflare's earlier CLI and config format (`wrangler.jsonc`). The Workers moved to
+cf in December 2026; cf still bundles with Wrangler's bundler, and Workers Builds still runs
+`pnpm exec wrangler deploy` for `svbc-calendars` and `monday-backup` from their `wrangler.jsonc`
+until its deploy command changes to `pnpm exec cf deploy`.
 
 **Write switch.** The per-Worker `on`, `hold` or `off` mode in KV that gates every Monday write
 and email send.

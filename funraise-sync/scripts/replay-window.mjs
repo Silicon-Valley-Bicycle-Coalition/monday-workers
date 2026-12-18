@@ -21,16 +21,18 @@
 //
 // --since is when the final extract (docs/23 step 3.3) STARTED, not when it finished: a gift
 // Funraise took while it ran may or may not be in it, and the overlap is harmless. The source D1
-// is read with `wrangler d1 execute --remote` using the local wrangler login. Run the
+// is read with `cf d1 query` using the local cf login (`cf auth login`). Run the
 // subscriptions bootstrap walk first, so replayed installments find their Recurring Gift in the
 // ledger instead of fetching it from Funraise.
 
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { planRedrive, selectWindowSql, classifyReplayResponse, describeWranglerFailure } from './replay-window-lib.mjs';
+import { planRedrive, selectWindowSql, classifyReplayResponse } from './replay-window-lib.mjs';
+import { loadDatabase, queryRows } from './cf-d1-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const WORKER_DIR = join(HERE, '..');
 const argIdx = (name) => process.argv.indexOf(name);
 const argValue = (name, dflt) => (argIdx(name) >= 0 ? process.argv[argIdx(name) + 1] : dflt);
 const flag = (name) => argIdx(name) >= 0;
@@ -53,19 +55,18 @@ if (sourceEnv !== 'sandbox' && sourceEnv !== 'production') {
   console.error('replay-window: --source-env must be sandbox or production');
   process.exit(1);
 }
-const database = sourceEnv === 'sandbox' ? 'svbc-funraise-sync-sandbox' : 'svbc-funraise-sync';
+// The source D1 as cloudflare.config.ts names it for that mode.
+const db = await loadDatabase(WORKER_DIR, sourceEnv);
+const database = db.name;
 const pauseMs = Number(argValue('--pause-ms', 2000));
 const log = (m) => console.log(`${new Date().toISOString()} ${m}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function d1Rows(sql) {
-  const args = ['wrangler', 'd1', 'execute', database, '--remote', '--json', '--command', sql];
-  if (sourceEnv === 'sandbox') args.push('--env', 'sandbox');
   try {
-    const out = execFileSync('pnpm', ['exec', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: join(HERE, '..') });
-    return JSON.parse(out)[0].results;
+    return queryRows(execFileSync, WORKER_DIR, db.id, sql, sourceEnv);
   } catch (err) {
-    console.error(`replay-window: could not read ${database}: ${describeWranglerFailure(err)}`);
+    console.error(`replay-window: could not read ${database}: ${err.message}`);
     process.exit(1);
   }
 }

@@ -1,17 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import production from './svbc.json';
 import sandbox from './sandbox.json';
-import wranglerText from '../wrangler.jsonc?raw';
-import { parseJsonc } from '../test/jsonc';
+import { binding, configFor, domains, textBindings, type WorkerConfig } from '../test/cloudflareConfig';
 import { validateConfig } from '../src/config';
 
 // Guards the "inbound only, no outbound data" rule — same intent as member-portal/config/split.test.ts.
 // See docs/superpowers/specs/2026-09-18-sandbox-environment-design.md §5.
 
-type Json = Record<string, unknown>;
-const wrangler = parseJsonc(wranglerText) as Json;
-const sandboxEnv = (wrangler.env as Json).sandbox as Json;
-const first = (scope: Json, key: string) => (scope[key] as Json[])[0]!;
+const prodConfig = configFor('production');
+const sandboxConfig = configFor('sandbox');
+const db = (config: WorkerConfig) => binding(config, 'DB')!;
+const images = (config: WorkerConfig) => binding(config, 'IMAGES')!;
+const rateLimiter = (config: WorkerConfig) => binding(config, 'REQUEST_RATE_LIMITER')!;
 // Until the operator creates the databases both carry this placeholder; once real, they must differ.
 const PLACEHOLDER_ID = '00000000-0000-0000-0000-000000000000';
 
@@ -40,47 +40,54 @@ describe('config split', () => {
   });
 });
 
-describe('wrangler.jsonc env.sandbox', () => {
-  it('has its own D1 database_name, R2 bucket_name, rate-limit namespace and route', () => {
-    expect(first(sandboxEnv, 'd1_databases').database_name).not.toBe(first(wrangler, 'd1_databases').database_name);
-    expect(first(sandboxEnv, 'r2_buckets').bucket_name).not.toBe(first(wrangler, 'r2_buckets').bucket_name);
-    expect(first(sandboxEnv, 'ratelimits').namespace_id).not.toBe(first(wrangler, 'ratelimits').namespace_id);
-    expect(first(sandboxEnv, 'routes').pattern).not.toBe(first(wrangler, 'routes').pattern);
+describe('cloudflare.config.ts sandbox mode', () => {
+  it('has its own D1 database name, R2 bucket name, rate-limit namespace and domain', () => {
+    expect(db(sandboxConfig).name).not.toBe(db(prodConfig).name);
+    expect(images(sandboxConfig).name).not.toBe(images(prodConfig).name);
+    expect(rateLimiter(sandboxConfig).namespace).not.toBe(rateLimiter(prodConfig).namespace);
+    expect(domains(sandboxConfig)[0]).not.toBe(domains(prodConfig)[0]);
   });
 
   it('uses the agreed names, bindings and namespaces', () => {
-    expect(wrangler.name).toBe('svbc-email-signature');
-    expect(sandboxEnv.name).toBeUndefined(); // derives svbc-email-signature-sandbox
-    expect(first(wrangler, 'd1_databases')).toMatchObject({ binding: 'DB', database_name: 'svbc-email-signature', migrations_dir: 'migrations' });
-    expect(first(sandboxEnv, 'd1_databases')).toMatchObject({ binding: 'DB', database_name: 'svbc-email-signature-sandbox', migrations_dir: 'migrations' });
-    expect(first(wrangler, 'r2_buckets')).toEqual({ binding: 'IMAGES', bucket_name: 'svbc-email-images' });
-    expect(first(sandboxEnv, 'r2_buckets')).toEqual({ binding: 'IMAGES', bucket_name: 'svbc-email-images-sandbox' });
-    expect(first(wrangler, 'ratelimits')).toMatchObject({ name: 'REQUEST_RATE_LIMITER', namespace_id: '2109', simple: { limit: 120, period: 60 } });
-    expect(first(sandboxEnv, 'ratelimits')).toMatchObject({ name: 'REQUEST_RATE_LIMITER', namespace_id: '2110', simple: { limit: 120, period: 60 } });
-    expect(first(wrangler, 'routes').pattern).toBe('signature.bikesiliconvalley.org');
-    expect(first(sandboxEnv, 'routes').pattern).toBe('signature.sandbox.bikesiliconvalley.org');
-    expect((sandboxEnv.vars as Json).ENVIRONMENT).toBe('sandbox');
+    expect(prodConfig.worker.name).toBe('svbc-email-signature');
+    expect(sandboxConfig.worker.name).toBe('svbc-email-signature-sandbox');
+    expect(db(prodConfig)).toMatchObject({ type: 'd1', name: 'svbc-email-signature' });
+    expect(db(sandboxConfig)).toMatchObject({ type: 'd1', name: 'svbc-email-signature-sandbox' });
+    expect(images(prodConfig)).toEqual({ type: 'r2', name: 'svbc-email-images' });
+    expect(images(sandboxConfig)).toEqual({ type: 'r2', name: 'svbc-email-images-sandbox' });
+    expect(rateLimiter(prodConfig)).toMatchObject({ type: 'rate-limit', namespace: '2109', simple: { limit: 120, period: 60 } });
+    expect(rateLimiter(sandboxConfig)).toMatchObject({ type: 'rate-limit', namespace: '2110', simple: { limit: 120, period: 60 } });
+    expect(domains(prodConfig)).toEqual(['signature.bikesiliconvalley.org']);
+    expect(domains(sandboxConfig)).toEqual(['signature.sandbox.bikesiliconvalley.org']);
+    expect(textBindings(sandboxConfig).ENVIRONMENT).toBe('sandbox');
+    expect(binding(prodConfig, 'ENVIRONMENT')).toBeUndefined();
   });
 
   it('shares no real D1 id (the placeholder is allowed until the databases exist)', () => {
-    const prod = first(wrangler, 'd1_databases').database_id;
-    const sb = first(sandboxEnv, 'd1_databases').database_id;
+    const prod = db(prodConfig).id;
+    const sb = db(sandboxConfig).id;
     expect(prod === PLACEHOLDER_ID || sb === PLACEHOLDER_ID || prod !== sb).toBe(true);
   });
 
-  it('never enables workers.dev or preview URLs, in either environment', () => {
-    for (const scope of [wrangler, sandboxEnv]) {
-      expect(scope.workers_dev).toBe(false);
-      expect(scope.preview_urls).toBe(false);
+  it('never enables workers.dev or preview URLs, in either mode', () => {
+    for (const config of [prodConfig, sandboxConfig]) {
+      expect(config.worker.workersDev).toBe(false);
+      expect(config.worker.previewUrls).toBe(false);
     }
   });
 
-  it('assets run the Worker first in both environments', () => {
-    expect((wrangler.assets as Json).run_worker_first).toBe(true);
-    expect((sandboxEnv.assets as Json).run_worker_first).toBe(true);
+  it('assets run the Worker first in both modes', () => {
+    const assets = (config: WorkerConfig) => config.worker.assets as { runWorkerFirst?: unknown } | undefined;
+    expect(assets(prodConfig)?.runWorkerFirst).toBe(true);
+    expect(assets(sandboxConfig)?.runWorkerFirst).toBe(true);
   });
 
-  it('no ACCESS_DEV_BYPASS var is ever deployed', () => {
-    expect(JSON.stringify(wrangler)).not.toContain('ACCESS_DEV_BYPASS');
+  it('no ACCESS_DEV_BYPASS binding is ever deployed', () => {
+    expect(JSON.stringify(prodConfig)).not.toContain('ACCESS_DEV_BYPASS');
+    expect(JSON.stringify(sandboxConfig)).not.toContain('ACCESS_DEV_BYPASS');
+  });
+
+  it('throws on a mode it does not know, rather than deploying production', () => {
+    expect(() => configFor('sandox')).toThrow(/no mode "sandox"/);
   });
 });

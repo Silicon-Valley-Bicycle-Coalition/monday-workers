@@ -92,9 +92,10 @@ the invocation, so it shows as an error in the Worker's cron events.
 | `GET`/`POST /oauth/probe/:app` | Verification aid: runs `me`, scope, header-form, `platform_api` and complexity checks with the app's token and returns a report (never the token). An optional numeric `board` field also reads that board by id and reports only `{ "id", "empty" }`, whether the token got nothing back; an error comes back as `{ "ok": false, ... }` and isn't empty. Same key gate; **404 unless `PROBE_ENABLED` is exactly `true`** (off in both environments; turn it on for one deploy while verifying). |
 | `POST /oauth/webhooks/:app` | Webhook subscriptions owned by the app, so Monday signs their deliveries with its Signing Secret ([GL#110](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/110)). Form fields `key`, `op` and: `board` (`list`); `board`, `url`, `event`, optional JSON `config` (`create`); `id` (`delete`). Returns Monday's JSON; errors never carry the token or the URL (whose query is a Worker's secret). A `create`'s `url` must sit under a `WEBHOOK_URL_PREFIXES` entry. Same key gate and limiter; **404 unless `WEBHOOKS_ENABLED` is exactly `true`**. Called by `scripts/lib/broker-webhooks.mjs`, not by hand: see "Re-registering webhooks" below. |
 
-## Secrets and vars
+## Secrets and text bindings
 
-Set with `pnpm exec wrangler secret put NAME [--env sandbox]` (values come from that environment's apps):
+Set with `pnpm exec cf workers secrets update NAME --type secret_text --worker svbc-monday-auth` (sandbox:
+`--worker svbc-monday-auth-sandbox`; values come from that environment's apps):
 
 | Secret | Notes |
 |---|---|
@@ -105,7 +106,7 @@ Set with `pnpm exec wrangler secret put NAME [--env sandbox]` (values come from 
 | `TOKEN_ENC_KEY` | AES-256-GCM key (`openssl rand -base64 32`) for the `access_token`/`refresh_token` columns in D1 (`enc:v2:` values, with the environment, app, consenting user and column name bound as associated data, so a pair only decrypts in its own row; `src/tokenCipher.ts`). **Set it before deploying** a build that reads it: without it every token read and write fails. Any other value is refused: plaintext, and the older `enc:v1:` form (column name only), which no row has held since 2026-12-01. Losing the key means re-running consent for each app. Use a different value per environment. |
 | `SLACK_WEBHOOK_URL` | The alerts above. Optional in sandbox (alerts then only reach the logs); **required in production**: `/health` must show `"alerts": "configured"`. |
 
-| Var (`wrangler.jsonc`) | Meaning |
+| Text binding (`cloudflare.config.ts`) | Meaning |
 |---|---|
 | `EXPECTED_USER_ID` | The only Monday user whose consent is accepted (production `120827741`, sandbox `124303047`, SVBC Sandbox Integration, which signs in with SSO and replaced `117112617`; see [`docs/runbooks/sandbox-integration-sso.md`](../docs/runbooks/sandbox-integration-sso.md)). |
 | `MONDAY_SUBDOMAIN` | `bikesiliconvalley`; pins the account on the authorize URL. |
@@ -124,11 +125,11 @@ Run from `monday-auth/`:
 
 ```sh
 pnpm test                                   # vitest; never touches Monday
-pnpm run typecheck                          # wrangler types, then tsc --noEmit
-pnpm run deploy:sandbox                     # wrangler deploy --env sandbox
+pnpm run typecheck                          # cf workers types, then tsc --noEmit
+pnpm run deploy:sandbox                     # cf deploy --mode sandbox
 pnpm run deploy                             # production
-pnpm exec wrangler d1 migrations apply svbc-monday-auth-sandbox --env sandbox --remote
-pnpm exec wrangler d1 migrations apply svbc-monday-auth --remote
+pnpm exec cf d1 migrations apply 810908bd-9f8e-4a19-baf9-ff7d373f962d   # sandbox (svbc-monday-auth-sandbox)
+pnpm exec cf d1 migrations apply bafa2bf8-25b7-4bcb-8631-a946e6fe7d94   # production (svbc-monday-auth)
 ```
 
 ## Deploying
@@ -140,16 +141,17 @@ must be applied before deploying any version that has it.
 
 ## Measuring production scope with the probe
 
-`/oauth/probe` is off in both environments (`PROBE_ENABLED` is `"false"` in `wrangler.jsonc`). To run the
-scope check there, turn it on for one deploy from the command line rather than editing the file,
-so the next ordinary deploy turns it off again:
+`/oauth/probe` is off in both environments (`PROBE_ENABLED` is `"false"` in `cloudflare.config.ts`). To run the
+scope check there, turn it on for one deploy from your working copy and never commit the change,
+so the next ordinary deploy turns it off again (`cf deploy` has no command-line override for a
+text binding):
 
-1. From `monday-auth/`: `pnpm exec wrangler deploy --var PROBE_ENABLED:true` (production; the
-   command-line `--var` overrides the file's value for this deploy only).
+1. From `monday-auth/`: set production's `PROBE_ENABLED` to `bindings.text("true")` in
+   `cloudflare.config.ts`, run `pnpm run deploy`, then `git checkout cloudflare.config.ts`.
 2. Run the probe: open `https://auth.workers.bikesiliconvalley.org/oauth/probe/<app>` for
    `portal`, `sync` and `readonly`, enter `START_KEY` and workspace `18201685`, and paste each JSON
    report into the cutover log.
-3. `pnpm run deploy`, which restores `"false"`.
+3. `pnpm run deploy` from the restored file, which puts back `"false"`.
 4. Confirm it is off: `curl -s -o /dev/null -w '%{http_code}\n' https://auth.workers.bikesiliconvalley.org/oauth/probe/portal`
    prints `404`.
 
@@ -168,8 +170,9 @@ when `MONDAY_AUTH_URL` and `START_KEY` are set. Per environment, sandbox first:
 0. Once per environment: the Staff sync app needs `webhooks:read` and `webhooks:write` (without
    them every call fails with "missing required scopes" on `Query.webhooks`). Tick both in the
    Developer Center, deploy this Worker, then re-consent `sync` ("Consent and re-consent" above).
-1. From `monday-auth/`: `pnpm exec wrangler deploy --env sandbox --var WEBHOOKS_ENABLED:true` (drop
-   `--env sandbox` for production). As with the probe, the command-line `--var` lasts one deploy.
+1. From `monday-auth/`: set sandbox mode's `WEBHOOKS_ENABLED` to `bindings.text("true")` in
+   `cloudflare.config.ts` and run `pnpm run deploy:sandbox` (production: the production block and
+   `pnpm run deploy`). As with the probe, never commit the change.
 2. Run the scripts with `MONDAY_AUTH_URL=https://auth.workers.sandbox.bikesiliconvalley.org`
    (production: `svbc-monday-auth`) and `START_KEY`: `setup-webhooks.mjs` and
    `setup-promote.mjs --worker-url …`. The broker allows 10 calls a minute, so the client waits
@@ -178,7 +181,8 @@ when `MONDAY_AUTH_URL` and `START_KEY` are set. Per environment, sandbox first:
    creator delete it, so through the broker `delete_webhook` returns `null` and leaves them, and
    `--prune` / `--replace-webhooks` do nothing. The scripts skip an event a board already has, so
    while the old ones remain nothing new is created. (Sandbox, 2026-11-16: [GL#110](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/110).)
-3. `pnpm run deploy:sandbox` (or `pnpm run deploy`), which restores `"false"`, and confirm
+3. `git checkout cloudflare.config.ts`, then `pnpm run deploy:sandbox` (or `pnpm run deploy`), which
+   restores `"false"`, and confirm
    `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://auth.workers.sandbox.bikesiliconvalley.org/oauth/webhooks/sync`
    prints `404`.
 

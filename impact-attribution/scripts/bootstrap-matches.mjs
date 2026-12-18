@@ -11,7 +11,7 @@
 //   node scripts/bootstrap-matches.mjs \
 //     --payloads <data>/transform/payloads.ndjson --ledger <data>/load/ledger.ndjson \
 //     --boards <data>/load/boards.json [--out bootstrap.sql]
-//   pnpm exec wrangler d1 execute svbc-impact-attribution --remote --file=bootstrap.sql
+//   pnpm exec cf d1 query <production DB id from cloudflare.config.ts> --sql "$(cat bootstrap.sql)"
 //
 // Emits SQL with INSERT OR IGNORE, so a re-run never overwrites a row the nightly board read has
 // since refreshed. The output holds item ids, dates and amounts only — no names or emails.

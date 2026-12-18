@@ -1,8 +1,10 @@
 .DS_Store
 node_modules/
 .wrangler/
+# cf: generated types (.cloudflare/types) and local dev state (.cloudflare/state)
+.cloudflare/
 .dev.vars
-# `wrangler dev --env sandbox` reads .dev.vars.sandbox, so the per-environment files hold real
+# `cf dev --mode sandbox` reads .dev.vars.sandbox, so the per-environment files hold real
 # secrets too
 .dev.vars.*
 !.dev.vars.example
@@ -11,7 +13,7 @@ node_modules/
 .env.*
 !.env.example
 
-# generated per-machine by `wrangler types` (can absorb local .env vars) — regenerate, don't commit
+# generated per-machine by `wrangler types` before the move to cf; kept ignored so old checkouts stay clean
 worker-configuration.d.ts
 
 # Claude Code sessions' EnterWorktree tool defaults to checking worktrees out here, inside the

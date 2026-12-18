@@ -1,16 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import production from './svbc.json';
 import sandbox from './sandbox.json';
-import ownWrangler from '../wrangler.jsonc?raw';
 import flagsScript from '../../scripts/check-worker-flags.mjs?raw';
-import { parseJsonc } from '../test/jsonc';
+import { configFor, configModes, crons, domains, evaluateConfig, queueProducers, routes, type WorkerConfig } from '../test/cloudflareConfig';
 
 // Keeps config/svbc.json in step with the repo: every production cron in any Worker's
-// wrangler.jsonc is either watched (with a gap long enough for its schedule) or listed in
+// cloudflare.config.ts is either watched (with a gap long enough for its schedule) or listed in
 // notLive with a reason. Taking a Worker live fails here until it moves to `watched`.
 // Design: docs/superpowers/specs/2026-11-17-sync-failure-alerting-design.md.
 
-type Json = Record<string, unknown>;
 interface CronWatch { cron: string; maxGapHours: number }
 interface Watched { script: string; expectedWrites: string | null; crons: CronWatch[] }
 const cfg = production as unknown as {
@@ -20,35 +18,34 @@ const cfg = production as unknown as {
   domains: { zone: string; customDomains: Record<string, string>; routes: Record<string, string | null>; pending: Record<string, { script: string }> };
 };
 
-const raw = import.meta.glob('../../*/wrangler.jsonc', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-const workers = Object.fromEntries(
-  Object.entries(raw)
-    .map(([path, text]) => [path.split('/').at(-2)!, parseJsonc(text) as Json] as const)
-    // Vite resolves this Worker's own file as `../wrangler.jsonc`, so it shows up as `..`.
-    .filter(([dir]) => dir !== 'sync-watchdog' && dir !== '..'),
+// Every Worker's cloudflare.config.ts, evaluated here (node:fs is unavailable in the test runtime):
+// the default export (the config function) and the source, whose `case "<mode>":` labels list its modes.
+const defines = import.meta.glob('../../*/cloudflare.config.ts', { import: 'default', eager: true }) as Record<string, unknown>;
+const sources = import.meta.glob('../../*/cloudflare.config.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+// Vite resolves this Worker's own file as `../cloudflare.config.ts`, so it shows up as `..`.
+const dirOf = (path: string) => path.split('/').at(-2)!;
+const modesOf = (path: string) => configModes(sources[path]!);
+
+// Production (no --mode) config of every other Worker, by directory.
+const workers: Record<string, WorkerConfig> = Object.fromEntries(
+  Object.entries(defines)
+    .filter(([path]) => dirOf(path) !== 'sync-watchdog' && dirOf(path) !== '..')
+    .map(([path, define]) => [dirOf(path), evaluateConfig(define, 'production')] as const),
 );
-// Every wrangler file, the member-portal writer's included, for the Custom Domains check.
-const allRaw = import.meta.glob('../../*/wrangler*.jsonc', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-type Route = { pattern: string; custom_domain?: boolean };
-// hostname -> script for every custom_domain route, per environment. An env block without its own
-// `routes` inherits the top level's, as Wrangler does.
+
+// hostname -> script for every Custom Domain, and every plain route pattern, in every mode of every
+// Worker (member-portal's writer and local modes included). Each mode lists its own domains.
 const declaredDomains = new Map<string, string>();
 const declaredRoutes: string[] = [];
-for (const text of Object.values(allRaw)) {
-  const w = parseJsonc(text) as Json & { routes?: Route[]; env?: Record<string, Json & { routes?: Route[] }> };
-  const add = (routes: Route[] | undefined, script: string) => {
-    for (const r of routes ?? []) {
-      if (r.custom_domain) declaredDomains.set(r.pattern, script);
-      else declaredRoutes.push(r.pattern);
-    }
-  };
-  add(w.routes, String(w.name));
-  for (const [env, e] of Object.entries(w.env ?? {})) add('routes' in e ? e.routes : w.routes, String(e.name ?? `${w.name}-${env}`));
+for (const [path, define] of Object.entries(defines)) {
+  for (const mode of modesOf(path)) {
+    const config = evaluateConfig(define, mode);
+    for (const host of domains(config)) declaredDomains.set(host, config.worker.name);
+    declaredRoutes.push(...routes(config));
+  }
 }
 
-const crons = (w: Json): string[] => ((w.triggers as Json | undefined)?.crons as string[] | undefined) ?? [];
-const producers = (w: Json): string[] =>
-  (((w.queues as Json | undefined)?.producers as { queue: string }[] | undefined) ?? []).map((p) => p.queue);
+const producers = (w: WorkerConfig): string[] => queueProducers(w).map((p) => p.queue);
 
 const inScope = JSON.parse(
   (/export const IN_SCOPE = (\[[^\]]*\])/.exec(flagsScript)?.[1] ?? '[]').replace(/'/g, '"').replace(/,\s*\]/, ']'),
@@ -71,13 +68,22 @@ const floorHours = (cron: string): number => {
 describe('watchdog coverage', () => {
   it('finds the repo Workers', () => {
     expect(Object.keys(workers)).toContain('funraise-sync');
+    expect(Object.keys(workers)).toContain('member-portal');
     expect(inScope).toContain('funraise-sync');
   });
 
-  it('selfScript is this Worker in each environment', () => {
-    const own = parseJsonc(ownWrangler) as Json & { env: { sandbox: Json } };
-    expect(production.selfScript).toBe(own.name);
-    expect(sandbox.selfScript).toBe(own.env.sandbox.name);
+  it('reads every mode of a multi-mode Worker', () => {
+    const portal = Object.keys(sources).find((path) => dirOf(path) === 'member-portal')!;
+    expect(modesOf(portal)).toEqual(expect.arrayContaining(['production', 'sandbox', 'writer', 'writer-sandbox', 'local']));
+  });
+
+  it('throws on a mode it does not know, rather than deploying production', () => {
+    expect(() => configFor('sandox')).toThrow(/no mode "sandox"/);
+  });
+
+  it('selfScript is this Worker in each mode', () => {
+    expect(production.selfScript).toBe(configFor('production').worker.name);
+    expect(sandbox.selfScript).toBe(configFor('sandbox').worker.name);
   });
 
   it('every Worker with production crons is watched or notLive, never both', () => {
@@ -92,8 +98,8 @@ describe('watchdog coverage', () => {
   it('every watched cron matches a production cron of that Worker', () => {
     for (const [dir, watch] of Object.entries(cfg.watched)) {
       const w = workers[dir];
-      expect(w, `${dir} has no wrangler.jsonc`).toBeDefined();
-      expect(watch.script).toBe(w!.name);
+      expect(w, `${dir} has no cloudflare.config.ts`).toBeDefined();
+      expect(watch.script).toBe(w!.worker.name);
       expect(watch.crons.map((c) => c.cron).sort(), dir).toEqual([...crons(w!)].sort());
     }
   });
@@ -113,11 +119,11 @@ describe('watchdog coverage', () => {
   });
 
   it('every queue is a production producer queue of a watched Worker', () => {
-    const known = Object.keys(cfg.watched).flatMap((dir) => producers(workers[dir] ?? {}));
+    const known = Object.keys(cfg.watched).flatMap((dir) => (workers[dir] ? producers(workers[dir]) : []));
     for (const q of cfg.queues) expect(known, q.name).toContain(q.name);
   });
 
-  it('domains lists every Custom Domain in any wrangler file, on its script, and nothing else', () => {
+  it('domains lists every Custom Domain in any mode of any cloudflare.config.ts, on its script, and nothing else', () => {
     const expected = new Map([
       ...Object.entries(cfg.domains.customDomains),
       ...Object.entries(cfg.domains.pending).map(([h, p]) => [h, p.script] as const),
@@ -127,7 +133,7 @@ describe('watchdog coverage', () => {
     for (const host of declaredDomains.keys()) expect(host.endsWith(`.${cfg.domains.zone}`), host).toBe(true);
   });
 
-  it('domains.routes matches the plain routes in wrangler files', () => {
+  it('domains.routes matches the plain routes (fetch triggers) in cloudflare.config.ts files', () => {
     expect(Object.keys(cfg.domains.routes).sort()).toEqual([...declaredRoutes].sort());
   });
 });

@@ -9,7 +9,8 @@
 // Usage (from mailchimp-sync/):
 //   MONDAY_API_TOKEN=... node scripts/stewardship-preview.mjs --config config/<env>.json [--from YYYY-MM-DD]
 // --from is the stored cursor's next day, if you have it:
-//   pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT value FROM stewardship_state"
+//   pnpm exec cf d1 query af80fc24-f94e-4b6c-a4e1-64e48f0eac05 --sql "SELECT value FROM stewardship_state"
+// (production's D1 id from cloudflare.config.ts)
 import { readFileSync } from 'node:fs';
 import { MondayGraphQL } from '../src/monday/graphql.ts';
 import { isDate } from '../src/stewardship/plan.ts';

@@ -124,28 +124,28 @@ export interface BenevityImportConfig {
 }
 
 // Bindings (DB, queues) come from the generated Cloudflare.Env
-// (`pnpm run typecheck` regenerates worker-configuration.d.ts from wrangler.jsonc);
+// (`pnpm run typecheck` regenerates .cloudflare/types from cloudflare.config.ts with `cf workers types`);
 // only secrets and narrowed queue message and binding types are declared here. MONDAY_AUTH is
 // generated as an untyped Service, so it is omitted and restated as the broker's RPC shape.
 export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'MONDAY_WEBHOOK_JWT_REQUIRED'> {
   WRITE_QUEUE: Queue<BenevityQueueMessage>;
-  // Monday access: the monday-auth broker's SyncToken entrypoint (wrangler.jsonc services). The
+  // Monday access: the monday-auth broker's SyncToken entrypoint (cloudflare.config.ts worker binding). The
   // OAuth cutover is done and no deployment sets MONDAY_API_TOKEN (deleted 2026-11-19); it is read
-  // only when the binding is missing, as under local `wrangler dev` with a token in .dev.vars.
+  // only when the binding is missing, as under local `cf dev` with a token in .dev.vars.
   // tokenProviderFor (src/monday/graphql.ts) prefers the binding and throws if neither is set.
   MONDAY_AUTH?: MondayTokenSource;
   MONDAY_API_TOKEN?: string;
   // Shared secret required as `?secret=...` on the registered Monday webhook URL
-  // (`wrangler secret put BENEVITY_WEBHOOK_SECRET`). Optional in the type because secrets
-  // aren't declared in wrangler.jsonc — the webhook route fails closed (401 on every
+  // (`cf workers secrets update BENEVITY_WEBHOOK_SECRET --worker <name>`). Optional in the type because
+  // secrets aren't declared in cloudflare.config.ts — the webhook route fails closed (401 on every
   // delivery) until it is set, same convention as funraise-sync.
   BENEVITY_WEBHOOK_SECRET?: string;
   // The app's Signing Secret (src/mondayJwt.ts): set = verify any webhook JWT present;
-  // MONDAY_WEBHOOK_JWT_REQUIRED = "true" (a var) also rejects deliveries without one.
+  // MONDAY_WEBHOOK_JWT_REQUIRED = "true" (a text binding) also rejects deliveries without one.
   MONDAY_SIGNING_SECRET?: string;
   MONDAY_WEBHOOK_JWT_REQUIRED?: string;
   // Box app credentials and webhook signing keys, one app per environment. Optional in the type
-  // because secrets aren't declared in wrangler.jsonc; the drop-off stays off until all are set.
+  // because secrets aren't declared in cloudflare.config.ts; the drop-off stays off until all are set.
   BOX_CLIENT_ID?: string;
   BOX_CLIENT_SECRET?: string;
   BOX_ENTERPRISE_ID?: string;

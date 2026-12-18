@@ -2,7 +2,7 @@
 
 [Appendix A](../reference/nearby-search.md) lists this Worker's routes, crons, queues, storage and bindings.
 
-`nearby-search` is configured as the Cloudflare Worker `svbc-nearby-search` (sandbox: `svbc-nearby-search-sandbox`). `workers_dev` is off; the page is served on a custom domain behind a Cloudflare Access application. The sandbox's is `nearby.sandbox.bikesiliconvalley.org`, attached and behind the "SVBC Nearby Search (sandbox)" Access application; production has none yet. It reaches Monday through the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync app). It is built. Production isn't deployed, and `config/svbc.json` still holds `null` / `REPLACE_WITH_*` placeholders. The sandbox Worker is deployed, with the application's AUD tag in `config/sandbox.json`. See the root README's [Status at a glance](../../../README.md#status-at-a-glance).
+`nearby-search` is configured as the Cloudflare Worker `svbc-nearby-search` (sandbox: `svbc-nearby-search-sandbox`). `worker.workersDev` is off; the page is served on a custom domain behind a Cloudflare Access application. The sandbox's is `nearby.sandbox.bikesiliconvalley.org`, attached and behind the "SVBC Nearby Search (sandbox)" Access application; production has none yet. It reaches Monday through the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync app). It is built. Production isn't deployed, and `config/svbc.json` still holds `null` / `REPLACE_WITH_*` placeholders. The sandbox Worker is deployed, with the application's AUD tag in `config/sandbox.json`. See the root README's [Status at a glance](../../../README.md#status-at-a-glance).
 
 ## What it does
 
@@ -93,12 +93,13 @@ For a "Find nearby" link on each Events row, add a Formula column to the Events 
 - Copied files: `src/geometry.ts` is a byte-identical copy of `geo-filter/src/geometry.ts` (CI step `geo-geometry-copies`); edit geo-filter's, then copy. `src/flags.ts`, `src/environment.ts` and `src/monday/graphql.ts` are copies too. See [Development](../05-development.md).
 - `POST /api/*` requires `application/json` (else 415) and, when the browser sends `Sec-Fetch-Site`, `same-origin` (else 403). Leaflet and turf load from pinned CDN URLs with SRI hashes; update the hash with the version.
 - In the Access application, set the cookie's SameSite to Lax or Strict, and add a Bypass policy for `/health` if an uptime check needs it.
-- Provisioning (repeat with `-sandbox` names and `--env sandbox`):
+- Provisioning (repeat with `-sandbox` names, and `--mode sandbox` on the migration; SVBC's
+  databases exist, and their ids are in `cloudflare.config.ts`):
   ```sh
-  pnpm exec wrangler d1 create svbc-nearby-search
-  pnpm exec wrangler queues create nearby-search-writes
-  pnpm exec wrangler queues create nearby-search-writes-dlq
-  pnpm exec wrangler d1 migrations apply svbc-nearby-search --remote
+  pnpm exec cf d1 create --name svbc-nearby-search          # put the id it prints in cloudflare.config.ts
+  pnpm exec cf queues create --queue-name nearby-search-writes
+  pnpm exec cf queues create --queue-name nearby-search-writes-dlq
+  pnpm exec cf d1 migrations apply bddef184-3e3d-4e0d-a959-4fc9a3cd17e6
   ```
 - Tests: `pnpm test`, `pnpm run typecheck`. Deploy: `pnpm run deploy`, `pnpm run deploy:sandbox`.
 - Before production, work through the README's sandbox checklist (connect column across three boards, Formula link, `create_labels_if_missing`, reclassification moves, SRI, SameSite, cache).

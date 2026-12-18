@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Drives the member-portal local preview end-to-end over plain curl: boots
-# `wrangler dev:local` against fake data (src/index.local.ts — no Monday API token or
+# `pnpm run dev:local` (`cf dev --mode local`) against fake data (src/index.local.ts — no Monday API token or
 # real email sending needed), logs in as a fake donor via the console-logged magic
 # link, and verifies the authenticated portal page renders that donor's data.
 #
@@ -49,23 +49,24 @@ start() {
 # hammering the same fake donor email while iterating on this script silently stops
 # producing magic links with no error anywhere. Clear it between runs.
 reset_rate_limit() {
-  pnpm exec wrangler d1 execute svbc-member-portal-local --local --config wrangler.local.jsonc \
-    --command "DELETE FROM login_attempts;" >/dev/null
+  # The local mode's D1 id (cloudflare.config.ts): cf d1 commands take ids, not names.
+  pnpm exec cf d1 raw 00000000-0000-4000-8000-00000000d1d1 --local --mode local \
+    --sql "DELETE FROM login_attempts;" >/dev/null
   echo "cleared login_attempts"
 }
 
 stop() {
-  # Killing just the :8787 listener (workerd) leaves its parent `wrangler dev` /
-  # npm process running orphaned — it doesn't die with its child. Repeat that
-  # mistake a few times while iterating and you get a pile of zombie wrangler
-  # processes all watching (and rewriting) the same .wrangler/state directory,
+  # Killing just the :8787 listener (workerd) leaves its parent `cf dev` (and the
+  # Wrangler dev server cf runs under it) / npm process running orphaned — it doesn't
+  # die with its child. Repeat that mistake a few times while iterating and you get a
+  # pile of zombie dev servers all watching (and rewriting) the same .cloudflare/state directory,
   # which makes the *next* server flap ("Connection status updated" in a loop,
   # never reaching "Ready on") instead of booting cleanly. Kill both: the port
-  # listener for an immediate socket release, and the wrangler process itself
-  # by its exact command line (specific to this config file — never matches
-  # the agent's own session).
+  # listener for an immediate socket release, and the dev processes themselves
+  # by their exact command lines (`cf dev --mode local` and the
+  # `cf-wrangler.js dev --mode local` it starts — never matches the agent's own session).
   lsof -ti:"$PORT" -sTCP:LISTEN | xargs -r kill || true
-  pkill -f "wrangler dev --config wrangler.local.jsonc" || true
+  pkill -f "(/bin/cf|cf-wrangler\.js) dev --mode local" || true
   echo "stopped :$PORT"
 }
 
@@ -86,7 +87,7 @@ login() {
     -H 'Content-Type: application/x-www-form-urlencoded' \
     --data-urlencode "email=$email" -o /dev/null
 
-  # wrangler's console.log output is block-buffered when redirected to a file, so the
+  # The dev server's console.log output is block-buffered when redirected to a file, so the
   # "Login link" line can lag a beat behind the POST that triggered it — poll instead
   # of grepping once immediately after the request.
   local link=""
@@ -107,6 +108,10 @@ login() {
   # -L: the POST 303-redirects to /:locale/portal, which is the page we actually want to
   # assert against. -c saves the session cookie for later requests.
   local query="${link#*\?}"
+  # The link carries the token in its fragment (…?lang=es#token=…), so the form field is
+  # what follows `#`: turn the `#` into `&` for the POST body. (`\&`: a bare `&` in the
+  # replacement means the matched text in bash 5.2+.)
+  query="${query/\#/\&}"
   # (--data implies POST; no -X POST, which curl would wrongly keep across the 303.)
   curl -sS -c "$COOKIES" -L "http://localhost:$PORT/auth/callback" \
     -H "Origin: http://localhost:$PORT" \

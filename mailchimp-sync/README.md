@@ -127,8 +127,8 @@ error is a rejected API key, the line leads with `MAILCHIMP CREDENTIALS REJECTED
 name and payload `monday-backup` uses) to also post that line to Slack, once per batch:
 
 ```sh
-pnpm exec wrangler secret put SLACK_WEBHOOK_URL                 # production channel
-pnpm exec wrangler secret put SLACK_WEBHOOK_URL --env sandbox   # a sandbox channel, e.g. #crm-sandbox
+pnpm exec cf workers secrets update SLACK_WEBHOOK_URL --worker svbc-mailchimp-sync           # production channel
+pnpm exec cf workers secrets update SLACK_WEBHOOK_URL --worker svbc-mailchimp-sync-sandbox   # a sandbox channel, e.g. #crm-sandbox
 ```
 
 Unset, the Worker logs only (Workers Logs). A failing Slack post is logged and never affects
@@ -139,17 +139,18 @@ rows through the Worker's normal webhook routes — each becomes a minimal Monda
 (`/webhooks/monday/donors`, the Donor item id) or Mailchimp (`/webhooks/mailchimp/audience`, the
 address) delivery, the route resets the row to `received` and enqueues it, and the consumer
 re-reads current state and writes as it would for a real delivery. It is a **dry run unless
-`--apply`** is passed, and reads D1 with `wrangler d1 execute --remote`:
+`--apply`** is passed, and reads D1 with `cf d1 query` (the database id from `cloudflare.config.ts`
+for the mode; your cf login, `pnpm exec cf auth login`):
 
 ```sh
 # plan: every dead-lettered row, both directions (production D1)
 node scripts/redrive-dead-lettered.mjs
 # narrow: sandbox, outbound only, a date window, or specific ids
-node scripts/redrive-dead-lettered.mjs --env sandbox --direction outbound --since 2026-09-20 --until 2026-09-25
+node scripts/redrive-dead-lettered.mjs --mode sandbox --direction outbound --since 2026-09-20 --until 2026-09-25
 node scripts/redrive-dead-lettered.mjs --direction inbound --item <mailchimp-member-id>,<mailchimp-member-id>
-# send (secrets from `wrangler secret put` for the same env; only the directions being sent are needed)
+# send (the secrets set with `cf workers secrets update` on the same Worker; only the directions being sent are needed)
 MONDAY_WEBHOOK_SECRET=... MAILCHIMP_WEBHOOK_SECRET=... \
-  node scripts/redrive-dead-lettered.mjs [--env sandbox] --apply --worker-url https://<worker-host>
+  node scripts/redrive-dead-lettered.mjs [--mode sandbox] --apply --worker-url https://<worker-host>
 ```
 
 `--item` takes Monday Donor item ids for outbound and Mailchimp member ids (the ids the DLQ log
@@ -163,41 +164,45 @@ To find dead rows directly:
 (and `pending_inbound_syncs` for the inbound side — its key is the email address, so keep that
 output out of tickets and chat).
 
-**Deploying the DLQ consumers (ops — not yet done).** Queue retention is not a `wrangler.jsonc`
+**Deploying the DLQ consumers (ops — not yet done).** Queue retention is not a `cloudflare.config.ts`
 setting; donation-rollups raised its DLQ to 14 days with `wrangler queues update` (its README,
 "Queue retention, corrected 2026-09-18"), and so does this Worker. **Timing matters at the deploy.**
 Merging deploys the sandbox Worker (CI's `deploy-sandbox` job, since 2026-11-24), so do these
 steps before merging, or before `pnpm run deploy:sandbox` if you deploy by hand. A deploy that declares a consumer for a missing queue fails, and the new
 consumer drains whatever a DLQ already holds within a minute of attaching.
 
-*Before the sandbox deploy* — sandbox (`--env sandbox`, `-sandbox` / `-sandbox-dlq` queue names):
+The cf queue commands take a queue's id, not its name: `pnpm exec cf queues list` prints each
+queue's `queue_id` beside its `queue_name`.
 
-1. Make sure both sandbox DLQs exist — `pnpm exec wrangler queues info mailchimp-sync-outbound-sandbox-dlq`
-   (and `-inbound-sandbox-dlq`); create a missing one with `pnpm exec wrangler queues create <dlq>`.
+*Before the sandbox deploy* — sandbox (`--mode sandbox`, `-sandbox` / `-sandbox-dlq` queue names):
+
+1. Make sure both sandbox DLQs exist — `mailchimp-sync-outbound-sandbox-dlq` and
+   `-inbound-sandbox-dlq` in `pnpm exec cf queues list`; create a missing one with
+   `pnpm exec cf queues create --queue-name <dlq>`.
 2. Raise both to the 14-day maximum, so a paused or broken consumer never silently loses dead
    letters, and check the sandbox main queues are at least the 4-day default (donation-rollups'
    were created at 1 day):
 
    ```sh
-   pnpm exec wrangler queues update mailchimp-sync-outbound-sandbox-dlq --message-retention-period-secs 1209600
-   pnpm exec wrangler queues update mailchimp-sync-inbound-sandbox-dlq --message-retention-period-secs 1209600
-   pnpm exec wrangler queues info mailchimp-sync-outbound-sandbox   # and mailchimp-sync-inbound-sandbox
+   pnpm exec cf queues edit <id of mailchimp-sync-outbound-sandbox-dlq> --settings-message-retention-period 1209600
+   pnpm exec cf queues edit <id of mailchimp-sync-inbound-sandbox-dlq> --settings-message-retention-period 1209600
+   pnpm exec cf queues get <id of mailchimp-sync-outbound-sandbox>   # and mailchimp-sync-inbound-sandbox
    ```
 
-3. Check each sandbox DLQ for a backlog (`wrangler queues info`): it is delivered on deploy, and
+3. Check each sandbox DLQ for a backlog (`pnpm exec cf queues metrics get <queue id>`): it is delivered on deploy, and
    anything older than its retention is dropped at that moment (donation-rollups lost ~2,700
    that way). Expect one log line / alert per batch of 10; letters for rows fixed since are
    left alone.
-4. Optionally `wrangler secret put SLACK_WEBHOOK_URL --env sandbox`, so the first batch alerts.
+4. Optionally `cf workers secrets update SLACK_WEBHOOK_URL --worker svbc-mailchimp-sync-sandbox`, so the first batch alerts.
 
 *Before the first production deploy* (`pnpm run deploy`): the same three checks for
 `mailchimp-sync-outbound-dlq` / `mailchimp-sync-inbound-dlq` and the production main queues,
 plus the optional production `SLACK_WEBHOOK_URL`:
 
 ```sh
-pnpm exec wrangler queues update mailchimp-sync-outbound-dlq --message-retention-period-secs 1209600
-pnpm exec wrangler queues update mailchimp-sync-inbound-dlq --message-retention-period-secs 1209600
-pnpm exec wrangler queues info mailchimp-sync-outbound   # and mailchimp-sync-inbound
+pnpm exec cf queues edit <id of mailchimp-sync-outbound-dlq> --settings-message-retention-period 1209600
+pnpm exec cf queues edit <id of mailchimp-sync-inbound-dlq> --settings-message-retention-period 1209600
+pnpm exec cf queues get <id of mailchimp-sync-outbound>   # and mailchimp-sync-inbound
 ```
 
 The DLQ consumer needs no D1 migration of its own.
@@ -206,7 +211,7 @@ The DLQ consumer needs no D1 migration of its own.
 letter's `message.timestamp` with the row's `received_at` / `written_at`, assuming a DLQ delivery
 keeps the **original send time** rather than the time it was moved to the DLQ (funraise-sync and
 donation-rollups assume the same; nobody has confirmed it). Force one dead letter — e.g. set a
-bogus `MAILCHIMP_API_KEY --env sandbox`, touch a sandbox Donor, wait out the ~21-minute backoff,
+bogus `MAILCHIMP_API_KEY` on `svbc-mailchimp-sync-sandbox`, touch a sandbox Donor, wait out the ~21-minute backoff,
 then restore the key — with a temporary `console.log` of `message.timestamp.toISOString()`
 in the DLQ consumer, and compare it with that row's `received_at` in
 `svbc-mailchimp-sync-sandbox`. Within a second or two of `received_at`: the assumption holds.
@@ -534,7 +539,7 @@ stage's sends are deferred, holding the cursor until the label is added. Both ar
 `skippedLabelMissing`. A failed read (`stewardship-labels-read-failed`) runs as before.
 
 **The emails.** The words are Markdown, one file per email in `src/stewardship/copy/` plus
-`signature.md` (format: `copy/README.md`), imported as text (`rules` in `wrangler.jsonc`) and parsed
+`signature.md` (format: `copy/README.md`), imported as text (`rules` in `wrangler.config.ts`) and parsed
 when the Worker starts, so a malformed file fails the tests, never a send. `emails.ts` holds the
 layout and parser; First Name ("Dear Friend," when blank), Last Gift Amount and Member Until go in as
 `{{firstName}}`, `{{lastGiftAmount}}`, `{{memberUntil}}` (the preheader may name one too, as the
@@ -572,8 +577,8 @@ webhooks, so one-click POSTs from a mail provider's shared address count against
 record request URLs, which include the `?t=` token. That is accepted: a token can only unsubscribe
 its own item.
 
-**Custom domain.** The route is served at `email.bikesiliconvalley.org` (`routes` in
-`wrangler.jsonc`, a Custom Domain; `env.sandbox` restates `routes: []` so it can't take it). The
+**Custom domain.** The route is served at `email.bikesiliconvalley.org` (`domains` in
+`cloudflare.config.ts`, a Custom Domain; sandbox mode lists its own hostname so it can't take it). The
 zone's Bot Fight / SBFM skip rule must list the host or one-click POSTs are challenged. Merging to
 `main` deploys it; it serves 404 until `stewardship` is configured. The route is mounted whenever
 the block is non-null, `send: false` included, so never null the block once an email has gone out:
@@ -595,8 +600,8 @@ so use it only before the first send; every key below is required except `sandbo
 - Removed: `renewalOptOutTag`, `renewalInterest`, `welcomeInterest`, `maxWritesPerRun`. A config that
   still holds them fails validation.
 
-**Secret and binding.** `STEWARDSHIP_UNSUBSCRIBE_SECRET` (`wrangler secret put`, per environment) and
-the `send_email` binding `EMAIL`. Production is unrestricted; the sandbox's `allowed_destination_addresses`
+**Secret and binding.** `STEWARDSHIP_UNSUBSCRIBE_SECRET` (`cf workers secrets update`, on each Worker) and
+the send-email binding `EMAIL`. Production is unrestricted; the sandbox's `allowedDestinationAddresses`
 is `["sandbox@bikesiliconvalley.org"]`, and the wrapper `sandboxEmailBinding` enforces the same.
 `config/split.test.ts` checks both.
 
@@ -724,7 +729,7 @@ the link can change that person's Mailchimp profile, as with the one in every Ma
    `node scripts/mark-read-only-columns.mjs` (both are in `MARKED_COLUMNS`). The sandbox has both
    (`date_mm98v7ej`, `link_mm98rz6c`) and its config is filled. For the preferences link, also add
    **Email Preferences** (Link); the sandbox's is `link_mm99ntk0`.
-2. Apply migration `0007` (`pnpm exec wrangler d1 migrations apply <db> --remote [--env sandbox]`).
+2. Apply migration `0007` (`pnpm exec cf d1 migrations apply <database id> [--mode sandbox]`).
 3. Fill the config, e.g. production:
    ```json
    "journeyLog": { "boardId": 18437909781, "emailColumns": ["email_mm8nx6qg", "email_mm8n2wzk"],
@@ -739,7 +744,7 @@ the link can change that person's Mailchimp profile, as with the one in every Ma
    that already sent would have its earlier sends logged with their real send times on the first run.
 5. Sandbox: Journey 112 "TEST journey send log (sandbox)" (paused) in the sandbox audience sends one
    email on **Tag added: journey-test** (a contact enters it once). Sandbox crons are off; run them
-   by hand with `pnpm exec wrangler dev --remote --env sandbox --test-scheduled`, then
+   by hand with `pnpm exec cf dev --mode sandbox -- --remote --test-scheduled`, then
    `curl 'http://localhost:8787/__scheduled?cron=20+*+*+*+*'` (or `5+*+*+*+*`). Verified this way
    on 2026-11-19 — see the spec's Verification.
 
@@ -779,7 +784,7 @@ deliberately not read, since members didn't state it):
    add a line saying why SVBC asks (matching gifts).
 2. `impact-attribution` deployed with `source: 'mailchimp'` and its `employerAnswers` config set
    (see its README); otherwise every call returns `disabled` and nothing is recorded here.
-3. Apply migration `0008` (`pnpm exec wrangler d1 migrations apply <db> --remote [--env sandbox]`).
+3. Apply migration `0008` (`pnpm exec cf d1 migrations apply <database id> [--mode sandbox]`).
 4. Fill the config, e.g. production:
    ```json
    "employerAnswers": { "mergeField": "EMPLOYER", "boardId": 18437909781,
@@ -800,23 +805,26 @@ the old config creates fresh items on it and records them in `campaign_items` ag
 
 ```sh
 # 1. Export, to somewhere outside the repo — it holds email addresses. The database is
-#    unavailable while the export runs (seconds).
-pnpm exec wrangler d1 export svbc-mailchimp-sync --remote --output <dir>/svbc-mailchimp-sync.sql
+#    unavailable while the export runs (seconds). cf has no D1 export, so this one step still uses
+#    Wrangler, with its own login (`pnpm exec wrangler login`). There is no wrangler.jsonc to name
+#    the account, so pass it (cloudflare.config.ts's accountId).
+CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 \
+  pnpm exec wrangler d1 export svbc-mailchimp-sync --remote --output <dir>/svbc-mailchimp-sync.sql
 
-# 2. Reset. -y answers any wrangler confirmation prompt; unanswered without a TTY, one cancels
-#    silently with exit 0.
-pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote -y --command \
+# 2. Reset (af80fc24-… is production's D1 id in cloudflare.config.ts).
+pnpm exec cf d1 query af80fc24-f94e-4b6c-a4e1-64e48f0eac05 --sql \
   "DELETE FROM pending_outbound_syncs; DELETE FROM pending_inbound_syncs;"
 
 # 2b. Only if the Mailchimp Campaigns board was rebuilt too (config's campaignsBoardId changes):
-pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote -y --command "DELETE FROM campaign_items;"
+pnpm exec cf d1 query af80fc24-f94e-4b6c-a4e1-64e48f0eac05 --sql "DELETE FROM campaign_items;"
 
 # 3. Check: 0 for each cleared table; dns_unsubscribes unchanged.
-pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command \
+pnpm exec cf d1 query af80fc24-f94e-4b6c-a4e1-64e48f0eac05 --sql \
   "SELECT 'pending_outbound_syncs' AS t, COUNT(*) AS n FROM pending_outbound_syncs UNION ALL SELECT 'pending_inbound_syncs', COUNT(*) FROM pending_inbound_syncs UNION ALL SELECT 'campaign_items', COUNT(*) FROM campaign_items UNION ALL SELECT 'dns_unsubscribes', COUNT(*) FROM dns_unsubscribes"
 ```
 
-Sandbox: `svbc-mailchimp-sync-sandbox`, with `--env sandbox` on every command.
+Sandbox: `svbc-mailchimp-sync-sandbox` (id `12d8cae3-159d-47d0-a6e4-d2deb459a627`), with `--mode sandbox`
+on every cf command; the Wrangler export names `svbc-mailchimp-sync-sandbox` instead.
 
 | Table | Reset | Why |
 |---|---|---|
@@ -1018,9 +1026,9 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
 
 ## Sandbox environment — inbound only, no outbound data
 
-`pnpm run deploy:sandbox` deploys `svbc-mailchimp-sync-sandbox` (`wrangler.jsonc` `env.sandbox`)
+`pnpm run deploy:sandbox` deploys `svbc-mailchimp-sync-sandbox` (`cloudflare.config.ts` sandbox mode)
 against the CRM Sandbox People board and a **sandbox Mailchimp audience**, from
-`config/sandbox.json` (chosen at request time by the `ENVIRONMENT` var — `src/environment.ts`).
+`config/sandbox.json` (chosen at request time by the `ENVIRONMENT` text binding — `src/environment.ts`).
 Its own D1, queues (`mailchimp-sync-outbound-sandbox`, `mailchimp-sync-inbound-sandbox`, each
 with a `-dlq`), and secrets. Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. The rule for this Worker: the sandbox may update contacts and
 reconcile interests only in the sandbox audience — `config/split.test.ts` fails if the two
@@ -1034,12 +1042,12 @@ board and the People board's "Mailchimp Campaigns" connect column were created 2
 step 3 plan's Task 2.
 Staff prerequisites before the first sandbox deploy (the step 3 plan's Task 15): the sandbox
 audience with the six merge fields and the Interest Category, and its webhook pointed at the
-sandbox Worker. `pnpm run deploy:sandbox` fails until `env.sandbox.d1_databases[0].database_id`
-is replaced with the id `wrangler d1 create` prints. Design:
+sandbox Worker. `pnpm run deploy:sandbox` failed until the sandbox D1 binding's placeholder id
+was replaced with the id `wrangler d1 create` printed (a new database would use `cf d1 create`). Design:
 `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this directory. It never
+the sandbox deploy (as `pnpm run deploy:sandbox` does) on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
@@ -1050,7 +1058,7 @@ column, Campaigns-board create/rename/archive) and every D1 bookkeeping write a 
 daily reconcile cron makes is gated by the shared write switch (spec
 `../docs/superpowers/specs/2026-10-26-write-switch-design.md`, module `src/flags.ts`, a
 byte-identical copy of `member-portal/src/flags.ts`; the dry-run deps are `src/writeSwitch.ts`),
-read from the `FLAGS` KV namespace (`wrangler.jsonc` binds both namespace ids,
+read from the `FLAGS` KV namespace (`cloudflare.config.ts` binds both namespace ids,
 `FLAGS` and `sandbox-FLAGS`):
 
 - `mailchimp-sync:writes` — `on` writes normally; `hold` writes nothing, keeps messages on the
@@ -1083,27 +1091,27 @@ dry-runs everything.
 - `pnpm install` — install dependencies
 - `pnpm test` — run the Vitest suite (D1-backed via `@cloudflare/vitest-plugin`, no live API calls)
 - `pnpm run typecheck` — type-check with no emit
-- `pnpm run dev` — run the Worker locally with `wrangler dev`
-- `pnpm run deploy` — deploy with `wrangler deploy`
-- `wrangler secret put MAILCHIMP_API_KEY` / `MONDAY_WEBHOOK_SECRET` /
+- `pnpm run dev` — run the Worker locally with `cf dev`
+- `pnpm run deploy` — deploy with `cf deploy`
+- `cf workers secrets update MAILCHIMP_API_KEY --worker svbc-mailchimp-sync` / `MONDAY_WEBHOOK_SECRET` /
   `MAILCHIMP_WEBHOOK_SECRET` — set secrets (never commit them). Neither webhook route works
   without its secret: both fail closed, 401ing every delivery (including the Monday challenge
   handshake) until the secret is set, rather than accepting unauthenticated requests.
   `SLACK_WEBHOOK_URL` is optional — dead-letter alerts, see [Dead letters](#dead-letters).
-  Every secret is set again with `--env sandbox` for the sandbox deployment.
+  Every secret is set again with `--worker svbc-mailchimp-sync-sandbox` for the sandbox deployment.
 - **Monday.com GraphQL API** — from the `monday-auth` broker, not a stored token. Both deployments
-  bind `MONDAY_AUTH` (`wrangler.jsonc` `services`) to its `SyncToken` entrypoint — the *SVBC Staff
-  Sync* OAuth app — production (`svbc-mailchimp-sync`) to `svbc-monday-auth`, sandbox (`--env
+  bind `MONDAY_AUTH` (a worker binding in `cloudflare.config.ts`) to its `SyncToken` entrypoint — the *SVBC Staff
+  Sync* OAuth app — production (`svbc-mailchimp-sync`) to `svbc-monday-auth`, sandbox (`--mode
   sandbox`) to `svbc-monday-auth-sandbox`; `src/monday/graphql.ts` `tokenProviderFor` asks it per
   request and re-asks once on a 401. The cutover is done: neither deployment has a
   `MONDAY_API_TOKEN` secret (the last copies were deleted 2026-11-19), and none should be added. The
   code still reads one only when the binding is missing; with neither, building the Monday client
   throws a config error naming both. Operator scripts (`scripts/*.mjs`) keep reading
-  `MONDAY_API_TOKEN` from the operator's shell. Local `wrangler dev` has no broker to call, so put a
+  `MONDAY_API_TOKEN` from the operator's shell. Local `cf dev` has no broker to call, so put a
   `MONDAY_API_TOKEN` in `.dev.vars` for it. Design:
   `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
-- `wrangler d1 create svbc-mailchimp-sync` — provision D1, then fill the real `database_id` into
-  `wrangler.jsonc`
+- `cf d1 create` — provision D1, then fill the real database id into the d1 binding in
+  `cloudflare.config.ts`
 
 ## Related follow-on, not in this Worker
 

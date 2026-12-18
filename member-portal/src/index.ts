@@ -33,12 +33,12 @@ import { logSkip } from './flags';
 import { withTestAccounts } from './testAccounts/testAccountClient';
 
 // In the sandbox every email is redirected to the sink; in production the binding is used as
-// is. Exported for tests. The platform-side guard (the binding's allowed_destination_addresses
-// in wrangler.jsonc) holds even if this function were wrong.
+// is. Exported for tests. The platform-side guard (the binding's allowedDestinationAddresses
+// in cloudflare.config.ts's sandbox mode) holds even if this function were wrong.
 export function emailBindingFor(env: Env): SendEmail {
   if (environmentOf(env) !== 'sandbox') return env.EMAIL;
   if (!env.SANDBOX_EMAIL_SINK) {
-    throw new Error('SANDBOX_EMAIL_SINK var must be set when ENVIRONMENT is "sandbox" (see wrangler.jsonc env.sandbox.vars)');
+    throw new Error('SANDBOX_EMAIL_SINK var must be set when ENVIRONMENT is "sandbox" (see cloudflare.config.ts sandbox mode)');
   }
   return sandboxEmailBinding(env.EMAIL, env.SANDBOX_EMAIL_SINK);
 }
@@ -101,7 +101,7 @@ export default {
     // Checked before any routing, D1, or Monday work — see README "Reliability: traffic and
     // cost limits". This is coarser than (and in addition to) the login/change/verify-specific
     // limits already threaded through createApp below via ipLimiter. REQUEST_RATE_LIMITER is
-    // provisioned in wrangler.jsonc.
+    // provisioned in cloudflare.config.ts.
     return checkRequestRateLimit(request, { limit: (key) => env.REQUEST_RATE_LIMITER.limit({ key }) }).then((limited) => {
       if (limited) return limited;
 

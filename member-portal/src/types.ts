@@ -484,31 +484,35 @@ export interface LetterSendQueueMessage extends WriteStamp {
 }
 
 // Bindings (DB, queues, rate limiters) come from the generated Cloudflare.Env
-// (`pnpm run typecheck` regenerates the gitignored worker-configuration.d.ts from wrangler.jsonc —
-// a bare `tsc --noEmit` reads a missing or stale copy; see README "Development");
+// (`pnpm run typecheck` regenerates the gitignored .cloudflare/types from cloudflare.config.ts
+// with `cf workers types` — a bare `tsc --noEmit` reads a missing or stale copy; see README "Development");
 // only secrets, the MONDAY_AUTH binding (typed as the token source the generated Service stands
 // in for) and narrowed queue message types are declared here.
-export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'MEMBER_EMAILS'> {
+export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'MEMBER_EMAILS' | 'MAILCHIMP_PREFS'> {
   // Monday access: the monday-auth broker's PortalToken entrypoint (read-only scope) for the
-  // portal, SyncToken for member-portal-writer (wrangler.jsonc / wrangler.writer.jsonc services).
+  // portal, SyncToken for member-portal-writer (worker bindings in cloudflare.config.ts).
   // The OAuth cutover is done and no deployment sets MONDAY_API_TOKEN (deleted 2026-11-19); it is
-  // read only when the binding is missing, as under local `wrangler dev` with a token in .dev.vars.
+  // read only when the binding is missing, as under local `cf dev` with a token in .dev.vars.
   // tokenProviderFor (src/monday/graphql.ts) prefers the binding and throws if neither is set.
   MONDAY_AUTH?: MondayTokenSource;
   MONDAY_API_TOKEN?: string;
-  // member-portal-writer only: mailchimp-sync's PreferenceSync entrypoint (wrangler.writer.jsonc
-  // services), which sets a member's email preference in Mailchimp. Typed as the RPC it stands in
+  // member-portal-writer only: mailchimp-sync's PreferenceSync entrypoint (a worker binding in
+  // the writer modes), which sets a member's email preference in Mailchimp. Typed as the RPC it stands in
   // for, like MONDAY_AUTH.
   MAILCHIMP_PREFS?: import('./changeRequests/applyPreference').EmailPreferenceSink;
-  // The portal (reader) only: mailchimp-sync's MemberEmails entrypoint (wrangler.jsonc services),
+  // The portal (reader) only: mailchimp-sync's MemberEmails entrypoint (a worker binding in cloudflare.config.ts),
   // for the email-settings link and the member-emails switch. Typed as the RPC it stands in for.
   MEMBER_EMAILS?: import('./emailSettings/memberEmails').MemberEmailsBinding;
   EMAIL: SendEmail;
   CHANGE_QUEUE: Queue<ChangeQueueMessage>;
   LETTER_SEND_QUEUE: Queue<LetterSendQueueMessage>;
   LETTER_WEBHOOK_SECRET: string;
-  // Set only by wrangler.jsonc's env.sandbox.vars. Unset = production. See src/environment.ts.
+  // Bound by the portal's production and sandbox modes, which are the only ones that run
+  // src/index.ts. The generated type marks it optional because the writer and local modes,
+  // which share this one cloudflare.config.ts, don't bind it.
+  REQUEST_RATE_LIMITER: RateLimit;
+  // Set only by cloudflare.config.ts's sandbox modes (a text binding). Unset = production. See src/environment.ts.
   ENVIRONMENT?: string;
-  // The sandbox email sink (env.sandbox.vars); must equal the send binding's allowlist entry.
+  // The sandbox email sink (a sandbox-mode text binding); must equal the send binding's allowlist entry.
   SANDBOX_EMAIL_SINK?: string;
 }

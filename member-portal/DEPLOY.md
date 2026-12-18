@@ -14,8 +14,9 @@ read-only portal (donations, membership, discounts) work as soon as Phase 1–5 
 
 - **Monday.com admin** access to the production CRM workspace (not the UAT sandbox — it gets
   rebuilt before cutover, and board/column ids do not survive the rebuild)
-- **Cloudflare** access to the SVBC account (`f323cb19…`, already in `wrangler.jsonc`) with
-  Workers, D1, and Queues permissions; `wrangler` logged in locally (`wrangler whoami`)
+- **Cloudflare** access to the SVBC account (`f323cb19…`, already in `cloudflare.config.ts`) with
+  Workers, D1, and Queues permissions; cf logged in locally (`pnpm exec cf auth whoami`; log in with
+  `pnpm exec cf auth login`)
 - **DNS** control for `bikesiliconvalley.org` (it's on Cloudflare, so this is the same login) —
   no separate email vendor account needed: sending goes through Cloudflare's own Email Service
 
@@ -29,7 +30,7 @@ read-only portal (donations, membership, discounts) work as soon as Phase 1–5 
    (date). Restrict board access to staff who process changes.
 3. **Monday access (OAuth broker):** the portal reads Monday through the `svbc-monday-auth`
    broker's read-only `PortalToken` entrypoint and `member-portal-writer` writes Change Requests
-   through `SyncToken` (service bindings in `wrangler.jsonc` / `wrangler.writer.jsonc`) — no
+   through `SyncToken` (worker bindings in `cloudflare.config.ts`'s default and writer modes) — no
    Monday token is stored on either Worker, so skip the token steps below once the broker is
    deployed and consented. The paragraph that follows is the legacy fixed-token route (the
    `MONDAY_API_TOKEN` fallback `tokenProviderFor` still honours when `MONDAY_AUTH` is unbound):
@@ -66,17 +67,18 @@ Commit the fill (config is deliberately in-repo; it holds ids, not secrets).
 ## Phase 3 — Cloudflare Email Sending + DNS
 
 1. Onboard the dedicated sending subdomain (keeps the org's main mail flow untouched, per the
-   README): `wrangler email sending enable mail.bikesiliconvalley.org`. Since the zone is already
+   README): `pnpm exec wrangler email sending enable mail.bikesiliconvalley.org` (this step and the
+   next still use Wrangler, which stays a devDependency: cf has no `enable` command for it). Since the zone is already
    on Cloudflare, this auto-adds the SPF and DKIM records — no manual DNS copy-paste.
-2. Verify: `wrangler email sending dns get mail.bikesiliconvalley.org`. DNS usually propagates
+2. Verify: `pnpm exec wrangler email sending dns get mail.bikesiliconvalley.org`. DNS usually propagates
    within 5-15 minutes.
 3. Add a DMARC record for the subdomain if one doesn't already exist (Cloudflare doesn't add this
    automatically): `v=DMARC1; p=quarantine; rua=mailto:dmarc-reports@bikesiliconvalley.org`.
 4. Send a test email to a staff address and confirm it lands in the inbox (not spam) before
    go-live:
    ```sh
-   wrangler email sending send --from "login@mail.bikesiliconvalley.org" \
-     --to "staff@bikesiliconvalley.org" --subject "Member portal test" --text "Test send."
+   pnpm exec cf email-sending send --from-address "login@mail.bikesiliconvalley.org" \
+     --to-address "staff@bikesiliconvalley.org" --subject "Member portal test" --text "Test send."
    ```
 
 ## Phase 4 — Cloudflare provisioning
@@ -84,21 +86,21 @@ Commit the fill (config is deliberately in-repo; it holds ids, not secrets).
 From `member-portal/`, in order:
 
 ```sh
-# SVBC: the D1 already exists and its id is in wrangler.jsonc — skip the create. Forks: run it
-# and paste the returned id into wrangler.jsonc database_id.
-wrangler d1 create svbc-member-portal
-wrangler d1 migrations apply svbc-member-portal --remote   # applies 0001–0007 (0006 hashes login_attempts; without it logins send no email; 0007 adds sign-in codes; without it every sign-in fails)
-wrangler queues create member-portal-change-requests
-wrangler queues create member-portal-change-requests-dlq
-wrangler queues create member-portal-letter-emails
-wrangler queues create member-portal-letter-emails-dlq
+# SVBC: the D1 already exists and its id is in cloudflare.config.ts — skip the create. Forks: run
+# it and paste the returned id into the DB binding's id (default and writer modes).
+pnpm exec cf d1 create --name svbc-member-portal
+pnpm exec cf d1 migrations apply <that database id>   # applies 0001–0007 (0006 hashes login_attempts; without it logins send no email; 0007 adds sign-in codes; without it every sign-in fails)
+pnpm exec cf queues create --queue-name member-portal-change-requests
+pnpm exec cf queues create --queue-name member-portal-change-requests-dlq
+pnpm exec cf queues create --queue-name member-portal-letter-emails
+pnpm exec cf queues create --queue-name member-portal-letter-emails-dlq
 # No MONDAY_API_TOKEN: Monday access is the MONDAY_AUTH broker binding (see Phase 1).
-wrangler secret put LETTER_WEBHOOK_SECRET   # a fresh random string — never the sandbox value
-                                             # (no email secret to set — the send_email binding
-                                             # in wrangler.jsonc needs no API key)
+pnpm exec cf workers secrets update LETTER_WEBHOOK_SECRET --worker svbc-member-portal
+    # a fresh random string — never the sandbox value (no email secret to set — the send-email
+    # binding in cloudflare.config.ts needs no API key)
 ```
 
-Every queue above is bound in `wrangler.jsonc`, so a missing one fails the deploy — create all
+Every queue above is bound in `cloudflare.config.ts`, so a missing one fails the deploy — create all
 four even if letters aren't turned on yet.
 
 **"Send Giving Letter" button** (README "Operator setup", steps 1–2): add a Button column to the
@@ -107,14 +109,14 @@ Donors board and a Monday automation "When button column changes → Send a webh
 Do this after the deploy below, and confirm one real delivery's payload shape before telling
 staff it works.
 
-The custom domain is already declared in `wrangler.jsonc` (`workers_dev` is disabled, so without
+The custom domain is already declared in `cloudflare.config.ts` (`workersDev` is false, so without
 it the Worker would deploy unreachable):
 
-```jsonc
-"routes": [{ "pattern": "member.bikesiliconvalley.org", "custom_domain": true }],
+```ts
+domains: ["member.bikesiliconvalley.org"],
 ```
 
-Commit the `database_id` edit, then:
+Commit the database id edit, then:
 
 ```sh
 pnpm test && pnpm run typecheck
@@ -126,7 +128,7 @@ Production's portal never consumed `member-portal-change-requests`, so either or
 portal first just matches the sandbox. Change requests wait in the queue until the writer is up.
 
 **Zone rate-limit rule on the login form** (Security → WAF → Rate limiting rules; not in
-`wrangler.jsonc`, so a fork adds it by hand). SVBC's rule was created 2026-11-03 as `member-portal:
+`cloudflare.config.ts`, so a fork adds it by hand). SVBC's rule was created 2026-11-03 as `member-portal:
 rate limit login POST`:
 
 | Setting | Value |
@@ -144,7 +146,7 @@ can briefly block login on production from the same IP.
 ## Sandbox environment (independent of Phases 1–5)
 
 The sandbox is a permanent parallel deployment, `svbc-member-portal-sandbox`, defined by
-`wrangler.jsonc`'s `env.sandbox` and `config/sandbox.json` (CRM Sandbox board ids, filled in
+`cloudflare.config.ts`'s sandbox mode and `config/sandbox.json` (CRM Sandbox board ids, filled in
 2026-09-18). It shares nothing with production — name, D1, queues, secrets, rate-limit
 namespace, cron — and can only email `sandbox@bikesiliconvalley.org`. Provision it once:
 
@@ -153,7 +155,7 @@ namespace, cron — and can only email `sandbox@bikesiliconvalley.org`. Provisio
 1. Google Workspace group `sandbox@bikesiliconvalley.org`, members = staff who test the portal.
    Its posting policy must accept mail from `login@mail.bikesiliconvalley.org` (an external
    sender to the group) or every redirected send bounces. Test before deploying:
-   `wrangler email sending send --from "login@mail.bikesiliconvalley.org" --to "sandbox@bikesiliconvalley.org" --subject "Sandbox sink test" --text "Test."`
+   `pnpm exec cf email-sending send --from-address "login@mail.bikesiliconvalley.org" --to-address "sandbox@bikesiliconvalley.org" --subject "Sandbox sink test" --text "Test."`
 2. A Monday integration user with a monday CRM member seat (the CRM Sandbox moved to CRM on 2026-10-26) whose only board access is the
    CRM Sandbox workspace (`18210301`); mint its API token. One shared sandbox user serves every
    sandbox Worker (see the design doc §4).
@@ -166,18 +168,18 @@ namespace, cron — and can only email `sandbox@bikesiliconvalley.org`. Provisio
 **Cloudflare, from `member-portal/`:**
 
 ```sh
-wrangler d1 create svbc-member-portal-sandbox           # paste the id into env.sandbox.d1_databases[0].database_id
-wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
-wrangler queues create member-portal-change-requests-sandbox
-wrangler queues create member-portal-change-requests-sandbox-dlq
-wrangler queues create member-portal-letter-emails-sandbox
-wrangler queues create member-portal-letter-emails-sandbox-dlq
+pnpm exec cf d1 create --name svbc-member-portal-sandbox   # paste the id into the DB binding of the sandbox and writer-sandbox modes
+pnpm exec cf d1 migrations apply <that database id> --mode sandbox
+pnpm exec cf queues create --queue-name member-portal-change-requests-sandbox
+pnpm exec cf queues create --queue-name member-portal-change-requests-sandbox-dlq
+pnpm exec cf queues create --queue-name member-portal-letter-emails-sandbox
+pnpm exec cf queues create --queue-name member-portal-letter-emails-sandbox-dlq
 # No MONDAY_API_TOKEN: the sandbox broker binding (svbc-monday-auth-sandbox) supplies Monday access.
-wrangler secret put LETTER_WEBHOOK_SECRET --env sandbox # any fresh random string
+pnpm exec cf workers secrets update LETTER_WEBHOOK_SECRET --worker svbc-member-portal-sandbox   # any fresh random string
 ```
 
 Phase 3 (Email Sending on `mail.bikesiliconvalley.org`) must already be done — the sandbox
-sends from the same onboarded domain. Commit the `database_id`, then:
+sends from the same onboarded domain. Commit the database id, then:
 
 Before deploying, open the sandbox "Member Portal Letter Settings (sandbox)" board
 (`18439574433`) and confirm **Auto-send is unchecked** on the "Letter emails" item. The sandbox
@@ -197,31 +199,32 @@ moved to the writer, so the writer can't attach while the portal still does. Cha
 portal enqueues in between simply wait in the queue. CI's `deploy-sandbox` job runs its entries
 one at a time, portal first, for the same reason.
 
-**One-time fallback, first deploy after the split:** `wrangler deploy` attaches the consumers a
-config lists, but (as of wrangler 4.156) it doesn't detach one the config dropped, so the old
+**One-time fallback, first deploy after the split:** `wrangler deploy` attached the consumers a
+config listed, but (as of wrangler 4.156) it didn't detach one the config dropped, so the old
 portal consumer may still be attached after `pnpm run deploy:sandbox`, and the writer's deploy
 then fails on the second consumer. Check, and detach it if it is still there, before deploying
 the writer:
 
 ```sh
-pnpm exec wrangler queues consumer worker list member-portal-change-requests-sandbox   # who consumes it
-pnpm exec wrangler queues consumer worker remove member-portal-change-requests-sandbox svbc-member-portal-sandbox
+# The cf queue commands take ids: `pnpm exec cf queues list` gives the queue's queue_id.
+pnpm exec cf queues consumers list --queue-id <queue id>   # who consumes it, with each consumer's id
+pnpm exec cf queues consumers delete <consumer id of svbc-member-portal-sandbox> --queue-id <queue id>
 pnpm run deploy:writer:sandbox
-pnpm exec wrangler queues info member-portal-change-requests-sandbox                    # one consumer: the writer
+pnpm exec cf queues consumers list --queue-id <queue id>   # one consumer: the writer
 ```
 
 If CI ran the writer job before the detach, re-run that job afterwards. Production never had a
 portal consumer, so this never applies there.
 
 The deploy attaches the custom domain `member.sandbox.bikesiliconvalley.org` (declared in
-`env.sandbox.routes`; the zone is on Cloudflare, so no manual DNS).
+the sandbox mode's `domains`; the zone is on Cloudflare, so no manual DNS).
 
 **Three different local-dev entrypoints — don't mix them up:**
 
 | Command | Talks to | Needs secrets? |
 |---|---|---|
 | `pnpm run dev` | production config (`config/svbc.json`) | yes, real production secrets |
-| `pnpm run dev:sandbox` (`wrangler dev --env sandbox`) | real CRM Sandbox boards + the `sandbox@` inbox, from your machine | yes — the sandbox integration user's `MONDAY_API_TOKEN` and `LETTER_WEBHOOK_SECRET` in `.dev.vars` |
+| `pnpm run dev:sandbox` (`cf dev --mode sandbox`) | real CRM Sandbox boards + the `sandbox@` inbox, from your machine | yes — the sandbox integration user's `MONDAY_API_TOKEN` and `LETTER_WEBHOOK_SECRET` in `.dev.vars.sandbox` (or `.dev.vars`) |
 | `pnpm run dev:local` (or the `run-member-portal` skill's `smoke.sh`) | nothing — in-memory fakes, no network | no |
 
 Use `dev:sandbox` to debug a code change against real sandbox data before running
@@ -235,17 +238,17 @@ Use `dev:sandbox` to debug a code change against real sandbox data before runnin
    subject `[sandbox → <that address>] Your SVBC member portal login link`. Follow the link
    and press **Continue to your portal** (the link itself only shows that button — see README
    "Data flow"); the portal renders that donor's sandbox data.
-2. `wrangler tail --env sandbox` shows one `{"sandboxOutbound":"email",…}` line per send.
+2. `pnpm exec cf observability tail --worker svbc-member-portal-sandbox` shows one `{"sandboxOutbound":"email",…}` line per send.
 3. Platform layer alone: in a scratch copy of `src/index.ts` make `emailBindingFor` return
-   `env.EMAIL` unconditionally (do not commit), run `wrangler dev --env sandbox --remote`,
+   `env.EMAIL` unconditionally (do not commit), run `pnpm exec cf dev --mode sandbox -- --remote`,
    POST the same login request to the local URL, and confirm the dev log shows
    `E_RECIPIENT_NOT_ALLOWED` and nothing arrives anywhere. Revert the scratch edit
    (`git checkout src/index.ts`). If remote dev refuses to attach the Email binding, use
-   `wrangler versions upload --env sandbox` of the scratch edit and test the uploaded version's
+   `pnpm exec cf workers versions create --mode sandbox` of the scratch edit and test the uploaded version's
    URL instead, then upload the reverted code.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` deploys
-the portal, then the writer (`-c wrangler.writer.jsonc`), on each merge to `main` that touches this directory. It never
+the portal, then the writer (the writer-sandbox mode), on each merge to `main` that touches this directory. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
@@ -280,8 +283,8 @@ alone. Apply a new migration to **both** databases before the pull request that 
 or the deployed code queries columns that don't exist yet. From `member-portal/`:
 
 ```sh
-pnpm exec wrangler d1 migrations apply svbc-member-portal-sandbox --remote --env sandbox
-pnpm exec wrangler d1 migrations apply svbc-member-portal --remote
+pnpm exec cf d1 migrations apply 490a0d98-e168-46eb-a4ee-ef28ecf92043 --mode sandbox   # svbc-member-portal-sandbox
+pnpm exec cf d1 migrations apply de5bdf9d-d1fd-4f8c-aeb5-d49df43a6c41                  # svbc-member-portal
 ```
 
 `migrations apply` runs only the files the database hasn't recorded, so it is safe to repeat.
@@ -297,7 +300,9 @@ already deployed keeps working against the migrated schema.
 
 - **Go-live** is announcing the URL to donors (site link, email footer) — the deploy itself is
   invisible until then.
-- **Rollback:** `wrangler versions` + `wrangler rollback`, or remove the custom domain route —
+- **Rollback:** `pnpm exec cf workers versions list --worker svbc-member-portal`, then
+  `pnpm exec cf workers deployments create --worker svbc-member-portal` with the earlier version
+  in `--versions`, or remove the custom domain —
   the Worker is read-only against Monday except the Change Requests board, and its only state
   (D1 sessions/tokens/change-request audit rows) is safe to leave in place. The exception is a
   board rebuild (a cutover retry): the People item ids in D1 are then dead — see the README's

@@ -37,15 +37,15 @@ CI deploys the sandbox Workers from `main`, and a missing key reads as `off`, so
    2026-10-27 (`FLAGS`, `sandbox-FLAGS`); a fork runs:
 
 ```sh
-pnpm exec wrangler kv namespace create FLAGS
+pnpm exec cf kv namespaces create --title FLAGS
 ```
 
 ```sh
-pnpm exec wrangler kv namespace create sandbox-FLAGS
+pnpm exec cf kv namespaces create --title sandbox-FLAGS
 ```
 
-2. Fill the two ids into every in-scope `wrangler.jsonc` in your working copy, uncommitted
-   (`flags.mjs` reads them from `member-portal/wrangler.jsonc` and refuses placeholder ids that
+2. Fill the two ids into every in-scope `cloudflare.config.ts` in your working copy, uncommitted
+   (`flags.mjs` reads them from `member-portal/cloudflare.config.ts` and refuses placeholder ids that
    start with `REPLACE_WITH`), and check them:
 
 ```sh
@@ -64,7 +64,7 @@ Production follows the same order before the first production deploy of each Wor
 ## Setting keys
 
 A Worker's main queues exist once it has been deployed; `writes` pauses or resumes them, and a
-queue wrangler reports missing is a **failure** for that Worker (create the queues — deploy the
+queue cf reports missing is a **failure** for that Worker (create the queues — deploy the
 Worker — first, then rerun). With several Workers (or `all`), every Worker still runs after one
 fails, and the command lists each failure (Worker, step, KV/queue mismatch) and exits non-zero.
 For `on`, the CLI waits 60 s after the KV write before resuming the Worker's queues (it prints a
@@ -83,13 +83,11 @@ node scripts/flags.mjs status --env production
 ```
 
 `status` exits non-zero on any `MISMATCH` or `?` (a value it could not read), and on a queue that
-reads `missing` (not created; deploy the Worker). Keys come from `wrangler kv key get`; queue state
-comes from the Cloudflare API under wrangler's own login, because `wrangler queues info` shows
-neither: paused from the queue's settings, backlog from the latest Queues analytics sample in the
-last 15 minutes. An idle queue has no samples, shown as `backlog 0 (no recent sample)`, and the
-analytics lag a minute or two, so a backlog that just started may read 0 at first. A **paused**
-queue may not be sampled at all: in the 2026-10-28 funraise-sync rehearsal it read
-`backlog 0 (no recent sample)` with 11 messages held. During a hold, count what's held from each
+reads `missing` (not created; deploy the Worker). Keys come from `cf kv keys get`; queue state
+from `cf queues list` (paused, from the queue's settings) and `cf queues metrics get` (backlog).
+Under Wrangler the backlog came from the latest Queues analytics sample, and a **paused** queue
+may not be sampled at all: in the 2026-10-28 funraise-sync rehearsal it read
+`backlog 0 (no recent sample)` with 11 messages held. Whether cf's metrics do better is unchecked. During a hold, count what's held from each
 Worker's D1 ledger (`status = 'queued'`; `ingested` for `benevity-import`) rather than trusting the backlog column.
 
 ## Before the load
@@ -169,7 +167,7 @@ node scripts/flags.mjs status --env production
   Show and People link writes are skipped and not replayed, so check that class's Attendance after
   the flip. The missed-order check looks back only 26 h, so compare the held days by hand
   (`scripts/backfill-orders.mjs --dry-run` per event).
-- Queue retries: 1 minute doubling to 1 hour, `max_retries: 100` (about 4 days) before the DLQ;
+- Queue retries: 1 minute doubling to 1 hour, `maxRetries: 100` (about 4 days) before the DLQ;
   hinted waits (Retry-After, midnight daily limit) up to 12 h. A held message that keeps failing on
   reads can still reach a DLQ, and DLQ alerts stay live.
 - A flip takes up to 30 s to reach a warm location (KV `cacheTtl`).
@@ -219,8 +217,8 @@ flip. Recover them by hand if wanted:
   nothing to act on. Once writes are `on`, upload the same report file again as a new file on the
   Benevity Uploads board: the Worker re-sends every row still at `ingested`, unstamped, and posts
   any block worklist item it needs. Which reports: the `uploads` rows with `uploaded_at` inside the
-  off window (`wrangler d1 execute svbc-benevity-import --remote --command "SELECT monday_asset_id,
-  uploaded_at FROM uploads WHERE uploaded_at >= '<off start>'"`). See `benevity-import/README.md`.
+  off window (`pnpm exec cf d1 query 0f52790b-9707-4160-9cbf-54e8a560198e --sql "SELECT monday_asset_id,
+  uploaded_at FROM uploads WHERE uploaded_at >= '<off start>'"`, from `benevity-import/`). See `benevity-import/README.md`.
 - `member-portal`: change requests are refused with 503 under `off` (the donor re-submits); the
   letters webhook logs and returns 200 with no `letter_sends` row (staff re-click); a message
   queued under `hold` but consumed under `off` stays `queued`.

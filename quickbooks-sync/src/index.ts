@@ -25,8 +25,8 @@ import { jwtRequired } from './mondayJwt';
 // per isolate — see src/environment.ts and config/split.test.ts.
 const configFor = createConfigSelector({ production: productionConfig, sandbox: sandboxConfig, validate: validateConfig });
 
-// Must match the dead_letter_queue names in wrangler.jsonc: the production name at the top level
-// and the same name with "-sandbox" before "-dlq" under env.sandbox (same shape as
+// Must match the deadLetterQueue names in cloudflare.config.ts: the production name in production
+// and the same name with "-sandbox" before "-dlq" in sandbox mode (same shape as
 // donation-rollups and funraise-sync). Exported for tests.
 const DEAD_LETTER_QUEUE = 'quickbooks-sync-writes-dlq';
 const SANDBOX_DEAD_LETTER_QUEUE = 'quickbooks-sync-writes-sandbox-dlq';
@@ -65,7 +65,7 @@ export default {
     const config = configFor(env);
 
     // Checked before any routing, D1, or Monday/QuickBooks work — see README "Reliability:
-    // traffic and cost limits". REQUEST_RATE_LIMITER is provisioned in wrangler.jsonc.
+    // traffic and cost limits". REQUEST_RATE_LIMITER is provisioned in cloudflare.config.ts.
     // A Monday webhook delivery that already passed verification skips it: Monday's own bulk-edit
     // traffic must not be throttled.
     return isVerifiedMondayWebhook(request, env.MONDAY_WEBHOOK_SECRET).then((verified) => verified
@@ -110,7 +110,7 @@ export default {
     });
   },
 
-  // Both the write queue and its dead-letter queue are consumed here; wrangler.jsonc names them.
+  // Both the write queue and its dead-letter queue are consumed here; cloudflare.config.ts names them.
   // The dead-letter consumer only stamps D1 bookkeeping, so it runs in every write mode.
   async queue(batch: MessageBatch<QueueMessage>, env: Env): Promise<void> {
     const config = configFor(env);

@@ -3,7 +3,7 @@
 # step 3). api.slack.com/apps → Create New App → From a manifest → paste this file.
 #
 # It holds no secrets: webhook URLs aren't part of the manifest. After installing, add one webhook
-# per channel (Incoming Webhooks → Add New Webhook to Workspace): #crm-sandbox for `--env sandbox`,
+# per channel (Incoming Webhooks → Add New Webhook to Workspace): #crm-sandbox for sandbox mode,
 # the production alerts channel for production.
 #
 # Slack's manifest check requires a bot user for any OAuth scope, incoming-webhook included

@@ -65,9 +65,9 @@ export interface ReclassificationConfig {
 
 export interface Env {
   DB: D1Database;
-  // Monday access: the monday-auth broker's SyncToken entrypoint (wrangler.jsonc services). The
+  // Monday access: the monday-auth broker's SyncToken entrypoint (cloudflare.config.ts). The
   // OAuth cutover is done and no deployment sets MONDAY_API_TOKEN (deleted 2026-11-19); it is read
-  // only when the binding is missing, as under local `wrangler dev` with a token in .dev.vars.
+  // only when the binding is missing, as under local `cf dev` with a token in .dev.vars.
   // tokenProviderFor (src/monday/graphql.ts) prefers the binding and throws if neither is set.
   MONDAY_AUTH?: MondayTokenSource;
   MONDAY_API_TOKEN?: string;
@@ -82,6 +82,6 @@ export interface Env {
   // Write switch (`people-reclassification:writes` = on | hold | off), see src/flags.ts.
   FLAGS: KVNamespace;
   REQUEST_RATE_LIMITER: RateLimit;
-  // Set only by wrangler.jsonc's env.sandbox.vars. Unset = production. See src/environment.ts.
+  // Set only by cloudflare.config.ts's sandbox mode (a text binding). Unset = production. See src/environment.ts.
   ENVIRONMENT?: string;
 }

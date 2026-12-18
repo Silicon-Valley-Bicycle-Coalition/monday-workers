@@ -88,7 +88,7 @@ died mid-write is taken over after 10 minutes, after checking the board for a ro
 
 A message that Monday rejects outright (a deleted contact, a bad column value) is dropped and its
 claim released. One that keeps failing for other reasons retries with the shared outage backoff
-(`max_retries: 100`, about four days) and then lands in the dead-letter queue, whose consumer
+(`maxRetries: 100`, about four days) and then lands in the dead-letter queue, whose consumer
 logs the board and contact ids and releases the claim. **Operator action for a dead letter:**
 fix the cause, then confirm the same search again on the same board. Only the contacts not
 already on the board are queued.
@@ -215,14 +215,14 @@ different board ids and a different `access.aud` (`config/split.test.ts`).
 
 ```sh
 cd nearby-search
-pnpm exec wrangler d1 create svbc-nearby-search            # then paste database_id into wrangler.jsonc
-pnpm exec wrangler queues create nearby-search-writes
-pnpm exec wrangler queues create nearby-search-writes-dlq
-pnpm exec wrangler d1 migrations apply svbc-nearby-search --remote
+pnpm exec cf d1 create --name svbc-nearby-search          # then paste its id into cloudflare.config.ts
+pnpm exec cf queues create --queue-name nearby-search-writes
+pnpm exec cf queues create --queue-name nearby-search-writes-dlq
+pnpm exec cf d1 migrations apply <database id>               # the DB binding's id in cloudflare.config.ts
 pnpm run deploy
 ```
 
-Repeat with the `-sandbox` names and `--env sandbox` / `pnpm run deploy:sandbox` for the sandbox.
+Repeat with the `-sandbox` names, sandbox mode's database id and `pnpm run deploy:sandbox` for the sandbox.
 
 ## Verify during sandbox rollout
 
@@ -259,6 +259,6 @@ because the page sends `Referrer-Policy: no-referrer`. The tile layer now sends 
 
 ```sh
 pnpm test            # vitest run
-pnpm run typecheck   # wrangler types && tsc --noEmit
-pnpm run dev         # wrangler dev (pnpm run dev:sandbox for the sandbox config)
+pnpm run typecheck   # cf workers types && tsc --noEmit
+pnpm run dev         # cf dev (pnpm run dev:sandbox for the sandbox config)
 ```

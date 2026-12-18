@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import production from './svbc.json';
 import sandbox from './sandbox.json';
-import wranglerText from '../wrangler.jsonc?raw';
-import { parseJsonc } from '../test/jsonc';
+import { binding, bindingsOfType, configFor, crons, queueConsumers, queueProducers, textBindings, type QueueTrigger, type WorkerConfig } from '../test/cloudflareConfig';
 import { validateConfig } from '../src/config';
 import { queueBaseName } from '../src/environment';
 
@@ -12,22 +11,13 @@ import { queueBaseName } from '../src/environment';
 
 const PLACEHOLDER = 'REPLACE_WITH_COLUMN_ID';
 
-type Json = Record<string, unknown>;
-const get = (obj: unknown, path: string): unknown =>
-  path.split('.').reduce<unknown>((o, key) => (o as Json | undefined)?.[key], obj);
+const prodConfig = configFor('production');
+const sandboxConfig = configFor('sandbox');
 
-const wrangler = parseJsonc(wranglerText) as Json;
-const sandboxEnv = get(wrangler, 'env.sandbox') as Json;
-
-interface QueueConsumer {
-  queue: string;
-  dead_letter_queue?: string;
-  max_retries?: number;
-}
-const consumersOf = (envBlock: Json): QueueConsumer[] => ((envBlock.queues as Json).consumers as QueueConsumer[]) ?? [];
+const consumersOf = (config: WorkerConfig): QueueTrigger[] => queueConsumers(config);
 // The main-queue consumers are the ones that dead-letter somewhere; the DLQ consumers don't.
-const mainConsumers = (envBlock: Json) => consumersOf(envBlock).filter((c) => c.dead_letter_queue !== undefined);
-const dlqNames = (envBlock: Json) => mainConsumers(envBlock).map((c) => c.dead_letter_queue as string);
+const mainConsumers = (config: WorkerConfig) => consumersOf(config).filter((c) => c.deadLetterQueue !== undefined);
+const dlqNames = (config: WorkerConfig) => mainConsumers(config).map((c) => c.deadLetterQueue as string);
 
 describe('config split: the Mailchimp sink', () => {
   it('the sandbox audience id is never the production audience id', () => {
@@ -106,9 +96,9 @@ describe('config split: employer answers', () => {
   });
 
   it('the sandbox and production bind their own impact-attribution', () => {
-    const binding = (services: unknown) => (services as { binding: string; service: string }[]).find((s) => s.binding === 'EMPLOYER_ANSWERS')?.service;
-    expect(binding(wrangler.services)).toBe('svbc-impact-attribution');
-    expect(binding(sandboxEnv.services)).toBe('svbc-impact-attribution-sandbox');
+    const worker = (config: WorkerConfig) => binding(config, 'EMPLOYER_ANSWERS')?.worker;
+    expect(worker(prodConfig)).toBe('svbc-impact-attribution');
+    expect(worker(sandboxConfig)).toBe('svbc-impact-attribution-sandbox');
   });
 });
 
@@ -124,70 +114,79 @@ describe('config split: consent boards', () => {
   });
 });
 
-describe('wrangler.jsonc env.sandbox', () => {
+describe('cloudflare.config.ts sandbox mode', () => {
   it('sets ENVIRONMENT only in the sandbox, and requires the webhook JWT in both', () => {
-    expect(sandboxEnv.vars).toEqual({ ENVIRONMENT: 'sandbox', MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
-    expect(wrangler.vars).toEqual({ MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+    expect(textBindings(sandboxConfig)).toEqual({ ENVIRONMENT: 'sandbox', MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+    expect(textBindings(prodConfig)).toEqual({ MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
+    for (const config of [prodConfig, sandboxConfig]) expect(bindingsOfType(config, 'json')).toEqual([]);
   });
 
   it('uses sandbox-suffixed queue names that map back to the production queues', () => {
-    const prodProducers = ((wrangler.queues as Json).producers as { queue: string }[]).map((p) => p.queue);
-    const sbQueues = sandboxEnv.queues as Json;
-    for (const producer of sbQueues.producers as { queue: string }[]) {
+    const prodProducers = queueProducers(prodConfig).map((p) => p.queue);
+    const sbProducers = queueProducers(sandboxConfig);
+    expect(sbProducers.length).toBeGreaterThan(0);
+    for (const producer of sbProducers) {
       expect(producer.queue.endsWith('-sandbox')).toBe(true);
       expect(prodProducers).toContain(queueBaseName(producer.queue));
     }
-    for (const consumer of mainConsumers(sandboxEnv)) {
-      expect(consumer.queue.endsWith('-sandbox')).toBe(true);
-      expect(consumer.dead_letter_queue).toBe(`${consumer.queue}-dlq`);
+    for (const consumer of mainConsumers(sandboxConfig)) {
+      expect(consumer.name.endsWith('-sandbox')).toBe(true);
+      expect(consumer.deadLetterQueue).toBe(`${consumer.name}-dlq`);
     }
   });
 
   it('never shares a dead-letter queue name with production (#37)', () => {
-    const prod = dlqNames(wrangler);
-    const sb = dlqNames(sandboxEnv);
+    const prod = dlqNames(prodConfig);
+    const sb = dlqNames(sandboxConfig);
     expect(prod).toEqual(['mailchimp-sync-outbound-dlq', 'mailchimp-sync-inbound-dlq', 'mailchimp-sync-email-events-dlq']);
     expect(sb).toEqual(['mailchimp-sync-outbound-sandbox-dlq', 'mailchimp-sync-inbound-sandbox-dlq', 'mailchimp-sync-email-events-sandbox-dlq']);
     for (const name of sb) expect(prod).not.toContain(name);
   });
 
   it('gives every dead-letter queue a consumer in the same environment, with bounded retries and no further DLQ (#37)', () => {
-    for (const envBlock of [wrangler, sandboxEnv]) {
-      const consumers = consumersOf(envBlock);
-      for (const dlq of dlqNames(envBlock)) {
-        const consumer = consumers.find((c) => c.queue === dlq);
+    for (const config of [prodConfig, sandboxConfig]) {
+      const consumers = consumersOf(config);
+      for (const dlq of dlqNames(config)) {
+        const consumer = consumers.find((c) => c.name === dlq);
         expect(consumer, `consumer for ${dlq}`).toBeDefined();
-        expect(consumer!.dead_letter_queue).toBeUndefined();
-        expect(consumer!.max_retries).toBeGreaterThan(0);
-        expect(consumer!.max_retries).toBeLessThanOrEqual(3);
+        expect(consumer!.deadLetterQueue).toBeUndefined();
+        expect(consumer!.maxRetries).toBeGreaterThan(0);
+        expect(consumer!.maxRetries).toBeLessThanOrEqual(3);
       }
       // Nothing consumed from the other environment's queues.
-      const other = envBlock === wrangler ? sandboxEnv : wrangler;
-      for (const c of consumers) expect(consumersOf(other).map((o) => o.queue)).not.toContain(c.queue);
+      const other = config === prodConfig ? sandboxConfig : prodConfig;
+      for (const c of consumers) expect(consumersOf(other).map((o) => o.name)).not.toContain(c.name);
     }
   });
 
   it('has its own FLAGS KV namespace, never production’s', () => {
-    const prodKv = (wrangler.kv_namespaces as Json[]).find((k) => k.binding === 'FLAGS')!;
-    const sbKv = (sandboxEnv.kv_namespaces as Json[]).find((k) => k.binding === 'FLAGS')!;
+    const prodKv = binding(prodConfig, 'FLAGS')!;
+    const sbKv = binding(sandboxConfig, 'FLAGS')!;
+    expect(prodKv.type).toBe('kv');
+    expect(sbKv.type).toBe('kv');
     expect(prodKv.id).toBeTruthy();
     expect(sbKv.id).toBeTruthy();
     expect(sbKv.id).not.toBe(prodKv.id);
   });
 
   it('has its own D1 database, never production’s', () => {
-    const prodDb = (wrangler.d1_databases as Json[])[0]!;
-    const sbDb = (sandboxEnv.d1_databases as Json[])[0]!;
-    expect(sbDb.database_name).toBe('svbc-mailchimp-sync-sandbox');
-    expect(sbDb.database_name).not.toBe(prodDb.database_name);
-    const bothPlaceholders = sbDb.database_id === 'REPLACE_AFTER_WRANGLER_D1_CREATE' && prodDb.database_id === sbDb.database_id;
-    expect(bothPlaceholders || sbDb.database_id !== prodDb.database_id).toBe(true);
+    const [, prodDb] = bindingsOfType(prodConfig, 'd1')[0]!;
+    const [, sbDb] = bindingsOfType(sandboxConfig, 'd1')[0]!;
+    expect(sbDb.name).toBe('svbc-mailchimp-sync-sandbox');
+    expect(sbDb.name).not.toBe(prodDb.name);
+    expect(sbDb.id).toBeTruthy();
+    expect(sbDb.id).not.toBe(prodDb.id);
   });
 
-  it('keeps the same cron schedule as production and derives its own name', () => {
-    expect((sandboxEnv.triggers as Json).crons).toEqual([]); // sandbox crons are disabled to save cost
-    expect(sandboxEnv.name).toBeUndefined();
-    expect(wrangler.name).toBe('svbc-mailchimp-sync');
+  it('runs no cron schedule in the sandbox, and names its own Worker', () => {
+    expect(crons(sandboxConfig)).toEqual([]); // sandbox crons are disabled to save cost
+    expect(crons(prodConfig).length).toBeGreaterThan(0);
+    expect(sandboxConfig.worker.name).toBe('svbc-mailchimp-sync-sandbox');
+    expect(prodConfig.worker.name).toBe('svbc-mailchimp-sync');
+  });
+
+  it('throws on a mode it does not know, rather than deploying production', () => {
+    expect(() => configFor('sandox')).toThrow(/no mode "sandox"/);
   });
 });
 
@@ -244,15 +243,17 @@ describe('config split: the stewardship email sink', () => {
   it('the sandbox EMAIL binding is locked to exactly the configured sink, and production may send to anyone', () => {
     const sandboxEmail = (sandbox as { stewardship: { email: { sandboxSink: string | null; from: string } } }).stewardship.email;
     expect(sandboxEmail.sandboxSink).toBe(SINK);
-    expect(sandboxEnv.send_email).toEqual([{ name: 'EMAIL', allowed_destination_addresses: [SINK], allowed_sender_addresses: [sandboxEmail.from] }]);
-    expect(JSON.stringify(wrangler.send_email)).not.toContain('allowed_destination_addresses');
+    expect(bindingsOfType(sandboxConfig, 'send-email')).toEqual([
+      ['EMAIL', { type: 'send-email', allowedDestinationAddresses: [SINK], allowedSenderAddresses: [sandboxEmail.from] }],
+    ]);
+    expect(JSON.stringify(bindingsOfType(prodConfig, 'send-email'))).not.toContain('allowedDestinationAddresses');
   });
 
   it('each EMAIL binding may send only from its environment\'s configured sender', () => {
     const from = (cfg: unknown) => (cfg as { stewardship: { email: { from: string } } | null }).stewardship?.email.from;
     expect(from(production)).toBeDefined();
-    expect(wrangler.send_email).toEqual([{ name: 'EMAIL', allowed_sender_addresses: [from(production)] }]);
-    expect((sandboxEnv.send_email as { allowed_sender_addresses: string[] }[])[0]!.allowed_sender_addresses).toEqual([from(sandbox)]);
+    expect(bindingsOfType(prodConfig, 'send-email')).toEqual([['EMAIL', { type: 'send-email', allowedSenderAddresses: [from(production)] }]]);
+    expect(binding(sandboxConfig, 'EMAIL')?.allowedSenderAddresses).toEqual([from(sandbox)]);
   });
 
   it('production never names a sandbox sink', () => {

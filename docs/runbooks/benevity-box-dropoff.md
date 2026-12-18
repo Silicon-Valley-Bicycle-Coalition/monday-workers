@@ -64,15 +64,15 @@ Copy the other four values from `config/svbc.json`. Commit and deploy it through
 
 ## Set the secrets
 
-From `benevity-import/`, once per environment (sandbox shown; production is the same without
-`--env sandbox`). Wrangler prompts for each value:
+From `benevity-import/`, once per environment (sandbox shown; production is the same with
+`--worker svbc-benevity-import`). cf prompts for each value:
 
 ```sh
-pnpm exec wrangler secret put BOX_CLIENT_ID --env sandbox
-pnpm exec wrangler secret put BOX_CLIENT_SECRET --env sandbox
-pnpm exec wrangler secret put BOX_ENTERPRISE_ID --env sandbox
-pnpm exec wrangler secret put BOX_WEBHOOK_PRIMARY_KEY --env sandbox
-pnpm exec wrangler secret put BOX_WEBHOOK_SECONDARY_KEY --env sandbox
+pnpm exec cf workers secrets update BOX_CLIENT_ID --worker svbc-benevity-import-sandbox
+pnpm exec cf workers secrets update BOX_CLIENT_SECRET --worker svbc-benevity-import-sandbox
+pnpm exec cf workers secrets update BOX_ENTERPRISE_ID --worker svbc-benevity-import-sandbox
+pnpm exec cf workers secrets update BOX_WEBHOOK_PRIMARY_KEY --worker svbc-benevity-import-sandbox
+pnpm exec cf workers secrets update BOX_WEBHOOK_SECONDARY_KEY --worker svbc-benevity-import-sandbox
 ```
 
 The two webhook keys come from the app's **Webhooks** tab in the Developer Console (generate them
@@ -111,14 +111,14 @@ first check that Monday's `/file` endpoint accepts the Worker's upload.
 The route accepts a delivery signed by either key. To rotate without a gap:
 
 1. In the Developer Console (Webhooks tab), generate a new **secondary** key. Set it:
-   `wrangler secret put BOX_WEBHOOK_SECONDARY_KEY` (add `--env sandbox` for sandbox).
+   `cf workers secrets update BOX_WEBHOOK_SECONDARY_KEY --worker svbc-benevity-import` (`--worker svbc-benevity-import-sandbox` for sandbox).
 2. Make it the primary in the Developer Console, so Box signs with it first, and set
    `BOX_WEBHOOK_PRIMARY_KEY` to the same value.
 3. Generate a fresh secondary, and set `BOX_WEBHOOK_SECONDARY_KEY` to it. The old key now verifies
    nothing.
 
 To rotate the app's client secret instead: reset it in the Developer Console, then
-`wrangler secret put BOX_CLIENT_SECRET` and update the keychain copy.
+`cf workers secrets update BOX_CLIENT_SECRET --worker svbc-benevity-import` (or the `-sandbox` Worker) and update the keychain copy.
 
 ## Things to know
 

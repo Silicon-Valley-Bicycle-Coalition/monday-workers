@@ -3,37 +3,35 @@ import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkRateLimitNamespaces } from './check-rate-limit-namespaces.mjs';
-import { loadAllConfigs } from './check-monday-auth-bindings.mjs';
+import { loadAllConfigs } from './lib/cloudflare-config.mjs';
 
-const rl = (id, name = 'REQUEST_RATE_LIMITER') => ({ name, namespace_id: id });
+const rl = (namespace) => ({ type: 'rate-limit', namespace, simple: { limit: 60, period: 60 } });
+const w = (env) => ({ worker: { name: 'w', env } });
 
 describe('checkRateLimitNamespaces', () => {
-  it('passes when ids are unique, including across envs', () => {
+  it('passes when namespaces are unique, including across modes', () => {
     assert.deepEqual(checkRateLimitNamespaces({
-      'a/wrangler.jsonc': { ratelimits: [rl('1')], env: { sandbox: { ratelimits: [rl('2')] } } },
-      'b/wrangler.jsonc': { ratelimits: [rl('3')] },
+      a: { production: w({ REQUEST_RATE_LIMITER: rl('1') }), sandbox: w({ REQUEST_RATE_LIMITER: rl('2') }) },
+      b: { production: w({ REQUEST_RATE_LIMITER: rl('3'), OTHER: { type: 'kv', id: '1' } }) },
     }), []);
   });
-  it('flags an id shared by two Workers', () => {
+  it('flags a namespace shared by two Workers', () => {
     const p = checkRateLimitNamespaces({
-      'a/wrangler.jsonc': { ratelimits: [rl('1')] },
-      'b/wrangler.jsonc': { ratelimits: [rl('1')] },
+      a: { production: w({ REQUEST_RATE_LIMITER: rl('1') }) },
+      b: { production: w({ REQUEST_RATE_LIMITER: rl('1') }) },
     });
+    assert.deepEqual(p, ['namespace 1 is shared by: a/cloudflare.config.ts REQUEST_RATE_LIMITER; b/cloudflare.config.ts REQUEST_RATE_LIMITER']);
+  });
+  it('flags a namespace reused between production and sandbox, and across id types', () => {
+    const p = checkRateLimitNamespaces({ a: { production: w({ R: rl('1') }), sandbox: w({ R: rl(1) }) } });
     assert.equal(p.length, 1);
-    assert.match(p[0], /a\/wrangler\.jsonc.*b\/wrangler\.jsonc/);
+    assert.match(p[0], /a\/cloudflare\.config\.ts R; a\/cloudflare\.config\.ts --mode sandbox R/);
   });
-  it('flags an id reused between production and sandbox, and across id types', () => {
-    assert.equal(checkRateLimitNamespaces({
-      'a/wrangler.jsonc': { ratelimits: [rl('1')], env: { sandbox: { ratelimits: [rl(1)] } } },
-    }).length, 1);
+  it('flags two bindings in one mode sharing a namespace', () => {
+    assert.equal(checkRateLimitNamespaces({ a: { production: w({ LOGIN_RATE_LIMITER: rl('1'), REQUEST_RATE_LIMITER: rl('1') }) } }).length, 1);
   });
-  it('flags two bindings in one config sharing an id', () => {
-    assert.equal(checkRateLimitNamespaces({
-      'a/wrangler.jsonc': { ratelimits: [rl('1', 'LOGIN_RATE_LIMITER'), rl('1')] },
-    }).length, 1);
-  });
-  it('passes on the real repo configs', () => {
+  it('passes on the real repo configs', async () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-    assert.deepEqual(checkRateLimitNamespaces(loadAllConfigs(root)), []);
+    assert.deepEqual(checkRateLimitNamespaces(await loadAllConfigs(root)), []);
   });
 });

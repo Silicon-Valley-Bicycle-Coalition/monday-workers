@@ -78,14 +78,14 @@ export function readArg(argv, name, dflt) {
 // orders into the other: a sandbox run aimed at a production Worker, or a production run aimed
 // at a sandbox one. A sandbox Worker is a workers.dev host whose first label ends in -sandbox, or
 // a Custom Domain under .sandbox.bikesiliconvalley.org (issue #379).
-export function checkTarget(wranglerEnv, workerUrl) {
+export function checkTarget(targetEnv, workerUrl) {
   if (workerUrl === null) return;
   const host = new URL(workerUrl).hostname;
   const isSandboxWorker = host.split('.')[0].endsWith('-sandbox') || host.split('.').includes('sandbox');
-  if (wranglerEnv === 'sandbox' && !isSandboxWorker) {
+  if (targetEnv === 'sandbox' && !isSandboxWorker) {
     throw new Error(`--env sandbox but --worker-url ${host} is not a -sandbox Worker`);
   }
-  if (wranglerEnv !== 'sandbox' && isSandboxWorker) {
+  if (targetEnv !== 'sandbox' && isSandboxWorker) {
     throw new Error(`--worker-url ${host} is a -sandbox Worker; pass --env sandbox`);
   }
 }

@@ -7,7 +7,7 @@
 // It runs twice, around the deploy. The new build aborts every pass until the columns exist, and
 // Monday won't register a webhook until the URL answers its challenge, which needs the new build:
 //   1. MONDAY_API_TOKEN=... node scripts/setup-promote.mjs --config config/<env>.json --apply
-//   2. wrangler secret put PROMOTE_WEBHOOK_SECRET, then deploy
+//   2. cf workers secrets update PROMOTE_WEBHOOK_SECRET --type secret_text --worker <this env's Worker>, then deploy
 //   3. MONDAY_API_TOKEN=... MONDAY_AUTH_URL=https://auth.workers[.sandbox].bikesiliconvalley.org \
 //        START_KEY=... WEBHOOK_SECRET=... node scripts/setup-promote.mjs \
 //        --config config/<env>.json --worker-url https://reclassify.workers[.sandbox].bikesiliconvalley.org [--replace-webhooks] --apply

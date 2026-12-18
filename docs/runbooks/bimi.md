@@ -35,9 +35,11 @@ resellers list it from about $650 a year. Not bought as of 2026-11-30.
 1. Edit `svbc-bimi.svg` and run `node scripts/check-bimi-svg.mjs`. Keep it the official artwork:
    with a certificate, the logo must match the one in the certificate exactly, and a change means
    reissuing it.
-2. Upload (needs `wrangler login` on the SVBC account):
+2. Upload (needs `wrangler login` on the SVBC account; Wrangler, because cf's object upload can't
+   set `Cache-Control`):
 
    ```sh
+   CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 \
    pnpm exec wrangler r2 object put svbc-email-images/bimi/svbc-logo.svg --remote \
      --file docs/design-system/assets/Logos/svbc-bimi.svg \
      --content-type image/svg+xml --cache-control "public, max-age=86400"
@@ -69,6 +71,7 @@ An empty `a=` says there is no certificate. Check it with `dig +short TXT defaul
 3. **Host the certificate** (the PEM chain they send) beside the logo:
 
    ```sh
+   CLOUDFLARE_ACCOUNT_ID=f323cb191edeb5d30acc4d289427a010 \
    pnpm exec wrangler r2 object put svbc-email-images/bimi/svbc-cmc.pem --remote \
      --file <the .pem> --content-type application/x-pem-file --cache-control "public, max-age=86400"
    ```

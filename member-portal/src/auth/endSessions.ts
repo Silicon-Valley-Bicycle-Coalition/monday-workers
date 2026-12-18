@@ -3,8 +3,9 @@
 // address was compromised. It deletes the person's sessions and their unused sign-in and letter
 // links (magic_link_tokens rows not yet used); a used row is already inert.
 //
-// `wrangler d1 execute --command` takes no bound parameters, so the one value interpolated is
-// validated to a shape that can't carry SQL: a 64-hex-character hash or a numeric Monday item id.
+// The script passes plain SQL to `cf d1 query --sql`, with no bound parameters, so the one value
+// interpolated is validated to a shape that can't carry SQL: a 64-hex-character hash or a numeric
+// Monday item id.
 // Strip-only TypeScript: the script imports it through Node's type stripping.
 
 export type EndSessionsTarget = { kind: 'email'; emailHash: string } | { kind: 'person'; personItemId: string };

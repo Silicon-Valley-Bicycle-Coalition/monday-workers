@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import md5 from 'md5';
-import { planRedrive, redactEmails, redriveUrl, selectDeadLetteredSql, parseDirections, parseBound, DEAD_LETTER_PREFIX as LIB_PREFIX } from './redrive-dead-lettered-lib.mjs';
+import { cfD1QueryArgs, d1Database, d1Rows, planRedrive, redactEmails, redriveUrl, selectDeadLetteredSql, parseDirections, parseBound, DEAD_LETTER_PREFIX as LIB_PREFIX } from './redrive-dead-lettered-lib.mjs';
+import { configFor } from '../test/cloudflareConfig';
 import { DEAD_LETTER_PREFIX as WORKER_PREFIX } from '../src/consumer/deadLetters';
 import { validateMondayWebhookBody } from '../src/webhook/validateMonday';
 import { validateMailchimpWebhookBody } from '../src/webhook/validateMailchimp';
@@ -10,6 +11,25 @@ const row = (over = {}) => ({
   error: 'dead-lettered after retries: mailchimp updateMember: HTTP 500',
   received_at: '2026-09-20T00:00:00.000Z',
   ...over,
+});
+
+describe('reading D1 with cf', () => {
+  it('takes each mode\'s database from cloudflare.config.ts', () => {
+    expect(d1Database(configFor('production'))).toEqual({ name: 'svbc-mailchimp-sync', id: 'af80fc24-f94e-4b6c-a4e1-64e48f0eac05' });
+    expect(d1Database(configFor('sandbox'))).toEqual({ name: 'svbc-mailchimp-sync-sandbox', id: '12d8cae3-159d-47d0-a6e4-d2deb459a627' });
+    expect(() => d1Database({ worker: { env: {} } })).toThrow(/no d1 binding DB/);
+  });
+
+  it('queries by database id, adding --mode only for the sandbox', () => {
+    expect(cfD1QueryArgs('db-id', 'SELECT 1')).toEqual(['exec', 'cf', 'd1', 'query', 'db-id', '--sql', 'SELECT 1']);
+    expect(cfD1QueryArgs('db-id', 'SELECT 1', 'sandbox')).toEqual(['exec', 'cf', 'd1', 'query', 'db-id', '--sql', 'SELECT 1', '--mode', 'sandbox']);
+  });
+
+  it('reads the first statement\'s rows from cf\'s JSON', () => {
+    const out = JSON.stringify([{ results: [{ key: '1' }], success: true, meta: {} }, { results: [], success: true, meta: {} }]);
+    expect(d1Rows(out)).toEqual([{ key: '1' }]);
+    expect(() => d1Rows('{"success":false}')).toThrow(/no results array/);
+  });
 });
 
 describe('DEAD_LETTER_PREFIX', () => {
@@ -36,7 +56,7 @@ describe('selectDeadLetteredSql', () => {
     expect(out).toContain(`received_at < '2026-09-25T00:00:00.000Z'`);
   });
 
-  it('refuses an unknown direction or a non-ISO bound (the SQL goes to wrangler --command)', () => {
+  it('refuses an unknown direction or a non-ISO bound (the SQL goes to cf d1 query --sql)', () => {
     expect(() => selectDeadLetteredSql('sideways', {})).toThrow();
     expect(() => selectDeadLetteredSql('outbound', { since: "x' OR 1=1 --" })).toThrow();
   });

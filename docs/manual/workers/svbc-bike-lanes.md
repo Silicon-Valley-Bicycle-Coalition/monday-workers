@@ -24,7 +24,7 @@ deployed Worker only serves files.
 3. Eleventy builds the site. `_data/bikelanes.js` queries MTC Regional Bike Facilities, San José's
    bikeways (Class IV), CA Open Data city boundaries and Census TIGERweb county boundaries, clips
    each segment to county and city lines, and appends today's snapshot to the history.
-4. `wrangler deploy` uploads `_site/` as the Worker's static assets.
+4. `cf deploy _site` uploads `_site/` as the Worker's static assets.
 5. On scheduled and manual runs, the new `history.json` is committed to the history branch.
 
 ## Monday boards and columns
@@ -49,7 +49,7 @@ None. The site writes nothing outside its own history branch.
 - **Token missing or expired:** the run succeeds with a "skipping the deploy" notice, so the site
   silently goes stale. Check the latest run's summary if the page's "updated" date is old.
 - **Access misconfigured:** the site is public. Access must cover `lanes.bikesiliconvalley.org`;
-  `workers_dev` and `preview_urls` are off so the custom domain is the only hostname.
+  `worker.workersDev` and `worker.previewUrls` are off so the custom domain is the only hostname.
 
 ## Operator scripts
 

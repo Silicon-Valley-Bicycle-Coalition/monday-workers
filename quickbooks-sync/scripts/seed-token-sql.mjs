@@ -8,7 +8,10 @@
 // QB_ACCESS_TOKEN, QB_REFRESH_TOKEN. The output holds ciphertext only.
 //
 //   node scripts/seed-token-sql.mjs --env sandbox > seed.sql
-//   pnpm exec wrangler d1 execute <db> --remote --env sandbox --file seed.sql && rm seed.sql
+//   pnpm exec cf d1 query <sandbox database id> --sql "$(cat seed.sql)" && rm seed.sql
+//
+// (The --env here is this script's own: it names the environment the ciphertext is bound to. The
+// database id is the DB binding's in cloudflare.config.ts, sandbox mode's for the sandbox.)
 //
 // The expiry is written in the past so the Worker's first call refreshes the pair at once.
 import { fileURLToPath } from 'node:url';

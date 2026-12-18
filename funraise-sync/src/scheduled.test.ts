@@ -8,7 +8,7 @@ import type { MondayClient } from './monday/client';
 import type { WriteMode } from './flags';
 import { testConfig } from './test/testConfig';
 
-// wrangler.jsonc declares two cron triggers; Cloudflare invokes scheduled() once per matching
+// cloudflare.config.ts declares two cron triggers; Cloudflare invokes scheduled() once per matching
 // trigger with controller.cron naming it, so each handler runs only for its own schedule.
 describe('dispatchScheduled', () => {
   it('runs the subscriptions poll for the hourly trigger', async () => {
@@ -46,7 +46,7 @@ describe('dispatchScheduled', () => {
     }
   });
 
-  it('logs an unknown trigger and runs nothing, so a wrangler.jsonc edit cannot fire the wrong job', async () => {
+  it('logs an unknown trigger and runs nothing, so a cloudflare.config.ts edit cannot fire the wrong job', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const poll = vi.fn();

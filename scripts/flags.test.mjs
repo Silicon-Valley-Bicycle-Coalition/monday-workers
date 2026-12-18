@@ -2,12 +2,21 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { IN_SCOPE } from './check-worker-flags.mjs';
 import {
-  QUEUES, queuesFor, dlqsFor, planWrites, parseArgs, applyCommand, readStatus, formatStatus, planRetention, statusOk,
-  wranglerRunner, WRANGLER_CWD, RESUME_WAIT_MS, apiQueueState, accountIdIn,
+  QUEUES, queuesFor, dlqsFor, planWrites, parseArgs, applyCommand, applyRetention, readStatus, formatStatus, planRetention, statusOk,
+  cfRunner, CF_CWD, RESUME_WAIT_MS, QUEUES_PER_PAGE, cfQueueState, queueDirectory, namespaceIds,
 } from './flags.mjs';
 
 const IDS = { production: 'prod-id', sandbox: 'sbx-id' };
 const ok = (stdout = '') => ({ code: 0, stdout, stderr: '' });
+
+// Every in-scope queue and DLQ in both envs, as `cf queues list` prints them: id `id-<name>`.
+const ALL_QUEUES = IN_SCOPE.flatMap((w) => ['production', 'sandbox'].flatMap((env) => [...queuesFor(w, env), ...dlqsFor(w, env)]))
+  .map((name) => ({ queue_id: `id-${name}`, queue_name: name, settings: { delivery_paused: false } }));
+const listReply = (queues = ALL_QUEUES) => (args) => {
+  const page = Number(args[args.indexOf('--page') + 1]);
+  return ok(JSON.stringify(queues.slice((page - 1) * QUEUES_PER_PAGE, page * QUEUES_PER_PAGE)));
+};
+const isList = (args) => args[0] === 'queues' && args[1] === 'list';
 
 // applyCommand's options for tests: no real wait, and the wait notice captured.
 function noWait() {
@@ -17,10 +26,11 @@ function noWait() {
 }
 const NO_WAIT = noWait().options;
 
-function recorder(fail = () => false, replies = () => ok()) {
+// Records every cf call but the queue list (answered from ALL_QUEUES unless `replies` answers it).
+function recorder(fail = () => false, replies = (args) => (isList(args) ? listReply()(args) : ok())) {
   const calls = [];
   const runner = async (args) => {
-    calls.push(args.join(' '));
+    if (!isList(args)) calls.push(args.join(' '));
     return fail(args) ? { code: 1, stdout: '', stderr: 'boom' } : replies(args);
   };
   return { calls, runner };
@@ -89,16 +99,16 @@ describe('applyCommand', () => {
     const result = await applyCommand({ workers: ['funraise-sync'], key: 'writes', value: 'hold', env: 'production' }, IDS, runner, NO_WAIT);
     assert.equal(result.ok, true);
     assert.deepEqual(calls, [
-      'kv key put --namespace-id prod-id --remote funraise-sync:writes hold',
-      'queues pause-delivery funraise-sync-writes',
+      'kv keys put funraise-sync:writes --namespace-id prod-id --body hold',
+      'queues edit id-funraise-sync-writes --settings-delivery-paused',
     ]);
   });
-  it('uses the sandbox namespace for sandbox', async () => {
+  it('uses the sandbox namespace and mode for sandbox', async () => {
     const { calls, runner } = recorder();
     await applyCommand({ workers: ['funraise-sync'], key: 'writes', value: 'on', env: 'sandbox' }, IDS, runner, NO_WAIT);
     assert.deepEqual(calls, [
-      'kv key put --namespace-id sbx-id --remote funraise-sync:writes on',
-      'queues resume-delivery funraise-sync-writes-sandbox',
+      'kv keys put funraise-sync:writes --namespace-id sbx-id --body on --mode sandbox',
+      'queues edit id-funraise-sync-writes-sandbox --settings-delivery-paused=false --mode sandbox',
     ]);
   });
   it('log debug writes debug and normal writes normal, touching no queues', async () => {
@@ -106,12 +116,12 @@ describe('applyCommand', () => {
     await applyCommand({ workers: ['funraise-sync'], key: 'log', value: 'debug', env: 'production' }, IDS, runner, NO_WAIT);
     await applyCommand({ workers: ['funraise-sync'], key: 'log', value: 'normal', env: 'production' }, IDS, runner, NO_WAIT);
     assert.deepEqual(calls, [
-      'kv key put --namespace-id prod-id --remote funraise-sync:log debug',
-      'kv key put --namespace-id prod-id --remote funraise-sync:log normal',
+      'kv keys put funraise-sync:log --namespace-id prod-id --body debug',
+      'kv keys put funraise-sync:log --namespace-id prod-id --body normal',
     ]);
   });
   it('a failed step after a successful kv-put fails and names the mismatch', async () => {
-    const { runner } = recorder((args) => args[1] === 'resume-delivery' || args[0] === 'queues');
+    const { runner } = recorder((args) => args[1] === 'edit');
     const result = await applyCommand({ workers: ['funraise-sync'], key: 'writes', value: 'on', env: 'production' }, IDS, runner, NO_WAIT);
     assert.equal(result.ok, false);
     assert.match(result.message, /funraise-sync:writes is now on/);
@@ -131,14 +141,14 @@ describe('applyCommand', () => {
     assert.deepEqual(result.done, IN_SCOPE.filter((w) => w !== 'donation-rollups'));
     assert.deepEqual(result.failures.map((f) => [f.worker, f.step]), [['donation-rollups', 'kv-put']]);
     // The failed Worker's queue was left alone (its KV write failed); every later Worker still ran.
-    assert.ok(!calls.includes('queues pause-delivery donation-rollups-recompute'));
-    assert.ok(calls.includes('queues pause-delivery eventbrite-sync-writes'));
-    assert.ok(calls.includes('kv key put --namespace-id prod-id --remote report-digests:writes hold'));
+    assert.ok(!calls.includes('queues edit id-donation-rollups-recompute --settings-delivery-paused'));
+    assert.ok(calls.includes('queues edit id-eventbrite-sync-writes --settings-delivery-paused'));
+    assert.ok(calls.includes('kv keys put report-digests:writes --namespace-id prod-id --body hold'));
     assert.match(result.message, /^1 of 16 Workers failed:/);
     assert.match(result.message, /donation-rollups: kv-put donation-rollups:writes failed \(boom\)/);
   });
   it('all reports a mid-worker queue failure with its KV/queue mismatch, and keeps going', async () => {
-    const { calls, runner } = recorder((args) => args[2] === 'mailchimp-sync-outbound' || args[2] === 'quickbooks-sync-writes');
+    const { calls, runner } = recorder((args) => args[2] === 'id-mailchimp-sync-outbound' || args[2] === 'id-quickbooks-sync-writes');
     const result = await applyCommand({ workers: IN_SCOPE, key: 'writes', value: 'hold', env: 'production' }, IDS, runner, NO_WAIT);
     assert.equal(result.ok, false);
     assert.deepEqual(result.failures.map((f) => [f.worker, f.step, f.target]), [
@@ -146,37 +156,53 @@ describe('applyCommand', () => {
       ['quickbooks-sync', 'pause', 'quickbooks-sync-writes'],
     ]);
     // mailchimp-sync stopped at its first queue; member-portal and later Workers still ran.
-    assert.ok(!calls.includes('queues pause-delivery mailchimp-sync-inbound'));
-    assert.ok(calls.includes('queues pause-delivery member-portal-letter-emails'));
+    assert.ok(!calls.includes('queues edit id-mailchimp-sync-inbound --settings-delivery-paused'));
+    assert.ok(calls.includes('queues edit id-member-portal-letter-emails --settings-delivery-paused'));
     assert.ok(!result.done.includes('mailchimp-sync') && result.done.includes('report-digests'));
     assert.match(result.message, /mailchimp-sync:writes is now hold but pause of mailchimp-sync-outbound failed, so KV and the queue disagree/);
     assert.match(result.message, /quickbooks-sync:writes is now hold but pause of quickbooks-sync-writes failed/);
   });
-  it('a queue wrangler reports missing is a failure for that Worker, not a skip', async () => {
-    const { runner } = recorder(() => false, (args) => (args[0] === 'queues' ? ok('Queue "funraise-sync-writes" not found') : ok()));
+  it('a queue that is not in the account is a failure for that Worker, not a skip', async () => {
+    const others = ALL_QUEUES.filter((q) => q.queue_name !== 'funraise-sync-writes');
+    const { calls, runner } = recorder(() => false, (args) => (isList(args) ? listReply(others)(args) : ok()));
     const result = await applyCommand({ workers: ['funraise-sync'], key: 'writes', value: 'hold', env: 'production' }, IDS, runner, NO_WAIT);
     assert.equal(result.ok, false);
     assert.match(result.message, /queue funraise-sync-writes does not exist — create it \(deploy the Worker\) first/);
     assert.match(result.message, /KV and the queue disagree/);
+    assert.equal(calls.length, 1, 'no edit is sent for a queue it could not find');
   });
-  it('a missing queue reported with a non-zero exit is a failure too', async () => {
-    const { runner } = recorder((args) => args[0] === 'queues', () => ok());
-    const result = await applyCommand({ workers: ['eventbrite-sync'], key: 'writes', value: 'on', env: 'sandbox' }, IDS, runner, NO_WAIT);
+  it('a failed queue list is a failure for that Worker, and the next Worker lists again', async () => {
+    let lists = 0;
+    const { runner } = recorder(() => false, (args) => {
+      if (!isList(args)) return ok();
+      lists++;
+      return lists === 1 ? { code: 1, stdout: '', stderr: 'Authentication error' } : listReply()(args);
+    });
+    const result = await applyCommand({ workers: ['eventbrite-sync', 'funraise-sync'], key: 'writes', value: 'on', env: 'sandbox' }, IDS, runner, NO_WAIT);
     assert.equal(result.ok, false);
     assert.deepEqual(result.failures.map((f) => f.target), ['eventbrite-sync-writes-sandbox']);
+    assert.match(result.message, /cf queues list failed: Authentication error/);
+    assert.deepEqual(result.done, ['funraise-sync']);
+  });
+  it('lists the queues once for a run of every Worker', async () => {
+    let lists = 0;
+    const { runner } = recorder(() => false, (args) => { if (isList(args)) { lists++; return listReply()(args); } return ok(); });
+    const result = await applyCommand({ workers: IN_SCOPE, key: 'writes', value: 'hold', env: 'production' }, IDS, runner, NO_WAIT);
+    assert.equal(result.ok, true);
+    assert.equal(lists, Math.ceil(ALL_QUEUES.length / QUEUES_PER_PAGE));
   });
   it('on: waits after the KV put, before the first resume, and says so', async () => {
     const { calls, runner } = recorder();
     const wait = noWait();
     const order = [];
     const options = { ...wait.options, resumeWaitMs: 60_000, sleep: async (ms) => { order.push(`sleep ${ms}`); } };
-    const result = await applyCommand({ workers: ['mailchimp-sync'], key: 'writes', value: 'on', env: 'production' }, IDS, async (args) => { order.push(args.slice(0, 3).join(' ')); return runner(args); }, options);
+    const result = await applyCommand({ workers: ['mailchimp-sync'], key: 'writes', value: 'on', env: 'production' }, IDS, async (args) => { if (!isList(args)) order.push(args.slice(0, 3).join(' ')); return runner(args); }, options);
     assert.equal(result.ok, true);
     assert.deepEqual(order, [
-      'kv key put',
+      'kv keys put',
       'sleep 60000',
-      'queues resume-delivery mailchimp-sync-outbound',
-      'queues resume-delivery mailchimp-sync-inbound',
+      'queues edit id-mailchimp-sync-outbound',
+      'queues edit id-mailchimp-sync-inbound',
     ]);
     assert.equal(calls.length, 3);
     assert.deepEqual(wait.notices, ['mailchimp-sync: waiting 60 s for mailchimp-sync:writes on to reach every KV cache before resuming its queues']);
@@ -202,7 +228,7 @@ describe('applyCommand', () => {
     const ids = { production: 'REPLACE_WITH_FLAGS_KV_ID', sandbox: 'sbx-id' };
     await assert.rejects(
       applyCommand({ workers: ['funraise-sync'], key: 'writes', value: 'on', env: 'production' }, ids, runner, NO_WAIT),
-      /FLAGS namespace id for production is a placeholder — create the namespace and fill it in member-portal\/wrangler\.jsonc first/,
+      /FLAGS namespace id for production is a placeholder — create the namespace and fill it in member-portal\/cloudflare\.config\.ts first/,
     );
     assert.equal(calls.length, 0);
   });
@@ -217,35 +243,35 @@ describe('applyCommand', () => {
 
 describe('status', () => {
   const replies = (args) => {
-    const key = args[args.length - 1];
+    const key = args[3];
     if (key === 'funraise-sync:writes') return ok('on\n');
     if (key === 'funraise-sync:log') return ok('debug');
     if (key === 'mailchimp-sync:writes') return ok('hold');
     return { code: 1, stdout: '', stderr: 'Value not found' };
   };
   const states = {
-    'funraise-sync-writes': { paused: true, backlog: 12, sampled: true },
-    'mailchimp-sync-outbound': { paused: true, backlog: 3, sampled: true },
-    'mailchimp-sync-inbound': { paused: null, backlog: null, sampled: false },
+    'funraise-sync-writes': { paused: true, backlog: 12 },
+    'mailchimp-sync-outbound': { paused: true, backlog: 3 },
+    'mailchimp-sync-inbound': { paused: null, backlog: null },
   };
-  const queueState = (map = states, fallback = { paused: false, backlog: 0, sampled: false }) => async (queue) => map[queue] ?? fallback;
+  const queueState = (map = states, fallback = { paused: false, backlog: 0 }) => async (queue) => map[queue] ?? fallback;
 
   it('never writes, and marks an on-but-paused queue as a MISMATCH', async () => {
     const { calls, runner } = recorder(() => false, replies);
     const rows = await readStatus(['funraise-sync', 'mailchimp-sync'], IDS, 'production', runner, queueState());
-    assert.ok(calls.every((c) => !/ put | pause-delivery | resume-delivery | update /.test(` ${c} `)));
+    assert.ok(calls.every((c) => /^kv keys get \S+ --namespace-id prod-id --text$/.test(c)), calls.join('\n'));
     const funraise = rows[0];
     assert.equal(funraise.mode, 'on');
     assert.equal(funraise.log, 'debug');
-    assert.deepEqual(funraise.queues, [{ queue: 'funraise-sync-writes', paused: true, backlog: 12, sampled: true }]);
+    assert.deepEqual(funraise.queues, [{ queue: 'funraise-sync-writes', paused: true, backlog: 12 }]);
     assert.equal(funraise.mismatch, true);
     const mailchimp = rows[1];
     assert.equal(mailchimp.mode, 'hold');
     assert.equal(mailchimp.mismatch, false);
-    assert.deepEqual(mailchimp.queues[1], { queue: 'mailchimp-sync-inbound', paused: null, backlog: null, sampled: false });
+    assert.deepEqual(mailchimp.queues[1], { queue: 'mailchimp-sync-inbound', paused: null, backlog: null });
   });
   it('hold with a delivering queue is a mismatch; a missing key reads as off, log as normal', async () => {
-    const { runner } = recorder(() => false, (args) => (args[args.length - 1].endsWith(':writes') ? ok('hold') : { code: 1, stdout: '', stderr: 'Value not found' }));
+    const { runner } = recorder(() => false, (args) => (args[3].endsWith(':writes') ? ok('hold') : { code: 1, stdout: '', stderr: 'Value not found' }));
     const [row] = await readStatus(['funraise-sync'], IDS, 'production', runner, queueState({}));
     assert.equal(row.mismatch, true);
     assert.equal(row.log, 'normal');
@@ -254,7 +280,7 @@ describe('status', () => {
     assert.equal(unset.mismatch, false);
   });
   it('shows ? for a log key that could not be read, not normal', async () => {
-    const { runner } = recorder(() => false, (args) => (args[args.length - 1].endsWith(':writes') ? ok('on') : { code: 1, stdout: '', stderr: 'Authentication error' }));
+    const { runner } = recorder(() => false, (args) => (args[3].endsWith(':writes') ? ok('on') : { code: 1, stdout: '', stderr: 'Authentication error' }));
     const [row] = await readStatus(['funraise-sync'], IDS, 'production', runner, queueState({}));
     assert.equal(row.log, '?');
     assert.equal(statusOk([row]), false);
@@ -268,102 +294,110 @@ describe('status', () => {
     assert.equal(statusOk([{ ...good, queues: [{ queue: 'a-q', paused: null, backlog: 0 }] }]), false);
     assert.equal(statusOk([{ ...good, queues: [{ queue: 'a-q', paused: false, backlog: null }] }]), false);
   });
-  it('shows ?, missing, unsampled backlog and MISMATCH in the table', () => {
+  it('shows ?, missing and MISMATCH in the table', () => {
     const text = formatStatus([
       { worker: 'a', mode: 'on', log: 'normal', queues: [{ queue: 'a-q', paused: null, backlog: null }], mismatch: false },
-      { worker: 'b', mode: 'on', log: 'debug', queues: [{ queue: 'b-q', paused: true, backlog: 2, sampled: true }], mismatch: true },
-      { worker: 'c', mode: 'off', log: 'normal', queues: [{ queue: 'c-q', paused: false, backlog: 0, sampled: false }, { queue: 'c-r', paused: null, backlog: null, missing: true }], mismatch: false },
+      { worker: 'b', mode: 'on', log: 'debug', queues: [{ queue: 'b-q', paused: true, backlog: 2 }], mismatch: true },
+      { worker: 'c', mode: 'off', log: 'normal', queues: [{ queue: 'c-q', paused: false, backlog: 0 }, { queue: 'c-r', paused: null, backlog: null, missing: true }], mismatch: false },
     ]);
     assert.match(text, /a-q \(\?, backlog \?\)/);
     assert.match(text, /b-q \(paused, backlog 2\)/);
-    assert.match(text, /c-q \(delivering, backlog 0 \(no recent sample\)\)/);
+    assert.match(text, /c-q \(delivering, backlog 0\)/);
     assert.match(text, /c-r \(missing, backlog \?\)/);
     assert.match(text, /b .*MISMATCH/);
     assert.doesNotMatch(text, /a .*MISMATCH/);
   });
 });
 
-describe('apiQueueState', () => {
-  const auth = async (args) => (args.join(' ') === 'auth token --json' ? ok(JSON.stringify({ type: 'oauth', token: 'tok' })) : { code: 1, stdout: '', stderr: 'unexpected' });
-  const json = (body) => ({ json: async () => body });
-  function fakeFetch({ pages = [[{ queue_name: 'q-a', queue_id: 'id-a', settings: { delivery_paused: true } }, { queue_name: 'q-b', queue_id: 'id-b', settings: {} }]], backlog = { 'id-a': [{ avg: { messages: 7.4 } }, { avg: { messages: 2 } }], 'id-b': [] }, graphqlErrors = null } = {}) {
+describe('queueDirectory', () => {
+  it('follows every page, and stops at a short page', async () => {
+    const queues = Array.from({ length: 150 }, (_, i) => ({ queue_id: `id-${i}`, queue_name: `q-${i}`, settings: {} }));
     const calls = [];
-    const impl = async (url, init = {}) => {
-      calls.push({ url, init });
-      if (url.includes('/graphql')) {
-        if (graphqlErrors) return json({ data: null, errors: graphqlErrors });
-        const { variables } = JSON.parse(init.body);
-        const rows = variables.queueIds.flatMap((queueId) => (backlog[queueId] ?? []).map((row) => ({ ...row, dimensions: { queueId } })));
-        return json({ data: { viewer: { accounts: [{ queueBacklogAdaptiveGroups: rows }] } } });
-      }
-      const page = Number(new URL(url).searchParams.get('page'));
-      return json({ success: true, result: pages[page - 1], result_info: { total_pages: pages.length } });
-    };
-    return { calls, impl };
-  }
-
-  it('reads paused from settings and backlog from the newest sample; no sample reads as 0, unsampled', async () => {
-    const { calls, impl } = fakeFetch();
-    const state = apiQueueState({ runner: auth, accountId: 'acct', fetchImpl: impl, now: () => Date.parse('2026-10-27T12:00:00Z') });
-    assert.deepEqual(await state('q-a'), { paused: true, backlog: 7, sampled: true });
-    assert.deepEqual(await state('q-b'), { paused: false, backlog: 0, sampled: false });
-    assert.equal(calls.filter((c) => c.url.includes('/queues?')).length, 1, 'the queue list is fetched once per run');
-    const gqlCalls = calls.filter((c) => c.url.includes('/graphql'));
-    assert.equal(gqlCalls.length, 1, 'one backlog query for every queue');
-    assert.deepEqual(JSON.parse(gqlCalls[0].init.body).variables, { account: 'acct', queueIds: ['id-a', 'id-b'], since: '2026-10-27T11:45:00.000Z' });
-    assert.equal(calls[0].init.headers.authorization, 'Bearer tok');
-    assert.match(calls[0].url, /\/accounts\/acct\/queues\?/);
+    const runner = async (args) => { calls.push(args.join(' ')); return listReply(queues)(args); };
+    const directory = queueDirectory(runner, 'sandbox');
+    assert.equal((await directory.get('q-149')).queue_id, 'id-149');
+    assert.equal(await directory.get('nope'), null);
+    assert.deepEqual(calls, ['queues list --per-page 100 --page 1 --mode sandbox', 'queues list --per-page 100 --page 2 --mode sandbox']);
   });
-  it('follows every page of the queue list', async () => {
-    const { impl } = fakeFetch({ pages: [[{ queue_name: 'q-a', queue_id: 'id-a', settings: {} }], [{ queue_name: 'q-z', queue_id: 'id-z', settings: { delivery_paused: true } }]], backlog: { 'id-z': [] } });
-    const state = apiQueueState({ runner: auth, accountId: 'acct', fetchImpl: impl });
-    assert.equal((await state('q-z')).paused, true);
+  it('reads an envelope with result_info too', async () => {
+    const runner = async () => ok(JSON.stringify({ success: true, result: [{ queue_id: 'a', queue_name: 'qa' }], result_info: { total_pages: 1 } }));
+    assert.equal((await queueDirectory(runner, 'production').get('qa')).queue_id, 'a');
   });
-  it('a queue that is not in the account reads as missing', async () => {
-    const state = apiQueueState({ runner: auth, accountId: 'acct', fetchImpl: fakeFetch().impl });
-    assert.deepEqual(await state('nope'), { paused: null, backlog: null, sampled: false, missing: true });
-  });
-  it('a GraphQL error leaves the backlog unread (?), keeping paused', async () => {
-    const state = apiQueueState({ runner: auth, accountId: 'acct', fetchImpl: fakeFetch({ graphqlErrors: [{ message: 'bad' }] }).impl });
-    assert.deepEqual(await state('q-a'), { paused: true, backlog: null, sampled: false });
-  });
-  it('a failed token or list call reads as ? rather than throwing', async () => {
-    const noAuth = apiQueueState({ runner: async () => ({ code: 1, stdout: '', stderr: 'not logged in' }), accountId: 'acct', fetchImpl: fakeFetch().impl });
-    assert.deepEqual(await noAuth('q-a'), { paused: null, backlog: null, sampled: false });
-    const badList = apiQueueState({ runner: auth, accountId: 'acct', fetchImpl: async () => json({ success: false, errors: [{ code: 10000 }] }) });
-    assert.deepEqual(await badList('q-a'), { paused: null, backlog: null, sampled: false });
+  it('rejects a lookup when the list fails or prints no list, and lists again next time', async () => {
+    let n = 0;
+    const runner = async () => (++n === 1 ? { code: 1, stdout: '', stderr: 'denied' } : n === 2 ? ok('not json') : ok('[]'));
+    const directory = queueDirectory(runner, 'production');
+    await assert.rejects(directory.get('q'), /cf queues list failed: denied/);
+    await assert.rejects(directory.get('q'), /printed no queue list/);
+    assert.equal(await directory.get('q'), null);
   });
 });
 
-describe('accountIdIn', () => {
-  it('reads account_id from wrangler.jsonc, comments and all', () => {
-    assert.equal(accountIdIn('{\n  // c\n  "account_id": "abc", // SVBC\n  "name": "x"\n}'), 'abc');
-    assert.throws(() => accountIdIn('{ "name": "x" }'), /account_id/);
+describe('cfQueueState', () => {
+  const queues = [
+    { queue_id: 'id-a', queue_name: 'q-a', settings: { delivery_paused: true } },
+    { queue_id: 'id-b', queue_name: 'q-b', settings: {} },
+  ];
+  it('reads paused from the list and backlog_count from the metrics', async () => {
+    const calls = [];
+    const runner = async (args) => {
+      calls.push(args.join(' '));
+      if (isList(args)) return listReply(queues)(args);
+      return ok(JSON.stringify(args[3] === 'id-a' ? { backlog_count: 7, backlog_bytes: 70 } : { result: { backlog_count: 0 } }));
+    };
+    const state = cfQueueState({ runner, env: 'sandbox' });
+    assert.deepEqual(await state('q-a'), { paused: true, backlog: 7 });
+    assert.deepEqual(await state('q-b'), { paused: false, backlog: 0 });
+    assert.deepEqual(calls, ['queues list --per-page 100 --page 1 --mode sandbox', 'queues metrics get id-a --mode sandbox', 'queues metrics get id-b --mode sandbox']);
+  });
+  it('a queue that is not in the account reads as missing', async () => {
+    const state = cfQueueState({ runner: async (args) => listReply(queues)(args), env: 'production' });
+    assert.deepEqual(await state('nope'), { paused: null, backlog: null, missing: true });
+  });
+  it('a failed metrics call leaves the backlog unread (?), keeping paused', async () => {
+    const runner = async (args) => (isList(args) ? listReply(queues)(args) : { code: 1, stdout: '', stderr: 'boom' });
+    assert.deepEqual(await cfQueueState({ runner, env: 'production' })('q-a'), { paused: true, backlog: null });
+  });
+  it('a failed list reads as ? rather than throwing', async () => {
+    const state = cfQueueState({ runner: async () => ({ code: 1, stdout: '', stderr: 'not logged in' }), env: 'production' });
+    assert.deepEqual(await state('q-a'), { paused: null, backlog: null });
+  });
+});
+
+describe('namespaceIds', () => {
+  it('reads the FLAGS ids from member-portal/cloudflare.config.ts production and sandbox modes', async () => {
+    const ids = await namespaceIds();
+    assert.match(ids.production, /^[0-9a-f]{32}$/);
+    assert.match(ids.sandbox, /^[0-9a-f]{32}$/);
+    assert.notEqual(ids.production, ids.sandbox);
   });
 });
 
 describe('retention', () => {
-  it('sets 14 days on every main queue and DLQ', () => {
-    const steps = planRetention(['funraise-sync', 'bp-feedback-notify'], 'sandbox');
-    assert.deepEqual(steps, [
-      ['queues', 'update', 'funraise-sync-writes-sandbox', '--message-retention-period-secs', '1209600'],
-      ['queues', 'update', 'funraise-sync-writes-sandbox-dlq', '--message-retention-period-secs', '1209600'],
-    ]);
+  it('plans every main queue and DLQ', () => {
+    assert.deepEqual(planRetention(['funraise-sync', 'bp-feedback-notify'], 'sandbox'), ['funraise-sync-writes-sandbox', 'funraise-sync-writes-sandbox-dlq']);
+  });
+  it('sets 14 days on each queue by id, and reports a missing queue', async () => {
+    const { calls, runner } = recorder(() => false, (args) => (isList(args) ? listReply(ALL_QUEUES.filter((q) => q.queue_name !== 'funraise-sync-writes-sandbox-dlq'))(args) : ok()));
+    const { lines, failed } = await applyRetention(planRetention(['funraise-sync'], 'sandbox'), 'sandbox', runner);
+    assert.deepEqual(calls, ['queues edit id-funraise-sync-writes-sandbox --settings-message-retention-period 1209600 --mode sandbox']);
+    assert.deepEqual(lines, ['ok   funraise-sync-writes-sandbox', 'FAIL funraise-sync-writes-sandbox-dlq (does not exist — create it (deploy the Worker) first)']);
+    assert.equal(failed, 1);
   });
 });
 
-describe('wranglerRunner', () => {
-  it('runs from member-portal/, so its pinned local wrangler is used', async () => {
-    const result = await wranglerRunner([], { command: [process.execPath, '-e', 'process.stdout.write(process.cwd())'] });
+describe('cfRunner', () => {
+  it('runs from member-portal/, so its pinned cf and cloudflare.config.ts are used', async () => {
+    const result = await cfRunner([], { command: [process.execPath, '-e', 'process.stdout.write(process.cwd())'] });
     assert.equal(result.code, 0);
-    assert.equal(result.stdout, WRANGLER_CWD);
-    assert.match(WRANGLER_CWD, /member-portal$/);
+    assert.equal(result.stdout, CF_CWD);
+    assert.match(CF_CWD, /member-portal$/);
   });
   it('kills a call that runs past the timeout and reports code 1, timed out', async () => {
     const started = Date.now();
-    const result = await wranglerRunner(['queues', 'info', 'x'], { timeoutMs: 100, command: [process.execPath, '-e', 'setTimeout(() => {}, 10000)'] });
+    const result = await cfRunner(['queues', 'list'], { timeoutMs: 100, command: [process.execPath, '-e', 'setTimeout(() => {}, 10000)'] });
     assert.equal(result.code, 1);
-    assert.match(result.stderr, /timed out/);
+    assert.match(result.stderr, /cf queues list timed out/);
     assert.ok(Date.now() - started < 5000);
   });
 });

@@ -14,15 +14,15 @@ export { SnapshotWorkflow } from './workflow';
 
 const MONDAY_API_URL = 'https://api.monday.com/v2';
 
-// Must match wrangler.jsonc `triggers.crons` (both environments; index.test.ts checks).
+// Must match cloudflare.config.ts's scheduled triggers (sandbox mode has none; index.test.ts checks).
 // Nightly backup at 09:00 UTC; watchdog hourly at :30 so it never overlaps the backup's start.
 export const BACKUP_CRON = '0 9 * * *';
 export const WATCHDOG_CRON = '30 * * * *';
 
 const WORKER = 'monday-backup';
 
-// Cron-only Worker with no public surface (see wrangler.jsonc: no routes, workers_dev and
-// preview_urls both false) — this app exists only for a `/health` check reachable from
+// Cron-only Worker with no public surface (see cloudflare.config.ts: no domains, workersDev and
+// previewUrls both false) — this app exists only for a `/health` check reachable from
 // inside the Cloudflare dashboard/API, not the Internet.
 const app = new Hono<{ Bindings: Env }>();
 app.get('/health', (c) => c.text('ok'));

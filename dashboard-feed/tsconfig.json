@@ -15,6 +15,6 @@
     "src",
     "config",
     "test",
-    "worker-configuration.d.ts"
+    ".cloudflare/types"
   ]
 }

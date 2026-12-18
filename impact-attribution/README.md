@@ -302,10 +302,10 @@ Run from this directory unless noted. Sandbox first, then production.
    in an environment: without it a Draft would count when Benevity resolves a donor.
 1. ~~Create the D1 databases~~ done 2026-11-16: `svbc-impact-attribution`
    (`1df5c5c8-8804-4b85-90dc-09360a5f2aa5`) and `svbc-impact-attribution-sandbox`
-   (`75b7115a-abe0-4bd4-904e-7ca255694906`), ids in `wrangler.jsonc`.
+   (`75b7115a-abe0-4bd4-904e-7ca255694906`), ids in `cloudflare.config.ts`.
 2. ~~Apply the D1 migrations~~ done 2026-11-16 on both (`0001_create_tables.sql`). For a later
-   migration: `pnpm exec wrangler d1 migrations apply svbc-impact-attribution-sandbox --remote --env
-   sandbox` (and `svbc-impact-attribution --remote`).
+   migration: `pnpm exec cf d1 migrations apply 75b7115a-abe0-4bd4-904e-7ca255694906 --mode
+   sandbox` (and `pnpm exec cf d1 migrations apply 1df5c5c8-8804-4b85-90dc-09360a5f2aa5`).
    `0002_email_domain_proposals.sql` ([GL#124](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/124): `proposals.evidence`/`domain`, `email_index`): applied
    to the sandbox and production 2026-11-17. CI deploys the sandbox on every merge to `main` without applying
    migrations, so a later migration goes to the sandbox before its MR merges.
@@ -332,8 +332,8 @@ Run from this directory unless noted. Sandbox first, then production.
 6. ~~Sandbox `writes on`~~ done 2026-11-17 (version `979e0f75`): one run made 35 Drafts (20
    matching gifts, 15 email domains), all Proposed status Current with their comment. **Still to
    do:** check them in **Drafts to confirm** against a few known people. Sandbox crons are off
-   (`triggers.crons: []`), so a sandbox run is started by hand: `pnpm exec wrangler dev --env sandbox
-   --remote --test-scheduled`, then request `/__scheduled`. The run happens against the sandbox D1
+   (sandbox mode has no scheduled trigger), so a sandbox run is started by hand: `pnpm exec cf dev --mode
+   sandbox -- --remote --test-scheduled`, then request `/__scheduled`. The run happens against the sandbox D1
    and boards even though the request may hang with no logs; confirm it from `proposals` in D1.
 7. ~~Production: `writes off`, `pnpm run deploy`~~ done 2026-11-17 (version `971344ab`, migration
    `0002` applied first). The first dry run is 2026-11-18 at 11:00 UTC.

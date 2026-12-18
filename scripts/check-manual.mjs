@@ -3,7 +3,7 @@
 //   - every Worker in .github/workers.json has docs/manual/workers/<dir>.md, and no chapter is an orphan;
 //   - each Worker chapter carries the nine template headings, in order;
 //   - every relative link in docs/manual/**/*.md resolves to a file or directory in the repo;
-//   - every roster Worker's Wrangler config parses (the generated Appendix A depends on it).
+//   - every roster Worker's cloudflare.config.ts loads in each mode (the generated Appendix A depends on it).
 // It doesn't build the PDF (that needs pandoc and Chrome; see scripts/build-manual.mjs).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize, posix, relative } from 'node:path';
@@ -98,14 +98,14 @@ function markdownFiles(dir, root) {
   return out;
 }
 
-function main() {
+async function main() {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const roster = rosterDirs(JSON.parse(readFileSync(join(root, '.github/workers.json'), 'utf8')));
   const errors = [];
 
   for (const dir of roster) {
     try {
-      loadWorker(dir, root);
+      await loadWorker(dir, root);
     } catch (err) {
       errors.push(err.message);
     }
@@ -133,4 +133,4 @@ function main() {
   console.log('manual: ok');
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

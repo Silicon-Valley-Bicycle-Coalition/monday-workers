@@ -6,7 +6,7 @@
     "dev": "eleventy --serve",
     "build": "eleventy",
     "test": "node --test",
-    "deploy": "wrangler deploy"
+    "deploy": "cf deploy _site"
   },
   "keywords": [
     "svbc",
@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@11ty/eleventy": "^3.1.8",
+    "cf": "1.1.0",
     "wrangler": "4.173.1"
   },
   "private": true,

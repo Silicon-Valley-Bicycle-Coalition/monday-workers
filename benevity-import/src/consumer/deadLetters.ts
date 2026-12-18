@@ -29,7 +29,7 @@ import { errorClass } from '../logSafe';
 // 'ingested' was written, held for review, or skipped since, and is left alone.
 
 // A D1 failure while marking is retried after this delay, bounded by the DLQ consumer's
-// max_retries in wrangler.jsonc (2, no further DLQ) — never an unbounded wedge.
+// maxRetries in cloudflare.config.ts (2, no further DLQ) — never an unbounded wedge.
 const D1_RETRY_DELAY_SECONDS = 60;
 
 // Rows the daily sweep posts per run; the rest wait for the next one. Each is two or three
@@ -161,7 +161,7 @@ async function processDeadUpload(
 // that kept failing): it gets the same Review item a permanent failure gets, telling Martha to save
 // the CSV into the folder again, and its row is marked `error`. The CSV was never deleted. Posting
 // is a Monday write, so it waits for writes `on`; a failed post retries the letter (the DLQ's own
-// max_retries bound it), and the item's key keeps a second attempt from posting twice.
+// maxRetries bound it), and the item's key keeps a second attempt from posting twice.
 async function processDeadDropoff(
   body: DropoffMessage,
   message: QueueMessageLike<BenevityQueueMessage>,

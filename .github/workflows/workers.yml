@@ -1,9 +1,9 @@
 # One test job per changed Worker, then a sandbox deploy of each changed Worker that has a
-# `sandbox` Wrangler environment, then a production deploy of each changed Worker that opts in with
-# a `production` entry (both on main only). A same-repo pull request labelled `deploy-sandbox` also
-# deploys its changed Workers to the sandbox (deploy-sandbox-pr), and puts `main` back when the
-# label comes off or the PR closes unmerged (restore-sandbox-pr). The roster, path rules and deploy order live in
-# .github/workers.json; scripts/ci-changed-workers.mjs turns the changed files into the matrices.
+# `sandbox` mode in its cloudflare.config.ts, then a production deploy of each changed Worker that
+# opts in with a `production` entry (both on main only). A same-repo pull request labelled
+# `deploy-sandbox` also deploys its changed Workers to the sandbox (deploy-sandbox-pr), and puts
+# `main` back when the label comes off or the PR closes unmerged (restore-sandbox-pr). The roster,
+# path rules and deploy order live in .github/workers.json; scripts/ci-changed-workers.mjs turns the changed files into the matrices.
 # This repo has no root package.json: each Worker is self-contained (see root README/CLAUDE.md).
 name: workers
 
@@ -87,15 +87,15 @@ jobs:
         env:
           EXTRA_TEST: ${{ matrix.worker.extraTest }}
         run: pnpm run "$EXTRA_TEST"
-      # svbc-bike-lanes is plain JavaScript with no typecheck script.
+      # svbc-bike-lanes and onecause-embeds are plain JavaScript with no typecheck script.
       - run: pnpm run --if-present typecheck
 
   # The sandbox deploy path (see each Worker's README "Sandbox environment" section and
   # docs/superpowers/specs/2026-09-18-sandbox-environment-design.md §8). The design first meant
   # this as a fallback for second Workers Builds connections, but no Worker with a sandbox entry
   # has one, so this job is the only thing that keeps sandbox in step with `main`. It runs only on
-  # `main`, only for a Worker whose files changed. account_id is baked into each Worker's
-  # wrangler.jsonc, so no other secret is needed.
+  # `main`, only for a Worker whose files changed. accountId is baked into each Worker's
+  # cloudflare.config.ts, so no other secret is needed.
   #
   # A missing CLOUDFLARE_API_TOKEN fails the job (#89). It used to skip with a notice and
   # finish green, so a sandbox that never got the change looked deployed. deploy-sandbox isn't a
@@ -117,7 +117,7 @@ jobs:
   # run is fixed or re-run. member-portal appears twice, portal first, then the writer:
   # Cloudflare Queues allows one consumer Worker per queue, and the sandbox portal consumed
   # member-portal-change-requests-sandbox until the consumer moved to member-portal-writer, so the
-  # writer can't be published as its consumer while the portal still is. (wrangler deploy doesn't
+  # writer can't be published as its consumer while the portal still is. (a deploy doesn't
   # detach a consumer dropped from the config, so the one-time detach is a manual step: see
   # member-portal/DEPLOY.md, "Sandbox environment".) monday-auth, quickbooks-sync (postponed
   # indefinitely, 2026-10-28), svbc-calendars, svbc-bike-lanes (its own workflow,
@@ -128,7 +128,7 @@ jobs:
     # Runs when some tests failed too: each entry deploys only if its own Worker's test passed
     # (the `tested` step), so one Worker's failing test doesn't hold every other Worker's deploy.
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy != '[]' && (needs.test.result == 'success' || needs.test.result == 'failure') }}
-    name: deploy-sandbox (${{ matrix.worker.dir }}${{ matrix.worker.sandbox.config && format(' {0}', matrix.worker.sandbox.config) || '' }})
+    name: deploy-sandbox (${{ matrix.worker.dir }}${{ matrix.worker.sandbox.mode && format(' {0}', matrix.worker.sandbox.mode) || '' }})
     runs-on: ubuntu-latest
     environment: sandbox
     # actions: read lets the `tested` step list this run's jobs.
@@ -136,7 +136,7 @@ jobs:
       contents: read
       actions: read
     concurrency:
-      group: sandbox-${{ matrix.worker.dir }}-${{ matrix.worker.sandbox.config || 'main' }}
+      group: sandbox-${{ matrix.worker.dir }}-${{ matrix.worker.sandbox.mode || 'main' }}
       cancel-in-progress: false
       queue: max
     strategy:
@@ -153,16 +153,16 @@ jobs:
         env:
           HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
           WORKER: ${{ matrix.worker.dir }}
-          CONFIG: ${{ matrix.worker.sandbox.config }}
+          MODE: ${{ matrix.worker.sandbox.mode }}
         run: |
           if [ "$HAS_TOKEN" != true ]; then
-            echo "::error::CLOUDFLARE_API_TOKEN is not set in the sandbox environment, so $WORKER${CONFIG:+ ($CONFIG)} was NOT deployed to sandbox."
+            echo "::error::CLOUDFLARE_API_TOKEN is not set in the sandbox environment, so $WORKER${MODE:+ ($MODE)} was NOT deployed to sandbox."
             {
-              echo "### $WORKER${CONFIG:+ ($CONFIG)} was not deployed to sandbox"
+              echo "### $WORKER${MODE:+ ($MODE)} was not deployed to sandbox"
               echo
               echo "The \`sandbox\` GitHub environment has no \`CLOUDFLARE_API_TOKEN\` secret."
               echo "Add one (permissions: docs/manual/06-ci-and-deploy.md, The sandbox deploy token),"
-              echo "then re-run this job, or deploy by hand from \`$WORKER/\`: \`pnpm exec wrangler deploy -c ${CONFIG:-wrangler.jsonc} --env sandbox\`"
+              echo "then re-run this job, or deploy by hand from \`$WORKER/\`: \`pnpm exec cf deploy --mode ${MODE:-sandbox}\`"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
@@ -183,13 +183,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WORKER: ${{ matrix.worker.dir }}
-          CONFIG: ${{ matrix.worker.sandbox.config }}
+          MODE: ${{ matrix.worker.sandbox.mode }}
         run: |
           node scripts/ci-worker-tested.mjs --dir "$WORKER"
           if grep -qx 'tested=false' "$GITHUB_OUTPUT"; then
-            echo "::warning::$WORKER${CONFIG:+ ($CONFIG)}: not deployed to sandbox from ${GITHUB_SHA::8}, because its test job in this run didn't pass."
+            echo "::warning::$WORKER${MODE:+ ($MODE)}: not deployed to sandbox from ${GITHUB_SHA::8}, because its test job in this run didn't pass."
             {
-              echo "### $WORKER${CONFIG:+ ($CONFIG)} was not deployed to sandbox from this commit"
+              echo "### $WORKER${MODE:+ ($MODE)} was not deployed to sandbox from this commit"
               echo
               echo "Its \`test ($WORKER)\` job in this run didn't pass. Fix it; the fix's own run deploys it."
             } >> "$GITHUB_STEP_SUMMARY"
@@ -199,21 +199,21 @@ jobs:
         name: Skip if main has a newer change to this Worker
         env:
           WORKER: ${{ matrix.worker.dir }}
-          CONFIG: ${{ matrix.worker.sandbox.config }}
+          MODE: ${{ matrix.worker.sandbox.mode }}
         run: |
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           node scripts/ci-superseded.mjs --dir "$WORKER" --head "$GITHUB_SHA" --main origin/main
           if grep -qx 'superseded=true' "$GITHUB_OUTPUT"; then
             newest=$(git rev-parse --short origin/main)
-            echo "::notice::$WORKER${CONFIG:+ ($CONFIG)}: not deployed from ${GITHUB_SHA::8}, because main ($newest) has a newer change to it. That change's own run deploys it."
+            echo "::notice::$WORKER${MODE:+ ($MODE)}: not deployed from ${GITHUB_SHA::8}, because main ($newest) has a newer change to it. That change's own run deploys it."
             {
-              echo "### $WORKER${CONFIG:+ ($CONFIG)} was not deployed from this commit"
+              echo "### $WORKER${MODE:+ ($MODE)} was not deployed from this commit"
               echo
               echo "\`main\` (\`$newest\`) has a newer change to this Worker. Check that change's own \`deploy-sandbox\` run."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
       # No install scripts in the job that holds the deploy token: a dependency's postinstall has
-      # no business running beside it, and wrangler bundles and deploys without them.
+      # no business running beside it, and cf bundles and deploys without them.
       - if: steps.order.outputs.superseded == 'false'
         working-directory: ${{ matrix.worker.dir }}
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -221,8 +221,9 @@ jobs:
         working-directory: ${{ matrix.worker.dir }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CONFIG: ${{ matrix.worker.sandbox.config || 'wrangler.jsonc' }}
-        run: pnpm exec wrangler deploy -c "$CONFIG" --env sandbox
+          CF_SEND_TELEMETRY: 'false'
+          MODE: ${{ matrix.worker.sandbox.mode || 'sandbox' }}
+        run: pnpm exec cf deploy --mode "$MODE"
 
   # Production deploys from `main`, after the sandbox (docs/manual/06-ci-and-deploy.md, "What
   # deploys when"). A Worker opts in with a `production` entry in .github/workers.json; those
@@ -244,7 +245,7 @@ jobs:
     needs: [changes, test, deploy-sandbox]
     # Like deploy-sandbox, it runs when some tests failed, and each entry checks its own Worker's.
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.changes.outputs.production != '[]' && (needs.test.result == 'success' || needs.test.result == 'failure') && (needs.deploy-sandbox.result == 'success' || needs.deploy-sandbox.result == 'skipped') }}
-    name: deploy-production (${{ matrix.worker.dir }}${{ matrix.worker.production.config && format(' {0}', matrix.worker.production.config) || '' }})
+    name: deploy-production (${{ matrix.worker.dir }}${{ matrix.worker.production.mode && format(' {0}', matrix.worker.production.mode) || '' }})
     runs-on: ubuntu-latest
     environment: production
     # actions: read lets the `tested` step list this run's jobs.
@@ -252,7 +253,7 @@ jobs:
       contents: read
       actions: read
     concurrency:
-      group: production-${{ matrix.worker.dir }}-${{ matrix.worker.production.config || 'main' }}
+      group: production-${{ matrix.worker.dir }}-${{ matrix.worker.production.mode || 'main' }}
       cancel-in-progress: false
       queue: max
     strategy:
@@ -265,16 +266,16 @@ jobs:
         env:
           HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
           WORKER: ${{ matrix.worker.dir }}
-          CONFIG: ${{ matrix.worker.production.config }}
+          MODE: ${{ matrix.worker.production.mode }}
         run: |
           if [ "$HAS_TOKEN" != true ]; then
-            echo "::error::CLOUDFLARE_API_TOKEN is not set in the production environment, so $WORKER${CONFIG:+ ($CONFIG)} was NOT deployed to production."
+            echo "::error::CLOUDFLARE_API_TOKEN is not set in the production environment, so $WORKER${MODE:+ ($MODE)} was NOT deployed to production."
             {
-              echo "### $WORKER${CONFIG:+ ($CONFIG)} was not deployed to production"
+              echo "### $WORKER${MODE:+ ($MODE)} was not deployed to production"
               echo
               echo "The \`production\` GitHub environment has no \`CLOUDFLARE_API_TOKEN\` secret."
               echo "Add one (permissions: docs/manual/06-ci-and-deploy.md, The production deploy token),"
-              echo "then re-run this job, or deploy by hand from \`$WORKER/\`: \`pnpm exec wrangler deploy -c ${CONFIG:-wrangler.jsonc}\`"
+              echo "then re-run this job, or deploy by hand from \`$WORKER/\`: \`pnpm exec cf deploy --mode ${MODE:-production}\`"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
@@ -295,13 +296,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WORKER: ${{ matrix.worker.dir }}
-          CONFIG: ${{ matrix.worker.production.config }}
+          MODE: ${{ matrix.worker.production.mode }}
         run: |
           node scripts/ci-worker-tested.mjs --dir "$WORKER"
           if grep -qx 'tested=false' "$GITHUB_OUTPUT"; then
-            echo "::warning::$WORKER${CONFIG:+ ($CONFIG)}: not deployed to production from ${GITHUB_SHA::8}, because its test job in this run didn't pass."
+            echo "::warning::$WORKER${MODE:+ ($MODE)}: not deployed to production from ${GITHUB_SHA::8}, because its test job in this run didn't pass."
             {
-              echo "### $WORKER${CONFIG:+ ($CONFIG)} was not deployed to production from this commit"
+              echo "### $WORKER${MODE:+ ($MODE)} was not deployed to production from this commit"
               echo
               echo "Its \`test ($WORKER)\` job in this run didn't pass. Fix it; the fix's own run deploys it."
             } >> "$GITHUB_STEP_SUMMARY"
@@ -311,15 +312,15 @@ jobs:
         name: Skip if main has a newer change to this Worker
         env:
           WORKER: ${{ matrix.worker.dir }}
-          CONFIG: ${{ matrix.worker.production.config }}
+          MODE: ${{ matrix.worker.production.mode }}
         run: |
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           node scripts/ci-superseded.mjs --dir "$WORKER" --head "$GITHUB_SHA" --main origin/main
           if grep -qx 'superseded=true' "$GITHUB_OUTPUT"; then
             newest=$(git rev-parse --short origin/main)
-            echo "::notice::$WORKER${CONFIG:+ ($CONFIG)}: not deployed from ${GITHUB_SHA::8}, because main ($newest) has a newer change to it. That change's own run deploys it."
+            echo "::notice::$WORKER${MODE:+ ($MODE)}: not deployed from ${GITHUB_SHA::8}, because main ($newest) has a newer change to it. That change's own run deploys it."
             {
-              echo "### $WORKER${CONFIG:+ ($CONFIG)} was not deployed to production from this commit"
+              echo "### $WORKER${MODE:+ ($MODE)} was not deployed to production from this commit"
               echo
               echo "\`main\` (\`$newest\`) has a newer change to this Worker. Check that change's own \`deploy-production\` run."
             } >> "$GITHUB_STEP_SUMMARY"
@@ -332,14 +333,16 @@ jobs:
         working-directory: ${{ matrix.worker.dir }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CONFIG: ${{ matrix.worker.production.config || 'wrangler.jsonc' }}
-        run: node ../scripts/ci-pending-migrations.mjs --config "$CONFIG"
+          CF_SEND_TELEMETRY: 'false'
+          MODE: ${{ matrix.worker.production.mode || 'production' }}
+        run: node ../scripts/ci-pending-migrations.mjs --mode "$MODE"
       - if: steps.order.outputs.superseded == 'false'
         working-directory: ${{ matrix.worker.dir }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CONFIG: ${{ matrix.worker.production.config || 'wrangler.jsonc' }}
-        run: pnpm exec wrangler deploy -c "$CONFIG"
+          CF_SEND_TELEMETRY: 'false'
+          MODE: ${{ matrix.worker.production.mode || 'production' }}
+        run: pnpm exec cf deploy --mode "$MODE"
 
   # Opt-in sandbox deploys from a pull request: add the `deploy-sandbox` label and each push to the
   # PR deploys its changed sandbox Workers once `test` passes. It deploys the PR merged with `main`
@@ -351,18 +354,18 @@ jobs:
   # Same-repo branches only: a fork's head repo fails the guard, and GitHub withholds secrets from
   # fork-triggered runs anyway. The token lives in its own `sandbox-pr` environment, not `sandbox`,
   # so `sandbox` stays restricted to main. Give `sandbox-pr` the deployment branch rule
-  # `refs/pull/*/merge` and required reviewers: the PR's own package.json and wrangler run with the
+  # `refs/pull/*/merge` and required reviewers: the PR's own package.json and cf run with the
   # token, which reaches production queues and routes (docs/manual/06-ci-and-deploy.md, "Deploying
   # a pull request to the sandbox"). The concurrency group is the main deploy's, so the two never
   # deploy the same Worker at once.
   deploy-sandbox-pr:
     needs: [changes, test]
     if: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' && !(github.event.action == 'unlabeled' && github.event.label.name == 'deploy-sandbox') && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'deploy-sandbox') && needs.changes.outputs.deploy != '[]' && needs.test.result == 'success' }}
-    name: deploy-sandbox-pr (${{ matrix.worker.dir }}${{ matrix.worker.sandbox.config && format(' {0}', matrix.worker.sandbox.config) || '' }})
+    name: deploy-sandbox-pr (${{ matrix.worker.dir }}${{ matrix.worker.sandbox.mode && format(' {0}', matrix.worker.sandbox.mode) || '' }})
     runs-on: ubuntu-latest
     environment: sandbox-pr
     concurrency:
-      group: sandbox-${{ matrix.worker.dir }}-${{ matrix.worker.sandbox.config || 'main' }}
+      group: sandbox-${{ matrix.worker.dir }}-${{ matrix.worker.sandbox.mode || 'main' }}
       cancel-in-progress: false
       queue: max
     strategy:
@@ -390,12 +393,13 @@ jobs:
           # scripts and could write to a cache this job would then restore.
           package-manager-cache: false
       # `checks` is a separate workflow this job doesn't wait for, and a merge to main is what its
-      # required status gates, not this deploy. So the checks on what a Wrangler config binds and
-      # exposes run here too, before anything is published: a sandbox Worker bound to the
-      # production monday-auth broker, or to the wrong entrypoint, stops the job. This catches a
+      # required status gates, not this deploy. So the checks on what a Worker's
+      # cloudflare.config.ts binds and exposes run here too, before anything is published: a
+      # sandbox Worker bound to the production monday-auth broker, or to the wrong entrypoint,
+      # stops the job. This catches a
       # mistake; it is not what protects the token, since the PR supplies this file and these
       # scripts. The `sandbox-pr` reviewers are.
-      - name: Check the Wrangler configs before deploying
+      - name: Check the Worker configs before deploying
         run: |
           node scripts/check-monday-auth-bindings.mjs
           node scripts/check-preview-urls.mjs
@@ -404,15 +408,16 @@ jobs:
       - working-directory: ${{ matrix.worker.dir }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CONFIG: ${{ matrix.worker.sandbox.config || 'wrangler.jsonc' }}
-        run: pnpm exec wrangler deploy -c "$CONFIG" --env sandbox
+          CF_SEND_TELEMETRY: 'false'
+          MODE: ${{ matrix.worker.sandbox.mode || 'sandbox' }}
+        run: pnpm exec cf deploy --mode "$MODE"
       - env:
           WORKER: ${{ matrix.worker.dir }}
-          CONFIG: ${{ matrix.worker.sandbox.config }}
+          MODE: ${{ matrix.worker.sandbox.mode }}
           PR: ${{ github.event.pull_request.number }}
         run: |
           {
-            echo "### $WORKER${CONFIG:+ ($CONFIG)}: sandbox now runs PR #$PR"
+            echo "### $WORKER${MODE:+ ($MODE)}: sandbox now runs PR #$PR"
             echo
             echo "It stays there until the \`deploy-sandbox\` label comes off, the PR closes, or another deploy of this Worker replaces it."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -422,11 +427,11 @@ jobs:
   restore-sandbox-pr:
     needs: changes
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.deploy != '[]' && ((github.event.action == 'unlabeled' && github.event.label.name == 'deploy-sandbox') || (github.event.action == 'closed' && !github.event.pull_request.merged && contains(github.event.pull_request.labels.*.name, 'deploy-sandbox'))) }}
-    name: restore-sandbox-pr (${{ matrix.worker.dir }}${{ matrix.worker.sandbox.config && format(' {0}', matrix.worker.sandbox.config) || '' }})
+    name: restore-sandbox-pr (${{ matrix.worker.dir }}${{ matrix.worker.sandbox.mode && format(' {0}', matrix.worker.sandbox.mode) || '' }})
     runs-on: ubuntu-latest
     environment: sandbox-pr
     concurrency:
-      group: sandbox-${{ matrix.worker.dir }}-${{ matrix.worker.sandbox.config || 'main' }}
+      group: sandbox-${{ matrix.worker.dir }}-${{ matrix.worker.sandbox.mode || 'main' }}
       cancel-in-progress: false
       queue: max
     strategy:
@@ -460,8 +465,9 @@ jobs:
       - working-directory: ${{ matrix.worker.dir }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CONFIG: ${{ matrix.worker.sandbox.config || 'wrangler.jsonc' }}
-        run: pnpm exec wrangler deploy -c "$CONFIG" --env sandbox
+          CF_SEND_TELEMETRY: 'false'
+          MODE: ${{ matrix.worker.sandbox.mode || 'sandbox' }}
+        run: pnpm exec cf deploy --mode "$MODE"
 
   ci-ok:
     if: ${{ always() }}

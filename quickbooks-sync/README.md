@@ -8,9 +8,9 @@ sandbox Worker on merge; nothing below is scheduled. Before resuming, re-read "S
 and the deploy checklist history, then set `quickbooks-sync:writes` deliberately.
 
 **Production waits on Deanna's sign-off.** `pnpm run deploy` refuses on purpose and production has
-`workers_dev: false`. A production Worker deployed by hand on 2026-12-01 was deleted on 2026-12-02; its D1 database and
+`workersDev: false`. A production Worker deployed by hand on 2026-12-01 was deleted on 2026-12-02; its D1 database and
 queues (`quickbooks-sync-writes` and its `-dlq`) were kept, with no consumer.
-Once Deanna signs off, restore the `deploy` script, give the Worker a route or `workers_dev`, and
+Once Deanna signs off, restore the `deploy` script, give the Worker a domain or `workersDev`, and
 add a `production` entry in `.github/workers.json` so CI keeps it current.
 
 **Status before postponement:** Built — rules out the Monday Ultimate-plan upgrade and the QuickBooks Complete
@@ -116,8 +116,9 @@ customer's `Balance`) fails `not retried: QuickBooks invoice … is in CAD, not 
 is written. Enter it in Monday by hand; a redrive fails the same way. A record with no
 `CurrencyRef` (Items) is taken as home currency.
 
-To find rows needing attention: `wrangler d1 execute <db> --remote --command "SELECT event_id,
-error FROM monday_events WHERE status = 'failed'"` (same for `qb_events`); the error says whether
+To find rows needing attention: `pnpm exec cf d1 query <database id> --sql "SELECT event_id,
+error FROM monday_events WHERE status = 'failed'"` (same for `qb_events`; the id is the `DB`
+binding's in `cloudflare.config.ts`, sandbox mode's for the sandbox); the error says whether
 it was dead-lettered or not retried. Fix the cause first — for a Monday → QuickBooks create, that
 usually means editing the item in Monday (rename a duplicate, fill in the name); the consumer
 re-reads the item on every attempt, so the fix is what gets sent. Then redrive by sending the
@@ -141,7 +142,7 @@ adopted, the link moves to it if the other item was archived, and nothing is cre
 then redrive:
 
 ```sh
-pnpm exec wrangler d1 execute <db> --remote [--env sandbox] --command "
+pnpm exec cf d1 query <database id> --sql "
   UPDATE monday_events SET create_attempt = create_attempt + 1, create_sends = 0 WHERE event_id = '<Monday item id>'"
 ```
 
@@ -191,7 +192,7 @@ never from arguments, and the output holds ciphertext only:
 export QB_TOKEN_ENCRYPTION_KEY=…   # the value the Worker secret holds
 export QB_REALM_ID=… QB_ACCESS_TOKEN=… QB_REFRESH_TOKEN=…
 node scripts/seed-token-sql.mjs --env sandbox > seed.sql
-pnpm exec wrangler d1 execute <db> --remote --env sandbox --file seed.sql && rm seed.sql
+pnpm exec cf d1 query <sandbox database id> --sql "$(cat seed.sql)" && rm seed.sql
 ```
 
 The expiry is written in the past, so the first consumer call refreshes the pair at once.
@@ -204,7 +205,8 @@ instead of overwriting the new one.
 protect against someone who can also deploy to this Worker, which can read the secret.
 
 * **Set the key before the first deploy that carries this code**, per environment, each with its
-  own value: `printf %s "$QB_TOKEN_ENCRYPTION_KEY" | pnpm exec wrangler secret put QB_TOKEN_ENCRYPTION_KEY [--env sandbox]`.
+  own value: `printf %s "$QB_TOKEN_ENCRYPTION_KEY" | pnpm exec cf workers secrets update QB_TOKEN_ENCRYPTION_KEY
+  --type secret_text --worker svbc-quickbooks-sync[-sandbox]`.
   Without a usable key the consumer fails before calling Intuit, so messages retry instead of a
   rotated token being lost. The webhook route doesn't need the key.
 * **Keep the key long enough to seed.** The seed script needs the same value, so generate it into
@@ -218,20 +220,20 @@ protect against someone who can also deploy to this Worker, which can read the s
 
 ## Secrets
 
-Set with `wrangler secret put <NAME>` (never commit them) — the full list with descriptions is in
-`wrangler.jsonc`'s comments: `QB_CLIENT_ID`, `QB_CLIENT_SECRET`, `QB_WEBHOOK_VERIFIER_TOKEN`,
+Set with `cf workers secrets update <NAME> --type secret_text --worker <name>` (never commit them)
+— the full list with descriptions is in `cloudflare.config.ts`'s comments: `QB_CLIENT_ID`, `QB_CLIENT_SECRET`, `QB_WEBHOOK_VERIFIER_TOKEN`,
 `QB_TOKEN_ENCRYPTION_KEY`,
 `MONDAY_WEBHOOK_SECRET`.
 
 Monday access comes from the `monday-auth` broker, not a stored token. Both deployments bind
-`MONDAY_AUTH` (`wrangler.jsonc` `services`) to its `SyncToken` entrypoint — the *SVBC Staff Sync*
-OAuth app — production (`svbc-quickbooks-sync`) to `svbc-monday-auth`, sandbox (`--env sandbox`) to
+`MONDAY_AUTH` (a Worker binding in `cloudflare.config.ts`) to its `SyncToken` entrypoint — the *SVBC Staff Sync*
+OAuth app — production (`svbc-quickbooks-sync`) to `svbc-monday-auth`, sandbox (`--mode sandbox`) to
 `svbc-monday-auth-sandbox`; `src/monday/graphql.ts` `tokenProviderFor` asks it per request and
 re-asks once on a 401. The cutover is done: neither deployment has a `MONDAY_API_TOKEN` secret (the
 last copies were deleted 2026-11-19), and none should be added. The code still reads one only when
 the binding is missing; with neither, building the Monday client throws a config error naming both.
 Operator scripts (`scripts/*.mjs`) keep reading `MONDAY_API_TOKEN` from the operator's shell. Local
-`wrangler dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for it. Design:
+`cf dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for it. Design:
 `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
 
 Monday doesn't sign webhook payloads, so the Monday webhook is authenticated by
@@ -246,7 +248,7 @@ Monday can't send a custom header, so the secret has to ride in the URL, and tha
 trade-off: the full request URL, secret included, is recorded in this Worker's Workers Logs
 invocation records, readable by anyone with dashboard log access to it. Keep that access limited
 to people who could read the secret anyway, never log `c.req.url` here, and rotate the secret (new
-`wrangler secret put` + re-register the subscription) if logs are ever shared. See the root
+`cf workers secrets update` + re-register the subscription) if logs are ever shared. See the root
 README's "Webhook secrets in the URL" for who holds log access. The Intuit route
 (`/webhooks/quickbooks`) doesn't have this exposure: Intuit signs each delivery with
 `QB_WEBHOOK_VERIFIER_TOKEN`, which never appears in a URL. A post with no `intuit-signature` header gets a 401
@@ -254,19 +256,19 @@ before its body is read, and a body over 1 MB gets a 413.
 
 ## Sandbox environment — inbound only, no outbound data
 
-`pnpm run deploy:sandbox` deploys `svbc-quickbooks-sync-sandbox` (`wrangler.jsonc` `env.sandbox`)
+`pnpm run deploy:sandbox` deploys `svbc-quickbooks-sync-sandbox` (`cloudflare.config.ts` sandbox mode)
 against **Intuit's sandbox host** — `config/sandbox.json`'s `quickbooks.apiBaseUrl` is
 `https://sandbox-quickbooks.api.intuit.com/v3/company`, chosen at request time by the
-`ENVIRONMENT` var (`src/environment.ts`); the host moved out of `src/quickbooks/client.ts` into
+`ENVIRONMENT` text binding (`src/environment.ts`); the host moved out of `src/quickbooks/client.ts` into
 config for exactly this. A sandbox company is reachable only with the app's *development* keys,
 so `QB_CLIENT_ID`/`QB_CLIENT_SECRET` and the seeded token pair are different secrets per
-environment (`wrangler secret put … --env sandbox`), and a production key presented to the sandbox
+environment (`cf workers secrets update … --worker svbc-quickbooks-sync-sandbox`), and a production key presented to the sandbox
 host fails authentication. `config/split.test.ts` fails if the two configs ever share the host.
 Own D1 and queue (`quickbooks-sync-writes-sandbox` and its `-dlq`). Local development against the sandbox uses `pnpm run dev:sandbox`; `pnpm run dev` targets the production config and, once production secrets exist in `.dev.vars`, would write to production sinks. Production Monday board ids are `null`
 until the production Customers/Invoices/Products boards exist; the sandbox ones are wired (below). Staff prerequisites (the step 3
 plan's Task 15): an Intuit sandbox company, development keys, a token pair seeded via the OAuth
 Playground, and a webhook subscription. `pnpm run deploy:sandbox` fails until
-`env.sandbox.d1_databases[0].database_id` is replaced with the id `wrangler d1 create` prints.
+sandbox mode's `DB` binding `id` is replaced with the id `cf d1 create` prints.
 Design: `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
 
 **Provisioned and verified 2026-09-22:** D1 `svbc-quickbooks-sync-sandbox` (id wired 2026-09-20)
@@ -286,8 +288,8 @@ calls for; verified via a `me` query before use, not minted fresh so the other s
 already using it keep working). **`MONDAY_WEBHOOK_SECRET` generated and set 2026-09-22** — a
 fresh random value (this one doesn't come from an external account, so no reuse concern). Its
 only local copy lived in a since-removed worktree's `.dev.vars` and is gone; no Monday webhook
-was ever registered with it, so generate a new value and `wrangler secret put
-MONDAY_WEBHOOK_SECRET --env sandbox` again when registering the subscription as
+was ever registered with it, so generate a new value and `cf workers secrets update
+MONDAY_WEBHOOK_SECRET --type secret_text --worker svbc-quickbooks-sync-sandbox` again when registering the subscription as
 `.../webhooks/monday?secret=<value>`. **Sandbox boards created 2026-09-29** in the CRM Sandbox
 workspace and wired into `config/sandbox.json`: `QuickBooks Customers (sandbox)` (with the
 QuickBooks Id column, so Monday → QuickBooks creates are enabled), `QuickBooks Invoices
@@ -335,7 +337,7 @@ was worried it might be.
 Every Monday write, QuickBooks Customer create and ledger update is gated by the shared write
 switch (spec `../docs/superpowers/specs/2026-10-26-write-switch-design.md`, module `src/flags.ts`,
 a byte-identical copy of `member-portal/src/flags.ts`). It is read from the `FLAGS` KV namespace
-(`wrangler.jsonc` binds both namespace ids, `FLAGS` and `sandbox-FLAGS`):
+(`cloudflare.config.ts` binds both namespace ids, `FLAGS` and `sandbox-FLAGS`, one per mode):
 
 - `quickbooks-sync:writes` — `on` writes normally; `hold` writes nothing and keeps messages on the
   queue (retrying at 1 minute doubling to an hour); `off` writes nothing and logs one
@@ -365,12 +367,12 @@ dead-letter consumer is D1 bookkeeping and runs in every mode.
 ```sh
 pnpm install
 pnpm test            # vitest
-pnpm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
+pnpm run typecheck   # cf workers types, then tsc --noEmit — the only supported typecheck
 ```
 
 Type-check with `pnpm run typecheck`, never a bare `tsc --noEmit`. Binding types (`DB`,
-`SYNC_QUEUE`, `REQUEST_RATE_LIMITER`, …) come from `worker-configuration.d.ts`, which
-`wrangler types` generates from `wrangler.jsonc` and which is deliberately not committed (root
+`SYNC_QUEUE`, `REQUEST_RATE_LIMITER`, …) come from `.cloudflare/types`, which
+`cf workers types` generates from `cloudflare.config.ts` and which is deliberately not committed (root
 `.gitignore`: it can absorb local `.dev.vars` names, and every Worker here regenerates it). A bare
 `tsc` reads whatever copy is on disk — missing on a fresh clone, stale after a binding is added —
 and fails with errors like `Property 'REQUEST_RATE_LIMITER' does not exist on type 'Env'` that

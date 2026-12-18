@@ -4,8 +4,8 @@ import { escapeHtml } from './escapeHtml';
 // real organizer: every recipient is replaced with the sink address and the original recipient
 // is preserved in the subject, a body notice, and a header for whoever reads the sandbox inbox.
 // Copied from member-portal/src/email/sandboxBinding.ts — same shape, same invariant. See that
-// file's comment for why this is a code-layer belt to wrangler.jsonc's platform-layer suspenders
-// (env.sandbox.send_email[0].allowed_destination_addresses); config/split.test.ts checks both
+// file's comment for why this is a code-layer belt to cloudflare.config.ts's platform-layer suspenders
+// (the sandbox EMAIL binding's allowedDestinationAddresses); config/split.test.ts checks both
 // name the same address.
 
 export const SANDBOX_ORIGINAL_RECIPIENT_HEADER = 'X-SVBC-Sandbox-Original-To';

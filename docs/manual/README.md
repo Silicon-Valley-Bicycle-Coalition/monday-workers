@@ -15,7 +15,7 @@ Design: [`docs/superpowers/specs/2026-11-19-it-manual-design.md`](../superpowers
 | II. Workers | `workers/<dir>.md` | One chapter per entry in `.github/workers.json` |
 | III. When things go wrong, and growing | `08-troubleshooting.md`, `09-extending.md` | Symptom-first troubleshooting; adding Workers, columns, integrations |
 | | `glossary.md` | Terms |
-| Appendix A | `reference/<dir>.md` (generated, gitignored) | Each Worker's routes, crons, queues, D1, KV, R2, bindings and limits, from its `wrangler*.jsonc` |
+| Appendix A | `reference/<dir>.md` (generated, gitignored) | Each Worker's routes, crons, queues, D1, KV, R2, bindings and limits, from each mode of its `cloudflare.config.ts` |
 | | `figures/` | SVG figures |
 | | `print.css` | PDF print styles (the cover is pandoc's title block) |
 
@@ -29,7 +29,7 @@ The PDF order lives in `chapterOrder()` in `scripts/build-manual.mjs`.
   fails until the chapter exists and carries the nine template headings.
 - **A change to a Worker's behaviour, secrets, failure modes or scripts:** update its chapter.
 - **A change to a binding, queue, cron or route:** nothing to do. Appendix A is generated from
-  the Wrangler config.
+  `cloudflare.config.ts`.
 - **Deploy status:** keep it out of the manual. It belongs in the root README's
   "Status at a glance" table, and the manual links there.
 
@@ -61,7 +61,7 @@ private planning repo and is published beside the PDF in a restricted Box folder
 
 ### "To verify"
 
-Facts that couldn't be confirmed from the repo or from `wrangler` (console menu paths, recovery
+Facts that couldn't be confirmed from the repo or from `cf` (console menu paths, recovery
 flows, vendor-side settings) are marked **To verify:** in the text. When you confirm one, remove
 the marker and update the count below.
 

@@ -1,5 +1,5 @@
 // Pure planning helpers for scripts/redrive-dead-lettered.mjs, split out so they can be
-// unit-tested without wrangler or the network (same pattern as funraise-sync's
+// unit-tested without cf or the network (same pattern as funraise-sync's
 // redrive-failed-lib.mjs and donation-rollups' redrive-pending-lib.mjs).
 import md5 from 'md5';
 
@@ -38,13 +38,38 @@ export function parseBound(value) {
 
 // SQL for the dead-lettered rows of one direction. Only rows the DLQ consumer marked
 // (status 'failed' + the prefix) — a plain 'failed' row may still be mid-retry on the queue.
-// Bounds are re-validated here because the result goes to `wrangler d1 execute --command`.
+// Bounds are re-validated here because the result goes to `cf d1 query --sql`.
 export function selectDeadLetteredSql(direction, { since, until } = {}) {
   const { table, keyColumn } = directionInfo(direction);
   const where = [`status = 'failed'`, `error LIKE '${DEAD_LETTER_PREFIX}%'`];
   if (since !== undefined) where.push(`received_at >= '${parseBound(since)}'`);
   if (until !== undefined) where.push(`received_at < '${parseBound(until)}'`);
   return `SELECT ${keyColumn} AS key, error, received_at FROM ${table} WHERE ${where.join(' AND ')} ORDER BY received_at, ${keyColumn}`;
+}
+
+// The D1 database (the DB binding) in a cloudflare.config.ts loaded for one mode
+// (../../scripts/lib/cloudflare-config.mjs loadConfig): { name, id }. The id is what cf takes.
+export function d1Database(config) {
+  const b = config?.worker?.env?.DB;
+  if (b?.type !== 'd1' || typeof b.id !== 'string' || b.id === '') {
+    throw new Error('redrive-dead-lettered: cloudflare.config.ts has no d1 binding DB with an id');
+  }
+  return { name: typeof b.name === 'string' ? b.name : b.id, id: b.id };
+}
+
+// The `pnpm` argv for one read-only remote query: `pnpm exec cf d1 query <id> --sql <SQL>
+// [--mode sandbox]`. --mode only selects which config cf evaluates; the database is named by id.
+export function cfD1QueryArgs(databaseId, sql, mode = 'production') {
+  return ['exec', 'cf', 'd1', 'query', databaseId, '--sql', sql, ...(mode === 'production' ? [] : ['--mode', mode])];
+}
+
+// The first statement's rows from `cf d1 query`'s output: the API's result, an array of
+// { results, success, meta }, one per statement.
+export function d1Rows(stdout) {
+  const parsed = JSON.parse(stdout);
+  const first = Array.isArray(parsed) ? parsed[0] : parsed;
+  if (!first || !Array.isArray(first.results)) throw new Error('redrive-dead-lettered: unexpected output from cf d1 query (no results array)');
+  return first.results;
 }
 
 // How a row is named in output: the Monday Donor item id (outbound) or the Mailchimp member id

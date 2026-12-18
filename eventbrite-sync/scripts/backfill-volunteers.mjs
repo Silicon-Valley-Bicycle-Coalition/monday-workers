@@ -19,7 +19,8 @@
 //   MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs                 dry run: plan + report
 //   MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs --apply         create the items
 //   MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs --remap-out data/remap.sql
-//   pnpm exec wrangler d1 execute <db> --remote --file data/remap.sql [--env sandbox]
+//   pnpm exec cf d1 query <database id> --sql "$(cat data/remap.sql)" [--mode sandbox]
+//     (<database id>: the DB binding's id in cloudflare.config.ts for that mode)
 //   MONDAY_API_TOKEN=... node scripts/backfill-volunteers.mjs --archive --remap-out data/remap.sql
 //     [--env sandbox]    use config/sandbox.json (the token must reach that workspace)
 //     [--limit 50]       stop after this many creates
@@ -200,7 +201,7 @@ export async function run({ argv, config, client, io }) {
     }
     if (remapOut !== null) {
       io.writeFile(remapOut, remapSql(moves));
-      log(`wrote ${moves.length} ledger remaps to ${remapOut}; apply with: pnpm exec wrangler d1 execute <db> --remote --file ${remapOut}`);
+      log(`wrote ${moves.length} ledger remaps to ${remapOut}; apply with: pnpm exec cf d1 query <database id> --sql "$(cat ${remapOut})"${readArg(argv, '--env', null) === 'sandbox' ? ' --mode sandbox' : ''} (the DB binding's id in cloudflare.config.ts)`);
     }
     if (archive) {
       if (!r.ok) {

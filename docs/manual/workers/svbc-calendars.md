@@ -34,7 +34,7 @@ Flow for a request:
 
 1. The per-IP rate limiter (120 requests a minute) is checked on a cache miss.
 2. The edge cache (`caches.default`) answers most requests. TTLs come from the `CACHE_TTL` (900 s)
-   and `CALENDAR_CACHE_TTL` (86,400 s) vars; `CACHE_VERSION` is part of the cache key.
+   and `CALENDAR_CACHE_TTL` (86,400 s) text bindings; `CACHE_VERSION` is part of the cache key.
 3. On a miss, the route fetches live. `/events` and `/widget` call Eventbrite
    (`/v3/organizations/{EVENTBRITE_ORG_ID}/events/`) with the private token. Calendar routes
    dispatch to the source's adapter:
@@ -65,15 +65,15 @@ twelve sources) and `config/eventbriteOrganizers.json` (Eventbrite organizer ids
 
 | Name | Purpose | Issued by | Rotate |
 |---|---|---|---|
-| `EVENTBRITE_TOKEN` | Eventbrite private token for listing SVBC's public events | Eventbrite: Account Settings → Developer Links → API Keys → Private token | Create a new key, `pnpm exec wrangler secret put EVENTBRITE_TOKEN` (and `--env sandbox`), revoke the old key |
-| `SLACK_WEBHOOK_URL` | Slack incoming webhook for source-failure alerts. Optional in the sandbox; alerts no-op without it | Slack workspace admin (incoming webhook app) | Create a new webhook, `pnpm exec wrangler secret put SLACK_WEBHOOK_URL`, delete the old one |
+| `EVENTBRITE_TOKEN` | Eventbrite private token for listing SVBC's public events | Eventbrite: Account Settings → Developer Links → API Keys → Private token | Create a new key, `pnpm exec cf workers secrets update EVENTBRITE_TOKEN --worker svbc-calendars` (`--worker svbc-calendars-sandbox` for sandbox), revoke the old key |
+| `SLACK_WEBHOOK_URL` | Slack incoming webhook for source-failure alerts. Optional in the sandbox; alerts no-op without it | Slack workspace admin (incoming webhook app) | Create a new webhook, `pnpm exec cf workers secrets update SLACK_WEBHOOK_URL --worker svbc-calendars`, delete the old one |
 
 This token is separate from `eventbrite-sync`'s `EVENTBRITE_PRIVATE_TOKEN`. Which Eventbrite login
 minted it, and which Slack channel the webhook posts to, are recorded in the private appendix.
 
-`CF_WEB_ANALYTICS_TOKEN` is a var, deliberately empty: Cloudflare's automatic Web Analytics injects
+`CF_WEB_ANALYTICS_TOKEN` is a text binding, deliberately empty: Cloudflare's automatic Web Analytics injects
 the beacon into the HTML pages (`/widget`, `/calendars`) on both custom domains (checked
-2026-11-24, GitHub #47). `/events` returns JSON, so it never has one. Setting the var would load a
+2026-11-24, GitHub #47). `/events` returns JSON, so it never has one. Setting it would load a
 second beacon; turn automatic setup off first.
 
 ## Write switch
@@ -91,7 +91,7 @@ alert. It isn't in `scripts/check-worker-flags.mjs`'s `IN_SCOPE` list.
 | Feed shows stale meetings | Source failing for a while; KV fallback being served | Same as above |
 | Widget empty or `/events` 502 | Eventbrite token revoked or Eventbrite down (error body is generic; detail is in `console.error`) | `pnpm run tail`, check the token |
 | `/events` 400 with `organizer` | Organizer id not in `config/eventbriteOrganizers.json` | Add it and deploy |
-| Sandbox deploy took the production domains | The sandbox env lost its explicit `"routes": []` and inherited production's custom domains | Keep `"routes": []` in `env.sandbox`; redeploy production |
+| Sandbox deploy took the production domains | Under Wrangler, the sandbox env lost its explicit `"routes": []` and inherited production's custom domains. A cf mode inherits nothing, so this now means the sandbox mode's `worker.domains` names a production hostname | Keep the sandbox mode's `worker.domains` to the sandbox hostname; redeploy production |
 | A bad merge is live on the public site | Workers Builds deploys every merge to `main` | Revert on `main`, or roll back in the Cloudflare dashboard |
 
 **The WAF rule lives in the Cloudflare zone, not in this repo.** It is the custom rule "Skip SBFM for
@@ -123,7 +123,8 @@ pnpm run tail                                                       # live logs
 curl -s https://committees.bikesiliconvalley.org/status.json       # source health
 ```
 
-To force fresh content past the edge cache, bump `CACHE_VERSION` in `wrangler.jsonc` and deploy.
+To force fresh content past the edge cache, bump `CACHE_VERSION` in `cloudflare.config.ts` (and in
+`wrangler.jsonc`, which Workers Builds still deploys from) and deploy.
 
 ## Changing it
 
@@ -145,7 +146,7 @@ Gotchas:
   responses carry no `Vary: Origin`.
 - Public error bodies stay generic. Upstream detail goes only to `console.error`, KV and Slack.
 - The sandbox is a plain staging tier, not the migration Workers' "inbound only" sandbox. Its
-  `env.sandbox` must keep `"routes": []`.
+  sandbox mode's `worker.domains` must name only the sandbox hostname.
 - Don't link Google Fonts; fonts are self-hosted.
 - `svbc-calendars/CLAUDE.md` has more working notes. `specs/worker.cs.md` describes an older
   single-file version.
@@ -155,11 +156,13 @@ Test and deploy from `svbc-calendars/`:
 ```sh
 pnpm test
 pnpm run typecheck
-pnpm exec wrangler deploy --env sandbox    # staging, on workers.dev
+pnpm exec cf deploy --mode sandbox        # staging, on workers.dev
 ```
 
 Production deploys through Workers Builds when a PR merges to `main` (root directory
-`/svbc-calendars`). `pnpm run deploy` deploys production by hand. Local `pnpm run dev` needs
+`/svbc-calendars`). Its deploy command is still `pnpm exec wrangler deploy`, which reads
+`wrangler.jsonc`, so keep that file in step with `cloudflare.config.ts` until the command changes
+to `cf deploy` and the file is deleted. `pnpm run deploy` deploys production by hand. Local `pnpm run dev` needs
 `.dev.vars` with `EVENTBRITE_TOKEN` and `SLACK_WEBHOOK_URL`. See [CI and deploy](../06-ci-and-deploy.md).
 
 ## Further reading

@@ -23,8 +23,8 @@ now. (If the PR merged first, apply 0015 and re-run the failed deploy job.)
 
 ```sh
 cd mailchimp-sync
-pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync-sandbox --env sandbox --remote
-pnpm exec wrangler d1 migrations apply svbc-mailchimp-sync --remote
+pnpm exec cf d1 migrations apply 12d8cae3-159d-47d0-a6e4-d2deb459a627 --mode sandbox
+pnpm exec cf d1 migrations apply af80fc24-f94e-4b6c-a4e1-64e48f0eac05
 ```
 
 ## 2. Build the sandbox board (CRM Sandbox v4, workspace 18210301)
@@ -157,11 +157,11 @@ pnpm run deploy:sandbox
 node ../scripts/flags.mjs mailchimp-sync writes on --env sandbox    # if it is not already on
 ```
 
-Sandbox crons are off (`"crons": []`), so fire the daily cron by hand, against the **remote** sandbox D1
-and KV (without `--remote`, `wrangler dev` uses empty local copies and nothing below would match):
+Sandbox crons are off (no scheduled triggers in the sandbox mode), so fire the daily cron by hand, against the **remote** sandbox D1
+and KV (without `--remote`, `cf dev` uses empty local copies and nothing below would match):
 
 ```sh
-pnpm exec wrangler dev --remote --env sandbox --test-scheduled
+pnpm exec cf dev --mode sandbox -- --remote --test-scheduled
 curl 'http://localhost:8787/__scheduled?cron=0+15+*+*+*'
 ```
 
@@ -177,7 +177,7 @@ Then, on the board, check:
   template) can only be seen on the production board; the unit tests cover the Worker's set and clear
   logic, but a manual run cannot show a link being set and then cleared in the sandbox.
 - **The numbers match D1.** For one row, query the ledger and compare, for example:
-  `pnpm exec wrangler d1 execute svbc-mailchimp-sync-sandbox --env sandbox --remote --command "SELECT stage, substr(datetime(sent_at,'-8 hours'),1,7) AS month, COUNT(DISTINCT item_id) FROM stewardship_sends WHERE state IN ('sent','written') GROUP BY 1,2"`
+  `pnpm exec cf d1 query 12d8cae3-159d-47d0-a6e4-d2deb459a627 --mode sandbox --sql "SELECT stage, substr(datetime(sent_at,'-8 hours'),1,7) AS month, COUNT(DISTINCT item_id) FROM stewardship_sends WHERE state IN ('sent','written') GROUP BY 1,2"`
   Sent should equal that count. `sent_at` is UTC and the board's months are SVBC time, so the query
   shifts by 8 hours (Pacific standard time; use `-7 hours` for sends between March and November's
   clock changes). Grouping on the raw UTC date moves every send made after 4 pm Pacific on the last
@@ -237,7 +237,7 @@ crash between creating an item and writing that mapping can leave a second row f
 month. Spot it by two items with the same Email and Month in one group. List the mapped ids:
 
 ```sh
-pnpm exec wrangler d1 execute svbc-mailchimp-sync --remote --command "SELECT stage, month, item_id FROM email_results_items ORDER BY month DESC"
+pnpm exec cf d1 query af80fc24-f94e-4b6c-a4e1-64e48f0eac05 --sql "SELECT stage, month, item_id FROM email_results_items ORDER BY month DESC"
 ```
 
 Delete the copy whose id is **not** in that list. The Worker never sees an unmapped row, and the next

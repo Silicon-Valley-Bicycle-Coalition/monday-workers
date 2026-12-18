@@ -128,9 +128,9 @@ The exact commands, in order, are in the README's "Operator setup". In short:
 2. Add the staff who use the board to it. It must stay private.
 3. **Before merging this branch:** create the two sandbox queues. The sandbox deploy that runs on
    merge has no migrations check and fails only if those queues are missing (`main` goes red). Also
-   apply D1 migrations `0005` and `0006` (`--remote --env sandbox`); not needed for the deploy to
+   apply D1 migrations `0005` and `0006` (`pnpm exec cf d1 migrations apply f5d5fad2-fa10-43f7-8b1e-9bcd269a2a66 --mode sandbox`); not needed for the deploy to
    pass, but the Worker needs them before the UAT.
-4. `wrangler secret put MONDAY_SIGNING_SECRET --env sandbox` (the sandbox Staff sync app's signing secret).
+4. `cf workers secrets update MONDAY_SIGNING_SECRET --worker svbc-dtd-sync-sandbox` (the sandbox Staff sync app's signing secret).
 5. Deploy, then run `dtd-sync/scripts/setup-webhook.mjs` to subscribe the From DTD webhook (plan
    first; `--apply` makes it).
 6. `node scripts/flags.mjs dtd-sync writes on --env sandbox`, then the UAT.
@@ -142,7 +142,7 @@ The exact commands, in order, are in the README's "Operator setup". In short:
    `--apply`).
 2. Create the two production queues and apply D1 migrations `0005` and `0006`. CI refuses a
    production deploy until they are applied.
-3. `wrangler secret put MONDAY_SIGNING_SECRET`. Then, in one change, add `"production": {}` to the
+3. `cf workers secrets update MONDAY_SIGNING_SECRET --worker svbc-dtd-sync`. Then, in one change, add `"production": {}` to the
    `dtd-sync` entry in `.github/workers.json` (it ships with `sandbox`
    only, so main never deploys production by accident), together with the filled `config/svbc.json`.
    Merge, let CI deploy, subscribe the webhook.

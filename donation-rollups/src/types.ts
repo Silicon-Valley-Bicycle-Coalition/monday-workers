@@ -315,22 +315,22 @@ export interface PendingRow {
 export interface Env {
   DB: D1Database;
   RECOMPUTE_QUEUE: Queue<RecomputeQueueMessage>;
-  // Monday access: the monday-auth broker's SyncToken entrypoint (wrangler.jsonc services). The
+  // Monday access: the monday-auth broker's SyncToken entrypoint (a worker binding in cloudflare.config.ts). The
   // OAuth cutover is done and no deployment sets MONDAY_API_TOKEN (deleted 2026-11-19); it is read
-  // only when the binding is missing, as under local `wrangler dev` with a token in .dev.vars.
+  // only when the binding is missing, as under local `cf dev` with a token in .dev.vars.
   // tokenProviderFor (src/monday/graphql.ts) prefers the binding and throws if neither is set.
   MONDAY_AUTH?: MondayTokenSource;
   MONDAY_API_TOKEN?: string;
   MONDAY_WEBHOOK_SECRET?: string;
   // Staff sync app's Signing Secret (issue GL#110, src/mondayJwt.ts): set = verify any webhook JWT
-  // present; MONDAY_WEBHOOK_JWT_REQUIRED = "true" (a var) also rejects deliveries without one.
+  // present; MONDAY_WEBHOOK_JWT_REQUIRED = "true" (a text binding) also rejects deliveries without one.
   MONDAY_SIGNING_SECRET?: string;
   MONDAY_WEBHOOK_JWT_REQUIRED?: string;
   // Bearer secret for the /custodian/* routes (issue GL#63). Unset = those routes 401 everything.
   CUSTODIAN_SECRET?: string;
-  // Provisioned in wrangler.jsonc — see README "Reliability: traffic and cost limits".
+  // Provisioned in cloudflare.config.ts — see README "Reliability: traffic and cost limits".
   REQUEST_RATE_LIMITER: RateLimit;
-  // Set only by wrangler.jsonc's env.sandbox.vars. Unset = production. See src/environment.ts.
+  // Set only by cloudflare.config.ts's sandbox mode (a text binding). Unset = production. See src/environment.ts.
   ENVIRONMENT?: string;
   // The write switch's KV namespace (src/flags.ts). Unbound reads as `unknown`: nothing writes.
   FLAGS?: KVNamespace;

@@ -79,8 +79,8 @@ standard across every webhook-driven Worker here.
   Base `https://www.eventbriteapi.com/v3`, `Authorization: Bearer <private token>`. This Worker
   makes exactly one call per message, `GET /orders/{order_id}/?expand=event`; the backfill
   script adds `GET /events/{event_id}/orders/`. Nothing here writes to Eventbrite.
-* **`EVENTBRITE_PRIVATE_TOKEN`** — `wrangler secret put EVENTBRITE_PRIVATE_TOKEN` (and
-  `--env sandbox`). Mint it from SVBC's organizer account: Account Settings → Developer Links →
+* **`EVENTBRITE_PRIVATE_TOKEN`** — `cf workers secrets update EVENTBRITE_PRIVATE_TOKEN --worker svbc-eventbrite-sync`
+  (and `--worker svbc-eventbrite-sync-sandbox`). Mint it from SVBC's organizer account: Account Settings → Developer Links →
   API Keys → Create API Key → *Private token* (blueprint, "Get a Private Token"). Eventbrite has
   **no read-only or per-resource scope**: the token acts as the user that minted it and can read
   every order on the account, so treat it like the Monday token (least privilege by *who* mints
@@ -92,7 +92,7 @@ standard across every webhook-driven Worker here.
   `x-eventbrite-signature` header cite no Eventbrite source and are not relied on). So, as with
   Funraise:
 
-  1. `wrangler secret put EVENTBRITE_WEBHOOK_SECRET` (`openssl rand -hex 32`).
+  1. `cf workers secrets update EVENTBRITE_WEBHOOK_SECRET --worker <worker name>` (`openssl rand -hex 32`).
   2. Register the webhook URL **with the secret embedded**:
      `https://<worker-host>/webhooks/eventbrite/order?secret=<value>`.
 
@@ -127,14 +127,14 @@ standard across every webhook-driven Worker here.
   ("not found in Eventbrite") and acked, never retried. The blueprint says a non-2xx answer is
   retried but gives no schedule — read it off the delivery log.
 * **Monday.com GraphQL API** — from the `monday-auth` broker, not a stored token. Both deployments
-  bind `MONDAY_AUTH` (`wrangler.jsonc` `services`) to its `SyncToken` entrypoint — the *SVBC Staff
-  Sync* OAuth app — production (`svbc-eventbrite-sync`) to `svbc-monday-auth`, sandbox (`--env
+  bind `MONDAY_AUTH` (a worker binding in `cloudflare.config.ts`) to its `SyncToken` entrypoint — the *SVBC Staff
+  Sync* OAuth app — production (`svbc-eventbrite-sync`) to `svbc-monday-auth`, sandbox (`--mode
   sandbox`) to `svbc-monday-auth-sandbox`; `src/monday/graphql.ts` `tokenProviderFor` asks it per
   request and re-asks once on a 401. The cutover is done: neither deployment has a
   `MONDAY_API_TOKEN` secret (the last copies were deleted 2026-11-19), and none should be added. The
   code still reads one only when the binding is missing; with neither, building the Monday client
   throws a config error naming both. Operator scripts (`scripts/*.mjs`) keep reading
-  `MONDAY_API_TOKEN` from the operator's shell. Local `wrangler dev` has no broker to call, so put a
+  `MONDAY_API_TOKEN` from the operator's shell. Local `cf dev` has no broker to call, so put a
   `MONDAY_API_TOKEN` in `.dev.vars` for it. Design:
   `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
 
@@ -433,7 +433,7 @@ people who registered before this column, one event at a time.
 * `Attendee Email` must be an **Email** column on Event Registrations. `salesforce-import` only
   creates missing columns, so a production board already loaded with a text column needs it
   converted.
-* `wrangler secret put CLASS_EMAIL_SECRET` (`openssl rand -hex 32`), and the same value in the
+* `cf workers secrets update CLASS_EMAIL_SECRET --worker <worker name>` (`openssl rand -hex 32`), and the same value in the
   send page's Script Properties. Sandbox and production each have their own.
 * Register the second webhook (below).
 
@@ -681,7 +681,7 @@ Monday client included. Responses carry names and addresses and are `Cache-Contr
   this event.`).
 * Cost of a result is one Monday read and at most one write per sent registration (plus a People
   lookup for each unlinked thank-you), so a 26-person thank-you is about 80 subrequests and little CPU;
-  `wrangler.jsonc`'s 100 ms limit should hold, but a timed run in the sandbox is still to do.
+  `cloudflare.config.ts`'s 100 ms limit should hold, but a timed run in the sandbox is still to do.
 
 **Accepted risk: partial check-in.** If staff check in only some of the people who came, the rest
 get a missed-you. The page shows the list first and the coordinator chooses when check-in is
@@ -950,8 +950,8 @@ missing `employerAnswers` block is refused as `disabled`, so nothing is recorded
 **Operator steps.** In order, sandbox first:
 
 1. `impact-attribution`: apply migration `0003_employer_answers.sql`
-   (`pnpm exec wrangler d1 migrations apply svbc-impact-attribution-sandbox --remote --env sandbox`; production
-   at its rollout) and deploy it (`pnpm run deploy:sandbox`) **before** deploying this Worker's sandbox, so the
+   (from `impact-attribution/`, `pnpm exec cf d1 migrations apply <database id> --mode sandbox` with the sandbox
+   mode's `DB` id in its `cloudflare.config.ts`, `svbc-impact-attribution-sandbox`; production at its rollout) and deploy it (`pnpm run deploy:sandbox`) **before** deploying this Worker's sandbox, so the
    binding resolves.
 2. Run the pre-enable checklist above for sandbox, then set `employerAnswers.enabled` to `true` in `config/sandbox.json`, deploy `eventbrite-sync` sandbox,
    and replay one past event: `node scripts/backfill-attendees.mjs --env sandbox --event-id <id> --worker-url …`.
@@ -1026,20 +1026,22 @@ load already carries and creates only what it doesn't.
 production`) and disable the Eventbrite webhooks, so nothing is written back.
 
 ```sh
-# 1. Export, to somewhere outside the repo (it holds order amounts and item ids).
-pnpm exec wrangler d1 export svbc-eventbrite-sync --remote --output <dir>/svbc-eventbrite-sync.sql
+# 1. Export, to somewhere outside the repo (it holds order amounts and item ids). cf has no D1
+#    export, so this one stays on Wrangler (still a devDependency; it has its own `wrangler login`,
+#    and CLOUDFLARE_ACCOUNT_ID names the account, the accountId in cloudflare.config.ts).
+CLOUDFLARE_ACCOUNT_ID=<account id> pnpm exec wrangler d1 export svbc-eventbrite-sync --remote --output <dir>/svbc-eventbrite-sync.sql
 
-# 2. Clear all three tables. -y answers any wrangler confirmation prompt; unanswered without a
-#    TTY, one cancels silently with exit 0.
-pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote -y --command \
+# 2. Clear all three tables. <database id> is the DB binding's id in cloudflare.config.ts.
+pnpm exec cf d1 query <database id> --sql \
   "DELETE FROM attendees; DELETE FROM events; DELETE FROM orders;"
 
 # 3. Check: every count is 0.
-pnpm exec wrangler d1 execute svbc-eventbrite-sync --remote --command \
+pnpm exec cf d1 query <database id> --sql \
   "SELECT 'orders' AS t, COUNT(*) AS n FROM orders UNION ALL SELECT 'events', COUNT(*) FROM events UNION ALL SELECT 'attendees', COUNT(*) FROM attendees"
 ```
 
-Sandbox: `svbc-eventbrite-sync-sandbox`, with `--env sandbox` on every command.
+Sandbox: `svbc-eventbrite-sync-sandbox` — the sandbox mode's `DB` id with `--mode sandbox` on the
+`cf` commands, and that database name in the Wrangler export.
 
 | Table | Reset | Why |
 |---|---|---|
@@ -1074,36 +1076,37 @@ check reads 0). Not yet run against a deployed D1.
 
 ## Sandbox environment — inbound only, no outbound data
 
-Same split as every migration Worker (`wrangler.jsonc` `env.sandbox`, `config/sandbox.json`
+Same split as every migration Worker (`cloudflare.config.ts` sandbox mode, `config/sandbox.json`
 chosen by `ENVIRONMENT`, `src/environment.ts`): `pnpm run deploy:sandbox` deploys
 `svbc-eventbrite-sync-sandbox` with its own D1 (`svbc-eventbrite-sync-sandbox`), queues
 (`eventbrite-sync-writes-sandbox` / `-sandbox-dlq`), rate limiter and secrets
-(`wrangler secret put … --env sandbox`). This Worker writes only to Monday, so there is no
+(`cf workers secrets update … --worker svbc-eventbrite-sync-sandbox`). This Worker writes only to Monday, so there is no
 outbound sink to lock; `config/split.test.ts` fails if the two configs share an id or
-`env.sandbox` shares a resource with the top level. Design:
+the sandbox mode shares a resource with production. Design:
 `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`. Local development against
 the sandbox is `pnpm run dev:sandbox`. The sandbox D1 now exists (created
 2026-10-26; migrations 0001–0002 applied, `svbc-eventbrite-sync-sandbox` deployed). Production's
-D1 `svbc-eventbrite-sync` was created 2026-11-02 and its id wired into `wrangler.jsonc` (c579d0d).
+D1 `svbc-eventbrite-sync` was created 2026-11-02 and its id wired into `wrangler.jsonc` (c579d0d), now
+`cloudflare.config.ts`.
 
 **CI deploys the sandbox.** The `deploy-sandbox` job in `../.github/workflows/workers.yml` runs
-`pnpm exec wrangler deploy --env sandbox` on each merge to `main` that touches this Worker. It never
+`cf deploy --mode sandbox` (pnpm run deploy:sandbox) on each merge to `main` that touches this Worker. It never
 applies D1 migrations, so apply a new one to the sandbox D1 before merging. Token and re-runs:
 [manual chapter 6](../docs/manual/06-ci-and-deploy.md#the-sandbox-deploy-token).
 
 ## Deploy
 
-Both have been run: the sandbox on 2026-10-26 (D1 `svbc-eventbrite-sync-sandbox`), production on 2026-11-02 (D1 `svbc-eventbrite-sync`, queues `eventbrite-sync-writes` and `-dlq`), each with migrations 0001–0002 (production has 0003, the class email ledger, too). Production's attendee feed config was filled on 2026-11-03, and both webhooks were registered that day (see the top of this README). This is the order (sandbox first, `--env sandbox` on every command,
-then production at cutover without it):
+Both have been run: the sandbox on 2026-10-26 (D1 `svbc-eventbrite-sync-sandbox`), production on 2026-11-02 (D1 `svbc-eventbrite-sync`, queues `eventbrite-sync-writes` and `-dlq`), each with migrations 0001–0002 (production has 0003, the class email ledger, too). Production's attendee feed config was filled on 2026-11-03, and both webhooks were registered that day (see the top of this README). This is the order (sandbox first, as below, then production at cutover with the production
+names, `--worker svbc-eventbrite-sync` and no `--mode`):
 
 ```sh
 cd eventbrite-sync && pnpm install
-pnpm exec wrangler d1 create svbc-eventbrite-sync-sandbox      # paste the id into wrangler.jsonc env.sandbox
-pnpm exec wrangler queues create eventbrite-sync-writes-sandbox
-pnpm exec wrangler queues create eventbrite-sync-writes-sandbox-dlq
-pnpm exec wrangler d1 migrations apply svbc-eventbrite-sync-sandbox --remote --env sandbox
-pnpm exec wrangler secret put EVENTBRITE_PRIVATE_TOKEN --env sandbox
-pnpm exec wrangler secret put EVENTBRITE_WEBHOOK_SECRET --env sandbox
+pnpm exec cf d1 create --name svbc-eventbrite-sync-sandbox     # paste the id into cloudflare.config.ts's sandbox mode
+pnpm exec cf queues create --queue-name eventbrite-sync-writes-sandbox
+pnpm exec cf queues create --queue-name eventbrite-sync-writes-sandbox-dlq
+pnpm exec cf d1 migrations apply <database id> --mode sandbox   # the id from cf d1 create
+pnpm exec cf workers secrets update EVENTBRITE_PRIVATE_TOKEN --worker svbc-eventbrite-sync-sandbox
+pnpm exec cf workers secrets update EVENTBRITE_WEBHOOK_SECRET --worker svbc-eventbrite-sync-sandbox
 pnpm run deploy:sandbox
 ```
 
@@ -1120,7 +1123,7 @@ no second item). Production repeats the list under the production names at cutov
 Every Monday write and ledger update is gated by the shared write switch (spec
 `../docs/superpowers/specs/2026-10-26-write-switch-design.md`, module `src/flags.ts`, a
 byte-identical copy of `member-portal/src/flags.ts`), read from the `FLAGS` KV namespace
-(`wrangler.jsonc` binds both namespace ids, `FLAGS` and `sandbox-FLAGS`):
+(`cloudflare.config.ts` binds both namespace ids, `FLAGS` and `sandbox-FLAGS`):
 
 - `eventbrite-sync:writes` — `on` writes normally; `hold` writes nothing and keeps messages queued
   (they retry); `off` writes nothing and logs one `"writeSwitch":"skipped"` line per would-be
@@ -1183,7 +1186,7 @@ beyond the table above:
    First real sends (checked 2026-11-17): Kendra's reminder on 2026-11-11 (6 people) and, on 2026-11-14,
    a thank-you (7) and a second class's reminder (9), with timeline entries on the recipients' items; check-ins have
    arrived since 2026-11-08. Still open: a first missed-you, and a timed run of `result` on a 26-person
-   roster (the CPU limit in `wrangler.jsonc`). The 2026-11-09 generic change is deployed (the 2026-11-14
+   roster (the CPU limit in `cloudflare.config.ts`). The 2026-11-09 generic change is deployed (the 2026-11-14
    updates read "Event email"). On 2026-11-19 `scripts/backfill-send-links.mjs` wrote the link on 235
    events, and the daily send-link sweep keeps it current from then on. On 2026-11-24, because staff
    still couldn't find it (the link was set but not shown on the Event Card, and off-screen in the
@@ -1204,7 +1207,7 @@ beyond the table above:
 ```sh
 pnpm install
 pnpm test            # vitest, including scripts/backfill-orders-lib.test.mjs
-pnpm run typecheck   # wrangler types, then tsc --noEmit — the only supported typecheck
+pnpm run typecheck   # cf workers types, then tsc --noEmit — the only supported typecheck
 ```
 
 Type-check with `pnpm run typecheck`, never a bare `tsc --noEmit` (binding types come from the

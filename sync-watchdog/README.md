@@ -33,9 +33,9 @@ Design: [`docs/superpowers/specs/2026-11-17-sync-failure-alerting-design.md`](..
 
 `config/svbc.json` lists every production Worker as `watched` (script, expected write switch,
 crons with their maximum gap) or `notLive` (with a reason). `config/coverage.test.ts` fails CI
-when any Worker's `wrangler.jsonc` gains, loses or changes a production cron that this file
+when any Worker's `cloudflare.config.ts` gains, loses or changes a production cron that this file
 doesn't match. To take a Worker live, move it from `notLive` to `watched`.
-The same test fails until `domains` lists every Custom Domain in any `wrangler*.jsonc` on the
+The same test fails until `domains` lists every Custom Domain in any mode of any `cloudflare.config.ts` on the
 script that declares it: in `customDomains` once deployed, in `pending` until then.
 
 Cron expressions must be ones `src/cron.ts` can read (numbers, `*`, `*/n`, ranges and lists; no
@@ -114,8 +114,8 @@ configs.
   `form:enter-a-gift` is "check failed" (logged, not posted).
 - `SLACK_BILLING_WEBHOOK_URL` (secret, optional): an incoming webhook for #staff-tech-help, where
   the `mailchimp:` alerts go. Create it in the same Slack app as `SLACK_WEBHOOK_URL` (Incoming
-  Webhooks → Add New Webhook → #staff-tech-help), then `pnpm exec wrangler secret
-  put SLACK_BILLING_WEBHOOK_URL`.
+  Webhooks → Add New Webhook → #staff-tech-help), then `pnpm exec cf workers secrets
+  update SLACK_BILLING_WEBHOOK_URL --worker svbc-sync-watchdog`.
 - `MAILCHIMP_USAGE`: service binding to `mailchimp-sync`'s `UsageReport` entrypoint
   (`svbc-mailchimp-sync-sandbox` in the sandbox, unused there). Without it, every `mailchimp:`
   subject is "check failed".

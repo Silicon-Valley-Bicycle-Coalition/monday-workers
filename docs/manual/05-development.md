@@ -8,7 +8,7 @@
 | pnpm | 12.25.1, pinned per Worker in `packageManager` | Each Worker has its own `pnpm-lock.yaml`, so use `pnpm install --frozen-lockfile`. Install with `npm i -g pnpm@12.25.1` (corepack 0.34 can't run pnpm 12). Never run `npm install` in a Worker: CI fails on a `package-lock.json` |
 | Git | Any recent | |
 | GitHub CLI (`gh`) | Optional | Pull requests and CI status from the terminal |
-| Wrangler | Pinned per Worker in `devDependencies` | Always run it as `pnpm exec wrangler`, never a global install |
+| cf (Cloudflare's CLI) | Pinned per Worker in `devDependencies`, beside Wrangler, whose bundler cf builds with | Always run it as `pnpm exec cf`, never a global install |
 | pandoc, Google Chrome | Only to build this manual's PDF | |
 
 ## Clone and set up
@@ -17,7 +17,7 @@
 git clone git@github.com:Silicon-Valley-Bicycle-Coalition/monday-workers.git
 cd monday-workers
 git config core.hooksPath .githooks     # once per clone: enables the pre-commit hook
-pnpm exec wrangler login                # once per machine, from any Worker directory after pnpm install
+pnpm exec cf auth login                 # once per machine, from any Worker directory after pnpm install (cf doesn't reuse a Wrangler login)
 ```
 
 The **pre-commit hook** (`.githooks/pre-commit`) does two things:
@@ -96,14 +96,14 @@ pnpm install --frozen-lockfile
 pnpm test                              # vitest run, in workerd with simulated bindings
 pnpm test -- src/routes.test.ts        # one file
 pnpm test -- -t "dedupes a retried"    # one test by name
-pnpm run typecheck                     # wrangler types, then tsc --noEmit
+pnpm run typecheck                     # cf workers types, then tsc --noEmit
 pnpm run dev:sandbox                   # local Worker, sandbox config
 ```
 
 - **Always use `pnpm run typecheck`, never a bare `tsc --noEmit`.** Binding types (`DB`, queues,
-  rate limiters) are generated from `wrangler.jsonc` into `worker-configuration.d.ts`, which is
+  rate limiters) are generated from `cloudflare.config.ts` into `.cloudflare/types`, which is
   gitignored. A bare `tsc` reads whatever stale copy is on disk.
-- The two CLIs (`salesforce-import`, `geo-filter`) have no Wrangler config. Their `typecheck`
+- The two CLIs (`salesforce-import`, `geo-filter`) have no `cloudflare.config.ts`. Their `typecheck`
   is a plain `tsc --noEmit`.
 - Worker scripts (`<worker>/scripts/*.mjs`) import the Worker's TypeScript directly, for example
   `import { MondayGraphQL } from '../src/monday/graphql.ts'`. That's why shared modules must stay
@@ -114,7 +114,8 @@ pnpm run dev:sandbox                   # local Worker, sandbox config
 ```
 <worker>/
   README.md            the spec: ask, data flow, APIs, Monday targets, operator steps, history
-  wrangler.jsonc       Cloudflare config: bindings, crons, routes, env.sandbox
+  cloudflare.config.ts Cloudflare config, one case per mode (production, sandbox): bindings, triggers, domains
+  wrangler.config.ts   settings for the Wrangler bundler cf builds with (source maps)
   config/svbc.json     production ids and settings
   config/sandbox.json  sandbox ids and settings
   config/split.test.ts proves the two configs share nothing
@@ -138,10 +139,13 @@ Schema changes are numbered SQL files in `<worker>/migrations/`. Tests apply the
 For deployed databases, apply them **before** deploying code that needs them:
 
 ```sh
-pnpm exec wrangler d1 migrations list svbc-<worker> --remote                     # pending, production
-pnpm exec wrangler d1 migrations apply svbc-<worker> --remote                    # production
-pnpm exec wrangler d1 migrations apply svbc-<worker>-sandbox --env sandbox --remote
+pnpm exec cf d1 migrations list <database id>                         # pending, production
+pnpm exec cf d1 migrations apply <database id>                        # production
+pnpm exec cf d1 migrations apply <sandbox database id> --mode sandbox
 ```
+
+cf's D1 commands take the database's id, not its name: the `id` of the `bindings.d1` entry in
+that mode of the Worker's `cloudflare.config.ts`.
 
 Write migrations so they're additive, meaning the old code still works after they run. Then
 applying a migration ahead of a deploy is always safe.

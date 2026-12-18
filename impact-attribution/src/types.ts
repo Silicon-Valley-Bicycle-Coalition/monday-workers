@@ -7,6 +7,6 @@ export interface Env {
   FLAGS: KVNamespace;
   // The monday-auth broker's Staff sync app (SyncToken entrypoint).
   MONDAY_AUTH: MondayTokenSource;
-  // "sandbox" under `wrangler deploy --env sandbox`; unset in production.
+  // "sandbox" under `cf deploy --mode sandbox`; unset in production.
   ENVIRONMENT?: string;
 }

@@ -313,7 +313,7 @@ There's no route for the other direction, because a pass handles that.
   move). Writes: `move_item_to_board`, and `create_item` on IT
   Requests when configured — both sent non-idempotent so a timeout is recorded, never retried blind.
 * **Monday access:** from the `monday-auth` broker, not a stored token. Both deployments bind
-  `MONDAY_AUTH` (`wrangler.jsonc` `services`) to its `SyncToken` entrypoint — the *SVBC Staff Sync*
+  `MONDAY_AUTH` (a Worker binding in `cloudflare.config.ts`) to its `SyncToken` entrypoint — the *SVBC Staff Sync*
   OAuth app, consented as SVBC Integration (production, `svbc-monday-auth`) or Sandbox Integration
   (sandbox, `svbc-monday-auth-sandbox`) — which needs access to both People boards, Events, Event
   Registrations, Volunteers and (production) IT Requests; moving items needs edit rights on both
@@ -321,7 +321,7 @@ There's no route for the other direction, because a pass handles that.
   a 401. The cutover is done: neither deployment has a `MONDAY_API_TOKEN` secret (the last copies
   were deleted 2026-11-19), and none should be added. The code still reads one only when the binding
   is missing; with neither, building the Monday client throws a config error naming both. Local
-  `wrangler dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for it. Design:
+  `cf dev` has no broker to call, so put a `MONDAY_API_TOKEN` in `.dev.vars` for it. Design:
   `docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md`.
 * **`RECLASSIFY_SECRET`:** shared secret for `/reclassify/*`, sent as
   `Authorization: Bearer <secret>` (never in the query string, where it would be logged with the
@@ -366,13 +366,13 @@ Deleting a pinned group aborts the run instead of moving people somewhere else.
 
 ## Sandbox environment — inbound only, no outbound data
 
-`wrangler.jsonc` `env.sandbox`: `pnpm run deploy:sandbox` deploys `svbc-people-reclassification-sandbox`
+`cloudflare.config.ts` sandbox mode: `pnpm run deploy:sandbox` deploys `svbc-people-reclassification-sandbox`
 against the CRM Sandbox boards in `config/sandbox.json`, chosen at request time by the
-`ENVIRONMENT` var (`src/environment.ts`), with its own D1, FLAGS KV namespace and secrets; its write switch is independent of production's.
+`ENVIRONMENT` text binding (`src/environment.ts`), with its own D1, FLAGS KV namespace and secrets; its write switch is independent of production's.
 This Worker writes only to Monday, so the split exists so the two deployments can coexist after
 cutover; `config/split.test.ts` fails if production shares a board id with the sandbox, if the
-sandbox ever points at the production IT Requests board, or if `env.sandbox` shares a resource
-with the top level. Design: `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
+sandbox ever points at the production IT Requests board, or if sandbox mode shares a resource
+with production. Design: `../docs/superpowers/specs/2026-09-18-sandbox-environment-design.md`.
 
 ## Deploy
 
@@ -393,7 +393,8 @@ Starting one by hand (`POST /reclassify/run`) would move people now. Done so far
   It is kept as `RECLASSIFY_SECRET_PRODUCTION` in the keychain's `production` environment
   (`scripts/keychain-env.mjs`; it was in `.env.production` when that file was imported on
   2026-12-01, not in `monday-migration/.env` as first planned). If it ever stops working, replace
-  it the same way (`wrangler secret put RECLASSIFY_SECRET`) and save the new value there with
+  it the same way (`cf workers secrets update RECLASSIFY_SECRET --type secret_text --worker
+  svbc-people-reclassification`) and save the new value there with
   `keychain-env.mjs edit --env production`; only operator calls use it.
 
 The first production dry run (cutoff 2019-11-02) scanned 8,361 People and 8,037 Historical
@@ -408,7 +409,8 @@ both new columns exist, and Monday won't register a webhook until the URL answer
 
 1. `node scripts/setup-promote.mjs --config config/<env>.json` adds the columns to both boards.
    Then run `scripts/mark-read-only-columns.mjs` to mark `Promoted On`.
-2. `wrangler secret put PROMOTE_WEBHOOK_SECRET` (with `--env sandbox` for the sandbox).
+2. `cf workers secrets update PROMOTE_WEBHOOK_SECRET --type secret_text --worker svbc-people-reclassification`
+   (`--worker svbc-people-reclassification-sandbox` for the sandbox).
 3. Deploy.
 4. Re-run the script with `--worker-url <url>` and `WEBHOOK_SECRET` to subscribe the webhooks.
    Set `MONDAY_AUTH_URL` and `START_KEY` too so the Staff sync app owns them and Monday signs
@@ -420,16 +422,16 @@ and type both ways): a pass aborts on any difference, and Monday's API can't cre
 `direct_doc` column to fix one. `node scripts/match-people-columns.mjs --config config/<env>.json`
 checks it (see "Move mechanics").
 
-1. `wrangler d1 create svbc-people-reclassification-sandbox`; paste the id into
-   `env.sandbox.d1_databases[0].database_id`; `wrangler d1 migrations apply
-   svbc-people-reclassification-sandbox --env sandbox --remote`.
-2. `wrangler secret put RECLASSIFY_SECRET --env sandbox` (Monday access is the `MONDAY_AUTH`
+1. `cf d1 create --name svbc-people-reclassification-sandbox`; paste the id into sandbox mode's
+   `DB` binding in `cloudflare.config.ts`; `cf d1 migrations apply <that id>`.
+2. `cf workers secrets update RECLASSIFY_SECRET --type secret_text --worker
+   svbc-people-reclassification-sandbox` (Monday access is the `MONDAY_AUTH`
    binding to the sandbox broker, consented as Sandbox Integration — no token secret).
 3. `pnpm run deploy:sandbox`. With the switch unset (`off`) the daily cron and
    `POST /reclassify/run` only plan. Every operator call carries the secret as a header:
    `curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET" https://<worker>/reclassify/run`.
 4. Read the plan: `GET /reclassify/status` (the last ten runs with their reports) and
-   `wrangler d1 execute … --command "SELECT * FROM moves WHERE status = 'dry-run'"`. Check a
+   `cf d1 query <database id> --sql "SELECT * FROM moves WHERE status = 'dry-run'"`. Check a
    sample of `aged-out` rows against the boards and against the sizing analysis's expectation
    (~7,150 live at N=7).
 5. One live move: with `run.maxMovesPerRun` set to 1 (or after confirming the dry-run plan is
@@ -437,7 +439,7 @@ checks it (see "Move mechanics").
    `POST /reclassify/run`, and set the mode back to `off` (or `hold`) once it has
    moved. Verify that item's links and updates on its new board — see "Move mechanics". Then
    raise the cap and run the rest.
-6. Only then leave `writes` at `on` so the quarterly cron runs live. Production: the same steps against the top-level block once cutover fills
+6. Only then leave `writes` at `on` so the quarterly cron runs live. Production: the same steps against the production config once cutover fills
    `config/svbc.json`'s board ids; CI's `deploy-sandbox` job deploys the sandbox on merge;
    production is deployed by hand.
 
@@ -472,7 +474,7 @@ checks it (see "Move mechanics").
 
 ```sh
 pnpm test            # vitest, Workers runtime, D1 migrations applied per run
-pnpm run typecheck   # wrangler types --include-runtime=false && tsc --noEmit
+pnpm run typecheck   # cf workers types --no-include-runtime && tsc --noEmit
 node ../scripts/check-log-safety.mjs   # from the repo root; no names or emails are ever logged
 ```
 

@@ -1,4 +1,4 @@
-// The stewardship emails' copy, loaded from ./copy/*.md (Text modules: wrangler.jsonc `rules`) and
+// The stewardship emails' copy, loaded from ./copy/*.md (Text modules: wrangler.config.ts `rules`) and
 // checked once when the Worker starts: a malformed file fails the tests and the deploy, never a send.
 import { parseStewardshipCopy, renderStewardshipEmail as render, type EmailValues, type RenderedEmail, type StageKey, type StewardshipCopy } from './emails';
 import welcomeDayAfter from './copy/welcome-day-after.md';

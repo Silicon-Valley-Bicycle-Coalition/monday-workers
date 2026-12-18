@@ -20,10 +20,11 @@ and forbids force-pushes.
 | `employer-name-copies` | `impact-attribution`'s employer-name module differs from `member-portal`'s |
 | `worker-flags-copies` | A `flags.ts` copy differs, or the FLAGS KV ids disagree across configs |
 | `monday-auth-bindings` | A Worker binds the wrong broker entrypoint or environment |
-| `preview-urls` | A `wrangler*.jsonc` doesn't set `preview_urls: false` at the top level and in `env.sandbox` |
-| `rate-limit-namespaces` | Two rate limiters share a `namespace_id` |
+| `preview-urls` | A mode of a `cloudflare.config.ts` doesn't set `worker.previewUrls: false` (`member-portal`'s local-only mode excepted while nothing deploys it) |
+| `rate-limit-namespaces` | Two rate-limit bindings share a `namespace`, across Workers or modes |
+| `cloudflare-configs` | A Worker's config isn't `<worker>/cloudflare.config.ts` (with `<worker>/wrangler.config.ts` for the bundler), a `wrangler.json`/`.jsonc`/`.toml` or `.wrangler/` file is tracked (bar the two Workers Builds still needs), a workflow deploys other than with `pnpm exec cf deploy` and a defined mode, or a `.github/workers.json` `mode` isn't one the config defines |
 | `log-safety` | Any `scripts/*.test.mjs` fails, or a `console.*` call could log an email address |
-| `manual` | A Worker in `.github/workers.json` has no chapter here, a chapter is missing a template heading, a relative link in `docs/manual/` is broken, or a Wrangler config doesn't parse |
+| `manual` | A Worker in `.github/workers.json` has no chapter here, a chapter is missing a template heading, a relative link in `docs/manual/` is broken, or a `cloudflare.config.ts` doesn't load in one of its modes |
 
 ### `workers.yml`
 
@@ -89,7 +90,11 @@ change, do that step first (see [Order matters](#order-matters-for-a-few-workers
 production deploy fails or runs code against the old setup. A Worker joins `deploy-production`
 when it goes live: add `"production": {}` to its roster entry and the Worker to the production
 token. Workers Builds connections are in the Cloudflare dashboard, under the Worker's Settings →
-Builds, with "non-production branch builds" **off**. Keep branch builds off: a branch build runs
+Builds, with "non-production branch builds" **off**. Their deploy command is still
+`pnpm exec wrangler deploy`, which reads `svbc-calendars/wrangler.jsonc` and
+`monday-backup/wrangler.jsonc`; those two files stay (allow-listed in
+`scripts/check-cloudflare-configs.mjs`) until the dashboard command changes to
+`pnpm exec cf deploy`, and are deleted then. Keep branch builds off: a branch build runs
 that branch's code with the production build token. Never give a Worker both a Workers Builds
 connection and a `production` entry, or each merge deploys it twice.
 
@@ -102,8 +107,8 @@ Scripts: Edit* token could overwrite production. The sandbox token is an **accou
 | Policy | Permission | Why |
 |---|---|---|
 | Workers → Specified Workers | **Individual Workers Editor** on each `svbc-<worker>-sandbox` Worker in the `deploy-sandbox` roster (17 Workers, `svbc-email-signature-sandbox` among them) | Uploads the script. Bindings (D1, KV, queues, services) need no permission of their own. |
-| Entire account | **Queues: Write** | `wrangler deploy` updates queue consumers. There is no per-queue scope, so this reaches production queues too. |
-| Zone `bikesiliconvalley.org` | **Workers Routes: Write** | `wrangler deploy` re-checks the sandbox custom domains. This reaches production routes too. |
+| Entire account | **Queues: Write** | `cf deploy` updates queue consumers. There is no per-queue scope, so this reaches production queues too. |
+| Zone `bikesiliconvalley.org` | **Workers Routes: Write** | `cf deploy` re-checks the sandbox custom domains. This reaches production routes too. |
 
 Don't start from the dashboard's "Edit Cloudflare Workers" template, which is account-wide. Keep
 the secret in the `sandbox` GitHub environment, which is restricted to `main`. Never make it a
@@ -181,8 +186,8 @@ production Workers:
 | Policy | Permission | Why |
 |---|---|---|
 | Workers → Specified Workers | **Individual Workers Editor** on each Worker with a `production` entry in `.github/workers.json` (17 Workers, listed below) | Uploads the script. |
-| Entire account | **Queues: Write** | `wrangler deploy` updates queue consumers. |
-| Zone `bikesiliconvalley.org` | **Workers Routes: Write** | `wrangler deploy` re-checks custom domains. |
+| Entire account | **Queues: Write** | `cf deploy` updates queue consumers. |
+| Zone `bikesiliconvalley.org` | **Workers Routes: Write** | `cf deploy` re-checks custom domains. |
 | Entire account | **D1: Read** | The pending-migrations check reads each database's `d1_migrations` table. Read is enough: D1 refuses writes without Edit ([release notes, 2025-02-04 and 2025-05-02](https://developers.cloudflare.com/d1/platform/release-notes/)). |
 
 Store it as `CLOUDFLARE_API_TOKEN` in a GitHub environment named `production`: Settings →
@@ -192,20 +197,20 @@ Never make it a repository secret. To make every production deploy wait for a pe
 required reviewers to that environment; the workflow needs no change. Adding a Worker to
 `deploy-production` means adding it to this token too. The token's Workers list offers only
 Workers that already exist, so for a Worker never deployed, first create a placeholder of the
-same name (dashboard: Workers & Pages › Create › Hello World, named as in its `wrangler.jsonc`),
+same name (dashboard: Workers & Pages › Create › Hello World, named as in its `cloudflare.config.ts`),
 add it to the token, then merge: the first deploy replaces the placeholder's code and settings.
 
-The token's Workers policy, as of 2026-11-30 (the `name` in each Worker's production Wrangler
-file):
+The token's Workers policy, as of 2026-11-30 (the `worker.name` in each Worker's production mode
+of `cloudflare.config.ts`):
 
 `svbc-benevity-import`, `svbc-bp-feedback-notify`, `svbc-contact-roles`,
 `svbc-donation-rollups`, `svbc-email-signature` (a dashboard placeholder until its first deploy; the sandbox token needs the same placeholder for `svbc-email-signature-sandbox`), `svbc-eventbrite-sync`, `svbc-funraise-sync`,
 `svbc-impact-attribution`, `svbc-mailchimp-sync`, `svbc-member-map`, `svbc-member-portal`,
-`svbc-member-portal-writer` (from `member-portal/wrangler.writer.jsonc`), `svbc-monday-auth`,
+`svbc-member-portal-writer` (`member-portal`'s `writer` mode), `svbc-monday-auth`,
 `svbc-people-reclassification`, `svbc-report-digests`, `svbc-status-page`,
 `svbc-sync-watchdog`, `svbc-tracker-list` (added 2026-12-14).
 
-A Worker missing from the policy fails its `deploy-production` job at `wrangler deploy` with
+A Worker missing from the policy fails its `deploy-production` job at the deploy step with
 *"A request to the Cloudflare API (/accounts/…/workers/services/svbc-<worker>) failed. No access
 to the specified service."* Add it to the token, then re-run that run's failed jobs.
 
@@ -233,10 +238,10 @@ Workers. A merged PR needs no restore: its push to `main` deploys it in the usua
   by hand first.
 - **The config checks run in the job.** A PR deploy doesn't wait for the `checks` workflow, so
   the job runs `check-monday-auth-bindings.mjs` and `check-preview-urls.mjs` itself before
-  `wrangler deploy`. A sandbox Worker bound to the production broker, or to the wrong entrypoint,
+  `cf deploy`. A sandbox Worker bound to the production broker, or to the wrong entrypoint,
   fails there. The broker gives a token to any Worker that binds it, so when approving a deploy,
-  read the PR's changes to `services` in any Wrangler config, and to this workflow and those two
-  scripts, which the PR itself supplies.
+  read the PR's changes to service bindings (`bindings.worker`) in any `cloudflare.config.ts`, and
+  to this workflow and those two scripts, which the PR itself supplies.
 
 **Setup.** The token lives in a separate GitHub environment, **`sandbox-pr`**, so `sandbox` stays
 restricted to `main`:
@@ -250,7 +255,7 @@ restricted to `main`:
    ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags)).
 3. Add **required reviewers** to `sandbox-pr`
    ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers)).
-   The PR's own `package.json` and `wrangler` run with the token, and the token reaches production
+   The PR's own `package.json` and `cf` run with the token, and the token reaches production
    queues and routes, so someone should look at the diff before each deploy.
 4. Add the token as the environment secret `CLOUDFLARE_API_TOKEN`
    (`gh secret set CLOUDFLARE_API_TOKEN --env sandbox-pr`).
@@ -272,7 +277,7 @@ too.
   After changing the environment, label a PR and check that the run shows **Waiting**.
 - **A red "There was a problem approving one of the gates" banner** appeared once on approval,
   while the deploy went ahead and succeeded. Trust the job's own status, not the banner.
-- **"No access to the specified service"** at `wrangler deploy` means the `sandbox-pr` token's
+- **"No access to the specified service"** at the deploy step means the `sandbox-pr` token's
   Workers policy is missing that `svbc-<worker>-sandbox` Worker. Its list must match
   [the sandbox deploy token](#the-sandbox-deploy-token)'s. `svbc-status-page-sandbox` was missing
   at first. Fix the token, then re-run the failed job.
@@ -298,12 +303,16 @@ git switch main && git pull
 cd <worker>
 pnpm install --frozen-lockfile
 pnpm test && pnpm run typecheck
-pnpm exec wrangler d1 migrations list svbc-<worker> --remote        # any pending migrations?
-pnpm exec wrangler d1 migrations apply svbc-<worker> --remote       # apply them first
+pnpm exec cf d1 migrations list <database id>                 # any pending migrations? (add --mode sandbox for the sandbox)
+pnpm exec cf d1 migrations apply <database id>                # apply them first
 node ../scripts/flags.mjs status --env production             # is its write switch what you expect?
 pnpm run deploy                                                # or: pnpm run deploy:sandbox
-pnpm exec wrangler tail svbc-<worker>                               # watch the first requests
+pnpm exec cf observability tail --worker svbc-<worker>         # watch the first requests
 ```
+
+`cf d1` commands take the database's id, not its name: it is the `id` of the `bindings.d1` entry
+in that mode of the Worker's `cloudflare.config.ts`. cf keeps its own login (`pnpm exec cf auth
+login`); it doesn't reuse a Wrangler one.
 
 Sandbox first, then production, is the habit. For a Worker in `deploy-production`, a hand
 deploy is for first deploys and emergencies; the next merge that touches it deploys `main` over
@@ -314,9 +323,9 @@ its specific steps (secrets, webhooks, one-time setup). Its chapter here summari
 environment with a network secret for `api.cloudflare.com`, and `CLOUDFLARE_API_TOKEN` set to a
 placeholder), Workers without static assets deploy normally. A Worker with an `assets` block
 (`member-map`, `svbc-bike-lanes`, `email-signature`) fails with `POST …/workers/assets/upload -> 401 Unauthorized`:
-wrangler sends that upload a short-lived upload token in the `Authorization` header, and the proxy
-replaces it with the API token. Deploy those from a machine where wrangler holds the token itself
-(seen 2026-11-30). The token is account-owned, so check it with
+wrangler sent that upload a short-lived upload token in the `Authorization` header, and the proxy
+replaced it with the API token. Deploy those from a machine where cf holds the token itself
+(seen 2026-11-30 with wrangler; not yet retried with cf). The token is account-owned, so check it with
 `/accounts/<account id>/tokens/verify`; `/user/tokens/verify` reports it invalid.
 
 ### Order matters for a few Workers
@@ -338,8 +347,9 @@ replaces it with the API token. Deploy those from a machine where wrangler holds
 Cloudflare keeps previous versions of every Worker:
 
 ```sh
-pnpm exec wrangler deployments list --name svbc-<worker>
-pnpm exec wrangler rollback --name svbc-<worker>     # back to the previous version; prompts for a message
+pnpm exec cf workers deployments list --worker svbc-<worker>      # the current and earlier versions
+pnpm exec cf workers deployments create --worker svbc-<worker> \
+  --versions '[{"version_id":"<previous version id>","percentage":100}]'   # back to that version
 ```
 
 A rollback restores the code and config bindings of that version. It doesn't undo D1
