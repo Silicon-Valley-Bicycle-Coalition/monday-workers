@@ -192,8 +192,8 @@ importers:
         specifier: ^7.5.1
         version: 7.5.1
       hono:
-        specifier: ^5.0.1
-        version: 5.0.1
+        specifier: ^5.0.3
+        version: 5.0.3
       jose:
         specifier: ^6
         version: 6.3.1
@@ -202,8 +202,8 @@ importers:
         specifier: ^1.11.3
         version: 1.11.3(@types/node@26.6.6)(vitest@5.1.2(@types/node@26.6.6)(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2)))
       '@cloudflare/workers-types':
-        specifier: ^5.20261209.1
-        version: 5.20261209.1
+        specifier: ^5.20261211.1
+        version: 5.20261211.1
       '@turf/turf':
         specifier: ^7.5.1
         version: 7.5.1
@@ -218,7 +218,7 @@ importers:
         version: 0.8.4
       mapshaper:
         specifier: ^0.8
-        version: 0.8.21(@types/geojson@7946.0.16)(@types/node@26.6.6)
+        version: 0.8.23(@types/geojson@7946.0.16)(@types/node@26.6.6)
       shapefile:
         specifier: ^0.6.6
         version: 0.6.6
@@ -327,11 +327,11 @@ packages:
   '@cloudflare/workers-types@5.20261208.1':
     resolution: {integrity: sha512-ydbxtJZ76JPAYAOsziih9KRqm3V+e7/qdKwPu7hl3yaEbINqwM+QzdzT9Y1o5hhEgUEZANtF2BjCYrFJCZt38w==}
 
-  '@cloudflare/workers-types@5.20261209.1':
-    resolution: {integrity: sha512-lyB8jCoYY+hnnM3XbPmey85OtcSvzPdsakwi5ry5BYhoFUKAijYEncYPtzLYaRj1wYFrMzzozr6DzcGDsN0KAA==}
-
   '@cloudflare/workers-types@5.20261210.1':
     resolution: {integrity: sha512-Vd0mQBI15mjxeXNt8Md6pALkdVQmVoMzN96TEFQscaku8O//kbYFBQI9KDLMPFNZs2sEFutGhwWgYiS0sfgsGg==}
+
+  '@cloudflare/workers-types@5.20261211.1':
+    resolution: {integrity: sha512-YRLqA8XVBT78i2GjU6A0Tl+crHfwMegzNRkszSapYAXMQx54xREyFUQ6dmMAqn+KYgOHoCX5nRa1JO8VbLbp7A==}
 
   '@cloudflare/workers-utils@0.64.0':
     resolution: {integrity: sha512-zTdNDrMpMIjDNU1dAT82/oiPbzdZEQLCQ4cW2FahzfPu0TeyjDRvbfk633MCqcu4W+LOAMYixLQv6fzbEzQJAg==}
@@ -2002,8 +2002,8 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  hono@5.0.1:
-    resolution: {integrity: sha512-siurwv4W+0FS3eK2HSrvq01HB3HPC4dQCKtjiKVArZfCFgZldKjAqjrSJwjGTFY3oDjOrholT29hcV/VzMiiWw==}
+  hono@5.0.3:
+    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
     engines: {node: '>=22.12.0'}
 
   humanize-ms@1.2.1:
@@ -2192,8 +2192,8 @@ packages:
   map-stream@0.0.7:
     resolution: {integrity: sha512-C0X0KQmGm3N2ftbTGBhSyuydQ+vV1LC3f3zPvT3RXHXNZrvfPZcoXp/N5DOa8vedX/rTMm2CjTtivFg2STJMRQ==}
 
-  mapshaper@0.8.21:
-    resolution: {integrity: sha512-aZCjshXXkuN3Ev4UUU/hsb/ae9VYV1nDiKtYOaRJ4eTWBnllkJ8Jf6/1oPVF1px0eHNzMW9ic5XGvkaAynmN5Q==}
+  mapshaper@0.8.23:
+    resolution: {integrity: sha512-xj1BfNwWg+8Zrx51dT+UYJzU6xNFyo3FquZrAn3C4MooXk41tFe7mpjvmRXC7Vw4S9lg+D0O2REaYfWTSbZUKA==}
     engines: {node: '>=20.11.0'}
     hasBin: true
 
@@ -2861,9 +2861,9 @@ snapshots:
 
   '@cloudflare/workers-types@5.20261208.1': {}
 
-  '@cloudflare/workers-types@5.20261209.1': {}
-
   '@cloudflare/workers-types@5.20261210.1': {}
+
+  '@cloudflare/workers-types@5.20261211.1': {}
 
   '@cloudflare/workers-utils@0.64.0(vitest@5.1.2(@types/node@26.6.6)(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2)))':
     dependencies:
@@ -5204,7 +5204,7 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  hono@5.0.1: {}
+  hono@5.0.3: {}
 
   humanize-ms@1.2.1:
     dependencies:
@@ -5349,7 +5349,7 @@ snapshots:
 
   map-stream@0.0.7: {}
 
-  mapshaper@0.8.21(@types/geojson@7946.0.16)(@types/node@26.6.6):
+  mapshaper@0.8.23(@types/geojson@7946.0.16)(@types/node@26.6.6):
     dependencies:
       '@bokuweb/zstd-wasm': 0.0.27
       '@ngageoint/geopackage': 4.2.10(@types/node@26.6.6)
