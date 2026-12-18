@@ -22,8 +22,9 @@ export const WINDFALL_TITLES = [
   'Windfall Profile',
 ];
 
-// SVBC Integration, Sandbox Integration: must never be on the private board's subscribers.
-export const FORBIDDEN_USERS = ['120827741', '117112617'];
+// SVBC Integration, Sandbox Integration (old, until deactivated), SVBC Sandbox Integration:
+// must never be on the private board's subscribers.
+export const FORBIDDEN_USERS = ['120827741', '117112617', '124303047'];
 
 // Forbidden users whose account-admin status is reported but tolerated. Monday exposes private
 // boards to admins only through the UI; the Worker tokens go through OAuth apps. The production

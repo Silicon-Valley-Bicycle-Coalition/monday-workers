@@ -99,7 +99,7 @@ Things to know:
 | Account | `bikesiliconvalley.monday.com`, account id `26331880`, Pro plan |
 | Workspaces | Production: Donors & Contacts (`18201685`) and others. Sandbox: CRM Sandbox v4 (`18210301`). |
 | Admin role | **Monday account admin** |
-| Integration users | **SVBC Integration** (production, user `120827741`, CRM and Work Management seats). **Sandbox Integration** (user `117112617`, a plus-alias login that SSO now blocks; being replaced, see [the runbook](../runbooks/sandbox-integration-sso.md)). |
+| Integration users | **SVBC Integration** (production, user `120827741`, CRM and Work Management seats). **SVBC Sandbox Integration** (sandbox, user `124303047`, `sandbox-integration@`, signs in with SSO). The old **Sandbox Integration** (user `117112617`, a plus-alias login that SSO blocks) stays until the last step of [the runbook](../runbooks/sandbox-integration-sso.md). |
 | OAuth apps | Developer Center, owned by an admin: `SVBC Portal`, `SVBC Staff Sync`, `SVBC Read-only`, and the same three with a `(sandbox)` suffix |
 | Used by | Every Worker through `monday-auth`; operator scripts with the operator's own token |
 
