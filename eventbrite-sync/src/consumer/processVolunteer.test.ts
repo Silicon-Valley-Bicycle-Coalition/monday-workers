@@ -44,7 +44,8 @@ function fakeMonday(overrides: Partial<MondayClient> = {}): MondayClient {
   return {
     findItemByColumnValue: vi.fn().mockResolvedValue(null),
     findItemsByColumnValues: vi.fn().mockResolvedValue([]),
-    createItem: vi.fn().mockResolvedValue({ id: 'vol-1' }),
+    // People (board 42) gets its own id: from sign-up on, a volunteer is matched to People.
+    createItem: vi.fn().mockImplementation(async (board: number) => ({ id: board === 42 ? '778' : 'vol-1' })),
     changeColumnValues: vi.fn().mockResolvedValue(undefined),
     getItems: vi.fn().mockResolvedValue([]),
     postUpdate: vi.fn(), createTimelineItem: vi.fn(),
@@ -64,21 +65,23 @@ function setup(opts: { att?: EventbriteAttendee; row?: AttendeeRow; monday?: Par
 const message = { kind: 'attendee' as const, eventId: '9001', attendeeId: 'a1', action: 'attendee.updated' };
 const existing = { row: attendeeRow({ mondayItemId: 'vol-9' }) };
 const volItem = (cols: Record<string, string>, opts = {}) => mondayItem('vol-9', 'Pat', cols, opts);
+// Calls on the Volunteers board (666) only: a sign-up also creates or names a person on People.
+const volCalls = (fn: unknown) => (fn as Mock).mock.calls.filter((c) => c[0] === 666);
 
 describe('processAttendee on a volunteer event', () => {
   it('creates one Volunteers item with Event and Eventbrite Listing set to the listing, status RSVP', async () => {
     const { deps, mondayClient, attendeeStore } = setup();
     await processAttendee(message, deps);
     expect(mondayClient.findItemByColumnValue).toHaveBeenCalledWith(666, 'vol_att_col', 'a1');
-    expect(mondayClient.createItem).toHaveBeenCalledTimes(1);
-    const [board, name, values] = (mondayClient.createItem as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect(volCalls(mondayClient.createItem)).toHaveLength(1);
+    const [board, name, values] = volCalls(mondayClient.createItem)[0]!;
     expect(board).toBe(666);
     expect(name).toBe('Pat Rider');
     expect(values).toMatchObject({
       vol_att_col: 'a1', vol_status_col: 'RSVP', vol_job_col: 'Summit Volunteer Shift', vol_hist_col: { checked: 'false' },
       vol_event_col: { item_ids: [5551] }, vol_listing_col: { item_ids: [5551] },
     });
-    expect(values.vol_person_col).toBeUndefined();
+    expect(values.vol_person_col).toEqual({ item_ids: [778] });
     expect(mondayClient.createItem).not.toHaveBeenCalledWith(333, expect.anything(), expect.anything());
     expect(attendeeStore.updateStatus).toHaveBeenLastCalledWith('a1', 'written', expect.objectContaining({ mondayItemId: 'vol-1' }));
   });
@@ -136,13 +139,51 @@ describe('processAttendee on a volunteer event', () => {
     expect((mondayClient.changeColumnValues as ReturnType<typeof vi.fn>).mock.calls[0]![2]).not.toHaveProperty('vol_person_col');
   });
 
+  it('links a sign-up that has not checked in to the person already on People (warm lead)', async () => {
+    const { deps, mondayClient } = setup({
+      ...existing,
+      monday: {
+        getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: '' })]),
+        findItemByColumnValue: vi.fn().mockImplementation(async (b: number) => (b === 42 ? { id: '777' } : null)),
+      },
+    });
+    await processAttendee(message, deps);
+    expect(mondayClient.findItemByColumnValue).toHaveBeenCalledWith(42, 'people_email_col', 'pat@example.com');
+    expect(volCalls(mondayClient.createItem)).toHaveLength(0);
+    expect(mondayClient.createItem).not.toHaveBeenCalledWith(42, expect.anything(), expect.anything());
+    expect(volCalls(mondayClient.changeColumnValues)[0]![2]).toMatchObject({ vol_status_col: 'RSVP', vol_person_col: { item_ids: [777] } });
+  });
+
+  it('links a staff No-show too: they stay on People as a warm lead', async () => {
+    const { deps, mondayClient } = setup({
+      ...existing,
+      monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'No-show', vol_person_col: '' })]) },
+    });
+    await processAttendee(message, deps);
+    expect(mondayClient.createItem).toHaveBeenCalledWith(42, 'Pat Rider', { people_email_col: { email: 'pat@example.com', text: 'pat@example.com' } });
+    expect(volCalls(mondayClient.changeColumnValues)[0]![2]).toMatchObject({ vol_status_col: 'No-show', vol_person_col: { item_ids: [778] } });
+  });
+
+  it('a cancellation never links or creates a person', async () => {
+    const { deps, mondayClient } = setup({
+      ...existing, att: attendee({ cancelled: true }),
+      monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: '' })]) },
+    });
+    await processAttendee(message, deps);
+    expect(mondayClient.findItemByColumnValue).not.toHaveBeenCalledWith(42, expect.anything(), expect.anything());
+    expect(mondayClient.createItem).not.toHaveBeenCalled();
+    const values = volCalls(mondayClient.changeColumnValues)[0]![2];
+    expect(values).toMatchObject({ vol_status_col: 'Canceled' });
+    expect(values).not.toHaveProperty('vol_person_col');
+  });
+
   it('keeps a staff No-show when Eventbrite still says Registered', async () => {
     const { deps, mondayClient } = setup({
       ...existing,
       monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'No-show' })]) },
     });
     await processAttendee(message, deps);
-    expect((mondayClient.changeColumnValues as ReturnType<typeof vi.fn>).mock.calls[0]![2]).toMatchObject({ vol_status_col: 'No-show' });
+    expect(volCalls(mondayClient.changeColumnValues)[0]![2]).toMatchObject({ vol_status_col: 'No-show' });
   });
 
   it('leaves a staff Confirmed status alone on a Registered delivery', async () => {
@@ -195,14 +236,14 @@ describe('processAttendee on a volunteer event', () => {
   it('writes the ticket class on create and on a replay over an existing item (#115)', async () => {
     const created = setup({ att: attendee({ ticket_class_name: 'Shift 1' }) });
     await processAttendee(message, created.deps);
-    expect((created.mondayClient.createItem as ReturnType<typeof vi.fn>).mock.calls[0]![2]).toMatchObject({ vol_ticket_col: 'Shift 1' });
+    expect(volCalls(created.mondayClient.createItem)[0]![2]).toMatchObject({ vol_ticket_col: 'Shift 1' });
 
     const replayed = setup({
       ...existing, att: attendee({ ticket_class_name: 'Shift 2' }),
       monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP' })]) },
     });
     await processAttendee(message, replayed.deps);
-    expect((replayed.mondayClient.changeColumnValues as ReturnType<typeof vi.fn>).mock.calls[0]![2]).toMatchObject({ vol_ticket_col: 'Shift 2' });
+    expect(volCalls(replayed.mondayClient.changeColumnValues)[0]![2]).toMatchObject({ vol_ticket_col: 'Shift 2' });
   });
 
   it.each([
@@ -291,7 +332,7 @@ describe('volunteer employer answers', () => {
       source: 'eventbrite', sourceId: 'a1', personItemId: PERSON_ITEM_ID, answer: EMPLOYER_ANSWER, answeredAt: '2026-10-01', context: 'Summit Volunteer Shift',
     });
     expectRecordedBetween(s.mondayClient.createItem as Mock, sink, s.attendeeStore);
-    expect((s.mondayClient.createItem as Mock).mock.calls[0]![2].vol_person_col).toBeUndefined();
+    expect((s.mondayClient.createItem as Mock).mock.calls[0]![2].vol_person_col).toEqual({ item_ids: [Number(PERSON_ITEM_ID)] });
   });
 
   it('on update, records the answer after the board write and before the ledger says written', async () => {
@@ -520,7 +561,7 @@ describe('volunteer newsletter opt-in', () => {
     await expect(processAttendee(message, deps)).rejects.toThrow('writes are hold');
     expectNotWritten(s.attendeeStore);
     await processAttendee(message, deps);
-    expect(s.mondayClient.createItem).toHaveBeenCalledTimes(1);
+    expect(volCalls(s.mondayClient.createItem)).toHaveLength(1);
     expect(sink.setEmailPreference).toHaveBeenCalledTimes(2);
     askedBetween(s.mondayClient.changeColumnValues as Mock, sink, s.attendeeStore);
   });

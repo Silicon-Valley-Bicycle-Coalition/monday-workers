@@ -48,7 +48,8 @@ backfill scripts).
 
 **Attendees and events:** same shape, with D1 `events` and `attendees`. Each delivery is a pointer;
 the consumer fetches fresh data and writes the Events item and one Event Registrations item per
-attendee. Attendees of a volunteer-program event go to the Volunteers board instead. Attendees of
+attendee. Attendees of a volunteer-program event go to the Volunteers board instead, and are
+linked to People (created there if missing) from sign-up, checked in or not, unless canceled. Attendees of
 an event listed in `pledge.events` go to the private Pledge to Ride board instead. Attendance is
 never downgraded. Eventbrite item names win: a rename in Monday is overwritten.
 

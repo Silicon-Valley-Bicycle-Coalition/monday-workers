@@ -389,7 +389,8 @@ As with orders, the delivery is only a pointer; what is written comes from the W
 The **program** is resolved from the organizer name suffix (same rule as `salesforce-import`);
 `attendeeSync.programByOrganizer` is an optional override by organizer id. Attendance is never
 downgraded (a check-in is not undone by a later `attendee.updated`), and the People link is set
-only once the attendee is Attended and never overwrites a link staff set. Item names follow
+only once the attendee is Attended (a Volunteers-board sign-up is linked from sign-up; see
+"Volunteers board") and never overwrites a link staff set. Item names follow
 Eventbrite: rename a class or attendee there, since a rename in Monday is overwritten by the next
 delivery.
 
@@ -705,7 +706,12 @@ Status maps Registered to RSVP, Attended to Completed and Canceled (canceled or 
 Eventbrite) to Canceled; staff No-show, Prospect and Confirmed are kept. A canceled row is kept,
 never deleted, so a count of people must leave out Canceled and count attendee ids, not emails:
 one order can hold two shifts, or several people under the buyer's email ([GL#115](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/115)).
-`donation-rollups` counts only Completed. Class emails
+`donation-rollups` counts only Completed. **People link from sign-up (2026-12-17):** unlike Event
+Registrations, a volunteer is matched to People (and created there if missing) as soon as they sign up,
+not only once checked in, because a volunteer who signs up and doesn't come is a warm lead. A Canceled
+sign-up is never linked, and a link staff set is never overwritten. The link alone earns no membership
+(`donation-rollups` still counts only Completed shifts), and it makes the sign-up's employer answer
+recordable at once (see "Employer answers"). Class emails
 for these events read the Volunteers board and write No-show and the People link back there.
 The board's "Recent events" view (last 90 days, newest first, ungrouped: Monday orders
 relation groups its own way, ignoring the sort) is made by
@@ -911,7 +917,9 @@ name for invoice" does not match. A pledge's employer answer still goes to **Oth
 **Who.** Only the attendee's own email counts (not a placeholder `Info Requested`). It's looked up on
 People's email column with `findItemByColumnValue`, never `matchPerson`, so a miss creates nothing:
 no People match, nothing recorded. The lookup is one extra People read per answered attendee. Canceled
-and refunded attendees aren't recorded; a no-show is.
+and refunded attendees aren't recorded; a no-show is. A Volunteers-board sign-up is always on People by
+then, because `processVolunteer` links (and creates) the person at sign-up, before this lookup; Event
+Registrations and Pledge to Ride attendees still need to be on People already.
 
 **Hand-over.** `src/consumer/employerAnswer.ts` calls `recordEmployerAnswer` on the `EMPLOYER_ANSWERS`
 service binding (entrypoint `EmployerAnswers`) after the board write and before the ledger row is

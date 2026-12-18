@@ -137,9 +137,12 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
   const columnValues: Record<string, unknown> = { ...mapping.columnValues };
   const listing = { item_ids: [linkedItemId(eventRow.mondayItemId!)] };
 
-  // The Volunteer (People) link, only once they have attended, as for registrations.
+  // The Volunteer (People) link, from sign-up on (decided 2026-12-17: a volunteer who signs up and
+  // doesn't come is a warm lead, so they go on People too). Unlike Event Registrations, which links
+  // only once someone has attended. Never for a canceled sign-up. Membership still counts only a
+  // Completed shift (donation-rollups `countedStatusLabels`), so the link alone earns nothing.
   let personItemId: string | null = mondayItemId !== null ? null : row.matchedPersonItemId;
-  const wantsLink = attendance === 'Attended' && !linkAlreadySet;
+  const wantsLink = attendance !== 'Canceled' && !linkAlreadySet;
   if (wantsLink && personItemId === null) {
     const peopleBoardId = config.monday.boards['people-live'];
     if (peopleBoardId === null) {
