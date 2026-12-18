@@ -367,7 +367,8 @@ whether SVBC sends its own stewardship thank-you is a staff decision made from t
 2. `config/svbc.json` alias table, Benevity's Company string → the Organization's name, e.g.
    `"Google": "Google, LLC"` (SVBC's reports say `Google`), `"Applied Materials
    Foundation": "Applied Materials Foundation"` (kept distinct from `Applied Materials` — the CRM
-   has both as separate payers, as it does `VMware` / `VMware Foundation`).
+   has both as separate payers, as it does `VMware` / `VMware Foundation`), and `"N1234":
+   "Netflix"` (Netflix gifts arrive under that code instead of a company name).
 3. Otherwise: worklist. **Never auto-create an Organization.** Staff create the Organization (or
    rename the existing one to match, or add a config alias) and set the worklist item to Retry
    (see Worklist). Alias *learning* from a worklist resolution is not built — see Known gaps.
@@ -408,7 +409,8 @@ Benevity Uploads board, its Reason column saying why and its **Retry** status co
    rename it to the exact Benevity company string), or add the disclosed email to the right
    Person / create the Person. A row the Worker should not import at all (a non-USD or negative
    amount) — enter it by hand if it belongs in the CRM, and leave the item at Needs review or
-   delete it.
+   delete it. Editing the worklist item's own Company, Email or Name columns changes nothing:
+   Retry re-runs the row exactly as Benevity sent it.
 2. Set the item's **Retry** column to **Retry**. Within a few seconds the Worker sets it to
    **Queued** and re-runs that row.
 3. The item then moves to **Done** (the Donations items were written) or back to **Needs
