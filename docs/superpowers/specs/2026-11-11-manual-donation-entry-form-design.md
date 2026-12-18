@@ -261,6 +261,20 @@ column in the Donors & Contacts workspace shows it. So only the form and its che
 6. Before deleting the old column, open an archived gift (older fiscal years are archived on this
    board) and check that its value copied. Delete the old column only once they match.
 
+**Done 2026-12-18.** Sandbox: Change column type in the board UI, new column `color_mma5mnyb`
+(old `text_mm8he3n8`), all 4,126 items copied label for label. Production: the column menu had no
+Change column type for the maintainer's account, so the column was made by API instead: new Status
+column `color_mma5mpzd` after the old one (old `text_mm8nhwxp`, now `Payment Method (old text)`),
+labels Credit Card 0, Cash/Check 1, Stock 2, ACH 3 (same ids as the sandbox), and the 4,225 filled
+values copied with batched `change_simple_column_value` calls. `donation-rollups` writes were `off`
+during the copy (each copied cell is a `change_column_value` event it would recompute; step 3 of
+`docs/runbooks/migration-hold.md`). Counts after the copy match the old column exactly: Credit Card
+3,464, Cash/Check 755, ACH 5, Stock 1, blank 315. On both forms the new question is a Dropdown with
+the old question's show-if rule, and the old question is hidden. A select question takes no default
+answer through the API, so the `Cash/Check` default is gone; the `?method=` prefill still works
+(checked on the sandbox form with `?method=ACH`). The old columns stay until an archived gift is
+checked.
+
 ## Access and safety
 
 - Form **must require a Monday login** (not public / not "anyone with the link"): it writes
