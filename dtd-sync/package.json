@@ -18,11 +18,11 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "hono": "^5.0.1"
+    "hono": "^5.0.3"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.11.3",
-    "@cloudflare/workers-types": "^5.20261209.1",
+    "@cloudflare/workers-types": "^5.20261211.1",
     "cf": "^1.1.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",

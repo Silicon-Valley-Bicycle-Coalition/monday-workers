@@ -189,15 +189,15 @@ importers:
         specifier: ^2.2.1
         version: 2.2.1
       ics:
-        specifier: ^3.13.0
-        version: 3.13.0
+        specifier: ^3.13.2
+        version: 3.13.2
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: ^1.11.3
         version: 1.11.3(vitest@5.1.2(vite@8.4.0(esbuild@0.28.2)))
       '@cloudflare/workers-types':
-        specifier: ^5.20261209.1
-        version: 5.20261209.1
+        specifier: ^5.20261211.1
+        version: 5.20261211.1
       cf:
         specifier: ^1.1.0
         version: 1.1.0
@@ -303,11 +303,11 @@ packages:
   '@cloudflare/workers-types@5.20261208.1':
     resolution: {integrity: sha512-ydbxtJZ76JPAYAOsziih9KRqm3V+e7/qdKwPu7hl3yaEbINqwM+QzdzT9Y1o5hhEgUEZANtF2BjCYrFJCZt38w==}
 
-  '@cloudflare/workers-types@5.20261209.1':
-    resolution: {integrity: sha512-lyB8jCoYY+hnnM3XbPmey85OtcSvzPdsakwi5ry5BYhoFUKAijYEncYPtzLYaRj1wYFrMzzozr6DzcGDsN0KAA==}
-
   '@cloudflare/workers-types@5.20261210.1':
     resolution: {integrity: sha512-Vd0mQBI15mjxeXNt8Md6pALkdVQmVoMzN96TEFQscaku8O//kbYFBQI9KDLMPFNZs2sEFutGhwWgYiS0sfgsGg==}
+
+  '@cloudflare/workers-types@5.20261211.1':
+    resolution: {integrity: sha512-YRLqA8XVBT78i2GjU6A0Tl+crHfwMegzNRkszSapYAXMQx54xREyFUQ6dmMAqn+KYgOHoCX5nRa1JO8VbLbp7A==}
 
   '@cloudflare/workers-utils@0.64.0':
     resolution: {integrity: sha512-zTdNDrMpMIjDNU1dAT82/oiPbzdZEQLCQ4cW2FahzfPu0TeyjDRvbfk633MCqcu4W+LOAMYixLQv6fzbEzQJAg==}
@@ -1098,8 +1098,8 @@ packages:
   ical.js@2.2.1:
     resolution: {integrity: sha512-yK/UlPbEs316igb/tjRgbFA8ZV75rCsBJp/hWOatpyaPNlgw0dGDmU+FoicOcwX4xXkeXOkYiOmCqNPFpNPkQg==}
 
-  ics@3.13.0:
-    resolution: {integrity: sha512-5n3cSJj4dGFNuE1ZJEy+yviWrQ/5uWF9UhcrQBEF4aUGbLR6z5kxBhXvISXBzSWlYYp6UIt9o99I0KBbMGLMOg==}
+  ics@3.13.2:
+    resolution: {integrity: sha512-ueOfJHISZhpX4hs00h2NqDyI80mTYLoCMvjAAbH/nF12oR4iefCHcxRkqY7UuR5XVEmeNK51OZB+uvdPhnzRpA==}
 
   kleur@4.1.5:
     resolution: {integrity: sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ==}
@@ -1551,9 +1551,9 @@ snapshots:
 
   '@cloudflare/workers-types@5.20261208.1': {}
 
-  '@cloudflare/workers-types@5.20261209.1': {}
-
   '@cloudflare/workers-types@5.20261210.1': {}
+
+  '@cloudflare/workers-types@5.20261211.1': {}
 
   '@cloudflare/workers-utils@0.64.0(vitest@5.1.2(vite@8.4.0(esbuild@0.28.2)))':
     dependencies:
@@ -2123,7 +2123,7 @@ snapshots:
 
   ical.js@2.2.1: {}
 
-  ics@3.13.0:
+  ics@3.13.2:
     dependencies:
       nanoid: 3.3.20
       runes2: 1.1.10

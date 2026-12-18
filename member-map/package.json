@@ -20,12 +20,12 @@
   "dependencies": {
     "@turf/bbox": "^7.5.1",
     "@turf/boolean-point-in-polygon": "^7.5.1",
-    "hono": "^5.0.1",
+    "hono": "^5.0.3",
     "jose": "^6"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.11.3",
-    "@cloudflare/workers-types": "^5.20261209.1",
+    "@cloudflare/workers-types": "^5.20261211.1",
     "@turf/turf": "^7.5.1",
     "@types/geojson": "^7946.0.16",
     "cf": "^1.1.0",
