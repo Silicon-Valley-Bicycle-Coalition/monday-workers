@@ -96,8 +96,7 @@
   },
   {
     "dir": "sponsor-outreach",
-    "extraPaths": ["scripts/lib/**", "donation-rollups/config/svbc.json"],
-    "sandbox": {}
+    "extraPaths": ["scripts/lib/**", "donation-rollups/config/svbc.json"]
   },
   {
     "dir": "member-map",

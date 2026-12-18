@@ -2,7 +2,7 @@
 
 [Appendix A](../reference/sponsor-outreach.md) lists this Worker's routes, crons, queues, storage and bindings.
 
-`sponsor-outreach` runs as the Cloudflare Worker `svbc-sponsor-outreach` (sandbox: `svbc-sponsor-outreach-sandbox`) on the custom domain `outreach.workers.bikesiliconvalley.org` (sandbox: `outreach.workers.sandbox.bikesiliconvalley.org`). It reaches Monday through the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync app). It ships with a sandbox deploy only; production follows the sandbox Build list test. A new deployment ships with its write switch off.
+`sponsor-outreach` runs as the Cloudflare Worker `svbc-sponsor-outreach` (sandbox: `svbc-sponsor-outreach-sandbox`) on the custom domain `outreach.workers.bikesiliconvalley.org` (sandbox: `outreach.workers.sandbox.bikesiliconvalley.org`). It reaches Monday through the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync app). It is not deployed yet: the first sandbox deploy is by hand, CI deploys the sandbox once the Worker is on the sandbox deploy token, and production follows the sandbox Build list test. A new deployment ships with its write switch off.
 
 ## What it does
 

@@ -106,7 +106,7 @@ Scripts: Edit* token could overwrite production. The sandbox token is an **accou
 
 | Policy | Permission | Why |
 |---|---|---|
-| Workers → Specified Workers | **Individual Workers Editor** on each `svbc-<worker>-sandbox` Worker in the `deploy-sandbox` roster (17 Workers, `svbc-email-signature-sandbox` among them) | Uploads the script. Bindings (D1, KV, queues, services) need no permission of their own. |
+| Workers → Specified Workers | **Individual Workers Editor** on each `svbc-<worker>-sandbox` Worker in the `deploy-sandbox` roster (each entry with `sandbox` in `.github/workers.json`). Add a new Worker here before you give it a `sandbox` entry | Uploads the script. Bindings (D1, KV, queues, services) need no permission of their own. |
 | Entire account | **Queues: Write** | `cf deploy` updates queue consumers. There is no per-queue scope, so this reaches production queues too. |
 | Zone `bikesiliconvalley.org` | **Workers Routes: Write** | `cf deploy` re-checks the sandbox custom domains. This reaches production routes too. |
 
