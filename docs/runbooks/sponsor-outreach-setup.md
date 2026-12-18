@@ -85,11 +85,14 @@ gifts, with the Sponsorships Event label it maps to through
 Combined values are split, for example "2016 Dinner / 2017 BTWD" or a `;` multi-select. It exits 1
 while any name is unmapped.
 
-**For Martha** (`cycles.csv`, with the JSON). These mappings were my calls:
-* Dinner → Annual Gala
-* Advocacy Summit → Bike Summit
+**Martha's answers** (mail, 2026-12-17). The Event labels use the official event names:
+* Dinner → Connect Silicon Valley (the Event label was "Annual Gala")
+* Advocacy Summit → Advocacy Summit (the Event label was "Bike Summit")
 * Fundraising Ride → Bike to the Future Ride
 * Combined (2012–13), Jersey and Winter Party → Miscellaneous
+
+The old label names stay in the table, so ledger text written from older group titles
+("2026 Bike Summit") still maps.
 
 On 2026-11-09, 315 of 3,937 sponsorship gifts had no year in Sponsorship Cycle. They count toward
 no event.
