@@ -67,13 +67,15 @@ test('a row that matches two specs stops the plan', () => {
 
 test('URLs: secret in the query, benevity path per column, dtd-sync without a secret', () => {
   const { plan } = planRows(savedSandbox(), allSpecs(sandbox));
-  const urls = plan.map((item) => urlFor(item, 'sandbox', secrets));
-  assert.ok(urls.includes('https://rollups.workers.sandbox.bikesiliconvalley.org/webhooks/monday/donations?secret=r%20s'));
-  assert.ok(urls.includes('https://reclassify.workers.sandbox.bikesiliconvalley.org/webhooks/monday/promote?secret=p'));
-  assert.ok(urls.includes('https://email.sandbox.bikesiliconvalley.org/webhooks/monday/donors?secret=m'));
-  assert.ok(urls.includes('https://benevity.workers.sandbox.bikesiliconvalley.org/webhooks/monday/benevity-upload?secret=b'));
-  assert.ok(urls.includes('https://benevity.workers.sandbox.bikesiliconvalley.org/webhooks/monday/benevity-retry?secret=b'));
-  assert.ok(urls.includes('https://svbc-dtd-sync-sandbox.svbc-account.workers.dev/webhooks/monday/dtd-export'));
+  const urls = [...new Set(plan.map((item) => urlFor(item, 'sandbox', secrets)))].sort();
+  assert.deepEqual(urls, [
+    'https://benevity.workers.sandbox.bikesiliconvalley.org/webhooks/monday/benevity-retry?secret=b',
+    'https://benevity.workers.sandbox.bikesiliconvalley.org/webhooks/monday/benevity-upload?secret=b',
+    'https://email.sandbox.bikesiliconvalley.org/webhooks/monday/donors?secret=m',
+    'https://reclassify.workers.sandbox.bikesiliconvalley.org/webhooks/monday/promote?secret=p',
+    'https://rollups.workers.sandbox.bikesiliconvalley.org/webhooks/monday/donations?secret=r%20s',
+    'https://svbc-dtd-sync-sandbox.svbc-account.workers.dev/webhooks/monday/dtd-export',
+  ]);
 });
 
 test('a missing secret names its variable', () => {
