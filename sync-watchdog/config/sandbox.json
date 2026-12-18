@@ -18,6 +18,7 @@
     "svbc-calendars": { "script": "svbc-calendars-sandbox", "expectedWrites": null, "crons": [] }
   },
   "notLive": {
+    "bp-unclaimed-texts": "not deployed (D1 and WEBHOOK_SECRET pending, #410)",
     "dtd-sync": "not deployed to production",
     "nearby-search": "not deployed to production (sandbox only so far)",
     "impact-attribution": "production script deployed without its cron and with writes off",

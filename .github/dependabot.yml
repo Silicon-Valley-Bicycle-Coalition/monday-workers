@@ -13,6 +13,7 @@ updates:
     directories:
       - /benevity-import
       - /bp-feedback-notify
+      - /bp-unclaimed-texts
       - /contact-roles
       - /donation-rollups
       - /dtd-sync

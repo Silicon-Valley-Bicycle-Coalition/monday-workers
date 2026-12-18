@@ -1,0 +1,22 @@
+{
+  "event": {
+    "boardId": "18441421707",
+    "eventNameColumnId": "short_textdqu5gf2d",
+    "statusColumnId": "color_mma4r0t9",
+    "triggerLabel": "Send Now",
+    "sentLabel": "Sent",
+    "failedLabel": "Send Failed"
+  },
+  "checkIns": {
+    "boardId": "18444723548",
+    "eventKeyColumnId": "short_texta04r0nue",
+    "bikeColumnId": "color_mma4xr1a",
+    "phoneColumnId": "phoneazos8zsd",
+    "consentColumnId": "booleanwmp5gacq",
+    "textedAtColumnId": "date_mma453m9",
+    "textedLabel": "Texted",
+    "skipLabels": ["Picked Up", "Texted", "Left Overnight"]
+  },
+  "sender": "dry-run",
+  "maxTextsPerEvent": 150
+}

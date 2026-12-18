@@ -46,6 +46,7 @@ of a dedicated integration user. No Worker holds a Monday token of its own.
 | [`impact-attribution`](workers/impact-attribution.md) | Keep current | Nightly cron | Proposes draft employer affiliations from matching gifts and email domains |
 | [`member-portal`](workers/member-portal.md) | Serve | HTTP (donors), daily cron | Donors sign in by email link, see their giving and membership, request changes |
 | [`bp-feedback-notify`](workers/bp-feedback-notify.md) | Serve | Monday webhook | Emails an event organizer a feedback request after a bike-parking event |
+| [`bp-unclaimed-texts`](workers/bp-unclaimed-texts.md) | Serve | Monday webhook | Texts Bike Valet guests whose bikes are still at the valet when it closes. **Dry run only, not deployed** |
 | [`report-digests`](workers/report-digests.md) | Serve | Hourly cron | Scheduled email digests of Monday board views for staff |
 | [`member-map`](workers/member-map.md) | Serve | HTTP (staff), weekly cron | Staff-only map of members and membership gaps |
 | [`dashboard-feed`](workers/dashboard-feed.md) | Serve | Daily cron, HTTP (token) | Monthly giving, event and member-email totals for the staff Data Studio dashboard. **Not deployed** |

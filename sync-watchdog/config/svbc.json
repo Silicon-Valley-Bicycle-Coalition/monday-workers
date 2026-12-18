@@ -33,6 +33,7 @@
   },
   "notLive": {
     "dashboard-feed": "built, not deployed (KV namespaces pending, see dashboard-feed/README.md Provisioning)",
+    "bp-unclaimed-texts": "not deployed (dry run only, no texting provider yet, #410)",
     "dtd-sync": "not deployed to production",
     "nearby-search": "not deployed to production (sandbox only so far)",
     "quickbooks-sync": "sandbox only, postponed indefinitely",
@@ -118,6 +119,14 @@
       "signature.sandbox.bikesiliconvalley.org": {
         "script": "svbc-email-signature-sandbox",
         "reason": "email-signature (#317) sandbox deploys on merge; move to customDomains after the first deploy"
+      },
+      "bp-unclaimed.workers.bikesiliconvalley.org": {
+        "script": "svbc-bp-unclaimed-texts",
+        "reason": "bp-unclaimed-texts is not deployed yet (#410); move to customDomains after the first deploy"
+      },
+      "bp-unclaimed.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-bp-unclaimed-texts-sandbox",
+        "reason": "bp-unclaimed-texts sandbox is not deployed yet (#410); move to customDomains after the first deploy"
       },
       "zoom-phone.workers.bikesiliconvalley.org": {
         "script": "svbc-zoom-phone-sync",

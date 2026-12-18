@@ -34,6 +34,7 @@ export const EXPECTED = {
   'contact-roles': 'SyncToken',
   'impact-attribution': 'SyncToken',
   'bp-feedback-notify': 'SyncToken',
+  'bp-unclaimed-texts': 'SyncToken',
   'quickbooks-sync': 'SyncToken',
   'monday-backup': 'ReadOnlyToken',
   'report-digests': 'ReadOnlyToken',

@@ -16,6 +16,9 @@
     "production": {}
   },
   {
+    "dir": "bp-unclaimed-texts"
+  },
+  {
     "dir": "donation-rollups",
     "extraPaths": ["scripts/lib/**"],
     "sandbox": {},
@@ -130,6 +133,7 @@
       "monday-backup/src/monday/graphql.ts",
       "benevity-import/wrangler.jsonc",
       "bp-feedback-notify/wrangler.jsonc",
+      "bp-unclaimed-texts/wrangler.jsonc",
       "contact-roles/wrangler.jsonc",
       "donation-rollups/wrangler.jsonc",
       "dtd-sync/wrangler.jsonc",

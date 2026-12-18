@@ -38,6 +38,7 @@ const USAGE = `usage:
 export const QUEUES = {
   'benevity-import': ['benevity-import-writes'],
   'bp-feedback-notify': [],
+  'bp-unclaimed-texts': [],
   'contact-roles': [],
   'donation-rollups': ['donation-rollups-recompute'],
   'dtd-sync': ['dtd-sync-exports'],

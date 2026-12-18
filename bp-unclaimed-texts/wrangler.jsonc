@@ -1,0 +1,59 @@
+{
+  "name": "svbc-bp-unclaimed-texts",
+  "main": "src/index.ts",
+  "account_id": "f323cb191edeb5d30acc4d289427a010", // SVBC Account — forks: replace with your own
+  "compatibility_date": "2026-08-01",
+  "preview_urls": false,
+  "upload_source_maps": true,
+  // Not deployed to production yet (test-only in .github/workers.json). config/production.json has
+  // no boards, so a production deploy answers 500 and texts no one until the live BP Check-ins
+  // board exists. GitHub #410.
+  "workers_dev": false,
+  "routes": [{ "pattern": "bp-unclaimed.workers.bikesiliconvalley.org", "custom_domain": true }],
+  // Per-guest send guard (src/textGuard.ts). No database exists yet: create it with
+  // `wrangler d1 create svbc-bp-unclaimed-texts`, paste the id here as "database_id", then apply
+  // migrations/ with `wrangler d1 migrations apply svbc-bp-unclaimed-texts --remote` before the
+  // first deploy. Until the table exists every run texts no one and reads Send Failed.
+  "d1_databases": [{ "binding": "DB", "database_name": "svbc-bp-unclaimed-texts", "migrations_dir": "migrations" }],
+  // Write-switch flags (scripts/flags.mjs): the shared FLAGS namespace, checked by
+  // scripts/check-worker-flags.mjs.
+  "kv_namespaces": [{ "binding": "FLAGS", "id": "1dec1f10ebcc41e7a464179ba2b37628" }],
+  // Staff press one status per event, so 30/min/IP is far above real use.
+  "ratelimits": [{ "name": "REQUEST_RATE_LIMITER", "namespace_id": "2117", "simple": { "limit": 30, "period": 60 } }],
+  // Guardrail against a runaway invocation (root README). The work is mostly waiting on Monday.
+  "limits": { "cpu_ms": 100 },
+  "observability": {
+    "enabled": true,
+    "issues": { "enabled": true }
+  },
+  // Monday access: the monday-auth broker's Staff sync app (SyncToken entrypoint).
+  "services": [{ "binding": "MONDAY_AUTH", "service": "svbc-monday-auth", "entrypoint": "SyncToken" }],
+  // ── Sandbox environment ───────────────────────────────────────────────────────────────────
+  // `wrangler deploy --env sandbox` deploys svbc-bp-unclaimed-texts-sandbox. Rule: inbound data
+  // only, no outbound data. This Worker has no texting provider at all yet: config/sandbox.json and
+  // config/production.json both name the dry-run sender, which logs and sends nothing
+  // (config/split.test.ts checks). Set the sandbox secret with
+  // `wrangler secret put WEBHOOK_SECRET --env sandbox`.
+  "env": {
+    "sandbox": {
+      "preview_urls": false,
+      "vars": { "ENVIRONMENT": "sandbox" },
+      "workers_dev": false,
+      // Explicit, so the sandbox never inherits production's route.
+      "routes": [{ "pattern": "bp-unclaimed.workers.sandbox.bikesiliconvalley.org", "custom_domain": true }],
+      // Create with `wrangler d1 create svbc-bp-unclaimed-texts-sandbox`, paste the id here, then
+      // `wrangler d1 migrations apply svbc-bp-unclaimed-texts-sandbox --remote --env sandbox`.
+      "d1_databases": [{ "binding": "DB", "database_name": "svbc-bp-unclaimed-texts-sandbox", "migrations_dir": "migrations" }],
+      // The sandbox-FLAGS namespace.
+      "kv_namespaces": [{ "binding": "FLAGS", "id": "a80c21a348064e07bb9c1bff16bee1a4" }],
+      "ratelimits": [{ "name": "REQUEST_RATE_LIMITER", "namespace_id": "2118", "simple": { "limit": 30, "period": 60 } }],
+      "limits": { "cpu_ms": 100 },
+      "observability": {
+        "enabled": true,
+        "issues": { "enabled": true }
+      },
+      // The sandbox broker, consented as Sandbox Integration.
+      "services": [{ "binding": "MONDAY_AUTH", "service": "svbc-monday-auth-sandbox", "entrypoint": "SyncToken" }]
+    }
+  }
+}
