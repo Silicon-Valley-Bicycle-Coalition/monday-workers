@@ -221,6 +221,46 @@ the "+" under the old Gift Type question places it right after Status, inside th
 `excludeGiftTypes` now names `Grants` / `Contracts`. A writer that sends a label that doesn't
 exist fails the item write, so add the label to the column before configuring a new value.
 
+## Payment Method as a Status column (decided 2026-12-18)
+
+Staff asked for a pick list in place of typing (Slack, 2026-12-18). Status rather than Dropdown, for
+the reasons Gift Type gave: one method per gift, single-select, and a Status column takes a plain
+label string.
+
+**Labels**, from the values on production's 4,537 active gifts (2026-12-18):
+
+| Label | Gifts | Written by |
+|---|---|---|
+| Credit Card | 3,464 | historical, staff |
+| Cash/Check | 753 (+2) | historical, staff, the form's default |
+| ACH | 5 | staff (since 2026-12-07) |
+| Stock | 1 | historical |
+
+312 gifts are blank (no Worker writes this column). The two `Check` cells (items 13619762363,
+13576660804) were relabeled `Cash/Check` before the conversion, so the copy makes no fifth label.
+
+**Who reads and writes it.** No Worker reads or writes Payment Method: `funraise-sync`,
+`benevity-import` and `eventbrite-sync` leave it blank. `salesforce-import` loaded it as text once
+and stays as it is (as for Gift Type). `scripts/lib/donation-smoke.mjs` writes `Cash/Check` by
+title, which a Status column takes as a label. No board view filters or sorts on it, and no mirror
+column in the Donors & Contacts workspace shows it. So only the form and its check change.
+
+**Conversion**, the Gift Type steps above, sandbox first:
+
+1. Board UI: Payment Method column menu → **Change column type** → Status. Note the new id.
+2. Rename the old column `Payment Method (old text)` at once (two columns with one title break
+   lookups by `bareTitle`).
+3. `update_column`: labels Credit Card, Cash/Check, ACH, Stock in that order; copy the description
+   (new text: "How the gift was paid. Pick one; ask IT to add a method that isn't listed.").
+4. Form: add the new column from the "+" under the old question, make it a Dropdown with default
+   Cash/Check, give it the show-if rule of the old question (every Status but Pledged), hide the
+   old question, and dismiss "Question title out of sync" with ✕. Check whether the URL prefill
+   (`?method=Credit%20Card`) still fills a select question; if not, drop it from the staff guide.
+5. Run `check-donation-form.mjs` against the form. `EXPECTED_TYPES` now wants a SingleSelect
+   Payment Method, so merge this change after step 4, or `sync-watchdog` alerts until then.
+6. Before deleting the old column, open an archived gift (older fiscal years are archived on this
+   board) and check that its value copied. Delete the old column only once they match.
+
 ## Access and safety
 
 - Form **must require a Monday login** (not public / not "anyone with the link"): it writes

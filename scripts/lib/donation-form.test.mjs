@@ -65,6 +65,12 @@ describe('checkForm', () => {
     assert.deepEqual(checkForm(form), ['"Gift Type" is a ShortText question (id_Gift Type); expected SingleSelect']);
   });
 
+  it('flags Payment Method shown as free text instead of the Status pick list', () => {
+    const form = goodForm();
+    form.questions.find((q) => q.title === 'Payment Method').type = 'ShortText';
+    assert.deepEqual(checkForm(form), ['"Payment Method" is a ShortText question (id_Payment Method); expected SingleSelect']);
+  });
+
   it('flags a form that does not require login, or has no feature block', () => {
     const form = goodForm();
     form.features.requireLogin.enabled = false;

@@ -25,9 +25,10 @@ export const EXPECTED_QUESTIONS = {
   Campaign: false,
 };
 
-// Questions that must be a particular type. Gift Type is a pick list of the Status column's labels
-// (2026-11-20); a ShortText "Gift Type" means the old text column's question is showing again.
-export const EXPECTED_TYPES = { 'Gift Type': 'SingleSelect' };
+// Questions that must be a particular type. Gift Type (2026-11-20) and Payment Method (2026-12-18)
+// are pick lists of Status columns' labels; a ShortText question with either title means the old
+// text column's question is showing again.
+export const EXPECTED_TYPES = { 'Gift Type': 'SingleSelect', 'Payment Method': 'SingleSelect' };
 
 // A pledge is promised, not paid: choosing Pledged swaps the payment questions for Pledge date, so
 // Date stays blank until the money arrives and the gift counts in no total. Design: docs/superpowers/

@@ -34,7 +34,7 @@ const goodForm = (): MondayForm => ({
     q('received', 'Date received', true, { showIfRules: when(['0']) }),
     q('gift', 'Gift Type', true, { type: 'SingleSelect' }),
     q('anon', 'Anonymous Donor', false),
-    q('method', 'Payment Method', false, { showIfRules: when(['0']) }),
+    q('method', 'Payment Method', false, { type: 'SingleSelect', showIfRules: when(['0']) }),
     q('check', 'Check/Reference Number', false, { showIfRules: when(['0']) }),
     q('donor', 'Donor', false),
     q('campaign', 'Campaign', false),
