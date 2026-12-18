@@ -1,7 +1,7 @@
 # sponsor-outreach
 
-**Status: built, not deployed.** The Worker ships with a sandbox deploy only
-(`.github/workers.json` has no `production` entry). It goes to production after Martha's Build
+**Status: built, not deployed.** The first sandbox deploy is by hand (see Deploy), and
+`.github/workers.json` has no `sandbox` or `production` entry yet. It goes to production after Martha's Build
 list test on the CRM Sandbox board passes. A new deployment ships **off**: an unset write switch
 means `off`, and every press is a dry run that writes nothing and posts nothing.
 
@@ -83,6 +83,10 @@ Logs carry ids and counts only, never a name, email or company.
 
 ## Deploy
 
+CI tests this Worker but does not deploy it yet. Creating a Worker needs Workers Admin, which the
+`github-sandbox-deploy` token doesn't have, and a sandbox deploy the token can't make fails and
+holds every production deploy in the same run (`docs/manual/06-ci-and-deploy.md`).
+
 1. Create the queues: `sponsor-outreach-builds`, `sponsor-outreach-builds-dlq`,
    `sponsor-outreach-builds-sandbox`, `sponsor-outreach-builds-sandbox-dlq`.
 2. Set the `BUILD_WEBHOOK_SECRET` secret in each environment.
@@ -92,8 +96,13 @@ Logs carry ids and counts only, never a name, email or company.
    (production: `outreach.workers.bikesiliconvalley.org`). The secret rides in the URL because
    Monday's webhook action has no header field, so treat this Worker's request logs as holding it.
 5. Lock the 🔒 columns with `scripts/mark-read-only-columns.mjs`.
-6. Turn writes on in the sandbox: `node scripts/flags.mjs sponsor-outreach writes on --env sandbox`.
-7. After the first deploy, move both domains from `domains.pending` to `customDomains` in
+6. Deploy the sandbox by hand once (`pnpm exec cf deploy --mode sandbox` in this directory), with
+   a token that has Workers Admin. This creates `svbc-sponsor-outreach-sandbox`.
+7. Add `svbc-sponsor-outreach-sandbox` to the `github-sandbox-deploy` token's Workers list
+   (Individual Workers Editor). Then add `"sandbox": {}` to this Worker's entry in
+   `.github/workers.json`, so CI deploys the sandbox from then on.
+8. Turn writes on in the sandbox: `node scripts/flags.mjs sponsor-outreach writes on --env sandbox`.
+9. After the first deploy, move both domains from `domains.pending` to `customDomains` in
    `sync-watchdog/config/svbc.json`. After the sandbox test, add `"production": {}` to this
    Worker's entry in `.github/workers.json`.
 
