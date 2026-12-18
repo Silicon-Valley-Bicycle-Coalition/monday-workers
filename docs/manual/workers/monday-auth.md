@@ -4,7 +4,7 @@
 
 `monday-auth` is the Monday OAuth token broker. It deploys as `svbc-monday-auth` (production) and
 `svbc-monday-auth-sandbox` (sandbox), reached at `auth.workers.bikesiliconvalley.org` and
-`auth.workers.sandbox.bikesiliconvalley.org` (Custom Domains); the `workers.dev` address still answers until every caller has moved ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)). It is the source of
+`auth.workers.sandbox.bikesiliconvalley.org` (Custom Domains); the production `workers.dev` address is off ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)); the sandbox one still answers. It is the source of
 Monday access for every other Worker: it exposes the `PortalToken`, `SyncToken` and
 `ReadOnlyToken` entrypoints over service bindings, and uses none itself.
 

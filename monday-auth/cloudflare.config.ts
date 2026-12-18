@@ -16,9 +16,9 @@ export default defineConfig((ctx) => {
 					// The broker's /oauth/* routes are reached by a human in a browser (consent) and by Monday's
 					// redirect, so it needs a public URL. Consumer Workers call it over service bindings instead.
 					// The callback URL comes from the request, so each hostname needs its own redirect URL in each
-					// Monday app. workers.dev stays on until every app's redirect URL has moved (issue #379): with
-					// a domain set, the default would otherwise turn it off.
-					workersDev: true,
+					// Monday app. workers.dev is off: every production app's redirect URL now uses the Custom
+					// Domain (issue #379).
+					workersDev: false,
 					previewUrls: false,
 					// Workers Paid (this account's plan) defaults to 30s CPU/request; cap it far lower as a
 					// guardrail against a runaway invocation or a surprise bill (GL#117). The broker's work is I/O
@@ -79,7 +79,7 @@ export default defineConfig((ctx) => {
 					name: "svbc-monday-auth-sandbox",
 					compatibilityDate: "2026-08-01",
 					entrypoint: "src/index.ts",
-					// Same reason as production: workers.dev stays on until the redirect URLs have moved.
+					// Sandbox keeps workers.dev on for now; production's is off (issue #379).
 					workersDev: true,
 					previewUrls: false,
 					limits: {
