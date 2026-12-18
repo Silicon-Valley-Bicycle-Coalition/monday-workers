@@ -54,6 +54,7 @@ export const QUEUES = {
   'people-reclassification': [],
   'quickbooks-sync': ['quickbooks-sync-writes'],
   'report-digests': [],
+  'sponsor-outreach': ['sponsor-outreach-builds'],
   'zoom-phone-sync': ['zoom-phone-sync-writes'],
 };
 

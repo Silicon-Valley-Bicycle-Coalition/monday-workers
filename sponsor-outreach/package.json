@@ -1,0 +1,28 @@
+{
+  "name": "sponsor-outreach",
+  "version": "0.1.0",
+  "description": "Queue Worker behind the Sponsor Outreach board's Build list button: picks the companies for a segment (current, lapsed, prospect or hand-picked) and their sponsor contacts, and writes them to the item.",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "cf dev",
+    "dev:sandbox": "cf dev --mode sandbox",
+    "deploy": "cf deploy",
+    "deploy:sandbox": "cf deploy --mode sandbox",
+    "typecheck": "cf workers types --no-include-runtime && tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "cf": "^1.1.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  },
+  "packageManager": "pnpm@12.25.1"
+}

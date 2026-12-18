@@ -36,6 +36,7 @@
     "dtd-sync": "not deployed to production",
     "nearby-search": "not deployed to production (sandbox only so far)",
     "quickbooks-sync": "sandbox only, postponed indefinitely",
+    "sponsor-outreach": "built, not deployed (sandbox first, then production after the Build list test)",
     "zoom-phone-sync": "not deployed (D1, queues and consumer pending, #54/#55)"
   },
   "heartbeats": [],
@@ -103,6 +104,14 @@
       "bikesiliconvalley.org/privacy/trackers.json": "svbc-tracker-list"
     },
     "pending": {
+      "outreach.workers.bikesiliconvalley.org": {
+        "script": "svbc-sponsor-outreach",
+        "reason": "sponsor-outreach production is not deployed yet; move to customDomains after the first deploy"
+      },
+      "outreach.workers.sandbox.bikesiliconvalley.org": {
+        "script": "svbc-sponsor-outreach-sandbox",
+        "reason": "sponsor-outreach sandbox is built, not deployed; move to customDomains after the first deploy"
+      },
       "dashboard-feed.bikesiliconvalley.org": {
         "script": "svbc-dashboard-feed",
         "reason": "dashboard-feed is built, not deployed; move to customDomains after the first deploy"

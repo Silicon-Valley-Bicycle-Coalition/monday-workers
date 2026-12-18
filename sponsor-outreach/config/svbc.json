@@ -1,0 +1,48 @@
+{
+  "monday": { "apiUrl": "https://api.monday.com/v2" },
+  "outreach": {
+    "boardId": "18444729635",
+    "segmentKindColumn": "Segment Kind",
+    "eventsColumn": "Events",
+    "yearsBackColumn": "Years Back",
+    "campaignYearColumn": "Campaign Year",
+    "companiesColumn": "Companies",
+    "recipientsColumn": "Recipients",
+    "noContactColumn": "No Contact",
+    "excludedColumn": "Excluded",
+    "builtColumn": "Built",
+    "defaultYearsBack": 15
+  },
+  "organizations": {
+    "boardId": "18437909779",
+    "giftLedgerColumn": "Gift Ledger (JSON)",
+    "sponsorProspectColumn": "Sponsor Prospect",
+    "doNotSolicitColumn": "Do Not Solicit"
+  },
+  "donations": {
+    "boardId": "18437909794",
+    "sponsorshipCycleColumn": "Sponsorship Cycle",
+    "giftTypes": ["Sponsorship", "In Kind Donation / Sponsorship"],
+    "countedStatuses": ["Received", "Received (Historical)", "Pledged"]
+  },
+  "pipelines": [
+    { "name": "Sponsorships", "boardId": "18391037433", "orgColumn": "Sponsor (Organization)", "stageColumn": "Stage", "yearColumn": "Year", "eventColumn": "Event" },
+    { "name": "2027 PROSPECTING - Sponsorships", "boardId": "18440758694", "orgColumn": "Sponsor (Organization)", "stageColumn": "Stage", "yearColumn": "Year" }
+  ],
+  "committedStages": ["Awarded", "Pledged", "Posted", "Invoiced", "Completed", "In-kind donation", "In-kind sponsor"],
+  "affiliations": {
+    "boardId": "18437909787",
+    "statusColumn": "Status",
+    "currentLabel": "Current",
+    "workEmailColumn": "Work Email",
+    "consentColumn": "Work Email Consent",
+    "blockedConsent": ["Unsubscribed", "Cleaned"],
+    "personColumn": "Person",
+    "orgColumn": "Organization",
+    "sponsorContactColumn": "Sponsor Contact"
+  },
+  "people": [
+    { "name": "People", "boardId": "18437909781", "doNotSolicitColumn": "Do Not Solicit" },
+    { "name": "People (Historical)", "boardId": "18437909784", "doNotSolicitColumn": "Do Not Solicit" }
+  ]
+}
