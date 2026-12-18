@@ -129,7 +129,7 @@ switching back `on`, until the next backup succeeds.
 | Run fails at the folder step | `BACKUP_ENCRYPTION_KEY` missing or malformed | Set it; nothing was uploaded in the clear |
 | Drive `403 storageQuotaExceeded` | Destination is a My Drive folder, not a Shared Drive | Use a Shared Drive |
 | Drive 404 on a folder that exists | A call missing `supportsAllDrives` | Code bug; check `src/drive/` |
-| Every run killed early | `cpuMs` lowered from 300000, or Workers Free | Restore `worker.limits.cpuMs` in `cloudflare.config.ts` (and `limits.cpu_ms` in `wrangler.jsonc`, which Workers Builds still deploys from); needs Workers Paid |
+| Every run killed early | `cpuMs` lowered from 300000, or Workers Free | Restore `worker.limits.cpuMs` in `cloudflare.config.ts`; needs Workers Paid |
 | Slack: API usage at 50/80/100% | Account-wide Monday calls (every Worker, staff tokens, MCP) near 10,000 a day | The alert names the top users. From 2027 calls over the cap may fail |
 | A board is absent but no error | Private board the integration user is not subscribed to | Subscribe the user; add the board to `requiredBoardIds` |
 | Restore refuses a file | File edited, renamed, from another run, or plaintext beside a key | Recover the original from Drive's Manage versions |
@@ -165,10 +165,8 @@ Gotchas:
 
 - `src/monday/graphql.ts` is the **canonical** Monday transport. After editing it, copy it to
   every Worker listed in the `monday-graphql-copies` step of `checks.yml`.
-- Production deploys through **Workers Builds** on merge to `main` (root `/monday-backup`).
-  Its deploy command is still `pnpm exec wrangler deploy`, which reads `wrangler.jsonc`, so keep
-  that file in step with `cloudflare.config.ts` until the command changes to `cf deploy` and the
-  file is deleted.
+- Production deploys through `workers.yml`'s `deploy-production` job on merges to `main` that
+  touch `monday-backup/`, after the sandbox deploy. Workers Builds did this until December 2026.
   Hand deploys are for provisioning or emergencies. Set any new secret before merging code that
   needs it.
 - Every batched Monday read needs an explicit limit; every Drive call needs

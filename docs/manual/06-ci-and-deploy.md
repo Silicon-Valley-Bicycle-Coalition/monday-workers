@@ -22,7 +22,7 @@ and forbids force-pushes.
 | `monday-auth-bindings` | A Worker binds the wrong broker entrypoint or environment |
 | `preview-urls` | A mode of a `cloudflare.config.ts` doesn't set `worker.previewUrls: false` (`member-portal`'s local-only mode excepted while nothing deploys it) |
 | `rate-limit-namespaces` | Two rate-limit bindings share a `namespace`, across Workers or modes |
-| `cloudflare-configs` | A Worker's config isn't `<worker>/cloudflare.config.ts` (with `<worker>/wrangler.config.ts` for the bundler), a `wrangler.json`/`.jsonc`/`.toml` or `.wrangler/` file is tracked (bar the two Workers Builds still needs), a workflow deploys other than with `pnpm exec cf deploy` and a defined mode, or a `.github/workers.json` `mode` isn't one the config defines |
+| `cloudflare-configs` | A Worker's config isn't `<worker>/cloudflare.config.ts` (with `<worker>/wrangler.config.ts` for the bundler), a `wrangler.json`/`.jsonc`/`.toml` or `.wrangler/` file is tracked, a workflow deploys other than with `pnpm exec cf deploy` and a defined mode, or a `.github/workers.json` `mode` isn't one the config defines |
 | `log-safety` | Any `scripts/*.test.mjs` fails, or a `console.*` call could log an email address |
 | `manual` | A Worker in `.github/workers.json` has no chapter here, a chapter is missing a template heading, a relative link in `docs/manual/` is broken, or a `cloudflare.config.ts` doesn't load in one of its modes |
 
@@ -74,8 +74,8 @@ a terminal: `gh workflow run workers.yml --ref main -f workers="donation-rollups
 
 | Worker | Production | Sandbox |
 |---|---|---|
-| `svbc-calendars` | **Automatically**, by Cloudflare Workers Builds on every merge to `main` | n/a |
-| `monday-backup` | **Automatically**, by Workers Builds on merges that touch `monday-backup/` | **Automatically**, by `deploy-sandbox` |
+| `svbc-calendars` | **Automatically**, by `deploy-production` on merges that touch `svbc-calendars/` | **By hand**: `pnpm run deploy -- --mode sandbox` |
+| `monday-backup` | **Automatically**, by `deploy-production` on merges that touch `monday-backup/` | **Automatically**, by `deploy-sandbox` |
 | `svbc-bike-lanes` | **Automatically**, by its own workflow (`svbc-bike-lanes.yml`) | n/a |
 | `monday-auth`, `sync-watchdog` | **Automatically**, by `deploy-production` | **By hand**: `pnpm run deploy:sandbox` |
 | `email-signature` | **Automatically**, by `deploy-production` on merges that touch it (held while its D1 has unapplied migrations) | **Automatically**, by `deploy-sandbox` |
@@ -89,14 +89,14 @@ merging a change that needs a new secret, queue, D1 migration, custom domain or 
 change, do that step first (see [Order matters](#order-matters-for-a-few-workers)), or the
 production deploy fails or runs code against the old setup. A Worker joins `deploy-production`
 when it goes live: add `"production": {}` to its roster entry and the Worker to the production
-token. Workers Builds connections are in the Cloudflare dashboard, under the Worker's Settings →
-Builds, with "non-production branch builds" **off**. Their deploy command is still
-`pnpm exec wrangler deploy`, which reads `svbc-calendars/wrangler.jsonc` and
-`monday-backup/wrangler.jsonc`; those two files stay (allow-listed in
-`scripts/check-cloudflare-configs.mjs`) until the dashboard command changes to
-`pnpm exec cf deploy`, and are deleted then. Keep branch builds off: a branch build runs
-that branch's code with the production build token. Never give a Worker both a Workers Builds
-connection and a `production` entry, or each merge deploys it twice.
+token.
+
+No Worker uses Cloudflare Workers Builds. `svbc-calendars` and `monday-backup` used it until
+December 2026, with `pnpm exec wrangler deploy` and their own `wrangler.jsonc` files. They moved to
+`deploy-production`, and both files are deleted. Don't connect a Worker to Workers Builds (the
+Worker's Settings → Builds in the Cloudflare dashboard). A branch build runs that branch's code
+with the connection's build token, and a Worker with a connection and a `production` entry deploys
+twice on each merge.
 
 ### The sandbox deploy token
 
@@ -185,7 +185,7 @@ production Workers:
 
 | Policy | Permission | Why |
 |---|---|---|
-| Workers → Specified Workers | **Individual Workers Editor** on each Worker with a `production` entry in `.github/workers.json` (17 Workers, listed below) | Uploads the script. |
+| Workers → Specified Workers | **Individual Workers Editor** on each Worker with a `production` entry in `.github/workers.json` (20 Workers, listed below) | Uploads the script. |
 | Entire account | **Queues: Write** | `cf deploy` updates queue consumers. |
 | Zone `bikesiliconvalley.org` | **Workers Routes: Write** | `cf deploy` re-checks custom domains. |
 | Entire account | **D1: Read** | The pending-migrations check reads each database's `d1_migrations` table. Read is enough: D1 refuses writes without Edit ([release notes, 2025-02-04 and 2025-05-02](https://developers.cloudflare.com/d1/platform/release-notes/)). |
@@ -200,13 +200,15 @@ Workers that already exist, so for a Worker never deployed, first create a place
 same name (dashboard: Workers & Pages › Create › Hello World, named as in its `cloudflare.config.ts`),
 add it to the token, then merge: the first deploy replaces the placeholder's code and settings.
 
-The token's Workers policy, as of 2026-11-30 (the `worker.name` in each Worker's production mode
+The token's Workers policy, as of 2026-12-17 (the `worker.name` in each Worker's production mode
 of `cloudflare.config.ts`):
 
-`svbc-benevity-import`, `svbc-bp-feedback-notify`, `svbc-contact-roles`,
+`svbc-benevity-import`, `svbc-bp-feedback-notify`,
+`svbc-calendars` (added when Workers Builds was retired, December 2026), `svbc-contact-roles`,
 `svbc-donation-rollups`, `svbc-email-signature` (a dashboard placeholder until its first deploy; the sandbox token needs the same placeholder for `svbc-email-signature-sandbox`), `svbc-eventbrite-sync`, `svbc-funraise-sync`,
 `svbc-impact-attribution`, `svbc-mailchimp-sync`, `svbc-member-map`, `svbc-member-portal`,
 `svbc-member-portal-writer` (`member-portal`'s `writer` mode), `svbc-monday-auth`,
+`svbc-monday-backup` (added when Workers Builds was retired, December 2026),
 `svbc-people-reclassification`, `svbc-report-digests`, `svbc-status-page`,
 `svbc-sync-watchdog`, `svbc-tracker-list` (added 2026-12-14).
 

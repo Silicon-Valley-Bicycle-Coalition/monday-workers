@@ -48,8 +48,12 @@ Things to know:
   - `sync-watchdog` holds a `CLOUDFLARE_API_TOKEN` to read queue backlogs, cron history and the
     zone's Custom Domains and routes. It is an account token with only Account Analytics Read,
     Queues Read and Workers Scripts Read, plus Workers Routes Read on `bikesiliconvalley.org`.
-  - The two Workers Builds connections (`svbc-calendars`, `monday-backup`) use a build token
-    Cloudflare created, named "svbc-events-widgets build token".
+  - The GitHub `production` environment holds the `CLOUDFLARE_API_TOKEN` the `deploy-production`
+    job uses: an account token named `github-production-deploy`. It can edit only the production
+    Workers it lists, `svbc-calendars` and `svbc-monday-backup` among them. Its permissions are in
+    [chapter 6](06-ci-and-deploy.md#the-production-deploy-token).
+  - No Worker uses Workers Builds since December 2026. Its build token, "svbc-events-widgets build
+    token", is no longer needed. Delete it once both Workers Builds connections are disconnected.
   - The GitHub `sandbox` environment holds the `CLOUDFLARE_API_TOKEN` the `deploy-sandbox` job
     uses: an account token named `github-sandbox-deploy`, set 2026-11-24 with a one-year
     expiration. It can edit only the sandbox Workers it lists. Its permissions, and how to add

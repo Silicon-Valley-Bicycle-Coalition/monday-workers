@@ -172,11 +172,11 @@ Checked against the route definitions on `main` (2026-10-08). Not verified: the 
 `workers.dev` hostnames, and the exact Monday event types for the `mailchimp-sync` and
 `benevity-retry` subscriptions — take those from each Worker's README.
 
-- [ ] **Workers Builds:** each Worker has a production connection (root directory =
-      its subdirectory, deploy command `pnpm exec wrangler deploy`, branch `main`) alongside its
-      sandbox connection (root README, "Deploys"). Until a Worker's production config is real,
-      keep its production connection off — otherwise the next merge to `main` deploys it with
-      null board ids.
+- [ ] **Merge deploys:** each Worker has a `production` entry in `.github/workers.json` and is on
+      the production deploy token, so `deploy-production` deploys it on merge (root README,
+      "Deploys"). Don't use Workers Builds. Until a Worker's production config is real, leave out
+      its `production` entry — otherwise the next merge that touches it deploys it with null board
+      ids.
 
 ## Phase 3 — `salesforce-import` production load, `donation-rollups`, go/no-go
 
@@ -264,7 +264,7 @@ For each Worker:
    `REPLACE_WITH_*`, no null board ids left for features you mean to enable.
 2. `pnpm test && pnpm run typecheck` (split test proves no sandbox id leaked in).
 3. Merge, then deploy: `pnpm run deploy` from `main` for the first deploy. (Merging alone deploys
-   nothing but `svbc-calendars` and `monday-backup` until the Workers Builds item above is done — root README, "Deploys".)
+   a Worker only once it has a `production` entry, as in the merge deploys item above — root README, "Deploys".)
 4. Turn its write switch on, `node scripts/flags.mjs <worker> writes on --env production` (a
    missing key reads as `off`, and work ingested under `off` is never written). `funraise-sync`:
    before its bootstrap walk. `donation-rollups` goes on in Phase 3, after its webhooks

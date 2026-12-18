@@ -5,7 +5,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   checkConfigPaths,
-  WORKERS_BUILDS_WRANGLER_CONFIGS,
   checkDeployCommands,
   checkDeployJobCaches,
   checkRosterModes,
@@ -30,9 +29,8 @@ describe('checkConfigPaths', () => {
     assert.equal(p.length, 6);
     assert.match(p[0], /^a\/wrangler\.jsonc: Workers deploy from <worker>\/cloudflare\.config\.ts/);
   });
-  it('lets only the listed Workers Builds Wrangler configs through, by exact path', () => {
-    assert.deepEqual(checkConfigPaths(Object.keys(WORKERS_BUILDS_WRANGLER_CONFIGS)), []);
-    assert.equal(checkConfigPaths(['monday-backup/wrangler.writer.jsonc', 'monday-backup/wrangler.json']).length, 2);
+  it('flags the Wrangler configs Workers Builds once deployed from', () => {
+    assert.equal(checkConfigPaths(['monday-backup/wrangler.jsonc', 'svbc-calendars/wrangler.jsonc']).length, 2);
   });
   it('flags a cf or bundler config under another name, at the root, or nested below a Worker directory', () => {
     assert.equal(checkConfigPaths(['a/cloudflare.config.js', 'a/cloudflare.config.mts', 'cloudflare.config.ts', 'a/test/cloudflare.config.ts']).length, 4);

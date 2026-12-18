@@ -5,8 +5,8 @@
 Deployed as `svbc-calendars` on two custom domains, `events.bikesiliconvalley.org` and
 `committees.bikesiliconvalley.org`, plus a staging copy, `svbc-calendars-sandbox`, on
 `calendars.workers.sandbox.bikesiliconvalley.org` (its `workers.dev` URL still answers until #379 is done). It has no Monday access at all. It is not part of the CRM migration and
-predates it. It is the one Worker here with a Workers Builds connection, so **every merge to `main`
-redeploys production**.
+predates it. The `deploy-production` job deploys it, so **every merge to `main` that touches
+`svbc-calendars/` redeploys production**.
 
 ## What it does
 
@@ -92,7 +92,7 @@ alert. It isn't in `scripts/check-worker-flags.mjs`'s `IN_SCOPE` list.
 | Widget empty or `/events` 502 | Eventbrite token revoked or Eventbrite down (error body is generic; detail is in `console.error`) | `pnpm run tail`, check the token |
 | `/events` 400 with `organizer` | Organizer id not in `config/eventbriteOrganizers.json` | Add it and deploy |
 | Sandbox deploy took the production domains | Under Wrangler, the sandbox env lost its explicit `"routes": []` and inherited production's custom domains. A cf mode inherits nothing, so this now means the sandbox mode's `worker.domains` names a production hostname | Keep the sandbox mode's `worker.domains` to the sandbox hostname; redeploy production |
-| A bad merge is live on the public site | Workers Builds deploys every merge to `main` | Revert on `main`, or roll back in the Cloudflare dashboard |
+| A bad merge is live on the public site | `deploy-production` deploys every merge to `main` that touches `svbc-calendars/` | Revert on `main`, or roll back in the Cloudflare dashboard |
 
 **The WAF rule lives in the Cloudflare zone, not in this repo.** It is the custom rule "Skip SBFM for
 feeds, calendar Worker routes and the portal webhook" under Security → Security rules, action Skip →
@@ -123,8 +123,7 @@ pnpm run tail                                                       # live logs
 curl -s https://committees.bikesiliconvalley.org/status.json       # source health
 ```
 
-To force fresh content past the edge cache, bump `CACHE_VERSION` in `cloudflare.config.ts` (and in
-`wrangler.jsonc`, which Workers Builds still deploys from) and deploy.
+To force fresh content past the edge cache, bump `CACHE_VERSION` in `cloudflare.config.ts` and deploy.
 
 ## Changing it
 
@@ -159,10 +158,9 @@ pnpm run typecheck
 pnpm exec cf deploy --mode sandbox        # staging, on workers.dev
 ```
 
-Production deploys through Workers Builds when a PR merges to `main` (root directory
-`/svbc-calendars`). Its deploy command is still `pnpm exec wrangler deploy`, which reads
-`wrangler.jsonc`, so keep that file in step with `cloudflare.config.ts` until the command changes
-to `cf deploy` and the file is deleted. `pnpm run deploy` deploys production by hand. Local `pnpm run dev` needs
+Production deploys through `workers.yml`'s `deploy-production` job when a PR that touches
+`svbc-calendars/` merges to `main`. Workers Builds did this until December 2026. `pnpm run deploy`
+deploys production by hand. Local `pnpm run dev` needs
 `.dev.vars` with `EVENTBRITE_TOKEN` and `SLACK_WEBHOOK_URL`. See [CI and deploy](../06-ci-and-deploy.md).
 
 ## Further reading

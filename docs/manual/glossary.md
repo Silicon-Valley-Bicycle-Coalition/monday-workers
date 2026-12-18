@@ -117,8 +117,9 @@ or sinks.
 **Strip-only TypeScript.** TypeScript that Node can run by deleting type annotations: no enums,
 namespaces or parameter properties. Required for modules the `.mjs` scripts import.
 
-**Workers Builds.** Cloudflare's Git-connected CI/CD. It deploys `svbc-calendars` and
-`monday-backup` on merge to `main`.
+**Workers Builds.** Cloudflare's Git-connected CI/CD. This repo no longer uses it, since December
+2026. It deployed `svbc-calendars` and `monday-backup` until then; both now deploy through
+`deploy-production`.
 
 **Workers Issues.** Cloudflare's error grouping for Workers. Dashboard automations post issues to
 Slack.
@@ -130,9 +131,8 @@ invocation. `monday-backup` uses it.
 each topic gets its own worktree.
 
 **Wrangler.** Cloudflare's earlier CLI and config format (`wrangler.jsonc`). The Workers moved to
-cf in December 2026; cf still bundles with Wrangler's bundler, and Workers Builds still runs
-`pnpm exec wrangler deploy` for `svbc-calendars` and `monday-backup` from their `wrangler.jsonc`
-until its deploy command changes to `pnpm exec cf deploy`.
+cf in December 2026; cf still bundles with Wrangler's bundler. No Wrangler config file is
+allowed in the repo.
 
 **Write switch.** The per-Worker `on`, `hold` or `off` mode in KV that gates every Monday write
 and email send.
