@@ -34,8 +34,7 @@ when a Worker directory isn't listed). `ci-ok` and `checks` are the required che
   (every rate-limit binding's `namespace` unique across every mode of every `cloudflare.config.ts`;
   GL#113) and `check-cloudflare-configs.mjs` (a Worker's config is `<worker>/cloudflare.config.ts`,
   with the Wrangler bundler's settings in `<worker>/wrangler.config.ts`, and no `wrangler.json`,
-  `wrangler*.jsonc` or `wrangler*.toml` anywhere but the two Workers Builds still deploys with
-  Wrangler; every workflow deploy is `pnpm exec cf deploy` with a mode the config defines; a
+  `wrangler*.jsonc` or `wrangler*.toml` anywhere; every workflow deploy is `pnpm exec cf deploy` with a mode the config defines; a
   workflow job that reads `CLOUDFLARE_API_TOKEN` restores no dependency cache, so its `setup-node`
   step sets `package-manager-cache: false`).
 - `.github/CODEOWNERS` gives `davidwkeith` the review on what decides a deploy: `.github/`,

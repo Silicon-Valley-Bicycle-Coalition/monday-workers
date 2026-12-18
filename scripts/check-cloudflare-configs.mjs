@@ -6,8 +6,7 @@
 // `.wrangler/deploy/config.json` redirect, and a leftover wrangler.json/jsonc/toml would be a
 // second, unchecked description of a Worker. So:
 //
-//   1. Paths. No `wrangler.json`, `wrangler*.jsonc` or `wrangler*.toml` anywhere (except the
-//      WORKERS_BUILDS_WRANGLER_CONFIGS kept for Workers Builds until its deploy command moves to cf); nothing under
+//   1. Paths. No `wrangler.json`, `wrangler*.jsonc` or `wrangler*.toml` anywhere; nothing under
 //      `.wrangler/` or `.cloudflare/` (cf's generated types and local state); and
 //      `cloudflare.config.*` / `wrangler.config.*` only as `<worker>/cloudflare.config.ts` /
 //      `<worker>/wrangler.config.ts`, directly inside a top-level directory. Tracked files and
@@ -42,14 +41,6 @@ import { BUILD_CONFIG_FILE, CONFIG_FILE, configLabel, configModes, loadAllConfig
 
 const WRANGLER_CONFIG = /^wrangler(\.[^/]*)?\.(json|jsonc|toml)$/;
 
-// Wrangler configs kept only until Workers Builds' deploy command for that Worker changes from
-// `pnpm exec wrangler deploy` to `pnpm exec cf deploy` in the Cloudflare dashboard (dwk's step).
-// Delete the file and its entry together, right after that change.
-export const WORKERS_BUILDS_WRANGLER_CONFIGS = {
-  'monday-backup/wrangler.jsonc': 'Workers Builds still runs `pnpm exec wrangler deploy`',
-  'svbc-calendars/wrangler.jsonc': 'Workers Builds still runs `pnpm exec wrangler deploy`',
-};
-
 // Worker name -> why more than one mode may deploy it. Empty: every mode is its own Worker.
 export const SHARED_NAMES = {};
 
@@ -63,7 +54,7 @@ export function checkConfigPaths(paths) {
       problems.push(`${path}: nothing under .wrangler/ may be tracked (the Wrangler bundler cf uses follows a deploy redirect there)`);
     } else if (parts.slice(0, -1).includes('.cloudflare')) {
       problems.push(`${path}: nothing under .cloudflare/ may be tracked (cf writes generated types and local state there)`);
-    } else if (WRANGLER_CONFIG.test(name) && !(path in WORKERS_BUILDS_WRANGLER_CONFIGS)) {
+    } else if (WRANGLER_CONFIG.test(name)) {
       problems.push(`${path}: Workers deploy from <worker>/${CONFIG_FILE}; delete this Wrangler config`);
     } else if (/^cloudflare\.config\./.test(name) && !(parts.length === 2 && name === CONFIG_FILE)) {
       problems.push(`${path}: a cf config must be <worker>/${CONFIG_FILE}, the only path the config checks and CODEOWNERS cover`);

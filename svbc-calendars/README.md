@@ -144,10 +144,10 @@ any web address out of it: since about 2026-12-08 Legistar's edge answers `403 A
 ## Deploy
 
 **Deployed and live** on both custom domains (checked 2026-09-30: both secrets set, both domains
-attached to `svbc-calendars`, and the two predecessor Workers deleted). It has a Workers Builds
-connection to GitHub `main` (moved from GitLab 2026-11-17), so every merge to `main` redeploys it — see the root `README.md`'s Deploys section.
-Its deploy command is still `pnpm exec wrangler deploy`, which reads `wrangler.jsonc`, so that file stays
-(a copy of `cloudflare.config.ts`; keep the two in step) until the command is changed to `pnpm run deploy`.
+attached to `svbc-calendars`, and the two predecessor Workers deleted). `workers.yml`'s
+`deploy-production` job deploys it on every merge to `main` that touches `svbc-calendars/` — see the
+root `README.md`'s Deploys section. Until December 2026 a Workers Builds connection deployed it on
+every merge, with `pnpm exec wrangler deploy` and a `wrangler.jsonc`; that connection and file are gone.
 Web Analytics (step 2) comes from Cloudflare's automatic setup, and step 8 (embedding the widget on the live site) is only partly done. The feeds also
 depend on a WAF rule that lives outside this repo — see step 7. The checklist below is the cutover as it
 was done, kept for forks and for a rebuild from scratch:
@@ -193,6 +193,10 @@ Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) root directory 
 `/svbc-calendars` (it previously pointed at one of the two predecessor directories,
 `/committee-calendars` or `/events-widgets`), so pushes to `main` auto-deploy the right directory
 instead of a now-deleted one.
+
+In December 2026 the `deploy-production` job replaced Workers Builds, and the connection was
+disconnected. On a rebuild, skip this step: give the Worker a `production` entry in
+`.github/workers.json` and add it to the production deploy token instead.
 
 ### 5. ~~Deploy~~ Done
 

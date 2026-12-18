@@ -137,8 +137,7 @@ jobs:
       # The only deploy config is <worker>/cloudflare.config.ts (plus the Wrangler bundler's
       # <worker>/wrangler.config.ts), the paths CODEOWNERS covers and the checks above load. A
       # leftover wrangler.json/jsonc/toml or a .wrangler/deploy redirect would be a second, unchecked
-      # description of a Worker, so the check refuses them (except the two Workers Builds still deploys
-      # from, listed in the script), and every workflow deploy must be
+      # description of a Worker, so the check refuses them, and every workflow deploy must be
       # `pnpm exec cf deploy` with a mode the config defines. Its tests run in the log-safety step's
       # scripts/*.test.mjs glob.
       - name: cloudflare-configs

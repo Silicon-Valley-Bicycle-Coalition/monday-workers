@@ -134,8 +134,9 @@ When this gets built, its `cloudflare.config.ts` follows the conventions applied
 * **Cron-only, no public surface.** No domains, and `workersDev`/`previewUrls` stay `false` —
   nothing about a backup Worker should be reachable from the Internet at all; it only makes
   outbound calls.
-* **Workers Builds connected 2026-11-03** (root directory `/monday-backup`, branch `main`, watch
-  path `monday-backup/*`, preview builds off), moved from GitLab to GitHub on 2026-11-17. Routine changes deploy by merging to `main`, and manual
+* **Production deploys on merge** through `workers.yml`'s `deploy-production` job, on merges to
+  `main` that touch `monday-backup/`. A Workers Builds connection did this from 2026-11-03 until
+  December 2026, when it was disconnected. Routine changes deploy by merging to `main`, and manual
   `cf deploy` is for provisioning or emergencies only (see the root README's Deploys
   section for why hand-deploys are distrusted here).
 * **Plan limits — requires Workers Paid.** Workers Free caps a cron at 10ms CPU and 50
@@ -302,7 +303,7 @@ manager they control, as a secure note named for the environment and the key id.
 1. `openssl rand -base64 32` — the key. Don't save it to a file in a repo or on the Shared Drive.
 2. `pnpm exec cf workers secrets update BACKUP_ENCRYPTION_KEY --type secret_text --worker svbc-monday-backup`
    and paste it, **before** a build carrying
-   this code deploys (Workers Builds deploys on merge to `main`); otherwise that night's run fails
+   this code deploys (`deploy-production` deploys on merge to `main`); otherwise that night's run fails
    and alerts until it's set.
 3. Store the copy there, with the key id from the next run's
    `manifest.json` (`encryption.keyId`).

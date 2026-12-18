@@ -92,8 +92,8 @@ jobs:
 
   # The sandbox deploy path (see each Worker's README "Sandbox environment" section and
   # docs/superpowers/specs/2026-09-18-sandbox-environment-design.md §8). The design first meant
-  # this as a fallback for second Workers Builds connections, but no Worker with a sandbox entry
-  # has one, so this job is the only thing that keeps sandbox in step with `main`. It runs only on
+  # this as a fallback for Workers Builds connections, but no Worker has one now, so this job is
+  # the only thing that keeps sandbox in step with `main`. It runs only on
   # `main`, only for a Worker whose files changed. accountId is baked into each Worker's
   # cloudflare.config.ts, so no other secret is needed.
   #
@@ -227,9 +227,9 @@ jobs:
 
   # Production deploys from `main`, after the sandbox (docs/manual/06-ci-and-deploy.md, "What
   # deploys when"). A Worker opts in with a `production` entry in .github/workers.json; those
-  # without one (Workers Builds' monday-backup and svbc-calendars, svbc-bike-lanes' own workflow,
-  # and Workers not live yet) still deploy by hand. Roster order is deploy order: monday-auth
-  # first, then member-portal before its writer, for the same queue-consumer reason as the sandbox.
+  # without one (svbc-bike-lanes, which has its own workflow, and Workers not live yet) don't
+  # deploy from here. Roster order is deploy order: monday-auth first, then member-portal before
+  # its writer, for the same queue-consumer reason as the sandbox.
   #
   # It waits for every sandbox entry: a failed sandbox deploy holds all production deploys in the
   # run (re-run the failed jobs once it's fixed). It deploys code only. Pending D1 migrations stop
