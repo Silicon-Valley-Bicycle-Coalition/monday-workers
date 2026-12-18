@@ -44,7 +44,7 @@ export default defineConfig((ctx) => {
 					env: {
 						ENVIRONMENT: bindings.text("production"),
 						PROBE_ENABLED: bindings.text("false"),
-						// /oauth/webhooks (GL#110): off like the probe; turn on for one deploy with --var while
+						// /oauth/webhooks (GL#110): off like the probe; turn on for one deploy (an uncommitted edit here) while
 						// re-registering. A created webhook may only point under one of these prefixes, all
 						// Custom Domains now that every subscription has moved off workers.dev (issue #379).
 						WEBHOOKS_ENABLED: bindings.text("false"),
@@ -101,9 +101,9 @@ export default defineConfig((ctx) => {
 						// Off by default, like production; turn it on only while verifying (README "Measuring ... probe").
 						PROBE_ENABLED: bindings.text("false"),
 						WEBHOOKS_ENABLED: bindings.text("false"),
-						WEBHOOK_URL_PREFIXES: bindings.text("https://rollups.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://reclassify.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://email.sandbox.bikesiliconvalley.org/webhooks/monday/,https://benevity.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://svbc-donation-rollups-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-mailchimp-sync-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-benevity-import-sandbox.svbc-account.workers.dev/webhooks/monday/"),
-						// Sandbox Integration
-						EXPECTED_USER_ID: bindings.text("117112617"),
+						WEBHOOK_URL_PREFIXES: bindings.text("https://rollups.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://reclassify.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://email.sandbox.bikesiliconvalley.org/webhooks/monday/,https://benevity.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://svbc-donation-rollups-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-mailchimp-sync-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-benevity-import-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-dtd-sync-sandbox.svbc-account.workers.dev/webhooks/monday/"),
+						// SVBC Sandbox Integration (sandbox-integration@, signs in with SSO; replaced Sandbox Integration 117112617)
+						EXPECTED_USER_ID: bindings.text("124303047"),
 						MONDAY_SUBDOMAIN: bindings.text("bikesiliconvalley"),
 						DB: bindings.d1({
 							name: "svbc-monday-auth-sandbox",

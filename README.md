@@ -57,6 +57,9 @@ production's apps cannot be reused there. Setup, consent and re-consent are in
 [`monday-auth/SETUP.md`](monday-auth/SETUP.md); the design and the sandbox verification results are
 in [the broker design](docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md). The
 sandbox design's [section 4](docs/superpowers/specs/2026-09-18-sandbox-environment-design.md) predates the broker.
+Sandbox Integration's login is a plus-alias that SVBC's monday SSO now blocks, so nobody can open
+its three apps; [`docs/runbooks/sandbox-integration-sso.md`](docs/runbooks/sandbox-integration-sso.md)
+moves the sandbox to a user who signs in with SSO.
 
 **Mute the integration users' Monday email.** Monday emails a user every time someone subscribes
 them to a board, so setting up sandbox boards sends a burst of "[You're subscribed]" mail to the

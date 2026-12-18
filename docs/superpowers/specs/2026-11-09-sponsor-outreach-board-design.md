@@ -167,7 +167,7 @@ through their own Gmail, with a Worker holding the at-most-once ledger.
 | `{{First Name}}` | the recipient's People first name |
 | `{{Company}}` | Organization name (Recognition Name if set) |
 | `{{Last Sponsorship Event}}`, `{{Last Sponsorship Year}}`, `{{Last Sponsorship Amount}}` | the company's most recent sponsorship in the window |
-| `{{Events Sponsored}}` | distinct events in the window, e.g. "BTWD, Bike Summit" |
+| `{{Events Sponsored}}` | distinct events in the window, e.g. "BTWD, Advocacy Summit" |
 | `{{Years Sponsoring}}` | count of distinct years with a sponsorship |
 | `{{Lifetime Giving}}` | the Organization's 🔒 Lifetime Giving |
 

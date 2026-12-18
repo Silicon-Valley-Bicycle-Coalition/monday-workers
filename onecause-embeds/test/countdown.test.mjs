@@ -32,3 +32,12 @@ test('tabs.html finds its image', async () => {
   assert.match(html, /src="paddles\.png"/);
   await readFile(new URL('../public/paddles.png', import.meta.url));
 });
+
+test('both pages load the GA4 tag and analytics.js', async () => {
+  const { MEASUREMENT_ID } = await import('../public/analytics.js');
+  for (const page of ['countdown.html', 'tabs.html']) {
+    const html = await readFile(new URL(`../public/${page}`, import.meta.url), 'utf8');
+    assert.ok(html.includes(`googletagmanager.com/gtag/js?id=${MEASUREMENT_ID}`), page);
+    assert.ok(html.includes('src="analytics.js"'), page);
+  }
+});

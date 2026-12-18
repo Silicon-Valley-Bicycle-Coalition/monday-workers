@@ -39,3 +39,6 @@ github-migration-review/
 # IT manual build output: generated reference pages and PDFs (scripts/build-manual.mjs)
 docs/manual/reference/
 dist/
+
+# scripts/delete-app-webhooks.mjs: the list of deleted webhooks, kept by the operator
+delete-app-webhooks.*.json
