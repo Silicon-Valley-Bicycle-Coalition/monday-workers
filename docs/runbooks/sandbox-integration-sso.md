@@ -123,13 +123,21 @@ Secret.
       `pnpm exec wrangler secret put MONDAY_SIGNING_SECRET --env sandbox`.
 - [ ] Before making `dtd-sync`'s webhook, compare its secret's fingerprint with the new app's,
       as in [`dtd-sync/README.md`](../../dtd-sync/README.md) "Checking the signing secret".
-- [ ] Make the webhooks again through the broker (`WEBHOOKS_ENABLED` on, as in step 4),
-      `MONDAY_AUTH_URL=https://auth.workers.sandbox.bikesiliconvalley.org` and `START_KEY` set:
-  - `donation-rollups`: `node scripts/setup-webhooks.mjs` (see its README).
-  - `people-reclassification`: `node scripts/setup-promote.mjs --worker-url … --replace-webhooks`.
-  - `mailchimp-sync` and `benevity-import`: as in their READMEs.
-  - `dtd-sync`: `node dtd-sync/scripts/setup-webhook.mjs --config dtd-sync/config/sandbox.json
-    --worker-url https://svbc-dtd-sync-sandbox.svbc-account.workers.dev --apply`.
+- [ ] Make the webhooks again through the broker, from the repo root, with `WEBHOOKS_ENABLED` on
+      as in step 4. `scripts/create-app-webhooks.mjs` makes the same set that step 4 saved in
+      `delete-app-webhooks.sandbox.json`, each at its Worker's address. It reads each Worker's
+      webhook secret from the keychain (`DONATION_ROLLUPS_MONDAY_WEBHOOK_SECRET`,
+      `PROMOTE_WEBHOOK_SECRET`, `MAILCHIMP_SYNC_MONDAY_WEBHOOK_SECRET`, `BENEVITY_WEBHOOK_SECRET`;
+      `dtd-sync` takes none), so each must hold the secret that Worker has deployed. Dry run first:
+
+      MONDAY_AUTH_URL=https://svbc-monday-auth-sandbox.svbc-account.workers.dev \
+        node scripts/keychain-env.mjs run --env sandbox -- \
+        node scripts/create-app-webhooks.mjs --env sandbox
+
+      It stops before making anything if a saved webhook matches no Worker, or more than one, or
+      a secret is missing. Read the list, then run it again with `--apply`. It skips a webhook the
+      board already has, so a second run is safe. (Each Worker's own setup script, as in its
+      README, still works for one Worker at a time.)
 - [ ] Close the route: `pnpm run deploy:sandbox` from `monday-auth/` without the `--var`, then
       check that `POST /oauth/webhooks/sync` answers 404.
 
