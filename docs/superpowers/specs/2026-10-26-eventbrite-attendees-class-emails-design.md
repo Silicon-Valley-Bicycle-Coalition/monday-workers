@@ -95,7 +95,9 @@ Decided with David on 2026-10-26:
   signature, so the same `?secret=` scheme is used.
 * **People inclusion (decision D, migration plan):** checking in at an event makes someone a
   Person; registering alone doesn't. The migrated board follows this: Eventbrite registrants who
-  never checked in have no Attendee link.
+  never checked in have no Attendee link. Exception (2026-12-17): a Volunteers-board sign-up is
+  linked to People at sign-up, checked in or not, because a volunteer who doesn't show is a warm lead
+  (`eventbrite-sync/README.md`, "Volunteers board").
 * **Board ids in sandbox v3:** Events `18431577282`, Event Registrations `18431577302`, People
   `18431577220`. Events already has `Eventbrite ID` (`text_mm795t6s`), Date, End, Venue, Address,
   City, Program and Event Status. Event Registrations already has `Eventbrite Attendee ID`
