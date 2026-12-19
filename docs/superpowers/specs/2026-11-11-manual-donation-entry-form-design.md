@@ -272,8 +272,15 @@ during the copy (each copied cell is a `change_column_value` event it would reco
 3,464, Cash/Check 755, ACH 5, Stock 1, blank 315. On both forms the new question is a Dropdown with
 the old question's show-if rule, and the old question is hidden. A select question takes no default
 answer through the API, so the `Cash/Check` default is gone; the `?method=` prefill still works
-(checked on the sandbox form with `?method=ACH`). The old columns stay until an archived gift is
-checked.
+(checked on the sandbox form with `?method=ACH`).
+
+**Archived gifts keep the old column (decided 2026-12-18).** Neither the board UI conversion nor
+the API copy reaches archived items: `items_page` doesn't return them, and monday refuses a column
+write to one ("Cannot change column value for inactive items"). Each board has 43,698 archived
+gifts (donation-rollups' ledger), about a third with a Payment Method. Copying them would mean
+restoring, writing and re-archiving each, which `donation-rollups` sees as restore and archive
+events. So the old column stays on both boards as history: `📜 Payment Method (old text)`, listed
+in `mark-read-only-columns.mjs`. Don't delete it.
 
 ## Access and safety
 

@@ -86,7 +86,10 @@ export const MARKED_COLUMNS = {
       'Eventbrite Order ID', 'Benevity Transaction ID', 'Match Status', 'DTD Status (raw)', 'Match Company',
       'Sent to DTD', 'Match Prompt Sent', 'Contacts'],
     history: [...SALESFORCE, 'Salesforce Owner', 'Finance Class', 'Revenue Code', 'Sponsorship Cycle',
-      'Fee Covered', 'In-Kind Value', 'In-Kind Category', 'Soft Credit'],
+      'Fee Covered', 'In-Kind Value', 'In-Kind Category', 'Soft Credit',
+      // The typed Payment Method before the Status column (2026-12-18). Archived gifts can't be
+      // written, so their method stays only here.
+      'Payment Method (old text)'],
   },
   // Contacts is written by contact-roles from the Affiliations board; a hand edit is overwritten.
   // Only boards whose names are in the workspace are touched, so an environment that lacks one
