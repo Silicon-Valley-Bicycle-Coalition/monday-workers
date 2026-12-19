@@ -80,8 +80,8 @@ A mention only notifies someone in that channel; Deanna is.
 
 **When the plan changes, change the block and redeploy.** On Legacy Monthly the `limit` is the
 current tier's top (it moves up a tier on its own, so the alert means "the bill is about to rise").
-For Standard at 20,001–25,000 it would be `"basis": "contacts", "limit": 25000,
-"monthlySendLimit": 300000` (12 times the contact limit). The sandbox config has no `mailchimp`
+SVBC moved to Standard (25,000 contacts) on 2026-12-01, so the block is `"basis": "contacts",
+"limit": 25000, "monthlySendLimit": 300000` (12 times the contact limit). The sandbox config has no `mailchimp`
 block.
 
 ## "Enter a gift" form
