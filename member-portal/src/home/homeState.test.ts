@@ -58,6 +58,14 @@ describe('personState', () => {
     expect(personState(person({ status: '', tier: '', until: '', since: '', memberType: '' }), TODAY, cfg)).toEqual({ kind: 'renew', reason: 'never', date: null });
   });
 
+  it('a Pending person with no tier (signed up to volunteer, no membership yet) reads like a never-member', () => {
+    expect(personState(person({ status: 'Pending', tier: '', until: '', since: '', memberType: '' }), TODAY, cfg)).toEqual({ kind: 'renew', reason: 'never', date: null });
+  });
+
+  it('a Pending person whose old membership ended still reads as lapsed', () => {
+    expect(personState(person({ status: 'Pending', tier: 'Member', until: '2020-01-01' }), TODAY, cfg)).toEqual({ kind: 'renew', reason: 'lapsed', date: '2020-01-01' });
+  });
+
   it('new member within the window only', () => {
     expect(personState(person({ memberType: 'New', since: '2026-11-11' }), TODAY, cfg).kind).toBe('newMember');
     expect(personState(person({ memberType: 'New', since: '2026-11-10' }), TODAY, cfg).kind).toBe('default');

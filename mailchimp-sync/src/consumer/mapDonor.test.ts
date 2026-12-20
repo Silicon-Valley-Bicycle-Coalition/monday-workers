@@ -109,6 +109,12 @@ describe('buildTags', () => {
       .toContain('lapsed-member');
   });
 
+  it('gives a Pending donor (signed up to volunteer) no membership tag, not lapsed-member', () => {
+    const tags = buildTags(donor({ membershipStatus: 'Pending', membershipTier: '' }), { ...CONFIG, pendingStatusValue: 'Pending' });
+    expect(tags).not.toContain('lapsed-member');
+    expect(tags).not.toContain('active-member');
+  });
+
   it('gives a never-member (blank Membership Status) no membership tag, so syncTags clears all three', () => {
     // Blank status means never a member (docs/22): tagging these lapsed-member put ~1,800 people who
     // never joined into renewal sends (found 2026-11-02, cutover Gate C).

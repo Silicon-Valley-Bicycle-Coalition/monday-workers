@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   addMonths, isQualifyingGift, activitiesFor, buildRuns, memberTypeFor, deriveMembership, mergeWithBoard,
-  statusFor, membershipColumnValues, termColumnValues, runsWithBoard, runsFromPeople, LIFETIME_UNKNOWN_START,
+  statusFor, membershipColumnValues, withPending, noActivityStatusValue, termColumnValues, runsWithBoard, runsFromPeople, LIFETIME_UNKNOWN_START,
   type MembershipActivity, type MembershipGift, type OwnerMembershipState, type BoardMembership,
 } from './derive';
 import type { MembershipConfig } from '../types';
@@ -289,5 +289,33 @@ describe('runsFromPeople (no qualifying activity)', () => {
     expect(runsFromPeople({ since: null, until: '2027-04-01', tier: 'member' })).toEqual([]);
     expect(runsFromPeople({ since: '2027-04-01', until: '2018-04-01', tier: 'member' })).toEqual([]);
     expect(runsFromPeople({ since: null, until: null, tier: null })).toEqual([]);
+  });
+});
+
+// Pending (Volunteer's Journey spec, automation 6): a sign-up still to come, no current membership.
+describe('Pending status', () => {
+  const pendingCfg: MembershipConfig = { ...config, statusLabels: { active: 'Active', lapsed: 'Lapsed', pending: 'Pending' } };
+
+  it('withPending turns Lapsed into Pending only with a sign-up and the label configured; Active stays Active', () => {
+    expect(withPending('lapsed', true, pendingCfg)).toBe('pending');
+    expect(withPending('lapsed', false, pendingCfg)).toBe('lapsed');
+    expect(withPending('active', true, pendingCfg)).toBe('active');
+    expect(withPending('lapsed', true, config)).toBe('lapsed');
+  });
+
+  it('noActivityStatusValue: Pending over blank or Lapsed, never over Active; cleared when the sign-up ends', () => {
+    expect(noActivityStatusValue(true, null, pendingCfg)).toEqual({ label: 'Pending' });
+    expect(noActivityStatusValue(true, 'Lapsed', pendingCfg)).toEqual({ label: 'Pending' });
+    expect(noActivityStatusValue(true, 'Pending', pendingCfg)).toBeUndefined();
+    expect(noActivityStatusValue(true, 'Active', pendingCfg)).toBeUndefined();
+    expect(noActivityStatusValue(false, 'Pending', pendingCfg)).toBeNull();
+    expect(noActivityStatusValue(false, null, pendingCfg)).toBeUndefined();
+    expect(noActivityStatusValue(false, 'Lapsed', pendingCfg)).toBeUndefined();
+    expect(noActivityStatusValue(true, null, config)).toBeUndefined();
+  });
+
+  it('membershipColumnValues writes the Pending label', () => {
+    const state = deriveMembership([gift({ dateISO: '2024-01-01' })], [], pendingCfg, RECEIVED, '2026-11-06').state!;
+    expect(membershipColumnValues(state, 'pending', blankBoard, COLS, pendingCfg)[COLS.status]).toEqual({ label: 'Pending' });
   });
 });

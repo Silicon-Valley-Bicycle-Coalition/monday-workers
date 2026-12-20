@@ -188,6 +188,8 @@ export function mergeWithBoard(
   };
 }
 
+export type MembershipStatus = 'active' | 'lapsed' | 'pending';
+
 export function statusFor(state: OwnerMembershipState, todayISO: string): 'active' | 'lapsed' {
   if (state.tier === 'lifetime') return 'active';
   return state.until !== null && state.until >= todayISO ? 'active' : 'lapsed';
@@ -200,12 +202,35 @@ export function tierFromLabel(label: string | null, config: MembershipConfig): T
 
 const dateCol = (iso: string | null): unknown => (iso === null ? null : { date: iso });
 
+// Pending (Volunteer's Journey spec, automation 6): a person with a volunteer sign-up still to come
+// who is not a current member. Only ever replaces Lapsed (someone who was a member and is coming
+// back); an Active or Lifetime member keeps Active. Off when statusLabels.pending is not set.
+export function withPending(status: 'active' | 'lapsed', hasPendingSignUp: boolean, config: MembershipConfig): MembershipStatus {
+  return status === 'lapsed' && hasPendingSignUp && config.statusLabels.pending !== undefined ? 'pending' : status;
+}
+
+// Status for someone with no qualifying activity at all, whose other membership columns the
+// recompute never writes (they are People's own, from Salesforce or staff). Returns the Status
+// value to write, or undefined to leave it: Pending over a blank or Lapsed Status while they have a
+// sign-up still to come; cleared back to blank when the sign-up ends without a shift (the date
+// passed, or it was canceled), because Pending is only ever written here. Active is never touched.
+export function noActivityStatusValue(
+  hasPendingSignUp: boolean, boardStatusLabel: string | null, config: MembershipConfig,
+): { label: string } | null | undefined {
+  const pending = config.statusLabels.pending;
+  if (pending === undefined) return undefined;
+  if (hasPendingSignUp) {
+    return boardStatusLabel === null || boardStatusLabel === config.statusLabels.lapsed ? { label: pending } : undefined;
+  }
+  return boardStatusLabel === pending ? null : undefined;
+}
+
 export function membershipColumnValues(
-  merged: OwnerMembershipState, status: 'active' | 'lapsed', board: BoardMembership,
+  merged: OwnerMembershipState, status: MembershipStatus, board: BoardMembership,
   columns: OwnerMembershipColumns, config: MembershipConfig,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  const statusLabel = config.statusLabels[status];
+  const statusLabel = config.statusLabels[status] ?? config.statusLabels.lapsed;
   if (statusLabel !== board.statusLabel) out[columns.status] = { label: statusLabel };
   if (merged.tier !== null && config.tierLabels[merged.tier] !== board.tierLabel) out[columns.tier] = { label: config.tierLabels[merged.tier] };
   if (merged.since !== board.since) out[columns.since] = dateCol(merged.since);

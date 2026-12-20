@@ -156,6 +156,22 @@ function validateDonorLevel(raw: unknown): DonorLevelConfig | null {
   };
 }
 
+// statusLabels.pending is optional: absent or null = Pending is never written.
+function pendingLabel(group: unknown): { pending?: string } {
+  const v = typeof group === 'object' && group !== null ? (group as Record<string, unknown>).pending : undefined;
+  if (v === undefined || v === null) return {};
+  if (typeof v !== 'string' || v === '') throw new Error('config: "donationRollups.membership.statusLabels.pending" must be a non-empty label or absent');
+  return { pending: v };
+}
+
+function pendingOwnerBoards(v: unknown): { pendingOwnerBoards?: string[] } {
+  if (v === undefined || v === null) return {};
+  if (!Array.isArray(v) || v.length === 0 || v.some((b) => typeof b !== 'string' || !/^\d+$/.test(b))) {
+    throw new Error('config: "donationRollups.membership.pendingOwnerBoards" must be a non-empty array of board id strings, or absent');
+  }
+  return { pendingOwnerBoards: v as string[] };
+}
+
 function validateMembership(raw: unknown): MembershipConfig | null {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'object') throw new Error('config: "donationRollups.membership" must be an object or null');
@@ -193,7 +209,8 @@ function validateMembership(raw: unknown): MembershipConfig | null {
     minAmountCents: m.minAmountCents,
     termMonths: m.termMonths,
     lifetimeThresholdCents: m.lifetimeThresholdCents,
-    statusLabels: labels('statusLabels', ['active', 'lapsed']) as MembershipConfig['statusLabels'],
+    statusLabels: { ...labels('statusLabels', ['active', 'lapsed']), ...pendingLabel(m.statusLabels) } as MembershipConfig['statusLabels'],
+    ...pendingOwnerBoards(m.pendingOwnerBoards),
     tierLabels: labels('tierLabels', ['member', 'lifetime']) as MembershipConfig['tierLabels'],
     typeLabels: labels('typeLabels', ['new', 'continuing', 'lapsedRenewal', 'lifetime']) as MembershipConfig['typeLabels'],
   };
@@ -480,6 +497,7 @@ function validateHistoricalVolunteerBoards(raw: unknown, membershipOn: boolean):
         ...(c.historical === undefined ? {} : { historical: columnId(c.historical, `${path}.columns.historical`) }),
       },
       countedStatusLabels: nonEmptyLabels(v.countedStatusLabels, `${path}.countedStatusLabels`),
+      ...(v.pendingStatusLabels === undefined ? {} : { pendingStatusLabels: nonEmptyLabels(v.pendingStatusLabels, `${path}.pendingStatusLabels`) }),
     };
   });
 }

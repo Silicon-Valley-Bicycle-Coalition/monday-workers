@@ -361,6 +361,35 @@ describe('membership duty — nightly load of the Volunteers board', () => {
     expect(owners(sent)).toEqual([['nv', '20']]);
   });
 
+  it('with pendingStatusLabels: an upcoming RSVP enqueues its owner and is stored pending; once its date passes it enqueues them again', async () => {
+    const sent: RecomputeQueueMessage[] = [];
+    const withPending = (d: CustodianDeps) => {
+      const b = d.config.donationRollups.historicalVolunteerBoards[0]!;
+      d.config.donationRollups.historicalVolunteerBoards = [{ ...b, pendingStatusLabels: ['RSVP', 'Confirmed'] }];
+      return d;
+    };
+    // now = 2027-12-03
+    await run(nightly([shift({ statusLabel: 'RSVP', dateISO: '2027-12-20' })], sent, withPending));
+    expect(owners(sent)).toEqual([['nv', '20']]);
+    const store = new D1VolunteerActivityStore(env.DB);
+    expect(await store.hasPendingSignUp('nv')).toBe(true);
+    expect(await store.forOwner('nv')).toEqual([]);   // pending never counts as activity
+    sent.length = 0;
+    await run(nightly([shift({ statusLabel: 'RSVP', dateISO: '2027-12-20' })], sent, withPending));
+    expect(sent).toEqual([]);
+    // The same row, its date now past: no longer pending, so its owner is recomputed out of Pending.
+    await run(nightly([shift({ statusLabel: 'RSVP', dateISO: '2027-12-02' })], sent, withPending));
+    expect(owners(sent)).toEqual([['nv', '20']]);
+    expect(await store.hasPendingSignUp('nv')).toBe(false);
+  });
+
+  it('a Canceled or past sign-up is never pending, and a board without pendingStatusLabels stores none', async () => {
+    const sent: RecomputeQueueMessage[] = [];
+    await run(nightly([shift({ statusLabel: 'RSVP', dateISO: '2027-12-20' })], sent));
+    expect(sent).toEqual([]);
+    expect(await new D1VolunteerActivityStore(env.DB).hasPendingSignUp('nv')).toBe(false);
+  });
+
   it('a row re-pointed to another person enqueues both people', async () => {
     const sent: RecomputeQueueMessage[] = [];
     await run(nightly([shift()], sent));

@@ -134,8 +134,10 @@
       "lifetimeThresholdCents": 100000,
       "statusLabels": {
         "active": "Active",
-        "lapsed": "Lapsed"
+        "lapsed": "Lapsed",
+        "pending": "Pending"
       },
+      "pendingOwnerBoards": ["18437342592"],
       "tierLabels": {
         "member": "Member",
         "lifetime": "Lifetime"
@@ -195,7 +197,8 @@
         },
         "countedStatusLabels": [
           "Completed"
-        ]
+        ],
+        "pendingStatusLabels": ["RSVP", "Confirmed"]
       }
     ],
     "recurringGifts": {

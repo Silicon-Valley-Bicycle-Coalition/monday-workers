@@ -14,7 +14,19 @@ describe('D1VolunteerActivityStore', () => {
     const store = new D1VolunteerActivityStore(env.DB);
     const r = row({ ownerItemId: 'owner-a', hours: null });
     expect(await store.upsert(r, NOW)).toEqual({ previousOwner: null });
-    expect(await store.forOwner('owner-a')).toEqual([r]);
+    expect(await store.forOwner('owner-a')).toEqual([{ ...r, pending: false }]);
+  });
+
+  it('a pending sign-up: hasPendingSignUp finds it, forOwner leaves it out, ownersWithActivity lists its owner', async () => {
+    const store = new D1VolunteerActivityStore(env.DB);
+    await store.upsert(row({ registrationItemId: 'pend-1', ownerItemId: 'owner-pend', qualifies: false, pending: true, source: 'historical' }), NOW);
+    expect(await store.hasPendingSignUp('owner-pend')).toBe(true);
+    expect(await store.hasPendingSignUp('owner-none')).toBe(false);
+    expect(await store.forOwner('owner-pend')).toEqual([]);
+    expect((await store.ownersWithActivity('owner-pd', 10)).map((o) => o.ownerItemId)).toContain('owner-pend');
+    expect((await store.forBoard('er')).find((r) => r.registrationItemId === 'pend-1')?.pending).toBe(true);
+    await store.upsert(row({ registrationItemId: 'pend-1', ownerItemId: 'owner-pend', qualifies: false, pending: false, source: 'historical' }), NOW);
+    expect(await store.hasPendingSignUp('owner-pend')).toBe(false);
   });
 
   it('upsertMany writes rows across chunks and re-running updates them in place', async () => {
