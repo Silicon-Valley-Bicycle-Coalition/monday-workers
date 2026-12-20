@@ -251,12 +251,17 @@ export interface OwnerMembershipColumns {
   lastLapsed: string;
 }
 
+// donationRollups.membership.termChange — activity dated on or after fromISO earns termMonths
+// instead of the base term (the 12-month change, decided Dec 17, 2026).
+export interface TermChange { fromISO: string; termMonths: number }
+
 // donationRollups.membership — the Create_members rule, in Monday terms. null = feature off.
 export interface MembershipConfig {
   fromISO: string;
   eligibleGiftTypes: string[];
   minAmountCents: number;
   termMonths: number;
+  termChange?: TermChange | null;   // absent or null = one term for every date
   lifetimeThresholdCents: number;
   statusLabels: { active: string; lapsed: string };
   tierLabels: { member: string; lifetime: string };

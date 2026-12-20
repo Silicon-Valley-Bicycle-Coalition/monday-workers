@@ -105,7 +105,7 @@ export function dutiesForDate(
   sponsorships: SponsorshipsConfig | null = null,
 ): Duty[] {
   const { year, month, day } = localDateParts(now, fiscalYear.timeZone);
-  // requeue: fix 5; classify: chartable labels; membership: 13-month anniversaries; recurring: Has
+  // requeue: fix 5; classify: chartable labels; membership: term anniversaries (13 months, 12 from termChange); recurring: Has
   // Active Recurring Gift; rollcall: the Donor Roll Call board; grants: awarded grants with no
   // gift on Donations — all nightly
   const duties: Duty[] = ['reconcile', 'requeue', 'classify', 'membership', 'recurring', 'rollcall', 'grants'];

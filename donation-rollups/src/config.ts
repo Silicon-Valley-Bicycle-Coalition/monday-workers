@@ -1,4 +1,4 @@
-import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, GrantGiftsConfig, MembershipTermsConfig, PersonContactColumns, RollCallConfig, SponsorshipsConfig, RecognitionLists } from './types';
+import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, TermChange, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, GrantGiftsConfig, MembershipTermsConfig, PersonContactColumns, RollCallConfig, SponsorshipsConfig, RecognitionLists } from './types';
 import { FUNDING_STREAMS } from './rollups/classify';
 
 const REQUIRED_DONATION_COLUMNS = ['donorLink', 'amount', 'date', 'status'] as const;
@@ -170,6 +170,17 @@ function validateMembership(raw: unknown): MembershipConfig | null {
   if (typeof m.termMonths !== 'number' || !Number.isInteger(m.termMonths) || m.termMonths < 1) {
     throw new Error('config: "donationRollups.membership.termMonths" must be a positive integer');
   }
+  let termChange: TermChange | null = null;
+  if (m.termChange !== undefined && m.termChange !== null) {
+    const tc = m.termChange as Record<string, unknown>;
+    if (typeof tc !== 'object' || typeof tc.fromISO !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(tc.fromISO)) {
+      throw new Error('config: "donationRollups.membership.termChange.fromISO" must be a YYYY-MM-DD date');
+    }
+    if (typeof tc.termMonths !== 'number' || !Number.isInteger(tc.termMonths) || tc.termMonths < 1) {
+      throw new Error('config: "donationRollups.membership.termChange.termMonths" must be a positive integer');
+    }
+    termChange = { fromISO: tc.fromISO, termMonths: tc.termMonths };
+  }
   if (typeof m.minAmountCents !== 'number' || !Number.isInteger(m.minAmountCents) || m.minAmountCents < 0) {
     throw new Error('config: "donationRollups.membership.minAmountCents" must be a non-negative integer');
   }
@@ -192,6 +203,7 @@ function validateMembership(raw: unknown): MembershipConfig | null {
     eligibleGiftTypes: m.eligibleGiftTypes as string[],
     minAmountCents: m.minAmountCents,
     termMonths: m.termMonths,
+    termChange,
     lifetimeThresholdCents: m.lifetimeThresholdCents,
     statusLabels: labels('statusLabels', ['active', 'lapsed']) as MembershipConfig['statusLabels'],
     tierLabels: labels('tierLabels', ['member', 'lifetime']) as MembershipConfig['tierLabels'],

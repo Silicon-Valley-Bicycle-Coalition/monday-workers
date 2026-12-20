@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  addMonths, isQualifyingGift, activitiesFor, buildRuns, memberTypeFor, deriveMembership, mergeWithBoard,
+  addMonths, termMonthsOn, reachOf, isQualifyingGift, activitiesFor, buildRuns, memberTypeFor, deriveMembership, mergeWithBoard,
   statusFor, membershipColumnValues, termColumnValues, runsWithBoard, runsFromPeople, LIFETIME_UNKNOWN_START,
   type MembershipActivity, type MembershipGift, type OwnerMembershipState, type BoardMembership,
 } from './derive';
@@ -289,5 +289,58 @@ describe('runsFromPeople (no qualifying activity)', () => {
     expect(runsFromPeople({ since: null, until: '2027-04-01', tier: 'member' })).toEqual([]);
     expect(runsFromPeople({ since: '2027-04-01', until: '2018-04-01', tier: 'member' })).toEqual([]);
     expect(runsFromPeople({ since: null, until: null, tier: null })).toEqual([]);
+  });
+});
+
+// The 12-month change (spec "The Volunteer's Journey", automation 6; cutover Jan 1, 2027, chosen
+// Dec 19, 2026): activity on or after termChange.fromISO earns 12 months, earlier activity keeps 13.
+describe('termChange — 12 months from 2027-01-01', () => {
+  const changed: MembershipConfig = { ...config, termChange: { fromISO: '2027-01-01', termMonths: 12 } };
+  const act = (id: string, dateISO: string): MembershipActivity => ({ id, kind: 'gift', dateISO, lifetime: false });
+
+  it('termMonthsOn picks the term by the activity date', () => {
+    expect(termMonthsOn(changed, '2026-12-31')).toBe(13);
+    expect(termMonthsOn(changed, '2027-01-01')).toBe(12);
+    expect(termMonthsOn(changed, '2027-01-01 10:00')).toBe(12);
+    expect(termMonthsOn(config, '2027-06-01')).toBe(13);
+    expect(termMonthsOn({ termMonths: 13, termChange: null }, '2027-06-01')).toBe(13);
+    expect(termMonthsOn(13, '2030-01-01')).toBe(13);
+  });
+
+  it('a gift on the change date reaches 12 months; the day before reaches 13', () => {
+    expect(reachOf(changed, '2027-01-01')).toBe('2028-01-01');
+    expect(reachOf(changed, '2026-12-31')).toBe('2028-01-31');
+  });
+
+  it('a first gift after the change: Until and the stamp are 12 months out, Continuing from the 12-month anniversary', () => {
+    const d = deriveMembership([gift({ dateISO: '2027-03-01' })], [], changed, RECEIVED, '2027-03-02');
+    expect(d.state).toMatchObject({ currentTermStart: '2027-03-01', until: '2028-03-01', memberType: 'new' });
+    expect(d.terms.get('g1')).toEqual({ start: '2027-03-01', end: '2028-03-01', type: 'new' });
+    const two = deriveMembership([gift({ dateISO: '2027-03-01' }), gift({ id: 'g2', dateISO: '2027-09-01' })], [], changed, RECEIVED, '2028-03-01');
+    expect(two.state).toMatchObject({ until: '2028-09-01', memberType: 'continuing' });
+  });
+
+  it('a volunteer shift after the change makes a 12-month member', () => {
+    const d = deriveMembership([], [checkin({ activityDateISO: '2027-05-02' })], changed, RECEIVED, '2027-05-03');
+    expect(d.state).toMatchObject({ until: '2028-05-02' });
+  });
+
+  it('no end moves earlier: a 12-month gift just after the change does not shorten a 13-month run', () => {
+    const gifts = [gift({ id: 'dec', dateISO: '2026-12-31' }), gift({ id: 'jan', dateISO: '2027-01-02' })];
+    const d = deriveMembership(gifts, [], changed, RECEIVED, '2027-01-03');
+    expect(d.state).toMatchObject({ currentTermStart: '2026-12-31', until: '2028-01-31' });
+    expect(d.terms.get('jan')).toEqual({ start: '2027-01-02', end: '2028-01-02', type: 'continuing' });
+    expect(buildRuns([act('a', '2026-12-31'), act('b', '2027-01-02')], changed)).toEqual([{ start: '2026-12-31', end: '2028-01-31', activities: 2 }]);
+  });
+
+  it('a run that started before the change keeps its 13-month anniversary', () => {
+    const run = { start: '2026-11-03', end: '2028-07-10', activities: 2 };
+    expect(memberTypeFor(run, 0, '2027-12-02', changed)).toBe('new');
+    expect(memberTypeFor(run, 0, '2027-12-03', changed)).toBe('continuing');
+  });
+
+  it('a gap longer than 12 months after the change starts a new run', () => {
+    const runs = buildRuns([act('a', '2027-02-01'), act('b', '2028-02-02')], changed);
+    expect(runs).toEqual([{ start: '2027-02-01', end: '2028-02-01', activities: 1 }, { start: '2028-02-02', end: '2029-02-02', activities: 1 }]);
   });
 });
