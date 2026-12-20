@@ -6,6 +6,7 @@ import type { EventbriteSyncConfig } from '../types';
 import { TERMINAL_PREFIX, type AttendeeQueueMessage, type EventQueueMessage, type ProcessBatchDeps } from './processBatch';
 import { stampOf } from './messages';
 import { sendInBatches } from '../util/sendBatch';
+import { syncShiftsQuietly } from '../shifts/syncShifts';
 
 // The events row's error when Eventbrite 404s the event. processAttendee reads it to stop asking
 // for an event that will never come.
@@ -112,6 +113,8 @@ export async function processEvent(message: EventQueueMessage, deps: ProcessBatc
   }
 
   await eventStore.updateStatus(eventId, 'written', { ...facts, mondayItemId, writtenAt: now.toISOString() });
+  // A volunteer listing's ticket types become shift subitems (a renamed or resized ticket type too).
+  if (config.attendeeSync.volunteerPrograms.includes(mapping.program)) await syncShiftsQuietly(eventId, mondayItemId, deps);
 }
 
 // Until an event is in pledge.events its pledges go to Event Registrations with no answers, and

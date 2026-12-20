@@ -195,6 +195,9 @@ export interface EventbriteSyncConfig {
     programByOrganizer: Record<string, string>;
     // Programs whose attendees get Role = Volunteer.
     volunteerPrograms: string[];
+    // Shift subitems on the Events board (src/shifts/syncShifts.ts): one subitem per Eventbrite ticket
+    // type of a volunteer listing, with its capacity and how many have signed up. Absent or null = off.
+    shifts?: ShiftsConfig | null;
     // Programs whose registrations get a Home Zip from the attendee's custom answers.
     zipPrograms: string[];
     events: {
@@ -335,4 +338,17 @@ export interface Env extends Omit<Cloudflare.Env, 'MONDAY_AUTH' | 'EMPLOYER_ANSW
   CLASS_EMAIL_SECRET?: string;
   // Set only by cloudflare.config.ts's sandbox mode (a text binding). Unset = production. See src/environment.ts.
   ENVIRONMENT?: string;
+}
+
+// attendeeSync.shifts: the Events board's subitems board and its integration-owned columns.
+export interface ShiftsConfig {
+  subitemsBoardId: number;
+  columns: {
+    // The Eventbrite ticket class id, the key that finds a shift's subitem again.
+    ticketClassId: string;
+    // Eventbrite's quantity_total for the ticket type.
+    capacity: string;
+    // Eventbrite's quantity_sold for the ticket type: sign-ups still held (a canceled order frees its place).
+    signedUp: string;
+  };
 }

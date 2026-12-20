@@ -80,6 +80,12 @@ export function dryRunMondayClient(client: MondayClient, boards: MondayBoards, c
     return proxy;
   };
   const updates = recordingProxy(client, 'Monday update', { postUpdate: undefined }, ctx);
+  // createSubitem is optional on MondayClient; only called below when the real client has it.
+  const subitems = recordingProxy(client as Required<MondayClient>, 'Events shift subitems', {
+    createSubitem: function (): MondayItem {
+      return { id: `dry-run-${this.n}` };
+    },
+  }, ctx);
   const timeline = recordingProxy(client, 'Monday timeline', {
     createTimelineItem: function (): string {
       return `dry-run-${this.n}`;
@@ -90,6 +96,7 @@ export function dryRunMondayClient(client: MondayClient, boards: MondayBoards, c
     findItemsByColumnValues: (boardId, match, columnIds) => client.findItemsByColumnValues(boardId, match, columnIds),
     getItems: (boardId, itemIds, columnIds) => client.getItems(boardId, itemIds, columnIds),
     postUpdate: (itemId, body) => updates.postUpdate(itemId, body),
+    ...(client.createSubitem ? { createSubitem: (parentItemId: string, itemName: string, columnValues: Record<string, unknown>) => subitems.createSubitem(parentItemId, itemName, columnValues) } : {}),
     createTimelineItem: (input) => timeline.createTimelineItem(input),
     createItem: (boardId, itemName, columnValues, options) =>
       isPledgeBoard(boardId) ? sinkFor(boardId).createItem(boardId, '', {}) : sinkFor(boardId).createItem(boardId, itemName, columnValues, options),
