@@ -711,7 +711,10 @@ Registrations, a volunteer is matched to People (and created there if missing) a
 not only once checked in, because a volunteer who signs up and doesn't come is a warm lead. A Canceled
 sign-up is never linked, and a link staff set is never overwritten. The link alone earns no membership
 (`donation-rollups` still counts only Completed shifts), and it makes the sign-up's employer answer
-recordable at once (see "Employer answers"). Class emails
+recordable at once (see "Employer answers"). Open sign-ups made before this (RSVP or Confirmed, dated today
+or later, no link) are linked once by `scripts/backfill-volunteer-links.mjs` with the same matching: a dry run
+by default, `--apply` to write, `--env sandbox` for the sandbox; Completed rows are left alone, because a link
+there would count toward membership. With the link, `donation-rollups` shows the person as Pending. Class emails
 for these events read the Volunteers board and write No-show and the People link back there.
 The board's "Recent events" view (last 90 days, newest first, ungrouped: Monday orders
 relation groups its own way, ignoring the sort) is made by
