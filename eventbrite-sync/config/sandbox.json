@@ -112,6 +112,14 @@
       "hoursColumn": "numeric_mm8hrcbb"
     },
     "volunteerHoursCapPerDay": 8,
+    "shifts": {
+      "subitemsBoardId": 18444932832,
+      "columns": {
+        "ticketClassId": "text_mma76k2n",
+        "capacity": "numeric_mma77t9",
+        "signedUp": "numeric_mma7rk3j"
+      }
+    },
     "registrantsLinkExcludedEventIds": [
       "1977741403778"
     ],

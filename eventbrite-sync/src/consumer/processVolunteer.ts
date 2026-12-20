@@ -15,6 +15,7 @@ import type { AttendeeQueueMessage, ProcessBatchDeps } from './processBatch';
 import { recordEmployerAnswer } from './employerAnswer';
 import { recordNewsletterOptIn } from './newsletterOptIn';
 import { eventHours } from './eventHours';
+import { syncShiftsQuietly } from '../shifts/syncShifts';
 
 export interface VolunteerContext {
   row: AttendeeRow;
@@ -202,6 +203,7 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
     await recordEmployerAnswer(attendee, null, event.name?.text ?? '', deps);
     await recordNewsletterOptIn(attendee, row, deps);
     await attendeeStore.updateStatus(attendeeId, 'written', { ...person, mondayItemId, writtenAt });
+    await syncShiftsQuietly(eventId, eventRow.mondayItemId, deps);
     return;
   }
 
@@ -209,4 +211,5 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
   await recordEmployerAnswer(attendee, null, event.name?.text ?? '', deps);
   await recordNewsletterOptIn(attendee, row, deps);
   await attendeeStore.updateStatus(attendeeId, 'written', { ...person, mondayItemId: item.id, writtenAt });
+  await syncShiftsQuietly(eventId, eventRow.mondayItemId, deps);
 }

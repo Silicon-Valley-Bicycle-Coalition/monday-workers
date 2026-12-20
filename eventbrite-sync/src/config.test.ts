@@ -295,6 +295,18 @@ describe('validateConfig', () => {
   });
 
   describe('attendeeSync', () => {
+    it('accepts attendeeSync.shifts when set, and refuses a partial one', () => {
+      const cfg = valid();
+      cfg.attendeeSync.shifts = { subitemsBoardId: 900, columns: { ticketClassId: 'tc', capacity: 'cap', signedUp: 'sold' } };
+      expect(validateConfig(cfg).attendeeSync.shifts?.subitemsBoardId).toBe(900);
+      cfg.attendeeSync.shifts = null;
+      expect(() => validateConfig(cfg)).not.toThrow();
+      cfg.attendeeSync.shifts = { subitemsBoardId: 900, columns: { ticketClassId: 'tc', capacity: 'cap' } };
+      expect(() => validateConfig(cfg)).toThrow('signedUp');
+      cfg.attendeeSync.shifts = { subitemsBoardId: '900', columns: { ticketClassId: 'tc', capacity: 'cap', signedUp: 'sold' } };
+      expect(() => validateConfig(cfg)).toThrow('attendeeSync.shifts.subitemsBoardId');
+    });
+
     it('requires registrations.attendanceColumn to be a column id string', () => {
       const cfg = valid();
       delete cfg.attendeeSync.registrations.attendanceColumn;

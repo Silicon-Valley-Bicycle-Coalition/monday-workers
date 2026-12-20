@@ -87,11 +87,23 @@ export interface EventbriteAttendee {
   answers?: EventbriteAnswer[] | null;
 }
 
+// Ticket Class (object), `GET /events/{event_id}/ticket_classes/`. quantity_total is the ticket
+// type's capacity; quantity_sold the places taken (a canceled or refunded order frees its place).
+export interface EventbriteTicketClass {
+  id: string;
+  name?: string | null;
+  quantity_total?: number | null;
+  quantity_sold?: number | null;
+  donation?: boolean | null;
+}
+
 export interface EventbriteClient {
   // null when Eventbrite answers 404 (deleted order, or a Test delivery pointing nowhere).
   getOrder(orderId: string): Promise<EventbriteOrder | null>;
   getEvent(eventId: string): Promise<EventbriteEvent | null>;
   getAttendee(eventId: string, attendeeId: string): Promise<EventbriteAttendee | null>;
+  // Every ticket type of an event, all pages (shift subitems). Optional so fakes needn't have it.
+  getTicketClasses?(eventId: string): Promise<EventbriteTicketClass[]>;
 }
 
 // The daily missed-order check's reads (src/missedOrders/check.ts), kept off EventbriteClient so
@@ -137,6 +149,27 @@ export class HttpEventbriteClient implements EventbriteClient, EventbriteOrderLi
 
   async getAttendee(eventId: string, attendeeId: string): Promise<EventbriteAttendee | null> {
     return this.getResource<EventbriteAttendee>('attendee', `${eventId}/${attendeeId}`, [eventId, attendeeId], `/events/${eventId}/attendees/${attendeeId}/`);
+  }
+
+  async getTicketClasses(eventId: string): Promise<EventbriteTicketClass[]> {
+    if (!/^\d+$/.test(eventId)) {
+      throw new Error(`eventbrite api: refusing to list ticket classes for non-numeric event id "${eventId}"`);
+    }
+    const out: EventbriteTicketClass[] = [];
+    let continuation: string | null = null;
+    for (let page = 1; ; page++) {
+      const url = new URL(`${this.baseUrl}/events/${eventId}/ticket_classes/`);
+      if (continuation !== null) url.searchParams.set('continuation', continuation);
+      const body = await this.getJson(`list ticket classes for event ${eventId}`, url.toString());
+      const list = (body as { ticket_classes?: unknown }).ticket_classes;
+      if (!Array.isArray(list)) throw new Error(`eventbrite api: list ticket classes for event ${eventId} returned no "ticket_classes" array`);
+      out.push(...(list as EventbriteTicketClass[]).filter((t) => typeof t?.id === 'string'));
+      const pagination = ((body as { pagination?: { has_more_items?: unknown; continuation?: unknown } }).pagination ?? {});
+      const more = pagination.has_more_items === true && typeof pagination.continuation === 'string' && pagination.continuation !== '';
+      if (!more) return out;
+      if (page >= MAX_ORDER_PAGES) throw new Error(`eventbrite api: list ticket classes for event ${eventId} has more than ${MAX_ORDER_PAGES} pages`);
+      continuation = pagination.continuation as string;
+    }
   }
 
   async listOrganizationOrders(organizationId: string, changedSince: string): Promise<EventbriteOrder[]> {

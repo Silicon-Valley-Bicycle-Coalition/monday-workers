@@ -199,6 +199,12 @@ function validateAttendeeSync(raw: unknown): void {
   if (typeof a.volunteerHoursCapPerDay !== 'number' || !Number.isFinite(a.volunteerHoursCapPerDay) || a.volunteerHoursCapPerDay <= 0) {
     throw new Error('config: "attendeeSync.volunteerHoursCapPerDay" must be a positive number of hours');
   }
+  if (a.shifts !== undefined && a.shifts !== null) {
+    if (!isObject(a.shifts) || typeof a.shifts.subitemsBoardId !== 'number' || !Number.isInteger(a.shifts.subitemsBoardId) || a.shifts.subitemsBoardId <= 0) {
+      throw new Error('config: "attendeeSync.shifts.subitemsBoardId" must be the Events subitems board id, or set "attendeeSync.shifts" to null');
+    }
+    requireColumns(a.shifts.columns, 'attendeeSync.shifts.columns', ['ticketClassId', 'capacity', 'signedUp']);
+  }
   requireColumns(a, 'attendeeSync', ['peopleEmailColumn']);
   if (!Array.isArray(a.registrantsLinkExcludedEventIds) || a.registrantsLinkExcludedEventIds.some((id) => typeof id !== 'string')) {
     throw new Error('config: "attendeeSync.registrantsLinkExcludedEventIds" must be an array of Eventbrite event ids');

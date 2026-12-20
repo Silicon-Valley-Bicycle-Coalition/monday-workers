@@ -16,6 +16,9 @@ export interface MondayClient {
   // item name), with the requested columns as getItems reads them.
   findItemsByColumnValues(boardId: number, match: { columnId: string; value: string }[], columnIds: string[]): Promise<MondayItemColumns[]>;
   createItem(boardId: number, itemName: string, columnValues: Record<string, unknown>, options?: WriteOptions): Promise<MondayItem>;
+  // A subitem under an item (create_subitem). Not idempotent, like createItem: the caller looks it up
+  // by a key column first. Optional so fakes needn't have it.
+  createSubitem?(parentItemId: string, itemName: string, columnValues: Record<string, unknown>): Promise<MondayItem>;
   changeColumnValues(boardId: number, itemId: string, columnValues: Record<string, unknown>, options?: WriteOptions): Promise<void>;
   // Item names, state, and the `text` (blank -> '') and raw stored `value` (JSON string, or null when
   // the cell is empty) of the requested columns. Read a status column with statusText, never its
@@ -159,6 +162,19 @@ export class HttpMondayClient implements MondayClient {
       { idempotent: false }
     );
     return data.create_item;
+  }
+
+  async createSubitem(parentItemId: string, itemName: string, columnValues: Record<string, unknown>): Promise<MondayItem> {
+    const data = await this.transport.request<{ create_subitem: MondayItem }>(
+      `mutation ($parentItemId: ID!, $itemName: String!, $columnValues: JSON!) {
+        create_subitem(parent_item_id: $parentItemId, item_name: $itemName, column_values: $columnValues) {
+          id
+        }
+      }`,
+      { parentItemId, itemName, columnValues: JSON.stringify(columnValues) },
+      { idempotent: false }
+    );
+    return data.create_subitem;
   }
 
   async changeColumnValues(boardId: number, itemId: string, columnValues: Record<string, unknown>, options: WriteOptions = {}): Promise<void> {

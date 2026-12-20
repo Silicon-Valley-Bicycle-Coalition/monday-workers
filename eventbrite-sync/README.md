@@ -799,6 +799,33 @@ real and `monday.boards.volunteers` is set, the next deploy switches to the Volu
 half-filled set (some real, some placeholder, or real columns with a null board) fails config
 validation loudly, in `pnpm test` and at load; it never falls back to writing registrations.
 
+### Shift subitems (Volunteer's Journey spec, Dec 2026)
+
+Each ticket type of a volunteer listing (a Program in `volunteerPrograms`) is one **Shifts** subitem
+under the listing's Events item, so staff and the member portal can see each shift's capacity and
+how full it is (`src/shifts/syncShifts.ts`). A listing mixes roles and times in its ticket types
+("Bike Ambassador", "Shift 1: 8:30-11 AM"), so a shift is a ticket type, not the listing.
+
+* **Written by the integration:** the subitem's name (the ticket type's name), **🔒 Capacity**
+  (Eventbrite's `quantity_total`), **🔒 Signed Up** (`quantity_sold`: a canceled or refunded order
+  frees its place, so it counts places still held) and **🔒 Eventbrite Ticket Class ID**, the key
+  that finds the subitem again. Compare-before-write: an unchanged shift costs one read.
+* **Written by staff:** **Meeting Point** and **What to Bring**, never touched by the integration.
+* **When:** after every volunteer sign-up write (processVolunteer) and every event write of a
+  volunteer listing (processEvent), from `GET /events/{id}/ticket_classes/`. A failure is logged and
+  never fails the sign-up or event message; the next one corrects the counts. Donation ticket types
+  are skipped; a ticket type deleted in Eventbrite keeps its subitem for staff to remove. Signed Up
+  can differ from the Volunteers board when staff mark a row Canceled by hand without canceling the
+  order in Eventbrite.
+* **Config:** `attendeeSync.shifts` = `{ subitemsBoardId, columns: { ticketClassId, capacity,
+  signedUp } }`; absent or null = off. Set in `config/sandbox.json` only (Subitems of Events
+  (sandbox v4), 18444932832, made Dec 19, 2026). Production needs the same subitems and columns on
+  the production Events board first (the API can't add a Subitems column: create one subitem by
+  hand, or through `create_subitem`, to make the subitems board, then add the columns).
+* **Existing listings** get their subitems at their next sign-up or event update.
+* **Bikes Parked** (a number on the Events item itself, sandbox `numeric_mma7fwe0`) is staff's,
+  per event; the check-in app will fill it later. This Worker doesn't write it.
+
 ### Backfill
 
 `scripts/backfill-attendees.mjs` replays an event's attendees to the deployed Worker, as the order

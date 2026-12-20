@@ -218,4 +218,19 @@ describe('HttpEventbriteClient', () => {
       expect(fetchImpl.mock.calls[0]![0]).toBe('https://www.eventbriteapi.com/v3/users/me/organizations/');
     });
   });
+
+  it('lists every ticket class of an event across pages', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(response(200, { ticket_classes: [{ id: '1', name: 'Shift 1', quantity_total: 10, quantity_sold: 3 }], pagination: { has_more_items: true, continuation: 'c2' } }))
+      .mockResolvedValueOnce(response(200, { ticket_classes: [{ id: '2', name: 'Shift 2' }], pagination: { has_more_items: false } }));
+    const client = new HttpEventbriteClient('https://www.eventbriteapi.com/v3', 'tok', fetchImpl);
+    expect((await client.getTicketClasses('77')).map((t) => t.id)).toEqual(['1', '2']);
+    expect(fetchImpl.mock.calls[0]![0]).toBe('https://www.eventbriteapi.com/v3/events/77/ticket_classes/');
+    expect(fetchImpl.mock.calls[1]![0]).toBe('https://www.eventbriteapi.com/v3/events/77/ticket_classes/?continuation=c2');
+  });
+
+  it('refuses a non-numeric event id for ticket classes', async () => {
+    const client = new HttpEventbriteClient('https://www.eventbriteapi.com/v3', 'tok', vi.fn());
+    await expect(client.getTicketClasses('../x')).rejects.toThrow('non-numeric event id');
+  });
 });

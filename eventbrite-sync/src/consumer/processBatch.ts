@@ -133,6 +133,7 @@ function cacheEventReads(client: EventbriteClient): EventbriteClient {
   return {
     getOrder: (orderId) => client.getOrder(orderId),
     getAttendee: (eventId, attendeeId) => client.getAttendee(eventId, attendeeId),
+    ...(client.getTicketClasses ? { getTicketClasses: (eventId: string) => client.getTicketClasses!(eventId) } : {}),
     getEvent: (eventId) => {
       let read = events.get(eventId);
       if (read === undefined) {
