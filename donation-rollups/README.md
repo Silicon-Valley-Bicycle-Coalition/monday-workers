@@ -406,7 +406,8 @@ too large to pass to `cf d1 query --sql`.
 ## Membership — the activity rule (spec `docs/superpowers/specs/2026-10-09-membership-activity-rule-design.md`)
 
 A person is a member when they have **given at least $1 or volunteered at least 1 hour in the
-last 13 months.** This Worker keeps eight membership columns on every People / People
+last 13 months** — **12 months** for activity dated on or after `termChange.fromISO`
+(2027-01-01; see "The 12-month term" below). This Worker keeps eight membership columns on every People / People
 (Historical) item true to that rule from the person's full history, as one more step of the
 recompute (after the rollups), and stamps Term Start / Term End / Membership Type on each
 post-cutover qualifying gift. Gated on `donationRollups.membership` (null = off) and on an owner
@@ -430,9 +431,10 @@ un-member people who were members. `fromISO` (the cutover date) is therefore the
 *migrated history, trusted as stamped* and *the live rule, amount-gated*, not an exclusion.
 
 **Runs.** Sort an owner's activities by date (ties by kind, then item id, so the order is
-stable). Each activity reaches `addMonths(date, termMonths)` (13; Feb 29 and month-end overflow
-roll to the 1st). An activity dated on or before the previous one's reach extends the current
-run; a later one starts a new run. A run's start is its first activity's date and its end is its
+stable). Each activity reaches `addMonths(date, termMonthsOn(date))` (13, or 12 from the term
+change; Feb 29 and month-end overflow roll to the 1st). An activity dated on or before the
+previous one's reach extends the current run to the later of the two reaches (a run's end never
+moves earlier); a later one starts a new run. A run's start is its first activity's date and its end is its
 last activity's date + 13 months; the last run is the current one, the rest are earlier. A gap of
 exactly 13 months to the day is still one run.
 
@@ -503,6 +505,7 @@ owner was fetched since, it is coalesced with no Monday call; and each webhook i
     "eligibleGiftTypes": ["Donation", "Donor Advised Fund", "Board Donations"],
     "minAmountCents": 100,
     "termMonths": 13,
+    "termChange": { "fromISO": "2027-01-01", "termMonths": 12 },
     "lifetimeThresholdCents": 100000,
     "statusLabels": { "active": "Active", "lapsed": "Lapsed" },
     "tierLabels": { "member": "Member", "lifetime": "Lifetime" },
@@ -605,6 +608,16 @@ owner was fetched since, it is coalesced with no Monday call; and each webhook i
   Before 2026-10-28 they could interleave: the recompute that read first could write last and
   overwrite fresher totals, and a plain amount edit sends no further webhook to repair that.
   A lease whose holder died expires after 5 minutes.
+* **The 12-month term (Volunteer's Journey spec, automation 6; decided Dec 17, cutover chosen Dec 19, 2026).**
+  `membership.termChange` = `{ "fromISO": "2027-01-01", "termMonths": 12 }` in both configs. An
+  activity (gift or Completed shift) dated on or after `termChange.fromISO` earns 12 months;
+  anything earlier keeps `termMonths` (13). Nothing already earned moves earlier: a run's end is
+  the latest reach of its activities, Member Until stays extend-only, and pre-change gift stamps
+  are not rewritten (a stamp is recomputed from its own gift date). The Member Type anniversary
+  and the nightly anniversary scan use the term of the run's first activity, so a run that
+  started in 2026 turns Continuing at 13 months and one that started in 2027 at 12. Absent or
+  `null` = one term for every date (forks). No backfill is needed: a recompute of someone with
+  only pre-change activity writes exactly what it wrote before.
 * **What changed from the 2026-09-15 write path:** the rule is activity-based (gift ≥ $1 or a
   volunteer hour) instead of "any Received Donation"; `termMonths` 12 → 13; `minAmountCents`
   added; the `typeLabels` keys `renewal` / `reacquire` became `continuing` / `lapsedRenewal`

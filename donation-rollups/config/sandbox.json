@@ -131,6 +131,7 @@
       ],
       "minAmountCents": 100,
       "termMonths": 13,
+      "termChange": { "fromISO": "2027-01-01", "termMonths": 12 },
       "lifetimeThresholdCents": 100000,
       "statusLabels": {
         "active": "Active",

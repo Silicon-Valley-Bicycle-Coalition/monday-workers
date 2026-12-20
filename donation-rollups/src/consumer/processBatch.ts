@@ -817,7 +817,7 @@ async function planMembershipWrites(
   const merged = mergeWithBoard(derived.state, { since: board.since, until: board.until, tier: tierFromLabel(board.tierLabel, membership) });
   const ownerValues = membershipColumnValues(merged, withPending(statusFor(merged, todayISO), hasPendingSignUp, membership), board, columns, membership);
   const runs = runsWithBoard(activitiesFor(gifts, volunteers, membership, config.donationRollups.receivedStatusLabel),
-    membership.termMonths, membership.fromISO, merged);
+    membership, membership.fromISO, merged);
   // Lifetime came from the board (migrated or staff-granted), not the ledger: the derivation
   // doesn't know, and would stamp New/Continuing terms on gifts to someone who is already a life
   // member. Keep only Lifetime stamps (Salesforce's "already a life member" exit).

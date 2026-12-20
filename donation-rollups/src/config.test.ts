@@ -150,7 +150,7 @@ describe('validateConfig — membershipTerms block', () => {
 describe('validateConfig — membership block', () => {
   it('accepts a full membership config and passes it through', () => {
     const cfg = validateConfig(base);
-    expect(cfg.donationRollups.membership).toEqual(membership);
+    expect(cfg.donationRollups.membership).toEqual({ ...membership, termChange: null });
     expect(cfg.donationRollups.ownerColumnsByBoard['2']!.membership).toEqual(membershipColumns);
     expect(cfg.donationRollups.ownerColumnsByBoard['3']!.membership).toBeUndefined();
     expect(cfg.donationRollups.donationBoards[0]!.columns.termStart).toBe('ts');
@@ -168,6 +168,16 @@ describe('validateConfig — membership block', () => {
     expect(validateConfig(boards).donationRollups.membership!.pendingOwnerBoards).toEqual(['18437342592']);
     const badBoards = { ...base, donationRollups: { ...base.donationRollups, membership: { ...membership, pendingOwnerBoards: [] } } };
     expect(() => validateConfig(badBoards)).toThrow(/pendingOwnerBoards/);
+  });
+
+  it('passes a termChange through, and rejects a bad one', () => {
+    const withChange = { ...base, donationRollups: { ...base.donationRollups,
+      membership: { ...membership, termChange: { fromISO: '2027-01-01', termMonths: 12 } } } };
+    expect(validateConfig(withChange).donationRollups.membership!.termChange).toEqual({ fromISO: '2027-01-01', termMonths: 12 });
+    const bad = (termChange: unknown) => ({ ...base, donationRollups: { ...base.donationRollups, membership: { ...membership, termChange } } });
+    expect(() => validateConfig(bad({ fromISO: 'Jan 1', termMonths: 12 }))).toThrow(/termChange\.fromISO/);
+    expect(() => validateConfig(bad({ fromISO: '2027-01-01', termMonths: 0 }))).toThrow(/termChange\.termMonths/);
+    expect(() => validateConfig(bad('2027-01-01'))).toThrow(/termChange\.fromISO/);
   });
 
   it('treats a missing or null membership block as off', () => {

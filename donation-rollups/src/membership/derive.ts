@@ -2,7 +2,7 @@
 // Everything here is pure: the consumer feeds it the owner's gifts (from the ledger), their
 // volunteer check-ins (from D1), the config and today's date, and writes back only what
 // changed. Keep it that way; the idempotency argument depends on this module having no I/O.
-import type { MembershipConfig, OwnerMembershipColumns } from '../types';
+import type { MembershipConfig, OwnerMembershipColumns, TermChange } from '../types';
 import type { VolunteerActivityRow } from '../db/volunteerActivity';
 
 export type Tier = 'member' | 'lifetime';
@@ -64,6 +64,23 @@ export function addMonths(iso: string, months: number): string {
   return `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-01`;
 }
 
+// How long one activity's term lasts. A bare number is one term for every date (the rule before
+// the 12-month change, and what the tests pass). With a termChange, an activity dated on or after
+// termChange.fromISO gets termChange.termMonths, and an earlier one keeps termMonths, so no end
+// date that was already earned moves earlier (spec "The Volunteer's Journey", automation 6).
+export type TermRule = number | { termMonths: number; termChange?: TermChange | null };
+
+export function termMonthsOn(rule: TermRule, dateISO: string): number {
+  if (typeof rule === 'number') return rule;
+  const change = rule.termChange;
+  return change != null && dateISO.slice(0, 10) >= change.fromISO ? change.termMonths : rule.termMonths;
+}
+
+// The date one activity's term reaches.
+export const reachOf = (rule: TermRule, dateISO: string): string => addMonths(dateISO, termMonthsOn(rule, dateISO));
+
+const laterOf = (a: string, b: string): string => (a > b ? a : b);
+
 const isISODate = (s: string): boolean => /^\d{4}-\d{2}-\d{2}/.test(s);
 
 // "Given at least $1": Received, Gift Type in the list, amount at/over the floor, dated.
@@ -103,17 +120,19 @@ export function activitiesFor(
   return out.sort(byDateKindId);
 }
 
-// Each activity reaches termMonths ahead; one dated on or before the current run's end
-// extends it, one dated after starts the next run. Input must already be sorted.
-export function buildRuns(activities: MembershipActivity[], termMonths: number): Run[] {
+// Each activity reaches its term ahead (termMonthsOn); one dated on or before the current run's
+// end extends it, one dated after starts the next run. A run's end never moves earlier: a 12-month
+// activity just after the change can reach less far than a 13-month one just before it.
+// Input must already be sorted.
+export function buildRuns(activities: MembershipActivity[], rule: TermRule): Run[] {
   const runs: Run[] = [];
   for (const a of activities) {
     const current = runs.at(-1);
     if (current !== undefined && a.dateISO <= current.end) {
-      current.end = addMonths(a.dateISO, termMonths);
+      current.end = laterOf(current.end, reachOf(rule, a.dateISO));
       current.activities += 1;
     } else {
-      runs.push({ start: a.dateISO, end: addMonths(a.dateISO, termMonths), activities: 1 });
+      runs.push({ start: a.dateISO, end: reachOf(rule, a.dateISO), activities: 1 });
     }
   }
   return runs;
@@ -123,8 +142,9 @@ export function buildRuns(activities: MembershipActivity[], termMonths: number):
 // re-qualified before then (its end is past the anniversary). Without the second condition a
 // one-activity run would read Continuing on the single day it is past its anniversary and still
 // Active (Until = anniversary). Otherwise New or Lapsed renewal by whether an earlier run exists.
-export function memberTypeFor(run: Run, lapseCount: number, todayISO: string, termMonths: number): MemberType {
-  const anniversary = addMonths(run.start, termMonths);
+// The anniversary is the run's start plus the term of the activity that started it.
+export function memberTypeFor(run: Run, lapseCount: number, todayISO: string, rule: TermRule): MemberType {
+  const anniversary = reachOf(rule, run.start);
   if (todayISO >= anniversary && run.end > anniversary) return 'continuing';
   return lapseCount === 0 ? 'new' : 'lapsedRenewal';
 }
@@ -142,14 +162,15 @@ export function deriveMembership(
   for (const a of activities) {
     const current = runs.at(-1);
     const opensRun = current === undefined || a.dateISO > current.end;
-    if (opensRun) runs.push({ start: a.dateISO, end: addMonths(a.dateISO, config.termMonths), activities: 1 });
-    else { current!.end = addMonths(a.dateISO, config.termMonths); current!.activities += 1; }
+    const reach = reachOf(config, a.dateISO);
+    if (opensRun) runs.push({ start: a.dateISO, end: reach, activities: 1 });
+    else { current!.end = laterOf(current!.end, reach); current!.activities += 1; }
 
     if (a.kind === 'gift' && a.dateISO >= config.fromISO && !lifetime) {
       if (a.lifetime) terms.set(a.id, { start: a.dateISO, end: null, type: 'lifetime' });
       else {
         const type: TermType = opensRun ? (runs.length === 1 ? 'new' : 'lapsedRenewal') : 'continuing';
-        terms.set(a.id, { start: a.dateISO, end: addMonths(a.dateISO, config.termMonths), type });
+        terms.set(a.id, { start: a.dateISO, end: reach, type });
       }
     }
     if (a.lifetime) lifetime = true;
@@ -165,7 +186,7 @@ export function deriveMembership(
       tier: lifetime ? 'lifetime' : 'member',
       lapseCount,
       lastLapsed: lapseCount > 0 ? runs[lapseCount - 1]!.end : null,
-      memberType: memberTypeFor(current, lapseCount, todayISO, config.termMonths),
+      memberType: memberTypeFor(current, lapseCount, todayISO, config),
     },
     terms,
   };
@@ -280,13 +301,13 @@ export interface MembershipRun { start: string; end: string | null; kind: RunKin
 //   board election list: this rule gives the same 1,682 people.
 // Pure; [] when there is no qualifying activity.
 export function runsWithBoard(
-  activities: MembershipActivity[], termMonths: number, cutoverISO: string, merged: OwnerMembershipState,
+  activities: MembershipActivity[], rule: TermRule, cutoverISO: string, merged: OwnerMembershipState,
 ): MembershipRun[] {
   if (activities.length === 0) return [];
   const boardSince = merged.since !== null && merged.since < activities[0]!.dateISO ? merged.since : null;
   const withSince: MembershipActivity[] = boardSince === null ? activities
     : [{ id: 'board-since', kind: 'migrated-term', dateISO: boardSince, lifetime: false }, ...activities];
-  const runs: MembershipRun[] = buildRuns(withSince, termMonths)
+  const runs: MembershipRun[] = buildRuns(withSince, rule)
     .map((r, i) => ({ start: r.start, end: r.end, kind: i === 0 ? 'new' : 'lapsedRenewal', activities: r.activities }));
   if (boardSince !== null) runs[0]!.activities -= 1;
 
