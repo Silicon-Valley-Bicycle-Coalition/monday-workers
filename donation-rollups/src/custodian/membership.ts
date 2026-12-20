@@ -7,7 +7,7 @@
 // (and, with the Membership Terms board, everyone People gives membership dates)
 // — sliced and cursored across runs like the sweep, continued by the next nightly trigger until
 // remaining is 0.
-import { addMonths } from '../membership/derive';
+import { reachOf, type TermRule } from '../membership/derive';
 import { registrationQualifies, historicalShiftQualifies } from '../membership/volunteer';
 import { MondayRateLimitError } from '../monday/client';
 import type { CustodianDeps, DutyReport } from './custodian';
@@ -86,7 +86,7 @@ export async function runMembership(
   // Anniversaries always run first, so an all=true pass that takes several nights doesn't
   // starve them. No earlier run on record: the last two days, as the duty always covered.
   const lastThrough = lastDetail?.anniversariesThroughISO ?? isoDay(now.getTime() - 2 * DAY_MS);
-  const anniversaries = withLapses(await runAnniversaries(deps, now, membership.termMonths, lastThrough), await runLapses(deps, now));
+  const anniversaries = withLapses(await runAnniversaries(deps, now, membership, lastThrough), await runLapses(deps, now));
 
   // An unfinished all=true pass is continued by whoever runs next (the nightly cron, or the
   // route again); a fresh all=true starts over at the first phase.
@@ -232,9 +232,9 @@ function withLapses(anniversaries: DutyReport, lapses: DutyReport): DutyReport {
   return { ok: anniversaries.ok && lapses.ok, summary: `${anniversaries.summary}; ${lapses.summary}`, detail: anniversaries.detail };
 }
 
-// Everyone whose anniversary — Current Term Start + termMonths — falls after lastThroughISO and
-// on or before today, at most ANNIVERSARY_CATCH_UP_DAYS back.
-async function runAnniversaries(deps: CustodianDeps, now: Date, termMonths: number, lastThroughISO: string): Promise<DutyReport> {
+// Everyone whose anniversary — Current Term Start + the term that start earned (termMonthsOn) —
+// falls after lastThroughISO and on or before today, at most ANNIVERSARY_CATCH_UP_DAYS back.
+async function runAnniversaries(deps: CustodianDeps, now: Date, rule: TermRule, lastThroughISO: string): Promise<DutyReport> {
   const todayISO = isoDay(now.getTime());
   const floorISO = isoDay(now.getTime() - ANNIVERSARY_CATCH_UP_DAYS * DAY_MS);
   const afterISO = lastThroughISO > floorISO ? lastThroughISO : floorISO;
@@ -244,7 +244,7 @@ async function runAnniversaries(deps: CustodianDeps, now: Date, termMonths: numb
     for (const item of await pageBoard(deps, board.boardId, board.currentTermStart)) {
       scanned++;
       if (item.text === null) continue;
-      const anniversary = addMonths(item.text.slice(0, 10), termMonths);
+      const anniversary = reachOf(rule, item.text.slice(0, 10));
       if (anniversary > afterISO && anniversary <= todayISO) messages.push(ownerMessage(item.id, board.boardId));
     }
   }

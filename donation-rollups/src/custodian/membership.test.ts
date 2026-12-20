@@ -122,6 +122,16 @@ describe('membership duty — nightly anniversaries', () => {
     await runMembership(d, d.now!, { all: false, since: null }, last);
     expect(sent.map((m) => m.ownerItemId)).toEqual(['in-window']);
   });
+  it('with a termChange, a term that started after the change has its anniversary 12 months on', async () => {
+    const sent: RecomputeQueueMessage[] = [];
+    const d = deps({ pages: { '20': [
+      { id: 'old-13', text: { mcts: '2026-11-03' } },          // before the change: anniversary 2027-12-03
+      { id: 'new-12', text: { mcts: '2027-01-03' } } ] } }, sent);   // after it: 2028-01-03, not today
+    const cfg = d.config.donationRollups.membership!;
+    d.config.donationRollups.membership = { ...cfg, termChange: { fromISO: '2027-01-01', termMonths: 12 } };
+    await runMembership(d, d.now!, { all: false, since: null }, null);
+    expect(sent.map((m) => m.ownerItemId)).toEqual(['old-13']);
+  });
   it('a second run on the same day enqueues nobody again', async () => {
     const sent: RecomputeQueueMessage[] = [];
     const d = deps({ pages: { '20': [{ id: 'today', text: { mcts: '2026-11-03' } }] } }, sent);
