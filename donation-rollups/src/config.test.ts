@@ -156,6 +156,20 @@ describe('validateConfig — membership block', () => {
     expect(cfg.donationRollups.donationBoards[0]!.columns.termStart).toBe('ts');
   });
 
+  it('accepts an optional statusLabels.pending, and rejects an empty one', () => {
+    const withPending = { ...base, donationRollups: { ...base.donationRollups,
+      membership: { ...membership, statusLabels: { active: 'Active', lapsed: 'Lapsed', pending: 'Pending' } } } };
+    expect(validateConfig(withPending).donationRollups.membership!.statusLabels.pending).toBe('Pending');
+    expect(validateConfig(base).donationRollups.membership!.statusLabels.pending).toBeUndefined();
+    const bad = { ...base, donationRollups: { ...base.donationRollups,
+      membership: { ...membership, statusLabels: { active: 'Active', lapsed: 'Lapsed', pending: '' } } } };
+    expect(() => validateConfig(bad)).toThrow(/statusLabels\.pending/);
+    const boards = { ...base, donationRollups: { ...base.donationRollups, membership: { ...membership, pendingOwnerBoards: ['18437342592'] } } };
+    expect(validateConfig(boards).donationRollups.membership!.pendingOwnerBoards).toEqual(['18437342592']);
+    const badBoards = { ...base, donationRollups: { ...base.donationRollups, membership: { ...membership, pendingOwnerBoards: [] } } };
+    expect(() => validateConfig(badBoards)).toThrow(/pendingOwnerBoards/);
+  });
+
   it('passes a termChange through, and rejects a bad one', () => {
     const withChange = { ...base, donationRollups: { ...base.donationRollups,
       membership: { ...membership, termChange: { fromISO: '2027-01-01', termMonths: 12 } } } };

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseHours, registrationQualifies, historicalShiftQualifies } from './volunteer';
+import { parseHours, registrationQualifies, historicalShiftQualifies, historicalShiftPending } from './volunteer';
 import type { VolunteerBoardConfig, HistoricalVolunteerBoardConfig } from '../types';
 
 const board: VolunteerBoardConfig = {
@@ -60,4 +60,20 @@ describe('historicalShiftQualifies with the Historical checkbox configured (new 
     ['Canceled', shift({ statusLabel: 'Canceled' })], ['RSVP', shift({ statusLabel: 'RSVP' })], ['No-Show', shift({ statusLabel: 'No-Show' })],
     ['no status', shift({ statusLabel: null })], ['no Volunteer link', shift({ volunteerItemId: null })], ['no date', shift({ dateISO: null })],
   ])('a non-Historical row does not qualify: %s', (_l, s) => expect(historicalShiftQualifies(s, withCol)).toBe(false));
+});
+
+describe('historicalShiftPending', () => {
+  const withPending: HistoricalVolunteerBoardConfig = { ...historical, pendingStatusLabels: ['RSVP', 'Confirmed'] };
+  const signUp = (over: Partial<{ volunteerItemId: string | null; dateISO: string | null; statusLabel: string | null }> = {}) =>
+    ({ volunteerItemId: 'p1', dateISO: '2027-02-10', hours: null, statusLabel: 'RSVP', ...over });
+  it('an RSVP or Confirmed sign-up dated today or later is pending', () => {
+    expect(historicalShiftPending(signUp(), withPending, '2027-02-10')).toBe(true);
+    expect(historicalShiftPending(signUp({ statusLabel: 'Confirmed' }), withPending, '2027-01-01')).toBe(true);
+    expect(historicalShiftPending(signUp({ dateISO: null }), withPending, '2027-01-01')).toBe(true);
+  });
+  it.each([
+    ['a past date', signUp({ dateISO: '2027-02-09' })], ['Completed', signUp({ statusLabel: 'Completed' })],
+    ['Canceled', signUp({ statusLabel: 'Canceled' })], ['no Volunteer link', signUp({ volunteerItemId: null })],
+  ])('%s is not pending', (_l, s) => expect(historicalShiftPending(s, withPending, '2027-02-10')).toBe(false));
+  it('a board without pendingStatusLabels has no pending rows', () => expect(historicalShiftPending(signUp(), historical, '2027-01-01')).toBe(false));
 });

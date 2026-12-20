@@ -263,7 +263,12 @@ export interface MembershipConfig {
   termMonths: number;
   termChange?: TermChange | null;   // absent or null = one term for every date
   lifetimeThresholdCents: number;
-  statusLabels: { active: string; lapsed: string };
+  // pending: the label for someone signed up to volunteer who is not a current member (the
+  // Volunteer's Journey "pending membership"). Absent = never written.
+  statusLabels: { active: string; lapsed: string; pending?: string };
+  // The People boards whose Membership Status has the Pending label; absent = every membership
+  // board. Monday refuses a label a status column doesn't have, so list only boards that have it.
+  pendingOwnerBoards?: string[];
   tierLabels: { member: string; lifetime: string };
   typeLabels: { new: string; continuing: string; lapsedRenewal: string; lifetime: string };
 }
@@ -286,6 +291,10 @@ export interface HistoricalVolunteerBoardConfig {
   // needs Hours >= 1, as before.
   columns: { volunteer: string; date: string; hours: string; status: string; historical?: string };
   countedStatusLabels: string[];
+  // Status labels of a sign-up still to come (RSVP, Confirmed): with membership.statusLabels.pending
+  // set, a person with such a row dated today or later and no current membership is Pending.
+  // Absent = no Pending from this board.
+  pendingStatusLabels?: string[];
 }
 
 // donationRollups.donorLevel — the Salesforce "Major (Lifetime >= 500 or Largest > 200)" and

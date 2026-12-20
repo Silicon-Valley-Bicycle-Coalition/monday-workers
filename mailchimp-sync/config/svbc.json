@@ -80,6 +80,7 @@
   },
   "lifetimeTierValue": "Lifetime",
   "activeStatusValue": "Active",
+  "pendingStatusValue": "Pending",
   "dnsConfirmedValue": "Confirmed",
   "consent": {
     "enabled": true,

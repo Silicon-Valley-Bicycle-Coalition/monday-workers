@@ -67,9 +67,9 @@ const membershipEnabled: DonationRollupsConfig = {
   },
 };
 
-function fakeVolunteerStore(rows: VolunteerActivityRow[] = []): VolunteerActivityStore {
+function fakeVolunteerStore(rows: VolunteerActivityRow[] = [], hasPending = false): VolunteerActivityStore {
   return { upsert: vi.fn().mockResolvedValue({ previousOwner: null }), upsertMany: vi.fn().mockResolvedValue(undefined), forOwner: vi.fn().mockResolvedValue(rows), forBoard: vi.fn().mockResolvedValue([]),
-    markRemoved: vi.fn().mockResolvedValue(null), ownersWithActivity: vi.fn().mockResolvedValue([]) };
+    markRemoved: vi.fn().mockResolvedValue(null), ownersWithActivity: vi.fn().mockResolvedValue([]), hasPendingSignUp: vi.fn().mockResolvedValue(hasPending) };
 }
 
 // A getDonationsByIds that reads these gifts, all of them dated.
@@ -776,12 +776,12 @@ const ledgerGift = (over: Partial<GiftHistoryRow> = {}): GiftHistoryRow => ({
 describe('membership step (spec 2026-10-09 — full-history fold)', () => {
   function deps(over: {
     board?: Partial<BoardMembership>; history?: GiftHistoryRow[]; volunteers?: VolunteerActivityRow[];
-    donations?: unknown[]; ownerBoard?: string; cfg?: DonationRollupsConfig; runsStore?: MembershipRunsStore;
+    donations?: unknown[]; ownerBoard?: string; cfg?: DonationRollupsConfig; runsStore?: MembershipRunsStore; pending?: boolean;
   } = {}) {
     const changeColumnValues = vi.fn().mockResolvedValue(undefined);
     const giftsStore = fakeGiftsStore();
     (giftsStore.giftsForOwner as ReturnType<typeof vi.fn>).mockResolvedValue(over.history ?? [ledgerGift()]);
-    const volunteerStore = fakeVolunteerStore(over.volunteers ?? []);
+    const volunteerStore = fakeVolunteerStore(over.volunteers ?? [], over.pending ?? false);
     const mondayClient = fakeMondayClient({
       changeColumnValues,
       getItemBoardId: vi.fn().mockResolvedValue(over.ownerBoard ?? '2'),
@@ -950,6 +950,51 @@ describe('membership step (spec 2026-10-09 — full-history fold)', () => {
     expect(d.changeColumnValues).toHaveBeenCalledTimes(1);   // the owner write only — no gift stamp
     expect(d.changeColumnValues.mock.calls[0]![2]).not.toHaveProperty('muntil');
     expect(d.changeColumnValues.mock.calls[0]![2]).not.toHaveProperty('mt');
+  });
+
+  // Pending (Volunteer's Journey spec, automation 6).
+  const withPendingLabel: DonationRollupsConfig = { ...membershipEnabled, donationRollups: { ...membershipEnabled.donationRollups,
+    membership: { ...membershipConfig, statusLabels: { active: 'Active', lapsed: 'Lapsed', pending: 'Pending' } } } };
+
+  it('Pending: a never-member with a sign-up still to come gets Status Pending and nothing else', async () => {
+    const d = deps({ cfg: withPendingLabel, ...noActivity, pending: true });
+    await d.run();
+    const values = d.changeColumnValues.mock.calls[0]![2];
+    expect(values).toHaveProperty('ms', { label: 'Pending' });
+    expect(values).not.toHaveProperty('muntil');
+    expect(values).not.toHaveProperty('mt');
+  });
+
+  it('Pending: cleared back to blank once the sign-up ends with no shift', async () => {
+    const d = deps({ cfg: withPendingLabel, ...noActivity, pending: false, board: { statusLabel: 'Pending' } });
+    await d.run();
+    expect(d.changeColumnValues.mock.calls[0]![2]).toHaveProperty('ms', null);
+  });
+
+  it('Pending: a lapsed member with a sign-up is Pending; an Active member stays Active', async () => {
+    const lapsed = deps({ cfg: withPendingLabel, pending: true, history: [ledgerGift({ giftDateISO: '2020-01-05' })],
+      donations: [{ ...renewalGift, dateISO: '2020-01-05' }] });
+    await lapsed.run();
+    expect(lapsed.changeColumnValues.mock.calls[0]![2]).toHaveProperty('ms', { label: 'Pending' });
+    const active = deps({ cfg: withPendingLabel, pending: true });
+    await active.run();
+    expect(active.changeColumnValues.mock.calls[0]![2]).toHaveProperty('ms', { label: 'Active' });
+  });
+
+  it('Pending: an owner board not in pendingOwnerBoards is left alone', async () => {
+    const cfg: DonationRollupsConfig = { ...withPendingLabel, donationRollups: { ...withPendingLabel.donationRollups,
+      membership: { ...withPendingLabel.donationRollups.membership!, pendingOwnerBoards: ['999'] } } };
+    const d = deps({ cfg, ...noActivity, pending: true });
+    await d.run();
+    expect(d.volunteerStore.hasPendingSignUp).not.toHaveBeenCalled();
+    expect(d.mondayClient.getOwnerMembership).not.toHaveBeenCalled();
+  });
+
+  it('Pending: without the label configured, the sign-up is never looked up', async () => {
+    const d = deps({ ...noActivity, pending: true });
+    await d.run();
+    expect(d.volunteerStore.hasPendingSignUp).not.toHaveBeenCalled();
+    expect(d.mondayClient.getOwnerMembership).not.toHaveBeenCalled();
   });
 
   it('a staff-extended Until on the board is kept (extend-only merge)', async () => {

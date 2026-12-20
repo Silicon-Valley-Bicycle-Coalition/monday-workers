@@ -36,6 +36,17 @@ export interface HistoricalShiftFacts {
   historical?: boolean;
 }
 
+// A sign-up still to come: a pending label (RSVP, Confirmed), a Volunteer link, and a date of today
+// or later (or no date yet). Once the date passes, an RSVP that never became Completed stops
+// counting, so a no-show nobody marked does not stay Pending. Pure; todayISO is YYYY-MM-DD.
+export function historicalShiftPending(shift: HistoricalShiftFacts, board: HistoricalVolunteerBoardConfig, todayISO: string): boolean {
+  const labels = board.pendingStatusLabels ?? [];
+  return labels.length > 0
+    && shift.volunteerItemId !== null
+    && shift.statusLabel !== null && labels.includes(shift.statusLabel)
+    && (shift.dateISO === null || shift.dateISO.slice(0, 10) >= todayISO);
+}
+
 // The 2014-2020 Volunteers board recorded real hours, so blank there is blank, not one. Rows
 // added since (Eventbrite sign-ups, no hours) are not Historical: when the board config names
 // the Historical checkbox, those count on a counted status, a Volunteer link and a date alone.

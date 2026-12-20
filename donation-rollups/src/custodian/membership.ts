@@ -8,7 +8,7 @@
 // — sliced and cursored across runs like the sweep, continued by the next nightly trigger until
 // remaining is 0.
 import { reachOf, type TermRule } from '../membership/derive';
-import { registrationQualifies, historicalShiftQualifies } from '../membership/volunteer';
+import { registrationQualifies, historicalShiftQualifies, historicalShiftPending } from '../membership/volunteer';
 import { MondayRateLimitError } from '../monday/client';
 import type { CustodianDeps, DutyReport } from './custodian';
 import type { OwnerMembershipColumns } from '../types';
@@ -121,7 +121,8 @@ async function loadNightlyVolunteers(deps: CustodianDeps, now: Date, anniversari
   const failed = (err: unknown): DutyReport => ({ ok: false, detail: anniversaries.detail,
     summary: `${anniversaries.summary}; Volunteers board load failed: ${errorText(err)}` });
   const membership = new Set(membershipBoards(deps).map((b) => b.boardId));
-  type Change = { boardId: string; s: HistoricalShiftRecord; old: VolunteerActivityRow | undefined; qualifies: boolean };
+  type Change = { boardId: string; s: HistoricalShiftRecord; old: VolunteerActivityRow | undefined; qualifies: boolean; pending: boolean };
+  const todayISO = isoDay(now.getTime());
   const diff: Change[] = [];
   try {
     for (const board of boardsCfg) {
@@ -132,9 +133,12 @@ async function loadNightlyVolunteers(deps: CustodianDeps, now: Date, anniversari
         for (const s of page.items) {
           const old = known.get(s.id);
           const qualifies = historicalShiftQualifies(s, board);
+          // Pending depends on today, so a sign-up whose date has passed shows up here as changed
+          // and its owner is recomputed out of Pending.
+          const pending = historicalShiftPending(s, board, todayISO);
           if (old === undefined || old.qualifies !== qualifies || old.ownerItemId !== s.volunteerItemId
-            || old.activityDateISO !== s.dateISO || old.hours !== s.hours) {
-            diff.push({ boardId: String(board.boardId), s, old, qualifies });
+            || old.activityDateISO !== s.dateISO || old.hours !== s.hours || (old.pending ?? false) !== pending) {
+            diff.push({ boardId: String(board.boardId), s, old, qualifies, pending });
           }
         }
         cursor = page.cursor;
@@ -148,7 +152,8 @@ async function loadNightlyVolunteers(deps: CustodianDeps, now: Date, anniversari
     const slice: Change[] = [];
     const counted = new Set<string>();
     for (const c of diff) {
-      const mine = [c.old?.qualifies ? c.old.ownerItemId : null, c.qualifies ? c.s.volunteerItemId : null].filter((x): x is string => x !== null);
+      const mine = [c.old?.qualifies || c.old?.pending ? c.old.ownerItemId : null, c.qualifies || c.pending ? c.s.volunteerItemId : null]
+        .filter((x): x is string => x !== null);
       const next = new Set([...counted, ...mine]);
       if (slice.length >= ENQUEUE_PER_RUN || next.size > ENQUEUE_PER_RUN) break;
       slice.push(c);
@@ -157,15 +162,16 @@ async function loadNightlyVolunteers(deps: CustodianDeps, now: Date, anniversari
     const remaining = diff.length - slice.length;
 
     const boardOf = await deps.mondayClient.getItemsBoardIds(slice.flatMap(({ s }) => (s.volunteerItemId ? [s.volunteerItemId] : [])));
-    const rows = slice.map(({ boardId, s, qualifies }): VolunteerActivityRow => ({ registrationItemId: s.id, boardId,
+    const rows = slice.map(({ boardId, s, qualifies, pending }): VolunteerActivityRow => ({ registrationItemId: s.id, boardId,
       ownerItemId: s.volunteerItemId, ownerBoardId: s.volunteerItemId ? boardOf.get(s.volunteerItemId) ?? null : null,
-      activityDateISO: s.dateISO, hours: s.hours, qualifies, source: 'historical' }));
+      activityDateISO: s.dateISO, hours: s.hours, qualifies, source: 'historical', pending }));
     const targets = new Map<string, string>();   // owner item id -> its board
     for (const [i, row] of rows.entries()) {
       const { old } = slice[i]!;
-      // Whoever counted before and whoever counts now — not a row that counted for no one either way.
-      if (old?.qualifies && old.ownerItemId !== null && old.ownerBoardId !== null && membership.has(old.ownerBoardId)) targets.set(old.ownerItemId, old.ownerBoardId);
-      if (row.qualifies && row.ownerItemId !== null && row.ownerBoardId !== null && membership.has(row.ownerBoardId)) targets.set(row.ownerItemId, row.ownerBoardId);
+      // Whoever counted (or was pending) before and whoever counts (or is pending) now — not a row
+      // that mattered to no one either way.
+      if ((old?.qualifies || old?.pending) && old.ownerItemId !== null && old.ownerBoardId !== null && membership.has(old.ownerBoardId)) targets.set(old.ownerItemId, old.ownerBoardId);
+      if ((row.qualifies || row.pending) && row.ownerItemId !== null && row.ownerBoardId !== null && membership.has(row.ownerBoardId)) targets.set(row.ownerItemId, row.ownerBoardId);
     }
 
     await sendAll(deps, [...targets].map(([id, boardId]) => ownerMessage(id, boardId)), { delaySeconds: VOLUNTEER_RECOMPUTE_DELAY_SECONDS });
@@ -284,6 +290,7 @@ async function runAll(deps: CustodianDeps, now: Date, detail: MembershipDetail):
 // simply re-run.
 async function loadVolunteers(deps: CustodianDeps, now: Date): Promise<number> {
   const nowISO = now.toISOString();
+  const todayISO = isoDay(now.getTime());
   let loaded = 0;
   for (const board of deps.config.donationRollups.historicalVolunteerBoards) {
     let cursor: string | null = null;
@@ -292,7 +299,8 @@ async function loadVolunteers(deps: CustodianDeps, now: Date): Promise<number> {
       const boards = await deps.mondayClient.getItemsBoardIds(page.items.flatMap((s) => (s.volunteerItemId ? [s.volunteerItemId] : [])));
       await deps.volunteers.upsertMany(page.items.map((s) => ({ registrationItemId: s.id, boardId: String(board.boardId),
         ownerItemId: s.volunteerItemId, ownerBoardId: s.volunteerItemId ? boards.get(s.volunteerItemId) ?? null : null,
-        activityDateISO: s.dateISO, hours: s.hours, qualifies: historicalShiftQualifies(s, board), source: 'historical' as const })), nowISO);
+        activityDateISO: s.dateISO, hours: s.hours, qualifies: historicalShiftQualifies(s, board), source: 'historical' as const,
+        pending: historicalShiftPending(s, board, todayISO) })), nowISO);
       loaded += page.items.length;
       cursor = page.cursor;
     } while (cursor !== null);

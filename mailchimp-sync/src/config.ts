@@ -436,6 +436,9 @@ export function validateConfig(raw: unknown): Config {
   if (typeof cfg.dnsConfirmedValue !== 'string' || cfg.dnsConfirmedValue === '') {
     throw new Error('config: missing required key "dnsConfirmedValue"');
   }
+  if (cfg.pendingStatusValue !== undefined && (typeof cfg.pendingStatusValue !== 'string' || cfg.pendingStatusValue === '')) {
+    throw new Error('config: "pendingStatusValue" must be a non-empty label or absent');
+  }
 
   return {
     monday: {
@@ -458,6 +461,7 @@ export function validateConfig(raw: unknown): Config {
     },
     lifetimeTierValue: cfg.lifetimeTierValue,
     activeStatusValue: cfg.activeStatusValue,
+    ...(cfg.pendingStatusValue !== undefined ? { pendingStatusValue: cfg.pendingStatusValue as string } : {}),
     dnsConfirmedValue: cfg.dnsConfirmedValue,
     consent: consentConfig(cfg.consent),
     journeyLog: journeyLogConfig(cfg.journeyLog),

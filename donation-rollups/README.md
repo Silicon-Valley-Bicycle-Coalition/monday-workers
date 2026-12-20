@@ -627,6 +627,39 @@ owner was fetched since, it is coalesced with no Monday call; and each webhook i
   longer read and its per-owner reset runbook line is gone. The table stays; dropping it is a
   separate migration, not worth a deploy.
 
+## Pending membership (Volunteer's Journey spec, automation 6; Dec 2026)
+
+A person who has signed up to volunteer and is not a current member gets **Membership Status =
+Pending**, so the member portal and staff can see the membership that their first shift will start.
+
+* **A pending sign-up** is a Volunteers-board row whose status is in that board's
+  `pendingStatusLabels` (`["RSVP", "Confirmed"]`), with a Volunteer link, dated today or later (or
+  not dated yet). It is stored in `volunteer_activity.pending` (migration
+  `0017_volunteer_pending.sql`) by every Volunteers-board load, nightly and `all=true`, and **never
+  counts as activity**. Because "today or later" moves, the nightly diff sees a sign-up whose date
+  has passed as changed and recomputes its owner: an RSVP nobody marked No-show does not stay
+  Pending.
+* **The rule** (`withPending` and `noActivityStatusValue` in `src/membership/derive.ts`):
+  * someone with qualifying activity whose status works out Lapsed, and who has a pending sign-up,
+    is written **Pending** instead (their other membership columns are written as usual);
+  * someone with no qualifying activity at all gets **Pending** over a blank or Lapsed Status, and
+    nothing else is written; when the sign-up ends with no shift, the recompute **clears** a
+    Pending Status back to blank (Pending is only ever written here, so clearing it is safe);
+  * an Active or Lifetime member is never made Pending;
+  * a Completed shift is qualifying activity, so the recompute that counts it writes Active.
+  The nightly lapse only ever moves Active to Lapsed, so it leaves Pending alone.
+* **Config.** `membership.statusLabels.pending` (the label; absent = Pending is never written),
+  `membership.pendingOwnerBoards` (the People boards whose Membership Status has that label;
+  absent = every membership board; Monday refuses a label a column lacks) and
+  `historicalVolunteerBoards[].pendingStatusLabels`. Set in `config/sandbox.json` only (the
+  sandbox People board, 18437342592, got the Pending label on Dec 19, 2026). Production stays off
+  until the Pending label exists on production People.
+* **Order.** Apply `0017_volunteer_pending.sql` before deploying the build that reads it (the
+  upsert writes `pending` whether or not the feature is configured). The first nightly load after
+  the deploy stores the pending flag on every upcoming sign-up and recomputes their owners.
+* **Readers.** `mailchimp-sync` gives Pending no membership tag (not the lapsed one), and the
+  member portal treats a Pending person with no tier like someone who has never been a member.
+
 ## Membership periods and the Membership Terms board (plan "Membership on any date", Dec 2026)
 
 People keeps one membership period per person: the latest. To answer "who was a member on date D"

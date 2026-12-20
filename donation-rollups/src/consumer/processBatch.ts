@@ -21,7 +21,7 @@ import { isMondayOutage } from '../monday/outage';
 import { logDebug, messageDisposition, retryDelaySeconds } from '../flags';
 import { dryRunConsumerDeps, type BatchSkipContext } from '../writeSwitch';
 import {
-  activitiesFor, deriveMembership, mergeWithBoard, runsFromPeople, runsWithBoard, statusFor, tierFromLabel,
+  activitiesFor, deriveMembership, mergeWithBoard, noActivityStatusValue, runsFromPeople, runsWithBoard, statusFor, tierFromLabel, withPending,
   membershipColumnValues, termColumnValues, type MembershipGift, type MembershipRun, type PersonContact,
 } from '../membership/derive';
 import type { MembershipRunsStore } from '../db/membershipRuns';
@@ -790,14 +790,24 @@ async function planMembershipWrites(
   const termsCfg = config.donationRollups.membershipTerms;
   const contactColumns = termsCfg?.contactColumnsByBoard[ownerBoardId];
   // No qualifying activity anywhere: never rewrite a hand-set membership or flip Status here —
-  // Status on the calendar is the custodian membership duty's nightly lapse.
+  // Status on the calendar is the custodian membership duty's nightly lapse. The one exception is
+  // Pending, written and cleared only by noActivityStatusValue.
   // With the Terms board, the person still gets People's dates as one run (runsFromPeople), so a
   // date filter on the board finds every member. Without it, there is nothing to read or store.
+  // A volunteer sign-up still to come can make Status Pending (withPending, noActivityStatusValue).
+  // Asked only when the Pending label is configured, so a fork without it reads nothing more.
+  const pendingOn = membership.statusLabels.pending !== undefined
+    && (membership.pendingOwnerBoards === undefined || membership.pendingOwnerBoards.includes(ownerBoardId));
+  const hasPendingSignUp = pendingOn && await volunteerStore.hasPendingSignUp(ownerItemId);
   if (derived.state === null) {
-    if (termsCfg === null) return { ownerValues: {}, giftWrites: [], runs: [], ownerName: null, contact: null };
-    const board = await mondayClient.getOwnerMembership(ownerItemId, columns, contactColumns);
+    // Pending is the one Status this path writes; it needs the board only when it could change.
+    if (termsCfg === null && !pendingOn) return { ownerValues: {}, giftWrites: [], runs: [], ownerName: null, contact: null };
+    const board = await mondayClient.getOwnerMembership(ownerItemId, columns, termsCfg !== null ? contactColumns : undefined);
+    const status = noActivityStatusValue(hasPendingSignUp, board.statusLabel, membership);
+    const ownerValues: Record<string, unknown> = status === undefined ? {} : { [columns.status]: status };
+    if (termsCfg === null) return { ownerValues, giftWrites: [], runs: [], ownerName: null, contact: null };
     return {
-      ownerValues: {}, giftWrites: [],
+      ownerValues, giftWrites: [],
       runs: runsFromPeople({ since: board.since, until: board.until, tier: tierFromLabel(board.tierLabel, membership) }),
       ownerName: board.name ?? null, contact: board.contact ?? null,
     };
@@ -805,7 +815,7 @@ async function planMembershipWrites(
 
   const board = await mondayClient.getOwnerMembership(ownerItemId, columns, termsCfg !== null ? contactColumns : undefined);
   const merged = mergeWithBoard(derived.state, { since: board.since, until: board.until, tier: tierFromLabel(board.tierLabel, membership) });
-  const ownerValues = membershipColumnValues(merged, statusFor(merged, todayISO), board, columns, membership);
+  const ownerValues = membershipColumnValues(merged, withPending(statusFor(merged, todayISO), hasPendingSignUp, membership), board, columns, membership);
   const runs = runsWithBoard(activitiesFor(gifts, volunteers, membership, config.donationRollups.receivedStatusLabel),
     membership, membership.fromISO, merged);
   // Lifetime came from the board (migrated or staff-granted), not the ledger: the derivation

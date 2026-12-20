@@ -58,6 +58,9 @@ function daysBetween(from: string, to: string): number | null {
 
 // A membership that has ended: Lapsed, or a Member Until already past (Monday's status can lag the
 // date). Never for Lifetime. Shared with the card widgets, so "Ended MM/YYYY" follows the same rule.
+// donation-rollups' Membership Status label for a volunteer sign-up with no membership yet.
+export const PENDING_STATUS = 'Pending';
+
 export function membershipEnded(p: Pick<HomePerson, 'status' | 'tier' | 'until'>, today: string): boolean {
   if (p.tier === 'Lifetime') return false;
   if (p.status === 'Lapsed') return true;
@@ -73,7 +76,9 @@ export function personState(p: HomePerson, today: string, cfg: HomeConfig): Pers
   // Lifetime first: a Lifetime member never gets the renew state, whatever the status says.
   if (p.tier !== 'Lifetime') {
     const until = p.until.trim();
-    if (p.status === '' && p.tier === '') {
+    // Pending (donation-rollups: signed up to volunteer, first shift still to come) with no tier
+    // is someone who has never been a member, for now. Its own welcome state is a later change.
+    if ((p.status === '' || p.status === PENDING_STATUS) && p.tier === '') {
       return { kind: 'renew', reason: 'never', date: null };
     }
     if (membershipEnded(p, today)) {

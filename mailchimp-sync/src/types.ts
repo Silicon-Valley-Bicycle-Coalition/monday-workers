@@ -123,6 +123,9 @@ export interface Config {
   };
   lifetimeTierValue: string;
   activeStatusValue: string;
+  // donation-rollups' Pending Membership Status (signed up to volunteer, not yet a member): no
+  // membership tag, as for a blank Status. Absent = no such label.
+  pendingStatusValue?: string;
   // The DNS Reason Status label a reviewer sets once a Do Not Solicit reason has been checked.
   // Only then does the Worker unsubscribe the contact in Mailchimp — see consumer/outbound.ts.
   dnsConfirmedValue: string;

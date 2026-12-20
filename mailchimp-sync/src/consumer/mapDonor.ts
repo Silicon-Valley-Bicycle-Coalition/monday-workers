@@ -66,11 +66,12 @@ export function buildTags(donor: DonorRecord, config: Config): string[] {
     out.push(tags.lifetimeMember);
   } else if (donor.membershipStatus === config.activeStatusValue) {
     out.push(tags.activeMember);
-  } else if (donor.membershipStatus !== '') {
+  } else if (donor.membershipStatus !== '' && donor.membershipStatus !== config.pendingStatusValue) {
     out.push(tags.lapsedMember);
   }
   // A blank Membership Status is someone who has never been a member: no membership tag, so
-  // syncTags deactivates any of the three a contact still carries.
+  // syncTags deactivates any of the three a contact still carries. Pending (signed up to
+  // volunteer, first shift still to come) is treated the same way.
 
   const total = Number(donor.totalGiven);
   if (!Number.isNaN(total) && total > 0) {
