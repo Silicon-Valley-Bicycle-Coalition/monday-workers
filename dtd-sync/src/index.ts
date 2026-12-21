@@ -8,7 +8,7 @@
 //               then prompt (the post-gift email). DTD records arrive as an uploaded export file,
 //               applied by applyRecords (jobs/applyRecords.ts); no cron calls the DTD API.
 //   0 10 * * *  summary (Matching Gift Program board)
-//   0 15 * * 1  weekly (Mondays: the "DTD sync <date>" item staff drop the DTD export on; jobs/weekly.ts)
+//   0 15 * * 2  weekly (Mondays, as Cloudflare counts 1 = Sunday: the "DTD sync <date>" item staff drop the DTD export on; jobs/weekly.ts)
 //
 // Write mode `on` runs live, `off` is a dry run (reads everything, logs each write it would make),
 // `hold`/unknown skips the run. Each job has its own try/catch: one failing job is logged by name
@@ -38,7 +38,7 @@ const MONDAY_API_URL = 'https://api.monday.com/v2';
 
 export const HOURLY_CRON = '15 * * * *';
 export const NIGHTLY_CRON = '0 10 * * *';
-export const WEEKLY_CRON = '0 15 * * 1';
+export const WEEKLY_CRON = '0 15 * * 2'; // Cloudflare weekdays: 1 = Sunday, so 2 = Monday
 
 // The export queue and its dead-letter queue, per mode (cloudflare.config.ts). Anything else is
 // refused rather than guessed at.

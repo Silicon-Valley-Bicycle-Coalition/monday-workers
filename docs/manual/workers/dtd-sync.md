@@ -31,7 +31,7 @@ person moves one CSV file a week (about two minutes). Staff steps:
 
 | Trigger | What happens |
 |---|---|
-| Cron `0 15 * * 1` (Mondays, UTC) | **weekly:** creates the `DTD sync <YYYY-MM-DD>` item on the DTD Sync board, assigned to the owner (`dtdSyncBoard.ownerUserId`, Felicia Ward in production), sets Status `Waiting for export` and posts one update telling staff to download DTD's Donations CSV (last 90 days) into **From DTD**. A rerun the same Monday does nothing. Then it removes the files from items older than 8 weeks |
+| Cron `0 15 * * 2` (Mondays, UTC; Cloudflare counts 1 = Sunday) | **weekly:** creates the `DTD sync <YYYY-MM-DD>` item on the DTD Sync board, assigned to the owner (`dtdSyncBoard.ownerUserId`, Felicia Ward in production), sets Status `Waiting for export` and posts one update telling staff to download DTD's Donations CSV (last 90 days) into **From DTD**. A rerun the same Monday does nothing. Then it removes the files from items older than 8 weeks |
 | Monday webhook on the **From DTD** file column | Verifies Monday's JWT, records the file in D1 `uploads` (once per asset id) and enqueues it |
 | Queue `dtd-sync-exports` | Downloads the file (10 MB cap), parses it by header name, applies it, sets Status `Done` or `Needs review`, and posts an update with counts |
 | Cron `15 * * * *` (hourly) | pairing; with `outreach` in email mode (off), then the post-gift email |
