@@ -56,7 +56,7 @@
         "labels": { "needsReview": "Needs review", "retry": "Retry", "queued": "Queued", "done": "Done" }
       }
     },
-    "organizationAliases": { "Google": "Google, LLC", "N1234": "Netflix" },
+    "organizationAliases": { "Cisco": "Cisco Systems, Inc.", "Google": "Google, LLC", "N1234": "Netflix" },
     "matchDonor": "organization",
     "giftDate": "disbursement",
     "rawRowRetentionDays": 90,

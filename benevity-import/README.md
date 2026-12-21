@@ -371,8 +371,8 @@ column blank.
 
 1. Exact, case-insensitive match on the Organizations item name.
 2. `config/svbc.json` alias table, Benevity's Company string → the Organization's name, e.g.
-   `"Google": "Google, LLC"` (SVBC's reports say `Google`), `"Applied Materials
-   Foundation": "Applied Materials Foundation"` (kept distinct from `Applied Materials` — the CRM
+   `"Google": "Google, LLC"` (SVBC's reports say `Google`), `"Cisco": "Cisco Systems, Inc."`,
+   `"Applied Materials Foundation": "Applied Materials Foundation"` (kept distinct from `Applied Materials` — the CRM
    has both as separate payers, as it does `VMware` / `VMware Foundation`), and `"N1234":
    "Netflix"` (Netflix gifts arrive under that code instead of a company name).
 3. Otherwise: worklist. **Never auto-create an Organization.** Staff create the Organization (or
