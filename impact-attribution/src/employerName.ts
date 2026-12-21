@@ -6,6 +6,9 @@
 export interface OrganizationCandidate {
   id: string;
   name: string;
+  // The Organization's Also known as text: other names staff list for it, separated by semicolons
+  // (names contain commas). Absent when the lookup didn't read it.
+  alsoKnownAs?: string;
 }
 
 const SUFFIX_WORDS = ['inc', 'incorporated', 'llc', 'ltd', 'corp', 'corporation', 'co', 'company'];
@@ -49,7 +52,12 @@ export function pickOrganization(
   | { kind: 'several'; organizations: OrganizationCandidate[] } {
   const wanted = normalizeEmployerName(typed);
   if (wanted === '') return { kind: 'none' };
-  const matches = candidates.filter((c) => normalizeEmployerName(c.name) === wanted);
+  // An Organization's own name beats another's Also known as.
+  const byName = candidates.filter((c) => normalizeEmployerName(c.name) === wanted);
+  const matches =
+    byName.length > 0
+      ? byName
+      : candidates.filter((c) => (c.alsoKnownAs ?? '').split(';').some((name) => normalizeEmployerName(name) === wanted));
   if (matches.length === 0) return { kind: 'none' };
   if (matches.length === 1) return { kind: 'one', organization: matches[0]! };
   return { kind: 'several', organizations: matches };

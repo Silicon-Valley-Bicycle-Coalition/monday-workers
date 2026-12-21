@@ -1153,6 +1153,15 @@ describe('changeRequests.employer', () => {
     expect(() => validateConfig(withEmployer({ ...structuredClone(employer), affiliationsBoardId: 0 }))).toThrow(/changeRequests\.employer\.affiliationsBoardId/);
   });
 
+  it('takes organizationAlsoKnownAsColumn as a column id, null or absent, and rejects a blank', () => {
+    for (const value of ['text_aka', null]) {
+      expect(() => validateConfig(withEmployer({ ...structuredClone(employer), organizationAlsoKnownAsColumn: value }))).not.toThrow();
+    }
+    expect(() => validateConfig(withEmployer({ ...structuredClone(employer), organizationAlsoKnownAsColumn: '' }))).toThrow(
+      /changeRequests\.employer\.organizationAlsoKnownAsColumn/,
+    );
+  });
+
   it('rejects a missing currentStatusLabel or personAffiliationsLink', () => {
     for (const key of ['currentStatusLabel', 'personAffiliationsLink']) {
       const block = structuredClone(employer) as Record<string, unknown>;

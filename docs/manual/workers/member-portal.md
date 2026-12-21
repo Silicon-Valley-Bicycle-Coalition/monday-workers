@@ -80,7 +80,7 @@ the feature rather than failing.
 |---|---|---|
 | People | Email, name, Membership Status, Membership Tier, Member Until, Lifetime Giving, Address, Phone, Employer Name, Preferred Language, opt-out checkboxes | Nothing |
 | Donations | Donor, Amount, Date, Status, Gift Type | Nothing |
-| Organizations | Discount Offered, Discount Active; names (employer match) | Nothing |
+| Organizations | Discount Offered, Discount Active; names and Also known as (employer match) | Nothing |
 | Change Requests | | Donor link, Field, Old Value, New Value, Submitted |
 | Letter Settings | Auto-send, Auto-send start date, Email body template (and per-locale templates) | Nothing |
 | Affiliations | Person, Organization, Status, Primary | Status, Primary, new affiliations |

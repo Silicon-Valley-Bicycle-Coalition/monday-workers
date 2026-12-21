@@ -193,7 +193,7 @@ async function resolveAnswers(deps: RunDeps): Promise<ResolvedAnswers> {
   await touchPending(deps.db, live.map((r) => ({ source: r.source, sourceId: r.sourceId })), deps.now);
 
   const names = [...new Set(live.flatMap((r) => organizationNameVariants(r.answer)))];
-  const organizations = names.length === 0 ? [] : await deps.monday.findOrganizationsByNames(deps.config.organizationsBoardId, names);
+  const organizations = names.length === 0 ? [] : await deps.monday.findOrganizationsByNames(deps.config.organizationsBoardId, names, settings.alsoKnownAs);
   const resolved: { row: AnswerRow; orgItemId: string }[] = [];
   for (const row of live) {
     const pick = pickOrganization(row.answer, organizations);

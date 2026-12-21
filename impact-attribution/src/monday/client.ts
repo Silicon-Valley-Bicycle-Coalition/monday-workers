@@ -19,7 +19,8 @@ export interface ImpactMondayClient {
   createDraft(cfg: ImpactAttributionConfig['affiliations'], d: { name: string; personItemId: string; orgItemId: string; proposedStatus: 'Current' | 'Former' }): Promise<string>;
   postUpdate(itemId: string, body: string): Promise<void>;
   // Exact-name lookup on the Organizations board; the caller compares normalised names.
-  findOrganizationsByNames(boardId: string, names: string[]): Promise<OrganizationCandidate[]>;
+  // With alsoKnownAsTitle, also every Organization that has an Also known as, with that text.
+  findOrganizationsByNames(boardId: string, names: string[], alsoKnownAsTitle?: string): Promise<OrganizationCandidate[]>;
   // Email-domain proposals (GL#124): whole-board reads of People, Organizations and Affiliations.
   listPeople(boardId: string, cols: ImpactAttributionConfig['emailDomains']['people']): Promise<PersonRecord[]>;
   listOrganizations(boardId: string, websiteTitle: string): Promise<OrganizationRecord[]>;
@@ -242,7 +243,7 @@ export class HttpMondayClient implements ImpactMondayClient {
   // followed through next_items_page until the cursor runs out: a dropped page could hide a second
   // same-name Organization and turn "several" into "one". An Organization found under two names
   // is returned once.
-  async findOrganizationsByNames(boardId: string, names: string[]): Promise<OrganizationCandidate[]> {
+  async findOrganizationsByNames(boardId: string, names: string[], alsoKnownAsTitle?: string): Promise<OrganizationCandidate[]> {
     const unique = [...new Set(names)];
     const found = new Map<string, OrganizationCandidate>();
     const add = (items: { id: string; name: string }[]): void => {
@@ -264,6 +265,15 @@ export class HttpMondayClient implements ImpactMondayClient {
         );
         page = next.next_items_page;
         add(page.items);
+      }
+    }
+    if (alsoKnownAsTitle !== undefined && unique.length > 0) {
+      // Every filled Also known as, not only those containing an answer: the caller compares
+      // normalised names, which a Monday filter can't. Staff fill it for a few Organizations.
+      const column = columnByTitle(await this.columns(boardId), alsoKnownAsTitle, boardId, 'text').id;
+      const query = { rules: [{ column_id: column, compare_value: [], operator: 'is_not_empty' }] };
+      for (const item of await this.pageAll(boardId, [column], query)) {
+        found.set(String(item.id), { id: String(item.id), name: item.name, alsoKnownAs: item.column_values[0]?.text ?? '' });
       }
     }
     return [...found.values()];

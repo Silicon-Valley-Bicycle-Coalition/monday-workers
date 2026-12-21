@@ -71,6 +71,26 @@ describe('pickOrganization', () => {
 
   it('empty typed name never matches', () => {
     expect(pickOrganization('Inc.', [{ id: '1', name: 'Inc' }])).toEqual({ kind: 'none' });
+    expect(pickOrganization('Inc.', [{ id: '1', name: 'Acme', alsoKnownAs: ' ; ;Inc.' }])).toEqual({ kind: 'none' });
+  });
+
+  it('matches a name listed in Also known as, whole and normalised', () => {
+    const acme = { id: '1', name: 'Acme Systems, Inc.', alsoKnownAs: 'ACME, Inc. ; Acme Labs, LLC' };
+    expect(pickOrganization('acme', [acme])).toEqual({ kind: 'one', organization: acme });
+    expect(pickOrganization('Acme Labs', [acme])).toEqual({ kind: 'one', organization: acme });
+    expect(pickOrganization('Labs', [acme])).toEqual({ kind: 'none' });
+  });
+
+  it('prefers an Organization with that name over one that lists it', () => {
+    const named = { id: '1', name: 'Acme' };
+    const listed = { id: '2', name: 'Acme Holdings', alsoKnownAs: 'Acme' };
+    expect(pickOrganization('Acme', [listed, named])).toEqual({ kind: 'one', organization: named });
+  });
+
+  it('reports several when two Organizations list the same name', () => {
+    const a = { id: '1', name: 'Acme East', alsoKnownAs: 'Acme' };
+    const b = { id: '2', name: 'Acme West', alsoKnownAs: 'Acme' };
+    expect(pickOrganization('Acme', [a, b])).toEqual({ kind: 'several', organizations: [a, b] });
   });
 });
 

@@ -575,6 +575,10 @@ function validateEmployerAnswer(raw: unknown): EmployerAnswerConfig | null {
       throw new Error(`config: "changeRequests.employer.${key}" must be a non-empty string`);
     }
   }
+  const alsoKnownAs = block.organizationAlsoKnownAsColumn;
+  if (alsoKnownAs !== undefined && alsoKnownAs !== null && (typeof alsoKnownAs !== 'string' || alsoKnownAs.length === 0)) {
+    throw new Error('config: "changeRequests.employer.organizationAlsoKnownAsColumn" must be a Monday column id string or null');
+  }
   return raw as EmployerAnswerConfig;
 }
 

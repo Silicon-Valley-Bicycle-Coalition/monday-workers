@@ -265,7 +265,7 @@ export class FakeMondayClient implements MondayClient {
   }
 
   // Local preview has no Organizations or Affiliations data: every employer answer goes to staff.
-  async findOrganizationsByNames(_params: { boardId: number; names: string[] }): Promise<OrganizationCandidate[]> {
+  async findOrganizationsByNames(_params: { boardId: number; names: string[]; alsoKnownAsColumnId?: string | null }): Promise<OrganizationCandidate[]> {
     return [];
   }
 

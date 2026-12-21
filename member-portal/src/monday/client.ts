@@ -183,7 +183,8 @@ export interface MondayClient {
   // D1 request id, so it's unique per request).
   findChangeRequestItem(params: { boardId: number; itemName: string }): Promise<string | null>;
   // Donor employer answer (writer only). Exact-name lookup of every candidate spelling at once.
-  findOrganizationsByNames(params: { boardId: number; names: string[] }): Promise<OrganizationCandidate[]>;
+  // With alsoKnownAsColumnId, also every Organization that has an Also known as, with that text.
+  findOrganizationsByNames(params: { boardId: number; names: string[]; alsoKnownAsColumnId?: string | null }): Promise<OrganizationCandidate[]>;
   getPersonAffiliations(params: { donorItemId: string; employer: EmployerAnswerConfig }): Promise<AffiliationRecord[]>;
   createAffiliation(params: { employer: EmployerAnswerConfig; itemName: string; donorItemId: string; organizationItemId: string }): Promise<void>;
   // makeCurrent false leaves Status alone; primary false clears the checkbox.
@@ -863,7 +864,11 @@ export class HttpMondayClient implements MondayClient {
     return data.items_page_by_column_values.items.find((item) => item.name === params.itemName)?.id ?? null;
   }
 
-  async findOrganizationsByNames(params: { boardId: number; names: string[] }): Promise<OrganizationCandidate[]> {
+  async findOrganizationsByNames(params: {
+    boardId: number;
+    names: string[];
+    alsoKnownAsColumnId?: string | null;
+  }): Promise<OrganizationCandidate[]> {
     if (params.names.length === 0) return [];
     // Exact match on name (see findChangeRequestItem); the caller compares normalised names.
     const query = `
@@ -877,7 +882,35 @@ export class HttpMondayClient implements MondayClient {
       boardId: params.boardId,
       columns: [{ column_id: 'name', column_values: params.names }],
     });
-    return data.items_page_by_column_values.items.map((item) => ({ id: item.id, name: item.name }));
+    const byName = data.items_page_by_column_values.items.map((item) => ({ id: item.id, name: item.name }));
+    if (!params.alsoKnownAsColumnId) return byName;
+    const listed = await this.organizationsAlsoKnownAs(params.boardId, params.alsoKnownAsColumnId);
+    const listedIds = new Set(listed.map((o) => o.id));
+    return [...listed, ...byName.filter((o) => !listedIds.has(o.id))];
+  }
+
+  // Every Organization with an Also known as, not only those containing the typed name: the caller
+  // compares normalised names ("AT & T" finds "AT&T"), which a Monday filter can't. Staff fill the
+  // column for a few Organizations, so this is one page.
+  private async organizationsAlsoKnownAs(boardId: number, columnId: string): Promise<OrganizationCandidate[]> {
+    const itemsSelection = `items { id name column_values(ids: ${JSON.stringify([columnId])}) { id text } }`;
+    const query = `
+      query ($boardId: ID!, $query: ItemsQuery) {
+        boards(ids: [$boardId]) {
+          items_page(limit: 500, query_params: $query) {
+            cursor
+            ${itemsSelection}
+          }
+        }
+      }
+    `;
+    const data = await this.request<{ boards: { items_page: { cursor: string | null; items: MondayItem[] } }[] }>(query, {
+      boardId,
+      query: { rules: [{ column_id: columnId, compare_value: [], operator: 'is_not_empty' }] },
+    });
+    const page = data.boards[0]?.items_page;
+    const items = [...(page?.items ?? []), ...(await this.remainingPages(page?.cursor ?? null, itemsSelection))];
+    return items.map((item) => ({ id: item.id, name: item.name, alsoKnownAs: columnText(item, columnId) }));
   }
 
   // Through People's Affiliations link and items(ids:), not a board filter, so a retry sees an

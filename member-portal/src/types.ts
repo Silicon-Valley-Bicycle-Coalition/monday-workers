@@ -129,6 +129,9 @@ export interface EmployerAnswerConfig {
   currentStatusLabel: string;
   // People → Affiliations connect column: how the writer finds a person's affiliations.
   personAffiliationsLink: string;
+  // Organizations → Also known as (text): other names staff list, separated by semicolons. Null or
+  // absent matches on item names only.
+  organizationAlsoKnownAsColumn?: string | null;
 }
 
 export interface CardTokensConfig {

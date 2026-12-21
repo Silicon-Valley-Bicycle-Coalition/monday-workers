@@ -27,7 +27,13 @@ export async function applyEmployerAnswer(
 
   const names = organizationNameVariants(row.newValue);
   const candidates =
-    names.length === 0 ? [] : await deps.monday.findOrganizationsByNames({ boardId: organizationsBoardId, names });
+    names.length === 0
+      ? []
+      : await deps.monday.findOrganizationsByNames({
+          boardId: organizationsBoardId,
+          names,
+          alsoKnownAsColumnId: employer.organizationAlsoKnownAsColumn,
+        });
   const pick = pickOrganization(row.newValue, candidates);
   if (pick.kind === 'none') return { fieldLabel: EMPLOYER_LABELS.needsOrganization, newValue: row.newValue };
   if (pick.kind === 'several') {

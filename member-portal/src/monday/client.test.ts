@@ -2327,8 +2327,34 @@ describe('HttpMondayClient.findOrganizationsByNames', () => {
 
   it('makes no request for no names', async () => {
     const { client, fetchMock } = sequencedClient([]);
-    expect(await client.findOrganizationsByNames({ boardId: 3, names: [] })).toEqual([]);
+    expect(await client.findOrganizationsByNames({ boardId: 3, names: [], alsoKnownAsColumnId: 'aka' })).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('adds every Organization with an Also known as, once each, following the cursor', async () => {
+    const bodies: Captured[] = [];
+    const listed = (id: string, name: string, text: string) => ({ id, name, column_values: [{ id: 'aka', text }] });
+    const { client } = sequencedClient(
+      [
+        { data: { items_page_by_column_values: { items: [{ id: '7', name: 'Google' }, { id: '8', name: 'Google, LLC' }] } } },
+        { data: { boards: [{ items_page: { cursor: 'c1', items: [listed('8', 'Google, LLC', 'Alphabet')] } }] } },
+        { data: { next_items_page: { cursor: null, items: [listed('9', 'Acme', 'Acme Labs, LLC; ACME')] } } },
+      ],
+      bodies,
+    );
+
+    const found = await client.findOrganizationsByNames({ boardId: 3, names: ['Google'], alsoKnownAsColumnId: 'aka' });
+
+    expect(found).toEqual([
+      { id: '8', name: 'Google, LLC', alsoKnownAs: 'Alphabet' },
+      { id: '9', name: 'Acme', alsoKnownAs: 'Acme Labs, LLC; ACME' },
+      { id: '7', name: 'Google' },
+    ]);
+    expect(bodies).toHaveLength(3);
+    expect(bodies[1]!.variables).toEqual({
+      boardId: 3,
+      query: { rules: [{ column_id: 'aka', compare_value: [], operator: 'is_not_empty' }] },
+    });
   });
 });
 

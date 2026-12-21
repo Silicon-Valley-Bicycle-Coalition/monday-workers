@@ -31,6 +31,7 @@
   "maxProposalsPerRun": 25,
   "employerAnswers": {
     "maxAgeDays": 365,
+    "alsoKnownAs": "Also known as",
     "ignore": ["n/a", "na", "none", "no", "retired", "self", "self employed", "selfemployed", "unemployed", "student", "homemaker", "not employed", "-"]
   },
   "emailDomains": {
