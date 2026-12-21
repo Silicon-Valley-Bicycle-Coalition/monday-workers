@@ -48,7 +48,7 @@ export default defineConfig((ctx) => {
 						// re-registering. A created webhook may only point under one of these prefixes, all
 						// Custom Domains now that every subscription has moved off workers.dev (issue #379).
 						WEBHOOKS_ENABLED: bindings.text("false"),
-						WEBHOOK_URL_PREFIXES: bindings.text("https://rollups.workers.bikesiliconvalley.org/webhooks/monday/,https://reclassify.workers.bikesiliconvalley.org/webhooks/monday/,https://email.bikesiliconvalley.org/webhooks/monday/,https://benevity.workers.bikesiliconvalley.org/webhooks/monday/"),
+						WEBHOOK_URL_PREFIXES: bindings.text("https://rollups.workers.bikesiliconvalley.org/webhooks/monday/,https://reclassify.workers.bikesiliconvalley.org/webhooks/monday/,https://email.bikesiliconvalley.org/webhooks/monday/,https://benevity.workers.bikesiliconvalley.org/webhooks/monday/,https://dtd.workers.bikesiliconvalley.org/webhooks/monday/"),
 						// The SVBC Integration user (created 2026-10-30); consent by anyone else is refused.
 						EXPECTED_USER_ID: bindings.text("120827741"),
 						MONDAY_SUBDOMAIN: bindings.text("bikesiliconvalley"),

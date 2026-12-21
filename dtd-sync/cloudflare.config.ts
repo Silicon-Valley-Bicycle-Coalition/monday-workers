@@ -13,9 +13,10 @@ export default defineConfig((ctx) => {
 					name: "svbc-dtd-sync",
 					compatibilityDate: "2026-08-01",
 					entrypoint: "src/index.ts",
-					// The one HTTP surface is POST /webhooks/monday/dtd-export (Monday's webhook, JWT-verified), so the
-					// workers.dev hostname is on. Neither mode lists `domains`, so it can never take a custom domain.
-					workersDev: true,
+					// The one HTTP surface is POST /webhooks/monday/dtd-export (Monday's webhook, JWT-verified), on the
+					// Custom Domain only, like the other production Workers since issue #379: the production broker's
+					// WEBHOOK_URL_PREFIXES lists Custom Domains only. The sandbox mode stays on workers.dev.
+					workersDev: false,
 					previewUrls: false,
 					// The daily run walks Donations and People; CPU time excludes DTD/Monday/D1 I/O wait. Keep in
 					// step with the sandbox mode below.
@@ -30,8 +31,11 @@ export default defineConfig((ctx) => {
 							enabled: true,
 						},
 					},
+					domains: [
+						"dtd.workers.bikesiliconvalley.org",
+					],
 					triggers: [
-						// No routes (workers.dev only). Hourly at :15 runs pairing; 10:00 UTC daily refreshes the Matching
+						// Hourly at :15 runs pairing; 10:00 UTC daily refreshes the Matching
 						// Gift Program summary; Mondays 15:00 UTC create the week's item on the DTD Sync board asking for DTD's export.
 						triggers.scheduled({
 							schedule: "15 * * * *",
@@ -126,7 +130,7 @@ export default defineConfig((ctx) => {
 							enabled: true,
 						},
 					},
-					// No domains, like production, so it can never take a custom domain.
+					// No domains: the sandbox webhook stays on workers.dev (its broker allows that host).
 					// Sandbox crons disabled to save cost; run handlers manually when testing. 
 					triggers: [
 						triggers.queue({

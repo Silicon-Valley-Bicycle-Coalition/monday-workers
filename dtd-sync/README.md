@@ -208,7 +208,7 @@ Values seen in the all-time export (537 records, which reach back only to 2026-0
 |---|---|---|
 | DTD | None. No API calls, no DTD secret and nothing sent: staff carry one export file from DTD's web app to the DTD Sync board by hand each week. | DTD's 2026-12-01 answer: the API needs a paid upgrade, which SVBC is not buying. |
 | Monday | The `monday-auth` broker's Staff sync app, bound as `MONDAY_AUTH` (`SyncToken` entrypoint). | Same arrangement as the other Workers; no Monday token here. |
-| Monday webhook | `POST /webhooks/monday/dtd-export` on the Worker's workers.dev hostname (`workers_dev` true in both environments; the sandbox has `routes: []`). Monday's JWT is required: secret `MONDAY_SIGNING_SECRET` (the Staff sync app's), var `MONDAY_WEBHOOK_JWT_REQUIRED` `"true"`, account id from `config.monday.accountId`. | Subscribed by `scripts/setup-webhook.mjs`. The route ignores any event that isn't the From DTD column of the DTD Sync board, so a placeholder `boardId` of 0 ignores everything. |
+| Monday webhook | `POST /webhooks/monday/dtd-export` on `https://dtd.workers.bikesiliconvalley.org` in production (a Custom Domain; workers.dev off) and on the workers.dev hostname in the sandbox. Monday's JWT is required: secret `MONDAY_SIGNING_SECRET` (the Staff sync app's), var `MONDAY_WEBHOOK_JWT_REQUIRED` `"true"`, account id from `config.monday.accountId`. | Subscribed by `scripts/setup-webhook.mjs`. The route ignores any event that isn't the From DTD column of the DTD Sync board, so a placeholder `boardId` of 0 ignores everything. |
 | Queues | `dtd-sync-exports` and its `-dlq` (`-sandbox` suffix in the sandbox). | The consumer retries with the fleet's outage policy (about four days); the DLQ consumer only logs. |
 | D1 | `DB`: `dtd_records` (rows not yet resolved to a gift), `pushes` (the export ledger), `uploads` (one row per accepted file), `sync_state` (pairing review sweep), `prompts` (post-gift email). | Migrations `0001` to `0006`; `0005_manual_ledger.sql` and `0006_uploads.sql` are the weekly sync's. |
 
@@ -379,7 +379,7 @@ Only after the sandbox UAT passes.
 3. `pnpm exec cf workers secrets update MONDAY_SIGNING_SECRET --worker svbc-dtd-sync` (production Staff sync app).
 4. Add `"production": {}` to the `dtd-sync` entry in `.github/workers.json` in the same change as the
    `config/svbc.json` ids, and merge; CI deploys production once the migrations are applied. The flag
-   is unset, so `off`. Subscribe the webhook as in the sandbox, with the production config and Worker URL.
+   is unset, so `off`. Subscribe the webhook as in the sandbox, with the production config and `--worker-url https://dtd.workers.bikesiliconvalley.org`; the production broker already allows that address.
 5. `node scripts/flags.mjs dtd-sync writes on`. An unset flag is `off`, which drops an upload, so
    turn it on before step 6.
 6. **Load the history once**, before the first weekly run: in DTD, Donations, set the date range from
