@@ -19,6 +19,9 @@ const EVENTS_CTA_URL = 'https://bikesiliconvalley.org/events';
 export interface TabPerson {
   id: string;
   name: string;
+  // Membership Status Pending (signed up to volunteer, no Completed shift yet), as the header
+  // resolved it: the Volunteering tab says so above the shifts.
+  pending?: boolean;
 }
 
 type EventsDeps = Pick<AppDeps, 'monday' | 'config' | 'now'>;
@@ -47,12 +50,20 @@ function volunteerShiftRow(shift: DonorVolunteerHistory['shifts'][number]): stri
   `;
 }
 
-function volunteerPanel(history: DonorVolunteerHistory, locale: Locale): string {
+// A Pending person's line above their shifts: they signed up, and the membership waits on a
+// completed shift.
+function pendingLine(locale: Locale): string {
+  return `<p class="volunteer-pending"><strong>${escapeHtml(t(locale, 'portal.volunteerPendingLabel'))}</strong> ${escapeHtml(t(locale, 'portal.volunteerPendingStatus'))}</p>`;
+}
+
+function volunteerPanel(history: DonorVolunteerHistory, locale: Locale, pending: boolean): string {
+  const lead = pending ? pendingLine(locale) : '';
   if (history.shifts.length === 0) {
-    return emptyState('portal.volunteerEmptyMessage', VOLUNTEER_CTA_URL, 'portal.volunteerButton', locale);
+    const message = pending ? 'portal.volunteerPendingEmpty' : 'portal.volunteerEmptyMessage';
+    return `${lead}${emptyState(message, VOLUNTEER_CTA_URL, 'portal.volunteerButton', locale)}`;
   }
   const rows = history.shifts.map(volunteerShiftRow).join('');
-  return `
+  return `${lead}
     <table>
       <thead>
         <tr><th>${escapeHtml(t(locale, 'portal.tableDate'))}</th><th>${escapeHtml(t(locale, 'portal.volunteerTableActivity'))}</th><th>${escapeHtml(t(locale, 'portal.volunteerTableHours'))}</th></tr>
@@ -168,7 +179,10 @@ export function volunteeringTabView(
   const groups = people
     .map((person) => {
       const history = volunteer?.[person.id];
-      return history ? personGroup(person.name, volunteerPanel(history, locale), household) : '';
+      const pending = person.pending === true;
+      if (history) return personGroup(person.name, volunteerPanel(history, locale, pending), household);
+      // History off or its read failed: a Pending person still sees where they stand.
+      return pending ? personGroup(person.name, pendingLine(locale), household) : '';
     })
     .join('');
   const getInvolved = getInvolvedSection(links, locale, ['volunteer']);

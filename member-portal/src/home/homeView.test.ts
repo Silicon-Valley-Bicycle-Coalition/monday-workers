@@ -168,7 +168,7 @@ describe('homeView — Pending', () => {
       RENEW
     );
     expect(html).toContain('You&#39;re signed up to volunteer.');
-    expect(html).toContain('Membership starts after the first completed shift.');
+    expect(html).toContain('Membership starts after your next completed shift.');
     expect(goldCount(html)).toBe(0);
     expect(html).toContain('Signed up to volunteer');
     expect(html).not.toContain('class="member-card');

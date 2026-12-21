@@ -691,7 +691,8 @@ export function createApp(deps: AppDeps) {
 
   app.get('/:locale/portal/volunteering', (c) =>
     portalTab(c, 'volunteering', (_session, locale) => async (home) => {
-      const people = home.portal.donors.map((d) => ({ id: d.id, name: d.name }));
+      const pendingIds = new Set(home.people.filter((e) => e.state.kind === 'pending').map((e) => e.person.id));
+      const people = home.portal.donors.map((d) => ({ id: d.id, name: d.name, pending: pendingIds.has(d.id) }));
       const household = people.length + home.unavailableCount > 1;
       return { panel: volunteeringTabView(people, household, home.portal.volunteerHistory, deps.config.getInvolved.links, locale) };
     })
