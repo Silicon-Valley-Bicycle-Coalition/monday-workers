@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import { processAttendee } from './processAttendee';
-import { processVolunteer } from './processVolunteer';
+import { processVolunteer, ticketUsesBuyersEmail } from './processVolunteer';
 import { NEW_VOLUNTEER_COLUMN_KEYS, PLACEHOLDER_COLUMN_ID } from '../config';
 import { fakeEventStore, fakeAttendeeStore } from '../test/fakeStores';
 import { testConfig } from '../test/testConfig';
@@ -175,6 +175,34 @@ describe('processAttendee on a volunteer event', () => {
     const values = volCalls(mondayClient.changeColumnValues)[0]![2];
     expect(values).toMatchObject({ vol_status_col: 'Canceled' });
     expect(values).not.toHaveProperty('vol_person_col');
+  });
+
+  it("leaves a ticket for staff when it carries the buyer's email under another name", async () => {
+    const { deps, mondayClient } = setup({
+      ...existing, att: attendee({ order_id: 'o1', profile: { name: 'Ben Spoke', first_name: 'Ben', email: 'Pat@Example.com' } }),
+      monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: '' })]) },
+    });
+    (deps.eventbriteClient.getOrder as Mock).mockResolvedValue({ id: 'o1', name: 'Pat Rider', email: 'pat@example.com' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await processAttendee(message, deps);
+    expect(deps.eventbriteClient.getOrder).toHaveBeenCalledWith('o1');
+    expect(mondayClient.findItemByColumnValue).not.toHaveBeenCalledWith(42, expect.anything(), expect.anything());
+    expect(mondayClient.createItem).not.toHaveBeenCalledWith(42, expect.anything(), expect.anything());
+    expect(volCalls(mondayClient.changeColumnValues)[0]![2]).not.toHaveProperty('vol_person_col');
+    expect(warn.mock.calls.flat().join(' ')).toContain("order buyer's");
+    warn.mockRestore();
+  });
+
+  it("links the buyer's own ticket, and a ticket with its own email, as before", async () => {
+    for (const profile of [{ name: 'pat  rider', email: 'pat@example.com' }, { name: 'Ben Spoke', email: 'ben@example.com' }]) {
+      const { deps, mondayClient } = setup({
+        ...existing, att: attendee({ order_id: 'o1', profile }),
+        monday: { getItems: vi.fn().mockResolvedValue([volItem({ vol_status_col: 'RSVP', vol_person_col: '' })]) },
+      });
+      (deps.eventbriteClient.getOrder as Mock).mockResolvedValue({ id: 'o1', name: 'Pat Rider', email: 'pat@example.com' });
+      await processAttendee(message, deps);
+      expect(volCalls(mondayClient.changeColumnValues)[0]![2]).toMatchObject({ vol_person_col: { item_ids: [778] } });
+    }
   });
 
   it('keeps a staff No-show when Eventbrite still says Registered', async () => {
@@ -572,5 +600,22 @@ describe('volunteer newsletter opt-in', () => {
     await processAttendee(message, withNewsletter(s.deps, sink));
     expect(s.mondayClient.changeColumnValues).toHaveBeenCalled();
     expect(sink.setEmailPreference).not.toHaveBeenCalled();
+  });
+});
+
+describe('ticketUsesBuyersEmail', () => {
+  const order = { id: 'o1', name: 'Pat Rider', email: 'pat@example.com' };
+  it("is true only for the buyer's email under another name", () => {
+    expect(ticketUsesBuyersEmail({ email: 'PAT@example.com', name: 'Ben Spoke' }, order)).toBe(true);
+    expect(ticketUsesBuyersEmail({ email: 'pat@example.com', name: 'Pat Rider' }, order)).toBe(false);
+    expect(ticketUsesBuyersEmail({ email: 'ben@example.com', name: 'Ben Spoke' }, order)).toBe(false);
+  });
+  it('takes no stand when a name or an email is unknown', () => {
+    expect(ticketUsesBuyersEmail({ email: 'pat@example.com', name: null }, order)).toBe(false);
+    expect(ticketUsesBuyersEmail({ email: null, name: 'Ben Spoke' }, order)).toBe(false);
+    expect(ticketUsesBuyersEmail({ email: 'pat@example.com', name: 'Ben Spoke' }, { id: 'o1', email: 'pat@example.com' })).toBe(false);
+  });
+  it("falls back to the buyer's first and last name", () => {
+    expect(ticketUsesBuyersEmail({ email: 'pat@example.com', name: 'Pat Rider' }, { id: 'o1', first_name: 'Pat', last_name: 'Rider', email: 'pat@example.com' })).toBe(false);
   });
 });

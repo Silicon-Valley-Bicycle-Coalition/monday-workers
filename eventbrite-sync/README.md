@@ -708,7 +708,9 @@ never deleted, so a count of people must leave out Canceled and count attendee i
 one order can hold two shifts, or several people under the buyer's email ([GL#115](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/115)).
 `donation-rollups` counts only Completed. **People link from sign-up (2026-12-17):** unlike Event
 Registrations, a volunteer is matched to People (and created there if missing) as soon as they sign up,
-not only once checked in, because a volunteer who signs up and doesn't come is a warm lead. A Canceled
+not only once checked in, because a volunteer who signs up and doesn't come is a warm lead. A ticket that
+carries the order buyer's email under another name (one buyer signing up several people) is not linked,
+and is left for staff: matching by that email would link the shift to the buyer. A Canceled
 sign-up is never linked, and a link staff set is never overwritten. The link alone earns no membership
 (`donation-rollups` still counts only Completed shifts), and it makes the sign-up's employer answer
 recordable at once (see "Employer answers"). Open sign-ups made before this (RSVP or Confirmed, dated today
