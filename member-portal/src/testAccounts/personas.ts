@@ -4,7 +4,7 @@ import type { DonationRecord, VolunteerShift } from '../types';
 // dummy people below instead of anything on a Monday board. Staff use them to try the portal and
 // as a reference when helping a member ("what does a lapsed member see?"). One persona per
 // membership state on the People board (Membership Status Active/Lapsed/blank × Tier
-// Member/Lifetime), plus a renewal-window member, a shared household inbox and a Spanish
+// Member/Lifetime), plus a Pending volunteer, a renewal-window member, a shared household inbox and a Spanish
 // speaker who joined recently (the home page's new-member state), and an organization rep (testOrgs.ts). The list for staff is in docs/uat/member-portal.md; keep the two in step.
 //
 // Dates are relative to the request's clock so "renews in two weeks" and "lapsed last year"
@@ -152,6 +152,25 @@ export function testPersonas(now: Date): TestPersona[] {
         { date: d(-80), amount: '25.00', description: 'Donation' },
         { date: d(-10), amount: '40.00', description: 'Donation' },
       ],
+      volunteerShifts: [],
+    },
+    {
+      id: 'test-pending',
+      email: 'test-pending@example.org',
+      name: 'Pat Pending (test)',
+      // Signed up for a first volunteer shift, never a member: donation-rollups writes Membership
+      // Status Pending (tier blank) until the shift is Completed.
+      membershipStatus: 'Pending',
+      membershipTier: '',
+      membershipExpiry: '',
+      memberSince: '',
+      memberType: '',
+      sharedInbox: false,
+      address: '',
+      phone: '408-555-0110',
+      preferredLanguage: 'English',
+      employer: '',
+      donations: [],
       volunteerShifts: [],
     },
     {
