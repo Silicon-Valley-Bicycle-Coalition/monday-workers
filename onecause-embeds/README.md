@@ -13,8 +13,11 @@ Collin (SVBC staff) wrote both. The countdown was PHP; `countdown.js` is a port 
 JavaScript, with the same layout, text and colours, so it updates live and needs no server.
 `tabs.html` is Collin's file as he sent it.
 
-`public/paddles.png` (the Fund A Need image) is a placeholder until Collin sends the real file.
-Replace it with a file of the same name.
+`public/paddles.png` is the Fund A Need image: Collin's file, the six paddle tiers from $10,000 to
+$250. To change it, replace it with a file of the same name.
+
+Collin is still editing `tabs.html` and will send a finished version. When it arrives, keep the two
+analytics `<script>` tags at the end of `<head>`; Collin's copy doesn't have them.
 
 Both pages send Google Analytics 4 page views to SVBC's website property (`public/analytics.js`),
 and `tabs.html` sends one `select_content` event (`content_type` `event_tab`) per tab opened.
