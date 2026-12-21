@@ -196,7 +196,8 @@
     "newMemberDays": 60,
     "renewalWarningDays": 30,
     "taxLetterUntil": "04-15",
-    "pendingState": true
+    "pendingState": true,
+    "recentActivityDays": 90
   },
   "organizations": {
     "portalAccessColumn": "REPLACE_WITH_COLUMN_ID",

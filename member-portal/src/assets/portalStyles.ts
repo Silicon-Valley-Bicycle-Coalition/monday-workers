@@ -353,6 +353,18 @@ export const PORTAL_CSS = `
   .portal-tab:hover { text-decoration: underline; }
   .portal-tab[aria-current='page'] { background: var(--svbc-black); color: var(--svbc-gold); border-color: var(--svbc-black); }
   .portal-tab:focus-visible { outline-offset: 2px; }
+  .tab-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: var(--radius-pill);
+    background: var(--svbc-gold);
+    color: var(--svbc-black);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.5;
+    vertical-align: 1px;
+  }
   /* Five folder tabs don't fit a phone: there they wrap as pills, so every tab (the active one
      included) stays in view. */
   @media (max-width: 599px) {

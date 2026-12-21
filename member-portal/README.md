@@ -149,6 +149,11 @@ page shows the highest any person holds, and its button.
 **Tabs**, each behind the session; a signed-out visit returns to the tab after sign-in. For a
 household each tab groups by person.
 
+With `home.recentActivityDays` set (90, sandbox only, Dec 21, 2026), a tab with activity in that
+window gets a small gold "New" badge (`src/home/recentActivity.ts`): Benefits for a membership that
+started in it (Member Since), Your giving for a gift dated in it, Events for any upcoming registration
+or a past one in it, Volunteering for any upcoming sign-up or a completed shift in it. Profile never.
+
 | Tab | Path | Shows | Shown when | Old paths that land here |
 |---|---|---|---|---|
 | Benefits | `/:locale/portal` | discount list, organizations the session manages | always | `/portal/card`, `/portal/card/:id` |

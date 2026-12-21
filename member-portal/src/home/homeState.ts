@@ -10,6 +10,8 @@ export interface HomeConfig {
   // Show Pending (signed up to volunteer, no Completed shift yet) as its own state. Off: a Pending
   // person with no tier reads as never a member, as before.
   pendingState?: boolean;
+  // Badge each tab with activity in the last this-many days (recentActivity.ts). Unset = no badges.
+  recentActivityDays?: number;
 }
 
 export interface LetterSummary {

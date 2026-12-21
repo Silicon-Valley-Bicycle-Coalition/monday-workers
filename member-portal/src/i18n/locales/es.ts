@@ -217,6 +217,7 @@ export const es: Record<TranslationKey, string> = {
   'tabs.benefits': 'Beneficios',
   'tabs.volunteering': 'Voluntariado',
   'tabs.profile': 'Perfil',
+  'tabs.recentBadge': 'Nuevo',
   'stats.totalGiven': 'Total donado',
   'stats.hoursVolunteered': 'Horas de voluntariado',
   'stats.eventsAttended': 'Eventos asistidos',

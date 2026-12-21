@@ -1263,6 +1263,14 @@ describe('home config and membership columns', () => {
     expect(() => validateConfig(bad2)).toThrow('"volunteerHistory.upcomingStatuses"');
   });
 
+  it('badges recent tabs on sandbox only, and rejects a bad window', () => {
+    expect(validateConfig(sandboxConfig).home.recentActivityDays).toBe(90);
+    expect(validateConfig(svbcConfig).home.recentActivityDays).toBeUndefined();
+    const raw = structuredClone(sandboxConfig) as Record<string, any>;
+    raw.home.recentActivityDays = 0;
+    expect(() => validateConfig(raw)).toThrow('"home.recentActivityDays"');
+  });
+
   it('rejects a pendingState that is not a boolean', () => {
     const raw = structuredClone(sandboxConfig) as Record<string, any>;
     raw.home.pendingState = 'yes';

@@ -468,6 +468,9 @@ export function validateConfig(raw: unknown): Config {
   if (!untilValid) {
     throw new Error('config: "home.taxLetterUntil" must be a real MM-DD calendar date');
   }
+  if (home.recentActivityDays !== undefined && (!Number.isInteger(home.recentActivityDays) || (home.recentActivityDays as number) <= 0)) {
+    throw new Error('config: "home.recentActivityDays" must be a positive integer when set');
+  }
   if (home.pendingState !== undefined && typeof home.pendingState !== 'boolean') {
     throw new Error('config: "home.pendingState" must be true or false when set');
   }

@@ -160,6 +160,15 @@ describe('homeView — one person', () => {
   });
 });
 
+describe('portalView — recent-activity badge', () => {
+  it('badges only the tabs marked recent', () => {
+    const tabs = TABS.map((tab) => (tab.key === 'volunteering' ? { ...tab, recent: true } : tab));
+    const html = homeView(data([{ person: person('j', 'Jordan'), state: { kind: 'default' } }], { tabs }), 'en', RENEW);
+    expect(html.match(/class="tab-badge"/g)).toHaveLength(1);
+    expect(html).toMatch(/Volunteering <span class="tab-badge">New<\/span><\/a>/);
+  });
+});
+
 describe('homeView — Pending', () => {
   it('one person: signed-up headline, no gold button, no card', () => {
     const html = homeView(
