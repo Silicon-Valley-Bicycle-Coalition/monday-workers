@@ -4,9 +4,11 @@
 its inbound half: the DTD API path (pull, push, the client and its key) is gone, and so is the weekly
 import file. Nothing is sent to DTD. Built and tested. **Sandbox (2026-12-16):** the DTD Sync board and
 columns exist and their ids are in `config/sandbox.json`, D1 migrations `0001` to `0006` are applied,
-and `svbc-dtd-sync-sandbox` is deployed; the webhook is not subscribed and the UAT has not run.
-**Production:** not deployed; ids in `config/svbc.json` are still `REPLACE_WITH_COLUMN_ID` and its D1
-has no migrations applied.
+and `svbc-dtd-sync-sandbox` is deployed. **2026-12-21:** the sandbox webhook was remade under SVBC
+Sandbox Integration and a DTD export dropped on the board finished `Done`.
+**Production (2026-12-21):** the board, columns and Matching Gift Program board exist and their ids
+are in `config/svbc.json`; `svbc-dtd-sync` deploys from `main` once its D1 migrations are applied
+(Operator setup, Production steps 2 to 7).
 **Priority:** Post-migration, non-blocking. Donors who give outside Funraise get no matching-gift
 prompt until the post-gift email is switched on (see "The ask" and "Post-gift email (off)").
 **Stack:** TypeScript, one weekly cron plus an hourly and a nightly one, one webhook route, a queue,
@@ -304,10 +306,11 @@ In order. Sandbox steps 1, 2 and 5 are done (2026-12-02); the rest, and all of P
 from the repo root. All crons are UTC. The checklist for the people who do it, with the staff routine
 that follows, is in [`docs/runbooks/dtd-weekly-sync.md`](../docs/runbooks/dtd-weekly-sync.md).
 
-**What CI does with this Worker.** `dtd-sync` has a `sandbox` entry (and deliberately **no
-`production` entry**) in `.github/workers.json`, so a merge to `main` deploys the sandbox only. A
-production deploy would be refused anyway while D1 has migrations `0005` and `0006` unapplied, and
-the go-live change (production step 4) adds `"production": {}`. The sandbox deploy
+**What CI does with this Worker.** `dtd-sync` has `sandbox` and `production` entries in
+`.github/workers.json` (production added by the go-live change, production step 4). CI holds the
+production deploy back while the production D1 has unapplied migrations
+(`scripts/ci-pending-migrations.mjs`), so create the queues and apply the migrations (production
+step 2) before relying on a merge to deploy it. The sandbox deploy
 (`cf deploy --mode sandbox`) has **no** migrations check: it fails only if the sandbox queues
 `dtd-sync-exports-sandbox` and `dtd-sync-exports-sandbox-dlq` don't exist, so **create them
 before merging** (sandbox step 2), or `main` goes red. Unapplied sandbox migrations don't fail it: the
@@ -374,7 +377,7 @@ Only after the sandbox UAT passes.
    preview first.
 2. Create the queues `dtd-sync-exports` and `dtd-sync-exports-dlq` and confirm the
    production D1 `svbc-dtd-sync` still exists (the Worker was deleted on 2026-12-02; its database may
-   remain), then apply migrations `0005` and `0006` (all of `0001` to `0006` if it is new):
+   remain; on 2026-12-21 it existed with no migrations recorded), then apply `0001` to `0006`:
    `pnpm exec cf d1 migrations apply <database id>` (the `DB` id in `cloudflare.config.ts`).
 3. `pnpm exec cf workers secrets update MONDAY_SIGNING_SECRET --worker svbc-dtd-sync` (production Staff sync app).
 4. Add `"production": {}` to the `dtd-sync` entry in `.github/workers.json` in the same change as the

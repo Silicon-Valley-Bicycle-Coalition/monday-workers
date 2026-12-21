@@ -1,21 +1,21 @@
 {
   "monday": { "accountId": 26331880 },
-  "boards": { "donations": 18437909794, "people": 18437909781, "organizations": 18437909779, "programSummary": 0 },
+  "boards": { "donations": 18437909794, "people": 18437909781, "organizations": 18437909779, "programSummary": 18445107654 },
   "donations": {
     "amount": "numeric_mm8nsb7t", "date": "date_mm8nty3x", "status": "color_mm8nspep", "giftType": "color_mm9afjhr", "funraiseId": "link_mm8nbqv8",
     "salesforceId": "text_mm8ns8p6", "benevityTransactionId": "text_mm8nz4rk", "anonymousDonor": "boolean_mm8ng6gp", "donor": "board_relation_mm8n97wj",
-    "matchedBy": "board_relation_mm8nkc1g", "matchStatus": "REPLACE_WITH_COLUMN_ID", "dtdStatusRaw": "REPLACE_WITH_COLUMN_ID", "matchCompany": "REPLACE_WITH_COLUMN_ID",
-    "matchesGift": "REPLACE_WITH_COLUMN_ID", "matchPairing": "REPLACE_WITH_COLUMN_ID", "sentToDtd": "REPLACE_WITH_COLUMN_ID"
+    "matchedBy": "board_relation_mm8nkc1g", "matchStatus": "color_mma86csp", "dtdStatusRaw": "text_mma88zkp", "matchCompany": "text_mma8ncf8",
+    "matchesGift": "board_relation_mma8rrrc", "matchPairing": "color_mma87zy6", "sentToDtd": "date_mma8543f"
   },
   "people": {
-    "email": "REPLACE_WITH_COLUMN_ID", "householdEmail": "REPLACE_WITH_COLUMN_ID", "firstName": "text_mm8scaqj", "lastName": "text_mm8ssty4", "phone": "REPLACE_WITH_COLUMN_ID",
-    "dtdCompany": "REPLACE_WITH_COLUMN_ID"
+    "email": "email_mm8nx6qg", "householdEmail": "email_mm8n2wzk", "firstName": "text_mm8scaqj", "lastName": "text_mm8ssty4", "phone": "phone_mm8n5szp",
+    "dtdCompany": "text_mma857de"
   },
   "programSummary": {
-    "fiscalYear": "REPLACE_WITH_COLUMN_ID", "screened": "REPLACE_WITH_COLUMN_ID", "employerIdentified": "REPLACE_WITH_COLUMN_ID", "eligible": "REPLACE_WITH_COLUMN_ID",
-    "submitted": "REPLACE_WITH_COLUMN_ID", "matchesPaid": "REPLACE_WITH_COLUMN_ID", "matchDollars": "REPLACE_WITH_COLUMN_ID", "matchedGiftDollars": "REPLACE_WITH_COLUMN_ID",
-    "newMatchingCompanies": "REPLACE_WITH_COLUMN_ID", "firstTimeMatchedDonors": "REPLACE_WITH_COLUMN_ID", "asOf": "REPLACE_WITH_COLUMN_ID",
-    "dtdDataFrom": "REPLACE_WITH_COLUMN_ID"
+    "fiscalYear": "text_mma8b051", "screened": "numeric_mma87scj", "employerIdentified": "numeric_mma8rcjv", "eligible": "numeric_mma8njkk",
+    "submitted": "numeric_mma8depj", "matchesPaid": "numeric_mma8samw", "matchDollars": "numeric_mma8has", "matchedGiftDollars": "numeric_mma8kz8h",
+    "newMatchingCompanies": "numeric_mma8ktcv", "firstTimeMatchedDonors": "numeric_mma8yxzv", "asOf": "date_mma8y12z",
+    "dtdDataFrom": "date_mma8zht8"
   },
   "push": {
     "giftTypes": ["Donation", "Event Ticket", "Board Donations"],
@@ -27,10 +27,10 @@
   },
   "pairing": { "windowMonths": 18, "amountTolerance": 0.01 },
   "dtdSyncBoard": {
-    "boardId": 0,
-    "fromDtd": "REPLACE_WITH_COLUMN_ID",
-    "status": "REPLACE_WITH_COLUMN_ID",
-    "owner": "REPLACE_WITH_COLUMN_ID",
+    "boardId": 18445107674,
+    "fromDtd": "file_mma87kyw",
+    "status": "color_mma8539q",
+    "owner": "multiple_person_mma89qm3",
     "ownerUserId": 68302743
   },
   "outreach": null,

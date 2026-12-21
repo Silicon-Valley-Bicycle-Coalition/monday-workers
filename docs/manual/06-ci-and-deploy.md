@@ -205,7 +205,7 @@ of `cloudflare.config.ts`):
 
 `svbc-benevity-import`, `svbc-bp-feedback-notify`,
 `svbc-calendars` (added when Workers Builds was retired, December 2026), `svbc-contact-roles`,
-`svbc-donation-rollups`, `svbc-email-signature` (a dashboard placeholder until its first deploy; the sandbox token needs the same placeholder for `svbc-email-signature-sandbox`), `svbc-eventbrite-sync`, `svbc-funraise-sync`,
+`svbc-donation-rollups`, `svbc-dtd-sync` (added for its go-live, December 2026), `svbc-email-signature` (a dashboard placeholder until its first deploy; the sandbox token needs the same placeholder for `svbc-email-signature-sandbox`), `svbc-eventbrite-sync`, `svbc-funraise-sync`,
 `svbc-impact-attribution`, `svbc-mailchimp-sync`, `svbc-member-map`, `svbc-member-portal`,
 `svbc-member-portal-writer` (`member-portal`'s `writer` mode), `svbc-monday-auth`,
 `svbc-monday-backup` (added when Workers Builds was retired, December 2026),
