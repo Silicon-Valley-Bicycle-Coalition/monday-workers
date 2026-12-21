@@ -256,7 +256,11 @@ async function processOne(transactionId: string, deps: ProcessBatchDeps, lookups
       itemId = existing[0]!.id; // guarded by existing.length > 0 above
       await deps.mondayClient.changeColumnValues(donationsBoardId, itemId, gift.columnValues);
     } else {
-      const created = await deps.mondayClient.createItem(donationsBoardId, gift.itemName, gift.columnValues);
+      const { paymentMethod } = deps.config.benevityImport;
+      const created = await deps.mondayClient.createItem(donationsBoardId, gift.itemName, {
+        ...gift.columnValues,
+        ...(paymentMethod ? { [paymentMethod.column]: paymentMethod.label } : {}),
+      });
       itemId = created.id;
     }
     if (gift.transactionId === transactionId) {

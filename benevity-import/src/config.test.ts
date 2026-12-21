@@ -203,3 +203,19 @@ describe('validateConfig', () => {
     })).toThrow(/uploadsBoard\.uploadsGroupId/);
   });
 });
+
+describe('validateConfig — paymentMethod', () => {
+  const withPaymentMethod = (paymentMethod: unknown) => ({
+    ...validConfig,
+    benevityImport: { ...validConfig.benevityImport, paymentMethod },
+  });
+  it('accepts a column and label, null, or no key', () => {
+    expect(() => validateConfig(withPaymentMethod({ column: 'pm_col', label: 'ACH' }))).not.toThrow();
+    expect(() => validateConfig(withPaymentMethod(null))).not.toThrow();
+    expect(() => validateConfig(validConfig)).not.toThrow();
+  });
+  it('rejects an empty label or a missing column', () => {
+    expect(() => validateConfig(withPaymentMethod({ column: 'pm_col', label: '' }))).toThrow(/paymentMethod\.label/);
+    expect(() => validateConfig(withPaymentMethod({ label: 'ACH' }))).toThrow(/paymentMethod\.column/);
+  });
+});

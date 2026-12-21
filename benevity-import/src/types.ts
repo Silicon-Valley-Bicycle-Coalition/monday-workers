@@ -87,6 +87,10 @@ export interface BenevityImportConfig {
     // Benevity pays out weeks after the gift, so a new disbursement is full of older-dated rows.
     minDisbursementDate: string;
     donationsColumns: DonationsColumns;
+    // Status column and label stamped on a gift when it is created, never on a re-import, so a
+    // staff correction holds. The label must already exist on the column: Monday refuses the whole
+    // create otherwise. Null or absent leaves Payment Method blank.
+    paymentMethod?: { column: string; label: string } | null;
     // Monday's item-name pseudo-column id, used for name-based lookups. Almost always "name".
     organizationsNameColumn: string;
     peopleColumns: {
