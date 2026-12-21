@@ -196,6 +196,9 @@ function validateAttendeeSync(raw: unknown): void {
   requireColumns(a.events, 'attendeeSync.events', ATTENDEE_EVENT_COLUMN_KEYS);
   requireColumns(a.registrations, 'attendeeSync.registrations', ATTENDEE_REGISTRATION_COLUMN_KEYS);
   requireColumns(a.volunteers, 'attendeeSync.volunteers', VOLUNTEER_COLUMN_KEYS);
+  if (isObject(a.volunteers) && a.volunteers.recruitmentSourceColumn !== undefined && !isNonEmptyString(a.volunteers.recruitmentSourceColumn)) {
+    throw new Error('config: "attendeeSync.volunteers.recruitmentSourceColumn" must be a Monday column id string, or be left out');
+  }
   if (typeof a.volunteerHoursCapPerDay !== 'number' || !Number.isFinite(a.volunteerHoursCapPerDay) || a.volunteerHoursCapPerDay <= 0) {
     throw new Error('config: "attendeeSync.volunteerHoursCapPerDay" must be a positive number of hours');
   }

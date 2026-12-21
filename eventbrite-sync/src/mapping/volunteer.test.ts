@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { mergeAttendance } from './attendee';
-import { mapVolunteer, toAttendance, toVolunteerStatus } from './volunteer';
+import { mapVolunteer, recruitmentSource, toAttendance, toVolunteerStatus } from './volunteer';
 import { testConfig } from '../test/testConfig';
 import { PLACEHOLDER_COLUMN_ID } from '../config';
 import type { EventbriteAttendee } from '../eventbrite/client';
@@ -131,5 +131,31 @@ describe('mapVolunteer', () => {
     const m = mapVolunteer(attendee({ profile: { cell_phone: '408-555-0100' } }), facts, cfg, 'Registered');
     expect(Object.keys(m.columnValues)).not.toContain(PLACEHOLDER_COLUMN_ID);
     expect(Object.values(m.columnValues)).not.toContain('408-555-0100');
+  });
+});
+
+describe('recruitment source', () => {
+  const withSource = { ...config, attendeeSync: { ...config.attendeeSync, volunteers: { ...config.attendeeSync.volunteers, recruitmentSourceColumn: 'vol_source_col' } } };
+
+  it("writes the tracking link code Eventbrite reports, trimmed", () => {
+    expect(recruitmentSource({ affiliate: '  claimstub ' })).toBe('claimstub');
+    const m = mapVolunteer(attendee({ affiliate: 'claimstub' }), facts, withSource, 'Registered');
+    expect(m.columnValues.vol_source_col).toBe('claimstub');
+  });
+
+  it('writes nothing when Eventbrite reports no tracking link', () => {
+    for (const affiliate of [undefined, null, '', '   ']) {
+      expect(mapVolunteer(attendee({ affiliate }), facts, withSource, 'Registered').columnValues).not.toHaveProperty('vol_source_col');
+    }
+  });
+
+  it('writes nothing when the column is not configured or is the placeholder', () => {
+    expect(Object.keys(mapVolunteer(attendee({ affiliate: 'claimstub' }), facts, config, 'Registered').columnValues)).not.toContain('undefined');
+    const placeholder = { ...config, attendeeSync: { ...config.attendeeSync, volunteers: { ...config.attendeeSync.volunteers, recruitmentSourceColumn: PLACEHOLDER_COLUMN_ID } } };
+    expect(mapVolunteer(attendee({ affiliate: 'claimstub' }), facts, placeholder, 'Registered').columnValues).not.toHaveProperty(PLACEHOLDER_COLUMN_ID);
+  });
+
+  it('caps a long code at 200 characters', () => {
+    expect(recruitmentSource({ affiliate: 'x'.repeat(300) })).toHaveLength(200);
   });
 });

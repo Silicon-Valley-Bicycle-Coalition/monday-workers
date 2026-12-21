@@ -38,6 +38,16 @@ export function mapVolunteer(
   // The listing's own time, whatever Event staff point the row at.
   const time = shiftTime(facts.startsAt, facts.endsAt);
   if (time !== null && cols.shiftTimeColumn !== PLACEHOLDER_COLUMN_ID) columnValues[cols.shiftTimeColumn] = time;
+  // Eventbrite's record of the tracking link, written as reported; a delivery without one clears nothing.
+  const source = recruitmentSource(a);
+  const sourceColumn = cols.recruitmentSourceColumn;
+  if (source !== null && sourceColumn !== undefined && sourceColumn !== PLACEHOLDER_COLUMN_ID) columnValues[sourceColumn] = source;
 
   return { itemName: name ?? fallbackItemName(a.id), columnValues };
+}
+
+/** The tracking link code (attendee.affiliate), trimmed, or null when Eventbrite reports none. */
+export function recruitmentSource(a: Pick<EventbriteAttendee, 'affiliate'>): string | null {
+  const code = typeof a.affiliate === 'string' ? a.affiliate.trim() : '';
+  return code === '' ? null : code.slice(0, 200);
 }

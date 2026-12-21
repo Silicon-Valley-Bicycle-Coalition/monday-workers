@@ -268,6 +268,9 @@ export interface EventbriteSyncConfig {
       // The board's Hours (numbers): the event's scheduled length, written once on a Completed sign-up
       // whose Hours is blank (#182). The placeholder writes nothing.
       hoursColumn: string;
+      // Where the sign-up came from: the Eventbrite tracking link (attendee.affiliate, the aff= code),
+      // written as Eventbrite reports it. Optional; absent or the placeholder writes nothing.
+      recruitmentSourceColumn?: string;
     };
     // The most hours credited for each Pacific calendar day a volunteer event spans (#182).
     volunteerHoursCapPerDay: number;
