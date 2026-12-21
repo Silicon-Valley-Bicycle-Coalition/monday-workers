@@ -69,7 +69,7 @@ Cloudflare Queue → consumer Worker, per upload
   │  a failed fetch or D1 call retries the message, resuming at the first unfinished block
   ▼
 Cloudflare Queue → consumer Worker, per row
-  │  1. resolve the paying company → Organizations item (exact name, then config aliases)
+  │  1. resolve the paying company → Organizations item (exact name, then Also known as)
   │  2. resolve the employee → People item (email, then name + employer) or "anonymous"
   │  3. split the row: employee gift (if any) and company match (if any) → two Donations items
   │  4. write to Monday; stamp each item with the Transaction ID before marking the row done
@@ -282,7 +282,7 @@ shared by donor` (confirmed in the verification export — not merely blank). Tr
 the name or email columns as *no person*: the row still produces its Donations items, with
 Anonymous Donor checked and no Donor link. Roughly a third of SVBC's history is like this and
 always will be. Some companies also elect to appear under an alias — that's still the Company
-string, resolved through the alias table like any other.
+string, resolved through Also known as like any other.
 
 ### The Causes Portal export
 
@@ -370,13 +370,16 @@ column blank.
 ### Company → Organizations item
 
 1. Exact, case-insensitive match on the Organizations item name.
-2. `config/svbc.json` alias table, Benevity's Company string → the Organization's name, e.g.
-   `"Google": "Google, LLC"` (SVBC's reports say `Google`), `"Cisco": "Cisco Systems, Inc."`,
-   `"Applied Materials Foundation": "Applied Materials Foundation"` (kept distinct from `Applied Materials` — the CRM
-   has both as separate payers, as it does `VMware` / `VMware Foundation`), and `"N1234":
-   "Netflix"` (Netflix gifts arrive under that code instead of a company name).
-3. Otherwise: worklist. **Never auto-create an Organization.** Staff create the Organization (or
-   rename the existing one to match, or add a config alias) and set the worklist item to Retry
+2. **Also known as** on the Organizations board (config `organizationsAlsoKnownAsColumn`): a text
+   column where staff list an Organization's other names, with a semicolon between names, because
+   names contain commas. A name must match in full, ignoring case. Netflix lists `N1234`, the code
+   its gifts arrive under. The same name on two Organizations goes to the worklist, never to a
+   guess. A foundation that is its own payer (`Applied Materials Foundation`, `VMware Foundation`)
+   is its own Organization, not another name for the company.
+3. `organizationAliases` in the config, Benevity's Company string → the Organization's name: the
+   fallback for a deployment without that column. Empty for SVBC.
+4. Otherwise: worklist. **Never auto-create an Organization.** Staff add the name to the right
+   Organization's Also known as, or create the Organization, and set the worklist item to Retry
    (see Worklist). Alias *learning* from a worklist resolution is not built — see Known gaps.
 
 ### Employee → People item
@@ -411,8 +414,8 @@ Every row or block the Worker can't write lands as one item in the worklist grou
 Benevity Uploads board, its Reason column saying why and its **Retry** status column at
 **Needs review**. To work one:
 
-1. Fix the cause *in Monday*, not on the worklist item: create the missing Organization (or
-   rename it to the exact Benevity company string), or add the disclosed email to the right
+1. Fix the cause *in Monday*, not on the worklist item: add the Benevity company string to the
+   right Organization's **Also known as** (or create the missing Organization), or add the disclosed email to the right
    Person / create the Person. A row the Worker should not import at all (a non-USD or negative
    amount) — enter it by hand if it belongs in the CRM, and leave the item at Needs review or
    delete it. Editing the worklist item's own Company, Email or Name columns changes nothing:
@@ -609,7 +612,7 @@ All ids in `config/sandbox.json` (the CRM Sandbox) or `config/svbc.json` (produc
 | Donations: Donor (connect → People), Matched By (connect → Organizations), Amount, Date, Benevity Disbursement Date, Fiscal Year Ending, Status, Gift Type, Payment Method, Anonymous Donor, Benevity Transaction ID | columns written |
 | People board: Personal Email, Household Email, Employer | person resolution |
 | Affiliations board: Person, Organization, Work Email | person resolution |
-| Organizations board: name | company resolution |
+| Organizations board: name, Also known as (`organizationsAlsoKnownAsColumn`; `null` skips it) | company resolution |
 | Benevity Uploads board: file column, worklist group | trigger + worklist |
 | Benevity Uploads board: worklist **Retry** status column (`uploadsBoard.retry`), labels `Needs review` / `Retry` / `Queued` / `Done` (all four must exist on the column; names configurable) | staff replay trigger — see Worklist; its own Monday webhook to `/webhooks/monday/benevity-retry`; `null` until provisioned (the route then ignores every event) |
 | Benevity Uploads board: worklist `Key` text column (`uploadsBoard.worklistKeyColumn`) | each worklist item's stable key — the row's Transaction ID, or `disbursement <id>` for a block — looked up before posting so a retried write adopts the item instead of posting a second one; `null` until provisioned (the lookup is then skipped) |
@@ -798,8 +801,7 @@ Two places where the spec above describes more than what shipped:
   Company → Organizations resolution reads from the alias table it feeds — but nothing in the
   shipped pipeline ever *writes* to it: the worklist Retry (see Worklist) re-runs a row after
   staff fix the Organization, but doesn't learn "this Company string means that Organization"
-  from it. Teaching an alias means a `config/*.json` `organizationAliases` entry or a manual D1
-  `aliases` table insert.
+  from it. Staff teach a name by adding it to the Organization's Also known as column.
 * **Comment/Reason/Source/Activity/Project fields are parsed but never posted anywhere.** See the
   Input format table above, corrected to say so — `ParsedRow.notes` carries the concatenated text
   through parsing and is retained for a future Updates-post feature, but nothing in this build

@@ -26,6 +26,7 @@
     },
     "paymentMethod": { "column": "color_mma5mnyb", "label": "ACH" },
     "organizationsNameColumn": "name",
+    "organizationsAlsoKnownAsColumn": "text_mma8th90",
     "peopleColumns": {
       "personalEmail": "email_mm8h4kkb",
       "householdEmail": "email_mm8hj3f8",

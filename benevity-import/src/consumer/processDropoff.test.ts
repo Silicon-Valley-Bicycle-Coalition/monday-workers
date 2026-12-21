@@ -135,6 +135,7 @@ function harness(opts: HarnessOpts = {}) {
     fetchAsset: vi.fn(),
     fetchItemAssets: vi.fn().mockResolvedValue({ boardId: '777', assetIds: [] }),
     fetchItemStatus: vi.fn(),
+    findItemsContainingText: vi.fn().mockResolvedValue([]),
     addFileToColumn: vi.fn().mockResolvedValue({ assetId: '7001' }),
   };
   const known = new Set(opts.known ?? []);

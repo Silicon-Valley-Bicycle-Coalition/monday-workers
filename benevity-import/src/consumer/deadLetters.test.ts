@@ -95,6 +95,7 @@ function fakeDeps(overrides: Partial<DeadLetterDeps> = {}) {
     fetchAsset: vi.fn(),
     fetchItemAssets: vi.fn(),
     fetchItemStatus: vi.fn(),
+    findItemsContainingText: vi.fn().mockResolvedValue([]),
   };
   const uploadStore = {
     createUpload: vi.fn(),

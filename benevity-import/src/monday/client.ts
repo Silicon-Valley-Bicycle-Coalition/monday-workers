@@ -12,6 +12,10 @@ export interface MondayItem {
   name: string;
 }
 
+export interface MondayItemWithText extends MondayItem {
+  text: string;
+}
+
 export interface MondayAsset {
   id: string;
   name: string;
@@ -21,6 +25,9 @@ export interface MondayAsset {
 export interface MondayClient {
   findItemsByColumnValue(boardId: number, columnId: string, value: string): Promise<MondayItem[]>;
   findItemsByName(boardId: number, name: string): Promise<MondayItem[]>;
+  // The items whose text column contains a string, ignoring case, each with that column's text. A
+  // substring match only narrows the candidates: the caller compares the text itself.
+  findItemsContainingText(boardId: number, columnId: string, value: string): Promise<MondayItemWithText[]>;
   // The ids linked from one board-relation column across several items, flattened (one request
   // per 100 items; none for an empty list).
   getLinkedItemIds(itemIds: string[], columnId: string): Promise<string[]>;
@@ -184,6 +191,47 @@ export class HttpMondayClient implements MondayClient {
   // the reserved column_id "name" — no separate query shape needed.
   findItemsByName(boardId: number, name: string): Promise<MondayItem[]> {
     return this.findItemsByColumnValue(boardId, 'name', name);
+  }
+
+  async findItemsContainingText(boardId: number, columnId: string, value: string): Promise<MondayItemWithText[]> {
+    interface Page {
+      cursor: string | null;
+      items: { id: string; name: string; column_values: { text: string | null }[] }[];
+    }
+    const found: MondayItemWithText[] = [];
+    const first = await this.transport.request<{ boards: { items_page: Page }[] }>(
+      `query ($boardId: ID!, $query: ItemsQuery, $columnIds: [String!]) {
+        boards(ids: [$boardId]) {
+          items_page(limit: ${ITEMS_PAGE_SIZE}, query_params: $query) {
+            cursor
+            items { id name column_values(ids: $columnIds) { text } }
+          }
+        }
+      }`,
+      {
+        boardId,
+        query: { rules: [{ column_id: columnId, compare_value: value, operator: 'contains_text' }] },
+        columnIds: [columnId],
+      }
+    );
+    let page = first.boards[0]?.items_page;
+    while (page) {
+      found.push(
+        ...page.items.map((item) => ({ id: String(item.id), name: item.name, text: item.column_values[0]?.text ?? '' }))
+      );
+      if (!page.cursor) break;
+      const next: { next_items_page: Page } = await this.transport.request<{ next_items_page: Page }>(
+        `query ($cursor: String!, $columnIds: [String!]) {
+          next_items_page(limit: ${ITEMS_PAGE_SIZE}, cursor: $cursor) {
+            cursor
+            items { id name column_values(ids: $columnIds) { text } }
+          }
+        }`,
+        { cursor: page.cursor, columnIds: [columnId] }
+      );
+      page = next.next_items_page;
+    }
+    return found;
   }
 
   async getLinkedItemIds(itemIds: string[], columnId: string): Promise<string[]> {

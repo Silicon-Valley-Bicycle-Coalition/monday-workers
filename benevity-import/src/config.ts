@@ -83,6 +83,9 @@ export function validateConfig(raw: unknown): BenevityImportConfig {
   }
 
   requireNonEmptyString(benevityImport.organizationsNameColumn, 'benevityImport.organizationsNameColumn');
+  if (benevityImport.organizationsAlsoKnownAsColumn !== undefined && benevityImport.organizationsAlsoKnownAsColumn !== null) {
+    requireNonEmptyString(benevityImport.organizationsAlsoKnownAsColumn, 'benevityImport.organizationsAlsoKnownAsColumn');
+  }
 
   const peopleColumns = requireObject(benevityImport.peopleColumns, 'benevityImport.peopleColumns');
   requireStringFields(peopleColumns, REQUIRED_PEOPLE_COLUMNS, 'benevityImport.peopleColumns');

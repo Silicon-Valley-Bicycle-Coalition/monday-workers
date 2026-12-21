@@ -93,6 +93,10 @@ export interface BenevityImportConfig {
     paymentMethod?: { column: string; label: string } | null;
     // Monday's item-name pseudo-column id, used for name-based lookups. Almost always "name".
     organizationsNameColumn: string;
+    // Text column on Organizations holding the other names staff list for an organization, separated
+    // by semicolons (names contain commas). Checked when no item name matches exactly. Null or
+    // absent turns the check off.
+    organizationsAlsoKnownAsColumn?: string | null;
     peopleColumns: {
       personalEmail: string;
       householdEmail: string;
@@ -111,6 +115,8 @@ export interface BenevityImportConfig {
     // Raw Benevity "Company" string -> canonical Organizations item name, e.g.
     // {"Google": "Google, LLC"} (SVBC's reports say "Google"; its Organization is "Google, LLC"). A hit here is retried through the same name lookup as an
     // exact match, so it must be case-and-spelling-exact to the target Organization's name.
+    // Staff add names in the Also known as column instead; this is the fallback for a deployment
+    // without that column.
     organizationAliases: Record<string, string>;
     // Who a company match is credited to in Donor. 'person' (the default when absent): the
     // employee, as Salesforce did. 'organization': the company, as SVBC staff enter matches by
