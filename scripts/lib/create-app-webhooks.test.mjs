@@ -84,10 +84,10 @@ test('a missing secret names its variable', () => {
   assert.throws(() => urlFor(item, 'sandbox', {}), /MAILCHIMP_SYNC_MONDAY_WEBHOOK_SECRET/);
 });
 
-test('dtd-sync has no production host yet', () => {
+test('dtd-sync uses its Custom Domain in production, with no ?secret=', () => {
   const { plan } = planRows(savedSandbox(), allSpecs(sandbox));
   const item = plan.find(({ spec }) => spec.worker === 'dtd-sync');
-  assert.throws(() => urlFor(item, 'production', secrets), /no production host/);
+  assert.equal(urlFor(item, 'production', secrets), 'https://dtd.workers.bikesiliconvalley.org/webhooks/monday/dtd-export');
 });
 
 test('columnFor keeps the saved column, and none for a board-wide event', () => {

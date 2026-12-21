@@ -128,6 +128,10 @@
         "script": "svbc-email-signature-sandbox",
         "reason": "email-signature (#317) sandbox deploys on merge; move to customDomains after the first deploy"
       },
+      "dtd.workers.bikesiliconvalley.org": {
+        "script": "svbc-dtd-sync",
+        "reason": "dtd-sync production is not deployed yet (issue 48); move to customDomains after the first deploy"
+      },
       "zoom-phone.workers.bikesiliconvalley.org": {
         "script": "svbc-zoom-phone-sync",
         "reason": "zoom-phone-sync Custom Domain (#379) is not deployed yet; move to customDomains after the first deploy"
