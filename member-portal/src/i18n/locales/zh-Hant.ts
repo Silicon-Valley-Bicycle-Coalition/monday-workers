@@ -200,7 +200,7 @@ export const zhHant: Record<TranslationKey, string> = {
   'home.pendingHeadline': '你已報名參加志工服務。',
   'home.pendingHeadlineNamed': '{{names}} 已報名參加志工服務。',
   'home.pendingHeadlineNamedMany': '{{names}} 已報名參加志工服務。',
-  'home.pendingSub': '完成第一次值班後即成為會員。',
+  'home.pendingSub': '完成下一次值班後即成為會員。',
   'home.pendingCard': '已報名志工服務',
   'home.cardEnded': '已到期',
   'home.cardTaxLetterLink': '稅務信函',

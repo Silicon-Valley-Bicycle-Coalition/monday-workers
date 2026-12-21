@@ -200,7 +200,7 @@ export const hi: Record<TranslationKey, string> = {
   'home.pendingHeadline': 'आपने स्वयंसेवा के लिए नाम लिखवाया है।',
   'home.pendingHeadlineNamed': '{{names}} ने स्वयंसेवा के लिए नाम लिखवाया है।',
   'home.pendingHeadlineNamedMany': '{{names}} ने स्वयंसेवा के लिए नाम लिखवाया है।',
-  'home.pendingSub': 'पहली पूरी की गई शिफ्ट के बाद सदस्यता शुरू होती है।',
+  'home.pendingSub': 'आपकी अगली पूरी की गई शिफ्ट के बाद सदस्यता शुरू होगी।',
   'home.pendingCard': 'स्वयंसेवा के लिए नाम लिखवाया',
   'home.cardEnded': 'समाप्त',
   'home.cardTaxLetterLink': 'टैक्स पत्र',

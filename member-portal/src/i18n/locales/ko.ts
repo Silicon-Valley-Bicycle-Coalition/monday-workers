@@ -200,7 +200,7 @@ export const ko: Record<TranslationKey, string> = {
   'home.pendingHeadline': '자원봉사를 신청했습니다.',
   'home.pendingHeadlineNamed': '{{names}}님이 자원봉사를 신청했습니다.',
   'home.pendingHeadlineNamedMany': '{{names}}님이 자원봉사를 신청했습니다.',
-  'home.pendingSub': '첫 근무를 마치면 회원 자격이 시작됩니다.',
+  'home.pendingSub': '다음 근무를 마치면 회원 자격이 시작됩니다.',
   'home.pendingCard': '자원봉사 신청 완료',
   'home.cardEnded': '만료',
   'home.cardTaxLetterLink': '세금 공제 서신',

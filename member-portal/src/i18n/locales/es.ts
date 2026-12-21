@@ -200,7 +200,7 @@ export const es: Record<TranslationKey, string> = {
   'home.pendingHeadline': 'Tienes un turno de voluntariado reservado.',
   'home.pendingHeadlineNamed': '{{names}} tiene un turno de voluntariado reservado.',
   'home.pendingHeadlineNamedMany': '{{names}} tienen turnos de voluntariado reservados.',
-  'home.pendingSub': 'La membresía empieza después del primer turno completado.',
+  'home.pendingSub': 'La membresía empieza después de tu próximo turno completado.',
   'home.pendingCard': 'Turno de voluntariado reservado',
   'home.cardEnded': 'Venció',
   'home.cardTaxLetterLink': 'Carta fiscal',

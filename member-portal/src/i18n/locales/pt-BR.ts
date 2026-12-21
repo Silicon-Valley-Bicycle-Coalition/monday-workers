@@ -200,7 +200,7 @@ export const ptBR: Record<TranslationKey, string> = {
   'home.pendingHeadline': 'Você se inscreveu no voluntariado.',
   'home.pendingHeadlineNamed': '{{names}} se inscreveu no voluntariado.',
   'home.pendingHeadlineNamedMany': '{{names}} se inscreveram no voluntariado.',
-  'home.pendingSub': 'A filiação começa depois do primeiro turno concluído.',
+  'home.pendingSub': 'A filiação começa depois do seu próximo turno concluído.',
   'home.pendingCard': 'Voluntariado: inscrição feita',
   'home.cardEnded': 'Terminou',
   'home.cardTaxLetterLink': 'Carta fiscal',

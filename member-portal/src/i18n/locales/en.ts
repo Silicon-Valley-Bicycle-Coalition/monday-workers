@@ -207,7 +207,7 @@ export const en = {
   'home.pendingHeadline': 'You\'re signed up to volunteer.',
   'home.pendingHeadlineNamed': '{{names}} signed up to volunteer.',
   'home.pendingHeadlineNamedMany': '{{names}} signed up to volunteer.',
-  'home.pendingSub': 'Membership starts after the first completed shift.',
+  'home.pendingSub': 'Membership starts after your next completed shift.',
   'home.pendingCard': 'Signed up to volunteer',
   'home.cardEnded': 'Ended',
   'home.cardTaxLetterLink': 'Tax letter',

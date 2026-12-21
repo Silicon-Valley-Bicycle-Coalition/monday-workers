@@ -200,7 +200,7 @@ export const fil: Record<TranslationKey, string> = {
   'home.pendingHeadline': 'Naka-sign up ka na para magboluntaryo.',
   'home.pendingHeadlineNamed': 'Naka-sign up na si {{names}} para magboluntaryo.',
   'home.pendingHeadlineNamedMany': 'Naka-sign up na sina {{names}} para magboluntaryo.',
-  'home.pendingSub': 'Magsisimula ang pagiging miyembro pagkatapos ng unang natapos na shift.',
+  'home.pendingSub': 'Magsisimula ang pagiging miyembro pagkatapos ng susunod mong natapos na shift.',
   'home.pendingCard': 'Naka-sign up para magboluntaryo',
   'home.cardEnded': 'Natapos',
   'home.cardTaxLetterLink': 'Tax letter',

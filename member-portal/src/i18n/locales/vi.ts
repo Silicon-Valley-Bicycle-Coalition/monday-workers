@@ -200,7 +200,7 @@ export const vi: Record<TranslationKey, string> = {
   'home.pendingHeadline': 'Bạn đã đăng ký làm tình nguyện.',
   'home.pendingHeadlineNamed': '{{names}} đã đăng ký làm tình nguyện.',
   'home.pendingHeadlineNamedMany': '{{names}} đã đăng ký làm tình nguyện.',
-  'home.pendingSub': 'Tư cách hội viên bắt đầu sau ca làm đầu tiên.',
+  'home.pendingSub': 'Tư cách hội viên bắt đầu sau ca làm tiếp theo bạn hoàn thành.',
   'home.pendingCard': 'Đã đăng ký làm tình nguyện',
   'home.cardEnded': 'Đã hết hạn',
   'home.cardTaxLetterLink': 'Thư thuế',

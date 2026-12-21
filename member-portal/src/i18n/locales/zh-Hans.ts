@@ -200,7 +200,7 @@ export const zhHans: Record<TranslationKey, string> = {
   'home.pendingHeadline': '你已报名参加志愿服务。',
   'home.pendingHeadlineNamed': '{{names}} 已报名参加志愿服务。',
   'home.pendingHeadlineNamedMany': '{{names}} 已报名参加志愿服务。',
-  'home.pendingSub': '完成第一次值班后即成为会员。',
+  'home.pendingSub': '完成下一次值班后即成为会员。',
   'home.pendingCard': '已报名志愿服务',
   'home.cardEnded': '已到期',
   'home.cardTaxLetterLink': '税务信函',

@@ -200,7 +200,7 @@ export const ja: Record<TranslationKey, string> = {
   'home.pendingHeadline': 'ボランティアに申し込みました。',
   'home.pendingHeadlineNamed': '{{names}}さんがボランティアに申し込みました。',
   'home.pendingHeadlineNamedMany': '{{names}}さんがボランティアに申し込みました。',
-  'home.pendingSub': '最初のシフトを終えると会員になります。',
+  'home.pendingSub': '次のシフトを終えると会員になります。',
   'home.pendingCard': 'ボランティアに申し込み済み',
   'home.cardEnded': '終了',
   'home.cardTaxLetterLink': '寄付控除証明書',
