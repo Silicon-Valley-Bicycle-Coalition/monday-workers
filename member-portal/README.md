@@ -1010,6 +1010,17 @@ event show as two rather than as a duplicate row. Absent or `REPLACE_WITH_COLUMN
 Job alone and doesn't gate the feature. Canceled sign-ups never show: they aren't in
 `volunteerHistory.completedStatuses`.
 
+**My shifts** (sandbox only, Dec 21, 2026). With `volunteerHistory.upcomingStatuses` set
+(`["RSVP", "Confirmed"]`), the Volunteering tab lists each sign-up with one of those statuses dated
+today (Pacific) or later, or undated, under "Your upcoming shifts", soonest first, above a
+"Completed shifts" heading. Each shows its date and shift, then, when set: the listing's time
+(`monday.columns.volunteerShiftTime`, eventbrite-sync's 🔒 Shift Time), and Meeting Point and What to
+Bring from the listing's shift subitem on the Events board (`volunteerHistory.shiftDetails`), found
+through the row's 🔒 Eventbrite Listing link (`monday.columns.volunteerListing`) and matched by the
+subitem's name, which eventbrite-sync sets to the ticket type. One extra read covers every listing,
+and a failed read drops only those two lines. Production: add the two column ids and the two config
+keys once its subitem column ids are confirmed.
+
 Operator setup for v6, in addition to the v1 steps: after the Volunteers board exists
 post-migration, fill in `monday.volunteersBoardId` and the five `volunteer*` column ids in
 `config/svbc.json`; confirm `volunteerHistory.completedStatuses` matches the board's actual

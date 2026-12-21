@@ -93,6 +93,40 @@ describe('eventsTabView', () => {
 });
 
 describe('volunteeringTabView', () => {
+  it('lists upcoming shifts with time, meeting point and what to bring, above completed ones', () => {
+    const html = volunteeringTabView(
+      [jane],
+      false,
+      {
+        'donor-1': {
+          shifts: [{ date: '2026-03-05', hours: '3.5', job: 'Bike Valet', status: 'Completed' }],
+          totalHours: 3.5,
+          upcoming: [
+            { date: '2027-01-17', hours: '', job: 'Bike Parking MVP', status: 'RSVP', shiftTime: '10:00 AM to 2:00 PM', meetingPoint: 'Gate F', whatToBring: 'Water' },
+            { date: '', hours: '', job: 'Return Attendant', status: 'RSVP' },
+          ],
+        },
+      },
+      [],
+      'en'
+    );
+    expect(html).toContain('Your upcoming shifts');
+    expect(html).toContain('Jan 17, 2027 · Bike Parking MVP');
+    expect(html).toContain('10:00 AM to 2:00 PM');
+    expect(html).toContain('Meeting point: Gate F');
+    expect(html).toContain('What to bring: Water');
+    expect(html).toContain('<strong>Return Attendant</strong>');
+    expect(html.indexOf('Your upcoming shifts')).toBeLessThan(html.indexOf('Completed shifts'));
+    expect(html.indexOf('Completed shifts')).toBeLessThan(html.indexOf('Bike Valet'));
+  });
+
+  it('adds no headings when nothing is coming up', () => {
+    const html = volunteeringTabView([jane], false, { 'donor-1': { shifts: [], totalHours: 0, upcoming: [] } }, [], 'en');
+    expect(html).not.toContain('Your upcoming shifts');
+    expect(html).not.toContain('Completed shifts');
+  });
+
+
   it('tells a Pending person their membership waits on a completed shift', () => {
     const html = volunteeringTabView([{ ...jane, pending: true }], false, { 'donor-1': { shifts: [], totalHours: 0 } }, [], 'en');
     expect(html).toContain('Membership pending:');

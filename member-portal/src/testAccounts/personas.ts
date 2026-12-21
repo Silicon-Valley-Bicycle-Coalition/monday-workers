@@ -171,7 +171,18 @@ export function testPersonas(now: Date): TestPersona[] {
       preferredLanguage: 'English',
       employer: '',
       donations: [],
-      volunteerShifts: [],
+      // One upcoming sign-up, with the details My shifts shows.
+      volunteerShifts: [
+        {
+          date: d(12),
+          hours: '',
+          job: 'Bike Parking Attendant',
+          status: 'RSVP',
+          shiftTime: '10:00 AM to 2:00 PM',
+          meetingPoint: 'Bike corral at the north gate (test)',
+          whatToBring: 'Water, sunscreen and closed-toe shoes',
+        },
+      ],
     },
     {
       id: 'test-household-a',

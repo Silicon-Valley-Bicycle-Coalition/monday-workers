@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { buildVolunteerHistory, loadPortalData } from './loadPortalData';
+import { buildVolunteerHistory, loadPortalData, withShiftDetails } from './loadPortalData';
 import type { MondayClient } from '../monday/client';
 import type { MemberPortalData, VolunteerShift } from '../types';
 
@@ -160,6 +160,59 @@ describe('loadPortalData', () => {
       },
       'donor-2': { shifts: [], totalHours: 0 },
     });
+  });
+});
+
+describe('My shifts (upcoming sign-ups)', () => {
+  const rows: VolunteerShift[] = [
+    { date: '2027-01-20', hours: '', job: 'Bike Parking Attendant', status: 'RSVP', ticketType: 'Bike Parking Attendant', listingItemId: '501' },
+    { date: '2027-01-12', hours: '', job: 'Bike Parking MVP', status: 'Confirmed', ticketType: 'Bike Parking MVP', listingItemId: '501' },
+    { date: '', hours: '', job: 'Return Attendant', status: 'RSVP' },
+    { date: '2027-01-01', hours: '', job: 'Past RSVP', status: 'RSVP' },
+    { date: '2026-12-01', hours: '3', job: 'Done', status: 'Completed' },
+    { date: '2027-01-30', hours: '', job: 'Dropped', status: 'Canceled' },
+  ];
+
+  it('lists RSVP and Confirmed sign-ups from today on, soonest first, undated last', () => {
+    const h = buildVolunteerHistory(rows, ['Completed'], { statuses: ['RSVP', 'Confirmed'], today: '2027-01-10' });
+    expect(h.upcoming?.map((s) => s.job)).toEqual(['Bike Parking MVP', 'Bike Parking Attendant', 'Return Attendant']);
+    expect(h.shifts.map((s) => s.job)).toEqual(['Done']);
+  });
+
+  it('has no upcoming list without upcoming statuses', () => {
+    expect(buildVolunteerHistory(rows, ['Completed'])).not.toHaveProperty('upcoming');
+    expect(buildVolunteerHistory(rows, ['Completed'], { statuses: [], today: '2027-01-10' })).not.toHaveProperty('upcoming');
+  });
+
+  it('fills meeting point and what to bring from the listing subitem with the same name', () => {
+    const filled = withShiftDetails(rows.slice(0, 3), [
+      { eventItemId: '501', shiftName: 'bike parking attendant ', meetingPoint: 'Gate F', whatToBring: 'Water' },
+      { eventItemId: '999', shiftName: 'Bike Parking MVP', meetingPoint: 'Elsewhere', whatToBring: '' },
+    ]);
+    expect(filled[0]).toMatchObject({ meetingPoint: 'Gate F', whatToBring: 'Water' });
+    expect(filled[1]).not.toHaveProperty('meetingPoint');
+    expect(filled[2]).toEqual(rows[2]);
+  });
+
+  it('reads the details once for every listing, and a failed read keeps the list', async () => {
+    const shifts = vi.fn().mockResolvedValue(rows.slice(0, 2));
+    const getShiftDetails = vi.fn().mockRejectedValue(new Error('boom'));
+    const monday = {
+      getMemberPortalData: vi.fn().mockResolvedValue({ id: 'd1', name: 'Pat', membershipStatus: 'Pending', membershipTier: '', totalDonated: '', donations: [], membershipExpiry: '' }),
+      getDiscountOrganizations: vi.fn().mockResolvedValue([]),
+      getVolunteerShiftsForDonor: shifts,
+      getShiftDetails,
+    } as unknown as MondayClient;
+    const view = await loadPortalData(['d1'], monday, {
+      enabled: true,
+      completedStatuses: ['Completed'],
+      upcomingStatuses: ['RSVP', 'Confirmed'],
+      today: '2027-01-10',
+      shiftDetails: { meetingPoint: 'mp', whatToBring: 'wtb' },
+    });
+    expect(getShiftDetails).toHaveBeenCalledTimes(1);
+    expect(getShiftDetails.mock.calls[0]![0]).toEqual(['501', '501']);
+    expect(view.volunteerHistory?.d1?.upcoming).toHaveLength(2);
   });
 });
 
