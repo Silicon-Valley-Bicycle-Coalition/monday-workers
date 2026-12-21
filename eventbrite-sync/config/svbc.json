@@ -105,7 +105,8 @@
       "shiftTimeColumn": "text_mm9ez1ka",
       "startTimeColumn": "hour_mm9ye70y",
       "endTimeColumn": "hour_mm9ybv23",
-      "hoursColumn": "numeric_mm8nc22"
+      "hoursColumn": "numeric_mm8nc22",
+      "recruitmentSourceColumn": "text_mma8t4r0"
     },
     "volunteerHoursCapPerDay": 8,
     "shifts": {
