@@ -150,6 +150,20 @@ function statusBlock(data: HomeData, locale: Locale, renewUrl: string): StatusBl
     };
   }
 
+  if (first.state.kind === 'pending') {
+    // Nothing to buy or open yet: the shift itself is the next step, so no button.
+    return {
+      headline: household
+        ? t(locale, holders.length > 1 ? 'home.pendingHeadlineNamedMany' : 'home.pendingHeadlineNamed', {
+            names: joinNames(holders.map((e) => e.person.firstName), locale),
+          })
+        : t(locale, 'home.pendingHeadline'),
+      sub: t(locale, 'home.pendingSub'),
+      button: null,
+      note: null,
+    };
+  }
+
   // newMember
   return {
     // One key per count, so a language whose verb agrees with its subject ("se unió" / "se
@@ -193,8 +207,10 @@ function personBlock(entry: HomeData['people'][number], data: HomeData, locale: 
   const { person, state, card, ended } = entry;
   const never = state.kind === 'renew' && state.reason === 'never';
   let body = '';
-  if (never) {
-    body = `<div class="home-not-member"><p class="home-not-member-name">${escapeHtml(person.firstName)}</p><p>${escapeHtml(t(locale, 'home.notMember'))}</p></div>`;
+  if (never || state.kind === 'pending') {
+    // Pending has no membership yet, so no card: the same box, saying where they stand.
+    const line = t(locale, never ? 'home.notMember' : 'home.pendingCard');
+    body = `<div class="home-not-member"><p class="home-not-member-name">${escapeHtml(person.firstName)}</p><p>${escapeHtml(line)}</p></div>`;
   } else if (card !== null) {
     body = memberCardWidget(card, locale, { lapsed: ended ? { ended: endedMonth(person.until) } : null });
   }

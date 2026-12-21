@@ -66,6 +66,19 @@ describe('personState', () => {
     expect(personState(person({ status: 'Pending', tier: 'Member', until: '2020-01-01' }), TODAY, cfg)).toEqual({ kind: 'renew', reason: 'lapsed', date: '2020-01-01' });
   });
 
+  it('with pendingState on, Pending is its own state, with or without an old tier', () => {
+    const on = { ...cfg, pendingState: true };
+    expect(personState(person({ status: 'Pending', tier: '', until: '', since: '', memberType: '' }), TODAY, on)).toEqual({ kind: 'pending' });
+    expect(personState(person({ status: 'Pending', tier: 'Member', until: '2020-01-01' }), TODAY, on)).toEqual({ kind: 'pending' });
+  });
+
+  it('pendingState leaves Lifetime, tax letters and every other status alone', () => {
+    const on = { ...cfg, pendingState: true };
+    expect(personState(person({ status: 'Pending', tier: 'Lifetime', until: '' }), TODAY, on).kind).not.toBe('pending');
+    expect(personState(person({ status: '', tier: '', until: '', since: '', memberType: '' }), TODAY, on)).toEqual({ kind: 'renew', reason: 'never', date: null });
+    expect(personState(person({ status: 'Lapsed', until: '2020-01-01' }), TODAY, on).kind).toBe('renew');
+  });
+
   it('new member within the window only', () => {
     expect(personState(person({ memberType: 'New', since: '2026-11-11' }), TODAY, cfg).kind).toBe('newMember');
     expect(personState(person({ memberType: 'New', since: '2026-11-10' }), TODAY, cfg).kind).toBe('default');

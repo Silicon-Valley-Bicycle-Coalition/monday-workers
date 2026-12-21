@@ -1230,7 +1230,18 @@ describe('home config and membership columns', () => {
   ])('%s carries the membership column ids and home thresholds', (_name, cfg, ids) => {
     const valid = validateConfig(cfg);
     expect(valid.monday.columns).toMatchObject(ids);
-    expect(valid.home).toEqual({ newMemberDays: 60, renewalWarningDays: 30, taxLetterUntil: '04-15' });
+    expect(valid.home).toMatchObject({ newMemberDays: 60, renewalWarningDays: 30, taxLetterUntil: '04-15' });
+  });
+
+  it('shows Pending as its own state on sandbox only', () => {
+    expect(validateConfig(sandboxConfig).home.pendingState).toBe(true);
+    expect(validateConfig(svbcConfig).home.pendingState).toBeUndefined();
+  });
+
+  it('rejects a pendingState that is not a boolean', () => {
+    const raw = structuredClone(sandboxConfig) as Record<string, any>;
+    raw.home.pendingState = 'yes';
+    expect(() => validateConfig(raw)).toThrow('"home.pendingState" must be true or false');
   });
 });
 
