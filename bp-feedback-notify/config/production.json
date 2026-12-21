@@ -14,5 +14,11 @@
     "sentLabel": "Sent to Organizer",
     "failedLabel": "Send Failed"
   },
-  "resendCooldownHours": 24
+  "resendCooldownHours": 24,
+  "textLink": {
+    "boardId": "18392985439",
+    "phoneColumnId": "phonelowqe6xs",
+    "linkColumnId": "link_mma8tm27",
+    "linkText": "Text in Zoom"
+  }
 }

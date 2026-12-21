@@ -16,11 +16,12 @@ stops, organizers simply don't get the survey link; nothing else depends on it.
 
 ## Trigger and data flow
 
-One route, called by a Monday board automation. No queue, no cron.
+Two routes, each called by a Monday board automation. No queue, no cron.
 
 | Trigger | What it does |
 |---|---|
 | `POST /webhook/bp-feedback?secret=…` | Monday "When a status changes to something, send a webhook" automation. Also accepts the secret as an `X-Webhook-Secret` header |
+| `POST /webhook/bp-text-link?secret=…` | BP Intake Form's "When an item is created" and "When Phone changes" webhook automations. Writes the guest's **Text in Zoom** link (`zoomphonesms://…`) from **Phone**; sends nothing. See the Worker README's "Text in Zoom link on BP Intake Form" |
 
 1. Staff set the item's **Post-Event Feedback** status to **Ready to Send**.
 2. The automation POSTs to the Worker. Before real traffic, Monday sends a one-off

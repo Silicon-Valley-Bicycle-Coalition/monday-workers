@@ -8,6 +8,7 @@ import { checkRequestRateLimit } from './rateLimit';
 import { writeSendStatus } from './sendStatus';
 import { claimSend, releaseSend } from './sendGuard';
 import { readFeedbackItem } from './feedbackItem';
+import { fillTextLink } from './textLink';
 import { tokenProviderFor, type MondayTokenSource, type TokenProvider } from './mondayApi';
 import { redactEmails } from './redactEmails';
 import { DEFAULT_PII_KEYS, logSkip, readLogLevel, readWriteMode, redactPayload } from './flags';
@@ -201,6 +202,82 @@ app.post('/webhook/bp-feedback', async (c) => {
   // email the organizer again.
   c.executionCtx.waitUntil(writeSendStatus(config.sendStatus, token, itemId, 'sent'));
   return c.json({ sent: true, itemId });
+});
+
+// Fills BP Intake Form's "Text in Zoom" link from the guest's Phone (src/textLink.ts). monday
+// calls it from two automations, "When an item is created" and "When Phone changes", each sending
+// a webhook. Same auth, challenge and write switch as the feedback route; it writes one link cell
+// and sends nothing. The phone is read off the item, never the body, and is never logged.
+app.post('/webhook/bp-text-link', async (c) => {
+  if (!isAuthorized(c, c.env)) {
+    return c.text('unauthorized', 401);
+  }
+
+  const body = await c.req.json().catch(() => null);
+  if (body !== null && typeof body === 'object' && typeof (body as Record<string, unknown>).challenge === 'string') {
+    return c.json({ challenge: (body as { challenge: string }).challenge });
+  }
+
+  let payload;
+  try {
+    payload = parseFeedbackWebhookPayload(body);
+  } catch (error) {
+    if (error instanceof InvalidWebhookPayloadError) {
+      console.warn(JSON.stringify({ event: 'bp-text-link-bad-payload', worker: WORKER, reason: error.message, ...payloadShape(body) }));
+      return c.text(`bad request: ${error.message}`, 400);
+    }
+    throw error;
+  }
+  const { itemId } = payload;
+
+  const mode = await readWriteMode(c.env, WORKER);
+  if (mode === 'hold' || mode === 'unknown') {
+    console.log(JSON.stringify({ event: 'bp-text-link-held', worker: WORKER, mode, itemId }));
+    return c.text('writes are held', 503);
+  }
+  if (mode === 'off') {
+    const logLevel = await readLogLevel(c.env, WORKER);
+    logSkip(
+      { worker: WORKER, environment: environmentOf(c.env), mode, logLevel, deliveryId: String(itemId), piiKeys: DEFAULT_PII_KEYS },
+      'Text in Zoom link',
+      'fillTextLink',
+      redactPayload(payload, DEFAULT_PII_KEYS),
+    );
+    return c.json({ written: false, skipped: true, itemId });
+  }
+
+  const config = configFor(c.env, production, sandbox);
+  const environment = c.env.ENVIRONMENT === 'sandbox' ? 'sandbox' : 'production';
+  if (config.textLink === null) {
+    // 200, not an error: monday would otherwise retry a webhook this deployment will never act on.
+    console.log(JSON.stringify({ event: 'bp-text-link-not-configured', environment, itemId }));
+    return c.json({ written: false, configured: false, itemId });
+  }
+
+  let token: TokenProvider;
+  try {
+    token = tokenProviderFor({ MONDAY_AUTH: c.env.MONDAY_AUTH, MONDAY_API_TOKEN: c.env.MONDAY_API_TOKEN || undefined });
+  } catch {
+    console.error(JSON.stringify({ event: 'bp-text-link-misconfigured', environment, itemId, reason: 'neither MONDAY_AUTH nor MONDAY_API_TOKEN is set' }));
+    return c.json({ written: false, itemId }, 500);
+  }
+
+  let outcome;
+  try {
+    outcome = await fillTextLink(config.textLink, token, itemId);
+  } catch (error) {
+    // Monday's error text names columns and ids, not the phone, but redact addresses all the same.
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(JSON.stringify({ event: 'bp-text-link-failed', environment, itemId, error: redactEmails(message, []) }));
+    return c.json({ written: false, itemId }, 502);
+  }
+  if (outcome.kind === 'not-found' || outcome.kind === 'wrong-board') {
+    // On a shareable board, not-found usually means SVBC Integration isn't a member of the board.
+    console.error(JSON.stringify({ event: 'bp-text-link-item-refused', environment, itemId, reason: outcome.kind }));
+    return c.json({ written: false, itemId }, 404);
+  }
+  console.log(JSON.stringify({ event: `bp-text-link-${outcome.kind}`, environment, itemId }));
+  return c.json({ written: outcome.kind !== 'unchanged', outcome: outcome.kind, itemId });
 });
 
 function requireSandboxSink(env: Env): string {
