@@ -1,5 +1,5 @@
 import { PLACEHOLDER_COLUMN_ID } from '../config';
-import type { EventbriteAttendee, EventbriteEvent } from '../eventbrite/client';
+import type { EventbriteAttendee, EventbriteEvent, EventbriteOrder } from '../eventbrite/client';
 import { realEmail, realName } from '../eventbrite/placeholder';
 import { attendanceFromEventbrite, mergeAttendance } from '../mapping/attendee';
 import { mapEvent } from '../mapping/event';
@@ -22,6 +22,20 @@ export interface VolunteerContext {
   attendee: EventbriteAttendee;
   event: EventbriteEvent;
   eventRow: EventRow;
+}
+
+const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * True when a ticket carries the order buyer's email under someone else's name: one buyer signing
+ * up several volunteers. Unknown names (blank or a placeholder) count as no evidence either way.
+ */
+export function ticketUsesBuyersEmail(who: { email: string | null; name: string | null }, order: EventbriteOrder): boolean {
+  const buyerEmail = realEmail(order.email);
+  if (who.email === null || buyerEmail === null || who.email.toLowerCase() !== buyerEmail.toLowerCase()) return false;
+  const buyerName = realName(order.name) ?? realName([order.first_name, order.last_name].filter(Boolean).join(' '));
+  if (who.name === null || buyerName === null) return false;
+  return !sameName(who.name, buyerName);
 }
 
 type SiblingDeps = Pick<ProcessBatchDeps, 'attendeeStore' | 'mondayClient' | 'config'>;
@@ -151,7 +165,13 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
     }
     const { name, first_name: firstName, last_name: lastName, email } = attendee.profile ?? {};
     const who = { email: realEmail(email), name: realName(name), ...nameParts({ firstName, lastName, name }) };
-    const match = await matchPerson(mondayClient, peopleBoardId, config.attendeeSync.peopleEmailColumn, who, peopleNameColumns(config));
+    // Eventbrite can put the buyer's email on every ticket of an order. Matching by it would link
+    // this person's shift to the buyer (or create a person under the buyer's email), so a ticket
+    // whose email is the buyer's but whose name isn't is left for staff to link.
+    const order = attendee.order_id ? await deps.eventbriteClient.getOrder(attendee.order_id) : null;
+    const match = order && ticketUsesBuyersEmail(who, order)
+      ? { donorItemId: null, reason: "the email is the order buyer's and the name is not; left for staff to link" }
+      : await matchPerson(mondayClient, peopleBoardId, config.attendeeSync.peopleEmailColumn, who, peopleNameColumns(config));
     if (match.donorItemId === null) {
       console.warn(`eventbrite-sync consumer: attendee "${attendeeId}" has no People link: ${match.reason}`);
     } else {
