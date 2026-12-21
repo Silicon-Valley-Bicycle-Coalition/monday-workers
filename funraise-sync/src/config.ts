@@ -26,6 +26,7 @@ const NULLABLE_COLUMN_KEYS = {
   entityIdColumn: 'orphan recovery',
   thankYouSentColumn: 'the Thank You Sent stamp',
   giftTypeColumn: 'the Gift Type stamp',
+  paymentMethodColumn: 'the Payment Method stamp',
   fiscalYearColumn: 'the Fiscal Year Ending stamp',
   recurringGiftLinkColumn: 'the Recurring Gift link',
 } as const;
@@ -151,6 +152,10 @@ export function validateConfig(raw: unknown): FunraiseSyncConfig {
         throw new Error(`config: "funraiseSync.${key}" must be a non-empty Gift Type label when giftTypeColumn is set`);
       }
     }
+  }
+
+  if (funraiseSync.paymentMethodColumn !== null && !isNonEmptyString(funraiseSync.paymentMethodValue)) {
+    throw new Error('config: "funraiseSync.paymentMethodValue" must be a non-empty Payment Method label when paymentMethodColumn is set');
   }
 
   const oldestActiveFiscalYear = funraiseSync.oldestActiveFiscalYear;

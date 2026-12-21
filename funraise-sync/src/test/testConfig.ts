@@ -21,6 +21,8 @@ export function testConfig(
       giftTypeColumn: null,
       giftTypeValue: 'Donation',
       eventGiftTypeValue: 'Event Ticket',
+      paymentMethodColumn: null,
+      paymentMethodValue: 'Funraise',
       fiscalYearColumn: null,
       oldestActiveFiscalYear: null,
       recurringGiftLinkColumn: null,

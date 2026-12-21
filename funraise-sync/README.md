@@ -53,7 +53,7 @@ Cloudflare Queue → consumer
   │  2. an installment (`data.subscription.id`) → its Recurring Gifts item, from the ledger,
   │     or fetched from Funraise and created on the spot if never seen
   │  3. write to Monday via GraphQL: create the Donations item on first sight, update it in
-  │     place on later events; first-write stamps (Thank You Sent, Gift Type, Fiscal Year)
+  │     place on later events; first-write stamps (Thank You Sent, Gift Type, Payment Method, Fiscal Year)
   │  on failure at any step, Queues retries automatically and, once exhausted, routes
   │  to a Dead Letter Queue instead of the match or write silently disappearing
   ▼
@@ -183,6 +183,7 @@ too — see "Rebuilt boards: remap, re-bootstrap, re-verify".)
 | `entityIdColumn` | Donations → Funraise ID (link) | `link_mm8hqhsx` | transaction URL + bare id as text, same as the importer; the adopt-before-create lookup key |
 | `thankYouSentColumn` | Donations → Thank You Sent (checkbox) | `boolean_mm8j82yw` | |
 | `giftTypeColumn` | Donations → Gift Type (status; text before 2026-11-20) | `color_mm9arcwx` | `giftTypeValue` "Donation"; `eventGiftTypeValue` "Event Ticket" when the transaction carries `fundraisingEvent` — see "Gift Type" |
+| `paymentMethodColumn` | Donations → Payment Method (status) | `color_mma5mnyb` | `paymentMethodValue` "Funraise", first write only — see "Payment Method" |
 | `fiscalYearColumn` | Donations → Fiscal Year Ending (text) | `text_mm8hpk76` | |
 | `recurringGiftLinkColumn` | Donations → Recurring Gift (connect) | `board_relation_mm8h60g2` | set on every write of an installment |
 | `donorExternalIdColumn` | People → Funraise Profile (link) | `link_mm8ha5g0` | lookup by bare id; create writes `{url, text}` |
@@ -218,7 +219,7 @@ exists, updates it instead. That covers two cases:
 
 An adopted item gets only the Funraise-owned columns (amount, status, date, the Funraise link,
 the Recurring Gift link). It never gets the first-write stamps (Thank You Sent, Gift Type,
-Fiscal Year Ending), and never the Donor link. A migrated gift's values for those came from
+Payment Method, Fiscal Year Ending), and never the Donor link. A migrated gift's values for those came from
 Salesforce, and the Donor there can deliberately be an Organization. An orphan of our own
 already got all of them when it was created.
 
@@ -373,6 +374,23 @@ first write, never on updates.** `donation-rollups`' membership rule (spec
 Gift Type is in its eligible list, so without this stamp a Funraise renewal would never extend a
 membership. Staff can reclassify a gift afterwards (e.g. to `Matching Donation`) and this Worker will
 not undo it.
+
+## Payment Method
+
+**Every transaction item is stamped `paymentMethodValue` (`Funraise`) in `paymentMethodColumn` on its
+first write, never on updates or on an adopted item.** Staff asked for it (2026-12-21) so online gifts
+don't mix with the checks and cash they enter. Until then no Worker wrote the column, and every gift
+since the cutover was blank. Gifts migrated from Salesforce keep the method they came with, mostly
+`Credit Card`.
+
+The label says where the gift came from, not how the donor paid. Funraise does send
+`transaction.paymentMethod`, but its values don't fit the board's labels: on 2026-12-21 production's
+stored deliveries held `card` (227), `apple_pay` (10) and `check` (8), and every `check` came through
+an online form, so mapping it to `Cash/Check` would put online gifts among the paper checks.
+
+**The label must exist on the column before a build that writes it is deployed.** Monday refuses a
+create that names an unknown Status label, so the gift would not be written until the label is added
+and the row re-driven.
 
 ## The Funraise delivery, as actually sent
 

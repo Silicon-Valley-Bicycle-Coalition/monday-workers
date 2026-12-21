@@ -19,6 +19,8 @@ const validConfig = {
     giftTypeColumn: null,
     giftTypeValue: 'Donation',
     eventGiftTypeValue: 'Event Ticket',
+    paymentMethodColumn: null,
+    paymentMethodValue: 'Funraise',
     fiscalYearColumn: null,
     oldestActiveFiscalYear: null,
     recurringGiftLinkColumn: null,
@@ -196,6 +198,19 @@ describe('validateConfig — giftTypeColumn / giftTypeValue / eventGiftTypeValue
     expect(() =>
       validateConfig(withFunraiseSync({ giftTypeColumn: 'gt_col', giftTypeValue: 'Donation', eventGiftTypeValue: 'Event Ticket' }))
     ).not.toThrow();
+  });
+});
+
+describe('validateConfig — paymentMethodColumn / paymentMethodValue', () => {
+  it('throws when paymentMethodColumn is missing', () => {
+    const { paymentMethodColumn, ...funraiseSync } = validConfig.funraiseSync;
+    expect(() => validateConfig({ ...validConfig, funraiseSync })).toThrow(/paymentMethodColumn/);
+  });
+  it('throws when paymentMethodValue is empty while the column is set', () => {
+    expect(() => validateConfig(withFunraiseSync({ paymentMethodColumn: 'pm_col', paymentMethodValue: '' }))).toThrow(/paymentMethodValue/);
+  });
+  it('accepts a configured column and label', () => {
+    expect(() => validateConfig(withFunraiseSync({ paymentMethodColumn: 'pm_col', paymentMethodValue: 'Funraise' }))).not.toThrow();
   });
 });
 

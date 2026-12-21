@@ -239,7 +239,9 @@ label string.
 312 gifts are blank (no Worker writes this column). The two `Check` cells (items 13619762363,
 13576660804) were relabeled `Cash/Check` before the conversion, so the copy makes no fifth label.
 
-**Who reads and writes it.** No Worker reads or writes Payment Method: `funraise-sync`,
+**Who reads and writes it.** Since 2026-12-21 `funraise-sync` stamps a fifth label, `Funraise`, on the
+gifts it creates (its README, "Payment Method"); hide that option on the form. As of 2026-12-18:
+no Worker reads or writes Payment Method: `funraise-sync`,
 `benevity-import` and `eventbrite-sync` leave it blank. `salesforce-import` loaded it as text once
 and stays as it is (as for Gift Type). `scripts/lib/donation-smoke.mjs` writes `Cash/Check` by
 title, which a Status column takes as a label. No board view filters or sorts on it, and no mirror
