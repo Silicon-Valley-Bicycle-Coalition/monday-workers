@@ -3,7 +3,7 @@ import type { EventbriteAttendee, EventbriteEvent, EventbriteOrder } from '../ev
 import { realEmail, realName } from '../eventbrite/placeholder';
 import { attendanceFromEventbrite, mergeAttendance } from '../mapping/attendee';
 import { mapEvent } from '../mapping/event';
-import { mapVolunteer, toAttendance } from '../mapping/volunteer';
+import { mapVolunteer, recruitmentSourceNote, toAttendance } from '../mapping/volunteer';
 import { agreedTimes, hourValueJson, parseHourValue, rowShiftHours, type HourValue, type ShiftRow } from '../mapping/rowShift';
 import { nameParts } from '../matching/names';
 import { matchPerson, peopleNameColumns } from '../matching/people';
@@ -150,6 +150,10 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
   const attendance = mergeAttendance(currentAttendance, incoming);
   const mapping = mapVolunteer(attendee, mapEvent(event, config, new Date()), config, attendance);
   const columnValues: Record<string, unknown> = { ...mapping.columnValues };
+  const sourceColumn = cols.recruitmentSourceColumn;
+  if (sourceColumn !== undefined && sourceColumn !== PLACEHOLDER_COLUMN_ID) {
+    console.log(`eventbrite-sync consumer: attendee "${attendeeId}" recruitment source: ${recruitmentSourceNote(attendee)}`);
+  }
   const listing = { item_ids: [linkedItemId(eventRow.mondayItemId!)] };
 
   // The Volunteer (People) link, from sign-up on (decided 2026-12-17: a volunteer who signs up and

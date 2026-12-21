@@ -47,6 +47,15 @@ export function mapVolunteer(
 }
 
 /** The tracking link code (attendee.affiliate), trimmed, or null when Eventbrite reports none. */
+// One log line per write while the Recruitment Source column is set, so the Worker's logs show
+// whether its own Eventbrite read carried the tracking code: "affiliate" missing from the attendee
+// means the token's account isn't shown tracking codes. The code is a link label, not a person's data.
+export function recruitmentSourceNote(a: EventbriteAttendee): string {
+  if (!('affiliate' in a)) return 'no "affiliate" field on the attendee';
+  const source = recruitmentSource(a);
+  return source === null ? '"affiliate" is blank' : `"affiliate" is "${source}"`;
+}
+
 export function recruitmentSource(a: Pick<EventbriteAttendee, 'affiliate'>): string | null {
   const code = typeof a.affiliate === 'string' ? a.affiliate.trim() : '';
   return code === '' ? null : code.slice(0, 200);

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { mergeAttendance } from './attendee';
-import { mapVolunteer, recruitmentSource, toAttendance, toVolunteerStatus } from './volunteer';
+import { mapVolunteer, recruitmentSource, recruitmentSourceNote, toAttendance, toVolunteerStatus } from './volunteer';
 import { testConfig } from '../test/testConfig';
 import { PLACEHOLDER_COLUMN_ID } from '../config';
 import type { EventbriteAttendee } from '../eventbrite/client';
@@ -157,5 +157,13 @@ describe('recruitment source', () => {
 
   it('caps a long code at 200 characters', () => {
     expect(recruitmentSource({ affiliate: 'x'.repeat(300) })).toHaveLength(200);
+  });
+
+  it('says in the log whether the attendee carried the field', () => {
+    const without = attendee();
+    delete (without as { affiliate?: unknown }).affiliate;
+    expect(recruitmentSourceNote(without)).toBe('no "affiliate" field on the attendee');
+    expect(recruitmentSourceNote(attendee({ affiliate: null }))).toBe('"affiliate" is blank');
+    expect(recruitmentSourceNote(attendee({ affiliate: ' claimstub ' }))).toBe('"affiliate" is "claimstub"');
   });
 });
