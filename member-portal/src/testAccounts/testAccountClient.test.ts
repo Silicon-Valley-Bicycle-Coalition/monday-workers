@@ -19,7 +19,7 @@ describe('testPersonas', () => {
 
   it('covers every membership state on the People board', () => {
     const states = new Set(personas.map((p) => `${p.membershipStatus}/${p.membershipTier}`));
-    expect(states).toEqual(new Set(['Active/Member', 'Active/Lifetime', 'Lapsed/Member', '/']));
+    expect(states).toEqual(new Set(['Active/Member', 'Active/Lifetime', 'Lapsed/Member', '/', 'Pending/']));
   });
 
   it('uses only reserved example.org addresses and test- ids', () => {

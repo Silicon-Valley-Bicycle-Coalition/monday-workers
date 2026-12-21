@@ -278,7 +278,7 @@ address against each person the session covers. Hashes only; no raw address is s
 In the sandbox (and `pnpm run dev:local`), a fixed set of `test-*@example.org` addresses signs in
 at once on `POST /`, with no magic link, rate limit or write-switch check, and reads dummy
 personas instead of Monday: one per membership state (Active Member, Active Lifetime, Lapsed,
-never joined), plus a renewal-window member, a shared household inbox and a Spanish speaker who
+never joined), plus a Pending volunteer, a renewal-window member, a shared household inbox and a Spanish speaker who
 just joined (the home page's new-member state). An organization rep, `test-orgrep@`, has a
 Current, Portal-access Affiliation to a test organization (`src/testAccounts/testOrgs.ts`: a
 donation and a sponsorship last year, an employee match, a gift this year), and that
