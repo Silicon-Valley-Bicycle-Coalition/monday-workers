@@ -824,12 +824,13 @@ how full it is (`src/shifts/syncShifts.ts`). A listing mixes roles and times in 
   can differ from the Volunteers board when staff mark a row Canceled by hand without canceling the
   order in Eventbrite.
 * **Config:** `attendeeSync.shifts` = `{ subitemsBoardId, columns: { ticketClassId, capacity,
-  signedUp } }`; absent or null = off. Set in `config/sandbox.json` only (Subitems of Events
-  (sandbox v4), 18444932832, made Dec 19, 2026). Production needs the same subitems and columns on
-  the production Events board first (the API can't add a Subitems column: create one subitem by
-  hand, or through `create_subitem`, to make the subitems board, then add the columns).
+  signedUp } }`; absent or null = off. Set in both configs: sandbox Subitems of Events (sandbox v4),
+  18444932832, made Dec 19, 2026; production Subitems of Events, 18438372996, columns added Dec 21,
+  2026. A new board needs a subitems board first (the API can't add a Subitems column: create one
+  subitem by hand, or through `create_subitem`, to make it), then the columns.
 * **Existing listings** get their subitems at their next sign-up or event update.
-* **Bikes Parked** (a number on the Events item itself, sandbox `numeric_mma7fwe0`) is staff's,
+* **Bikes Parked** (a number on the Events item itself, sandbox `numeric_mma7fwe0`, production
+  `numeric_mma8kecm`) is staff's,
   per event; the check-in app will fill it later. This Worker doesn't write it.
 
 ### Backfill
