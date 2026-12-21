@@ -651,9 +651,11 @@ Pending**, so the member portal and staff can see the membership that their firs
 * **Config.** `membership.statusLabels.pending` (the label; absent = Pending is never written),
   `membership.pendingOwnerBoards` (the People boards whose Membership Status has that label;
   absent = every membership board; Monday refuses a label a column lacks) and
-  `historicalVolunteerBoards[].pendingStatusLabels`. Set in `config/sandbox.json` only (the
-  sandbox People board, 18437342592, got the Pending label on Dec 19, 2026). Production stays off
-  until the Pending label exists on production People.
+  `historicalVolunteerBoards[].pendingStatusLabels`. Set in both configs: the sandbox People board
+  (18437342592) got the Pending label on Dec 19, 2026, and production People (18437909781) on
+  Dec 21, 2026. Only a sign-up linked to People can make its person Pending; sign-ups made before
+  Eventbrite sync linked at sign-up (Dec 18, 2026) are linked once by eventbrite-sync's
+  `scripts/backfill-volunteer-links.mjs`.
 * **Order.** Apply `0017_volunteer_pending.sql` before deploying the build that reads it (the
   upsert writes `pending` whether or not the feature is configured). The first nightly load after
   the deploy stores the pending flag on every upcoming sign-up and recomputes their owners.
