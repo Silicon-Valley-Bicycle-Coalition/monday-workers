@@ -9,5 +9,6 @@
     "organizerEmailColumnId": "short_text3z8szxke"
   },
   "sendStatus": null,
-  "resendCooldownHours": 24
+  "resendCooldownHours": 24,
+  "textLink": null
 }

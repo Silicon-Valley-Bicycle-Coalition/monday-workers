@@ -3,6 +3,7 @@
 // its own copy per this repo's "each Worker is self-contained" convention.
 import type { FeedbackBoardConfig } from './feedbackItem';
 import type { SendStatusConfig } from './sendStatus';
+import type { TextLinkConfig } from './textLink';
 
 export type Environment = 'production' | 'sandbox';
 
@@ -35,6 +36,9 @@ export interface WorkerConfig {
   // Per-item resend guard (GL#105, src/sendGuard.ts): an item emailed within this many hours is not
   // emailed again, however many webhooks arrive for it.
   resendCooldownHours: number;
+  // The "Text in Zoom" link on BP Intake Form (POST /webhook/bp-text-link, src/textLink.ts), or
+  // null where no board has the link column yet; the route then answers without writing.
+  textLink: TextLinkConfig | null;
 }
 
 export function configFor(env: EnvironmentBindings, production: WorkerConfig, sandbox: WorkerConfig): WorkerConfig {

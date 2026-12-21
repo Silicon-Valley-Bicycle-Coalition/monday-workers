@@ -178,6 +178,46 @@ destination-address verification described below — the monday → Worker leg i
 board's two other automations (an internal notify-me and a broken Gmail send, both left over from
 earlier prototyping) are disabled — nothing there worth replicating on the live board.
 
+## Text in Zoom link on BP Intake Form
+
+A second, smaller job on the same Worker: `POST /webhook/bp-text-link` keeps BP Intake Form's
+**Text in Zoom** Link column in step with each guest's **Phone**, so staff at a Bike Valet close
+can open a Zoom text to an unclaimed bike's owner in one click (the guest list is the board's
+"To Text at Close" view). It lives here rather than in a Worker of its own because it needs
+exactly this Worker's pieces: a Bike Parking board, a monday webhook with the shared secret,
+`SyncToken` access and the write switch.
+
+Why a Worker at all: a monday formula can't make a clickable link (`HYPERLINK()` is an
+unrecognized function, and a plain `zoomphonesms://` string renders as text), while a Link column
+keeps any scheme. Nothing in monday fills a Link column from another column.
+
+- **Link:** `zoomphonesms://<E.164 number>`, Zoom's scheme for a new SMS in the Zoom app
+  (client 6.1+, desktop and mobile; [Zoom docs](https://developers.zoom.us/docs/phone/outbound-sms/)).
+  Zoom doesn't document filling in the message, so staff paste the item's **Text to Send**.
+- **Flow:** read the item's Phone and link (`src/textLink.ts`); write the link when they disagree,
+  clear it when the Phone was removed, and write nothing when they already match, so a replayed
+  webhook or the Worker's own write is a no-op. Only the item id is read from the body.
+- **Answers:** 200 written/unchanged/cleared; 404 for an item the token can't see or on another
+  board; 502 on a Monday failure (monday retries); 503 under `hold`; 200 dry run under `off`;
+  200 `configured: false` where `textLink` is `null` (the sandbox, which has no link column yet).
+- **Privacy:** a phone number is never logged; log lines carry the item id only
+  (`bp-text-link-written`, `-unchanged`, `-cleared`, `-failed`, `-item-refused`).
+- **Config:** `textLink` in `config/production.json` (board, Phone and Link column ids, label).
+
+Setup (once, after this deploys):
+
+1. BP Intake Form is a shareable board, so add **SVBC Integration** as a board member; until
+   then every call answers 404.
+2. Add `/webhook/bp-text-link` to the zone's Super Bot Fight Mode skip rule beside
+   `/webhook/bp-feedback`.
+3. On BP Intake Form, add two "send a webhook" automations, both to
+   `https://bp-feedback.workers.bikesiliconvalley.org/webhook/bp-text-link?secret=<WEBHOOK_SECRET>`:
+   "When an item is created" (the intake form's submissions) and "When a column changes" on
+   **Phone** (staff corrections).
+
+The 2,915 guests already on the board on 2026-12-21 had the link filled by a one-time script, so
+the automations only need to cover new and changed guests.
+
 ## Secrets
 
 ```sh

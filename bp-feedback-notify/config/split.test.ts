@@ -38,6 +38,16 @@ describe('config split: sinks', () => {
     expect(production).toHaveProperty('sendStatus');
     expect(sandbox).toHaveProperty('sendStatus');
   });
+
+  it('the Text in Zoom link is never written to the same board from both environments', () => {
+    const boardOf = (c: { textLink: unknown }) => (c.textLink as { boardId?: string } | null)?.boardId;
+    // Latent until the sandbox has a board with the link column (it ships null).
+    if (boardOf(production) !== undefined && boardOf(sandbox) !== undefined) {
+      expect(boardOf(sandbox)).not.toBe(boardOf(production));
+    }
+    expect(production).toHaveProperty('textLink');
+    expect(sandbox).toHaveProperty('textLink');
+  });
 });
 
 describe('cloudflare.config.ts sandbox mode', () => {

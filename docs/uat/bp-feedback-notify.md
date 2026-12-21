@@ -47,6 +47,10 @@ will not receive anything.
 - **Steps 2 to 6, until the sandbox board's webhook automation is added** (it was rebuilt on 2026-11-24
   without one; see "Monday automation setup" in the Worker's README).
 - The automatic Sent / Failed write-back to the item.
+- The **Text in Zoom** link on BP Intake Form. The sandbox has no board with that column, so the
+  sandbox Worker answers without writing. Test it in production by adding a guest through the
+  intake form with a test phone number: within a few seconds the guest's Text in Zoom cell shows a
+  link, and clicking it opens a new text in the Zoom app. Delete the test guest afterward.
 - The production version is live (2026-11-03), but no real organizer email has gone out through
   it yet.
 
