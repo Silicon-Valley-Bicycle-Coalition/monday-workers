@@ -42,7 +42,7 @@ Flow for one upload:
    stored in D1 `disbursements`.
 5. Rows are upserted into D1 `rows`, keyed on Benevity Transaction ID. The key is global, so the
    same gift in two overlapping files is one row. One queue message is sent per row not yet written.
-6. Per row: resolve the company to an Organization (exact name, then config aliases), resolve the
+6. Per row: resolve the company to an Organization (exact name, then Also known as), resolve the
    employee to a Person (email, then name plus Current employer affiliation), split into gift and
    match, write the Donations items. Each item is stamped with its Transaction ID before the row is
    marked `written`.
@@ -92,7 +92,7 @@ on the first request.
 | Donations | Donor, Matched By, Amount, Date, Benevity Disbursement Date, Fiscal Year Ending, Status, Gift Type, Anonymous Donor, Benevity Transaction ID | Write (and read Transaction ID) |
 | People | Personal Email, Household Email, Employer | Read |
 | Affiliations | Person, Organization, Work Email, Status | Read (only `Current` counts) |
-| Organizations | Name | Read |
+| Organizations | Name, Also known as | Read |
 | Benevity Uploads | File column; worklist group; Reason, Email, Company, Amount, Date, Key; Retry status | Read file; write worklist |
 
 Labels the Worker depends on, which must exist exactly:
@@ -155,7 +155,7 @@ See [Operations](../07-operations.md) for the switch itself.
 | Upload item does nothing; Worker logs 401 | Webhook URL secret doesn't match `BENEVITY_WEBHOOK_SECRET` | Re-register the webhook with the current secret, or rotate (see Secrets) |
 | Upload ignored after webhook rebuild | Webhook registered as `change_column_value` with a column config (Monday rejects it) or unscoped | Register `change_specific_column_value` with `config: {"columnId": "<file column id>"}` |
 | Every Donations create rejected | A column in config is missing on the board, often Benevity Disbursement Date after a rebuild | Add the column, update config, redeploy |
-| Worklist item: company didn't resolve | Benevity company string doesn't match an Organization name or alias | Create or rename the Organization, or add an `organizationAliases` entry in config; then set Retry |
+| Worklist item: company didn't resolve | Benevity company string doesn't match an Organization's Name or Also known as | Add the string to the right Organization's Also known as (semicolon between names), or create the Organization; then set Retry |
 | Worklist item lists several candidate people | Shared household email, or ambiguous name + employer | Fix the Person in Monday (add the disclosed email), then Retry |
 | Block item about totals; no rows written | Row sum didn't match the block's reported gross total | Check the report. If the rows are right, set Retry; all held rows are released |
 | Block whose header failed | File malformed | Retry does nothing. Fix the file and upload it as a new file |
@@ -228,8 +228,8 @@ Gotchas:
 
 - `src/flags.ts`, `src/monday/graphql.ts` and `src/monday/outage.ts` are byte-identical copies.
   Edit the canonical file and copy it over (see [Development](../05-development.md)).
-- Alias learning is not wired up: `learnAlias` exists but nothing calls it. Teach an alias through
-  `organizationAliases` in config or a manual insert into D1 `aliases`.
+- Alias learning is not wired up: `learnAlias` exists but nothing calls it. Staff teach a name
+  by adding it to the Organization's Also known as column.
 - The Comment, Reason, Source, Activity and Project fields are parsed into `ParsedRow.notes` but
   never written to Monday.
 - Never write a donor's postal address to Monday from this Worker.

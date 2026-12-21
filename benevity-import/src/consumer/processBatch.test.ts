@@ -107,6 +107,7 @@ function fakeDeps(overrides: Partial<ProcessBatchDeps> = {}): ProcessBatchDeps {
     fetchAsset: vi.fn(),
     fetchItemAssets: vi.fn(),
     fetchItemStatus: vi.fn(),
+    findItemsContainingText: vi.fn().mockResolvedValue([]),
   };
   const uploadStore: UploadStore = {
     createUpload: vi.fn(),
@@ -212,6 +213,7 @@ describe('processBenevityQueueBatch', () => {
         fetchAsset: vi.fn(),
         fetchItemAssets: vi.fn(),
         fetchItemStatus: vi.fn(),
+        findItemsContainingText: vi.fn().mockResolvedValue([]),
       } as never,
     });
     (deps.rowStore.getRow as ReturnType<typeof vi.fn>).mockResolvedValue(fakeRowRecord(parsed));
@@ -272,6 +274,7 @@ describe('processBenevityQueueBatch', () => {
         fetchAsset: vi.fn(),
         fetchItemAssets: vi.fn(),
         fetchItemStatus: vi.fn(),
+        findItemsContainingText: vi.fn().mockResolvedValue([]),
       } as never,
     });
     (deps.rowStore.getRow as ReturnType<typeof vi.fn>).mockResolvedValue(fakeRowRecord(parsed));
@@ -299,6 +302,7 @@ describe('processBenevityQueueBatch', () => {
         fetchAsset: vi.fn(),
         fetchItemAssets: vi.fn(),
         fetchItemStatus: vi.fn(),
+        findItemsContainingText: vi.fn().mockResolvedValue([]),
       } as never,
     });
     (deps.rowStore.getRow as ReturnType<typeof vi.fn>).mockResolvedValue(fakeRowRecord(parsed));
@@ -323,6 +327,7 @@ describe('processBenevityQueueBatch', () => {
         fetchAsset: vi.fn(),
         fetchItemAssets: vi.fn(),
         fetchItemStatus: vi.fn(),
+        findItemsContainingText: vi.fn().mockResolvedValue([]),
       } as never,
     });
     (deps.rowStore.getRow as ReturnType<typeof vi.fn>).mockResolvedValue(fakeRowRecord(parsed));
@@ -350,6 +355,7 @@ describe('processBenevityQueueBatch', () => {
         fetchAsset: vi.fn(),
         fetchItemAssets: vi.fn(),
         fetchItemStatus: vi.fn(),
+        findItemsContainingText: vi.fn().mockResolvedValue([]),
       } as never,
     });
     (deps.rowStore.getRow as ReturnType<typeof vi.fn>).mockResolvedValue(fakeRowRecord(parsed));
@@ -388,6 +394,7 @@ describe('processBenevityQueueBatch worklist idempotency (#34)', () => {
         fetchAsset: vi.fn(),
         fetchItemAssets: vi.fn(),
         fetchItemStatus: vi.fn(),
+        findItemsContainingText: vi.fn().mockResolvedValue([]),
       } as never,
     });
   }

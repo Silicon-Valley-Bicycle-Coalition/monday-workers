@@ -115,6 +115,17 @@ describe('validateConfig', () => {
     expect(() => validateConfig(bad)).toThrow(/rawRowRetentionDays/);
   });
 
+  it('accepts organizationsAlsoKnownAsColumn as a column id, null or absent, and rejects a blank', () => {
+    const withColumn = (value: unknown) => ({
+      ...validConfig,
+      benevityImport: { ...validConfig.benevityImport, organizationsAlsoKnownAsColumn: value },
+    });
+    expect(() => validateConfig(withColumn('text_aka'))).not.toThrow();
+    expect(() => validateConfig(withColumn(null))).not.toThrow();
+    expect(() => validateConfig(validConfig)).not.toThrow();
+    expect(() => validateConfig(withColumn(''))).toThrow(/organizationsAlsoKnownAsColumn/);
+  });
+
   it('rejects an organizationAliases value that is not a string', () => {
     const bad = {
       ...validConfig,

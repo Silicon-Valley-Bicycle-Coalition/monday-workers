@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { resolveOrganization } from './organizations';
-import type { MondayClient, MondayItem } from '../monday/client';
+import type { MondayClient, MondayItem, MondayItemWithText } from '../monday/client';
 import type { AliasStore } from '../db/aliases';
 import type { BenevityImportConfig } from '../types';
 
-function fakeConfig(aliases: Record<string, string> = {}): BenevityImportConfig {
+function fakeConfig(aliases: Record<string, string> = {}, alsoKnownAsColumn?: string | null): BenevityImportConfig {
   return {
     box: null,
     monday: { apiUrl: '', boards: { donations: 1, organizations: 222, people: 1, affiliations: 1, benevityUploads: 1 } },
@@ -12,6 +12,7 @@ function fakeConfig(aliases: Record<string, string> = {}): BenevityImportConfig 
       minDisbursementDate: '2026-07-01',
       donationsColumns: {} as never,
       organizationsNameColumn: 'name',
+      ...(alsoKnownAsColumn === undefined ? {} : { organizationsAlsoKnownAsColumn: alsoKnownAsColumn }),
       peopleColumns: {} as never,
       affiliationsColumns: {} as never,
       affiliationsCurrentLabel: 'Current',
@@ -36,6 +37,7 @@ function fakeMondayClient(overrides: Partial<MondayClient> = {}): MondayClient {
     fetchAsset: vi.fn(),
     fetchItemAssets: vi.fn(),
     fetchItemStatus: vi.fn(),
+    findItemsContainingText: vi.fn().mockResolvedValue([]),
     addFileToColumn: vi.fn(),
     ...overrides,
   };
@@ -76,6 +78,77 @@ describe('resolveOrganization', () => {
     const config = fakeConfig({ 'Google, LLC': 'Google' });
     const result = await resolveOrganization(monday, fakeAliasStore(), config, 'Google, LLC');
     expect(result).toEqual({ status: 'resolved', organizationItemId: '7' });
+  });
+
+  it('resolves through the Also known as column, ignoring case and spaces around each name', async () => {
+    const findItemsContainingText = vi.fn().mockResolvedValue([
+      { id: '7', name: 'Acme Systems, Inc.', text: 'Acme Labs, LLC ;  ACME;' },
+    ] satisfies MondayItemWithText[]);
+    const monday = fakeMondayClient({ findItemsContainingText });
+    const result = await resolveOrganization(monday, fakeAliasStore(), fakeConfig({}, 'aka_c'), 'Acme');
+    expect(result).toEqual({ status: 'resolved', organizationItemId: '7' });
+    expect(findItemsContainingText).toHaveBeenCalledWith(222, 'aka_c', 'Acme');
+  });
+
+  it('keeps a comma inside an Also known as name', async () => {
+    const monday = fakeMondayClient({
+      findItemsContainingText: vi.fn().mockResolvedValue([{ id: '7', name: 'Acme', text: 'Acme Labs, LLC' }]),
+    });
+    const config = fakeConfig({}, 'aka_c');
+    expect(await resolveOrganization(monday, fakeAliasStore(), config, 'Acme Labs, LLC')).toEqual({
+      status: 'resolved',
+      organizationItemId: '7',
+    });
+    expect((await resolveOrganization(monday, fakeAliasStore(), config, 'LLC')).status).toBe('unresolved');
+  });
+
+  it('does not match part of an Also known as name, and says how to fix it', async () => {
+    const monday = fakeMondayClient({
+      findItemsContainingText: vi.fn().mockResolvedValue([{ id: '7', name: 'Acme', text: 'Acme Foundation' }]),
+    });
+    const result = await resolveOrganization(monday, fakeAliasStore(), fakeConfig({}, 'aka_c'), 'Acme Found');
+    expect(result).toEqual({
+      status: 'unresolved',
+      reason: `no Organization matches "Acme Found". Add that name to the right Organization's Also known as, then Retry`,
+    });
+  });
+
+  it('goes to the worklist when two Organizations list the same name, even with a config alias', async () => {
+    const monday = fakeMondayClient({
+      findItemsContainingText: vi.fn().mockResolvedValue([
+        { id: '7', name: 'Acme East', text: 'Acme' },
+        { id: '8', name: 'Acme West', text: 'Acme; Acme W' },
+      ]),
+    });
+    const result = await resolveOrganization(monday, fakeAliasStore(), fakeConfig({ Acme: 'Acme East' }, 'aka_c'), 'Acme');
+    expect(result.status).toBe('unresolved');
+    expect(result).toHaveProperty('reason', expect.stringContaining('on 2 Organizations'));
+  });
+
+  it('prefers an exact name over Also known as, without reading the column', async () => {
+    const findItemsContainingText = vi.fn();
+    const monday = fakeMondayClient({
+      findItemsByName: vi.fn().mockResolvedValue([{ id: '1', name: 'Acme' }]),
+      findItemsContainingText,
+    });
+    const result = await resolveOrganization(monday, fakeAliasStore(), fakeConfig({}, 'aka_c'), 'Acme');
+    expect(result).toEqual({ status: 'resolved', organizationItemId: '1' });
+    expect(findItemsContainingText).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, null])('skips the check when the column is not configured (%s)', async (column) => {
+    const findItemsContainingText = vi.fn();
+    const monday = fakeMondayClient({ findItemsContainingText });
+    const result = await resolveOrganization(monday, fakeAliasStore(), fakeConfig({}, column), 'Acme');
+    expect(result).toEqual({ status: 'unresolved', reason: 'no Organization matches "Acme"' });
+    expect(findItemsContainingText).not.toHaveBeenCalled();
+  });
+
+  it('skips the check for a blank company', async () => {
+    const findItemsContainingText = vi.fn();
+    const monday = fakeMondayClient({ findItemsContainingText });
+    await resolveOrganization(monday, fakeAliasStore(), fakeConfig({}, 'aka_c'), ' ');
+    expect(findItemsContainingText).not.toHaveBeenCalled();
   });
 
   it('never treats an inherited object property as a config alias', async () => {

@@ -106,6 +106,31 @@ describe('HttpMondayClient', () => {
     expect(second.variables).toEqual({ cursor: 'c1' });
   });
 
+  it('finds items whose text column contains a value, with that text, following the cursor', async () => {
+    const page = (cursor: string | null, id: string, text: string | null) => ({
+      cursor,
+      items: [{ id, name: `Org ${id}`, column_values: [{ text }] }],
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ data: { boards: [{ items_page: page('c1', '1', 'Acme; Acme Labs') }] } }))
+      .mockResolvedValueOnce(Response.json({ data: { next_items_page: page(null, '2', null) } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await newClient().findItemsContainingText(777, 'aka_c', 'Acme')).toEqual([
+      { id: '1', name: 'Org 1', text: 'Acme; Acme Labs' },
+      { id: '2', name: 'Org 2', text: '' },
+    ]);
+    const first = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string);
+    expect(first.variables).toEqual({
+      boardId: 777,
+      query: { rules: [{ column_id: 'aka_c', compare_value: 'Acme', operator: 'contains_text' }] },
+      columnIds: ['aka_c'],
+    });
+    const second = JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string);
+    expect(second.variables).toEqual({ cursor: 'c1', columnIds: ['aka_c'] });
+  });
+
   it('returns no linked items when the board has none', async () => {
     const fetchMock = mockFetchOnce({ data: { boards: [{ items_page: { cursor: null, items: [] } }] } });
     expect(await newClient().findItemsLinkedTo(777, 'org_link', '99')).toEqual([]);

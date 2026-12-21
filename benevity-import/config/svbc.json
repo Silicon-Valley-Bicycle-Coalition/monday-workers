@@ -26,6 +26,7 @@
     },
     "paymentMethod": { "column": "color_mma5mpzd", "label": "ACH" },
     "organizationsNameColumn": "name",
+    "organizationsAlsoKnownAsColumn": "text_mma8458n",
     "peopleColumns": {
       "personalEmail": "email_mm8nx6qg",
       "householdEmail": "email_mm8n2wzk",
@@ -56,7 +57,7 @@
         "labels": { "needsReview": "Needs review", "retry": "Retry", "queued": "Queued", "done": "Done" }
       }
     },
-    "organizationAliases": { "Cisco": "Cisco Systems, Inc.", "Google": "Google, LLC", "N1234": "Netflix" },
+    "organizationAliases": {},
     "matchDonor": "organization",
     "giftDate": "disbursement",
     "rawRowRetentionDays": 90,
