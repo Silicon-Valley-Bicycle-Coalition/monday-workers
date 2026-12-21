@@ -21,7 +21,7 @@ import {
 describe('constants', () => {
   it('lists the 11 columns and the three forbidden users', () => {
     assert.equal(WINDFALL_TITLES.length, 11);
-    assert.deepEqual(FORBIDDEN_USERS, ['120827741', '117112617', '124303047']);
+    assert.deepEqual(FORBIDDEN_USERS, ['120827741', '124303047']);
   });
 });
 

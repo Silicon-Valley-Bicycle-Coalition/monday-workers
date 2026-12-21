@@ -21,7 +21,7 @@ can't fall through to production.
 | `ENVIRONMENT` text binding | unset or `production` | `sandbox` |
 | D1, queues, KV, R2 | Their own | Their own, with names suffixed `-sandbox` |
 | Write switch namespace | `FLAGS` | `sandbox-FLAGS` |
-| Monday broker | `svbc-monday-auth` (SVBC Integration) | `svbc-monday-auth-sandbox` (Sandbox Integration) |
+| Monday broker | `svbc-monday-auth` (SVBC Integration) | `svbc-monday-auth-sandbox` (SVBC Sandbox Integration) |
 | Monday boards | Production workspaces (e.g. Donors & Contacts) | The CRM Sandbox workspace |
 | Email | Real recipients | Only `sandbox@bikesiliconvalley.org` |
 | Alerts | Slack, Workers Issues automations | None |

@@ -175,7 +175,7 @@ export default defineConfig((ctx) => {
 						WRITE_QUEUE: bindings.queue({
 							name: "funraise-sync-writes-sandbox",
 						}),
-						// The sandbox broker, consented as Sandbox Integration, and the sandbox impact-attribution's
+						// The sandbox broker, consented as SVBC Sandbox Integration, and the sandbox impact-attribution's
 						// EmployerAnswers RPC (GitHub #6).
 						MONDAY_AUTH: bindings.worker({
 							worker: "svbc-monday-auth-sandbox",

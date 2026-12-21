@@ -89,7 +89,7 @@ export default defineConfig((ctx) => {
 						FEED: bindings.kv({
 							id: "REPLACE_WITH_SANDBOX_KV_NAMESPACE_ID",
 						}),
-						// The sandbox broker, consented as Sandbox Integration.
+						// The sandbox broker, consented as SVBC Sandbox Integration.
 						MONDAY_AUTH: bindings.worker({
 							worker: "svbc-monday-auth-sandbox",
 							exportName: "ReadOnlyToken",

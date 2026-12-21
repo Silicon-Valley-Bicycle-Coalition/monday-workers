@@ -22,15 +22,15 @@ export const WINDFALL_TITLES = [
   'Windfall Profile',
 ];
 
-// SVBC Integration, Sandbox Integration (old, until deactivated), SVBC Sandbox Integration:
+// SVBC Integration and SVBC Sandbox Integration:
 // must never be on the private board's subscribers.
-export const FORBIDDEN_USERS = ['120827741', '117112617', '124303047'];
+export const FORBIDDEN_USERS = ['120827741', '124303047'];
 
 // Forbidden users whose account-admin status is reported but tolerated. Monday exposes private
 // boards to admins only through the UI; the Worker tokens go through OAuth apps. The production
 // token probe (2026-11-15: portal, sync and readonly all read the private board as empty, with a
 // People control that read data) shows SVBC Integration's admin role doesn't reach the board through
-// any token a Worker holds. Being subscribed is still a failure. Sandbox Integration stays strict.
+// any token a Worker holds. Being subscribed is still a failure. SVBC Sandbox Integration stays strict.
 export const ADMIN_TOLERATED_USERS = ['120827741'];
 
 const PROFILE_TITLE = 'Windfall Profile';

@@ -110,7 +110,7 @@ A Monday personal API token can do everything its user can. That is too much pow
 internet-facing Worker. So SVBC uses:
 
 - **One integration user per environment.** Production uses **SVBC Integration**, which holds a
-  CRM seat and a Work Management seat. The sandbox uses **Sandbox Integration**.
+  CRM seat and a Work Management seat. The sandbox uses **SVBC Sandbox Integration**.
 - **Three Monday OAuth apps per environment**, each with its own scopes:
 
   | App | Broker entrypoint | Scopes (summary) | Used by |

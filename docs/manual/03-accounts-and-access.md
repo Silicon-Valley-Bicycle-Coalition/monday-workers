@@ -104,7 +104,7 @@ Things to know:
 | Account | `bikesiliconvalley.monday.com`, account id `26331880`, Pro plan |
 | Workspaces | Production: Donors & Contacts (`18201685`) and others. Sandbox: CRM Sandbox v4 (`18210301`). |
 | Admin role | **Monday account admin** |
-| Integration users | **SVBC Integration** (production, user `120827741`, CRM and Work Management seats). **SVBC Sandbox Integration** (sandbox, user `124303047`, `sandbox-integration@`, signs in with SSO). The old **Sandbox Integration** (user `117112617`, a plus-alias login that SSO blocks) stays until the last step of [the runbook](../runbooks/sandbox-integration-sso.md). |
+| Integration users | **SVBC Integration** (production, user `120827741`, CRM and Work Management seats). **SVBC Sandbox Integration** (sandbox, user `124303047`, `sandbox-integration@`, signs in with SSO). It replaced the old **Sandbox Integration**, a plus-alias login that SSO blocks ([runbook](../runbooks/sandbox-integration-sso.md)). |
 | OAuth apps | Developer Center, owned by an admin: `SVBC Portal`, `SVBC Staff Sync`, `SVBC Read-only`, and the same three with a `(sandbox)` suffix |
 | Used by | Every Worker through `monday-auth`; operator scripts with the operator's own token |
 
@@ -123,7 +123,7 @@ Rules:
   Turn off email notifications in the integration user's profile, or filter that subject in its
   mailbox.
 - **Board privacy.** Make donor boards **private**. Subscribe SVBC Integration only to the
-  private boards its Workers need. Subscribe Sandbox Integration to no production board.
+  private boards its Workers need. Subscribe SVBC Sandbox Integration to no production board.
 - **Signing secrets.** Each app has a Signing Secret (Developer Center → app → Basic
   Information). It is different from the OAuth client secret. `donation-rollups` and
   `people-reclassification` hold the Staff sync app's as `MONDAY_SIGNING_SECRET`.
@@ -167,7 +167,7 @@ environment; account logins go in `it-production`):
   `START_KEY`, `TOKEN_ENC_KEY`, `BACKUP_ENCRYPTION_KEY`;
 - the Monday OAuth apps' client secrets and Signing Secrets;
 - the Google service account key and `sync-watchdog`'s Cloudflare token;
-- the logins that only one account can use: the SVBC Integration and Sandbox Integration Monday
+- the logins that only one account can use: the SVBC Integration and SVBC Sandbox Integration Monday
   users, and the Zoom accounts. Store the password and the second factor's recovery codes.
 
 Keep these apart from your own tokens, which stay in `production`, `sandbox` and `dev`.

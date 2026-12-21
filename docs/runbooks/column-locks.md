@@ -29,7 +29,7 @@ UI. This runbook is the record of what is locked and how.
    column editing**. For a Connect boards column, only point at Settings: a click opens the column
    panel instead of the submenu.
 3. In **Choose who can edit this column**, type `SVBC Integ` and pick **SVBC Integration** (shown in
-   the search as "SVBC Integ ration (Bot)"). In the sandbox, pick **Sandbox Integration**.
+   the search as "SVBC Integ ration (Bot)"). In the sandbox, pick **SVBC Sandbox Integration**.
 4. Check that the list shows the board owners and the integration user, then click outside the
    dialog. The header now shows a small lock icon after the title.
 

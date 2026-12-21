@@ -90,7 +90,7 @@ Google Drive, one snapshot folder per run, kept indefinitely (see Retention belo
   bind `MONDAY_AUTH` (a Worker binding in `cloudflare.config.ts`) to its `ReadOnlyToken` entrypoint — the *SVBC
   Read-only* OAuth app (read scopes only, no `boards:write`), consented as SVBC Integration with
   view access to every workspace — production (`svbc-monday-backup`) to `svbc-monday-auth`, sandbox
-  (`--mode sandbox`) to `svbc-monday-auth-sandbox` (Sandbox Integration). `src/monday/graphql.ts`
+  (`--mode sandbox`) to `svbc-monday-auth-sandbox` (SVBC Sandbox Integration). `src/monday/graphql.ts`
   `tokenProviderFor` asks it per request and re-asks once on a 401, so a token refreshed mid-run
   doesn't fail the backup. The cutover is done: neither deployment has a `MONDAY_API_TOKEN` secret
   (the last copies were deleted 2026-11-19), and none should be added. The code still reads one only

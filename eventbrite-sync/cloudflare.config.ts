@@ -173,7 +173,7 @@ export default defineConfig((ctx) => {
 						WRITE_QUEUE: bindings.queue({
 							name: "eventbrite-sync-writes-sandbox",
 						}),
-						// The sandbox broker, consented as Sandbox Integration, and the sandbox impact-attribution's
+						// The sandbox broker, consented as SVBC Sandbox Integration, and the sandbox impact-attribution's
 						// EmployerAnswers RPC (GL#127), which employer answers are handed to.
 						MONDAY_AUTH: bindings.worker({
 							worker: "svbc-monday-auth-sandbox",

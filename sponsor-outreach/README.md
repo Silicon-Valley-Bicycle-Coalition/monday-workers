@@ -90,7 +90,7 @@ holds every production deploy in the same run (`docs/manual/06-ci-and-deploy.md`
 1. Create the queues: `sponsor-outreach-builds`, `sponsor-outreach-builds-dlq`,
    `sponsor-outreach-builds-sandbox`, `sponsor-outreach-builds-sandbox-dlq`.
 2. Set the `BUILD_WEBHOOK_SECRET` secret in each environment.
-3. Add the Monday app (SVBC Integration; Sandbox Integration in the sandbox) to the private board.
+3. Add the Monday app (SVBC Integration; SVBC Sandbox Integration in the sandbox) to the private board.
 4. On the board, add the automation "When Build list is clicked, send a webhook" to
    `https://outreach.workers.sandbox.bikesiliconvalley.org/webhooks/monday/build-list?secret=…`
    (production: `outreach.workers.bikesiliconvalley.org`). The secret rides in the URL because
