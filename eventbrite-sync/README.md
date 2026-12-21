@@ -843,7 +843,8 @@ Volunteers board. Eventbrite also fills `affiliate` with codes of its own for it
 organizer pages. A delivery with no code writes nothing, so a code is never cleared or guessed.
 
 * **Config:** `attendeeSync.volunteers.recruitmentSourceColumn`, optional; left out or the
-  placeholder = off. Set in `config/sandbox.json` (`text_mma8hg43`, Dec 21, 2026).
+  placeholder = off. Set in `config/sandbox.json` (`text_mma8hg43`) and `config/svbc.json`
+  (`text_mma8t4r0`), Dec 21, 2026.
 * **Existing sign-ups** get theirs from a `scripts/backfill-attendees.mjs` replay.
 * Tracking links are made per event in Eventbrite's web UI; the API can't create them.
 
