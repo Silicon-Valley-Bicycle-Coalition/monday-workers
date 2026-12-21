@@ -451,6 +451,9 @@ export function validateConfig(raw: unknown): Config {
   if (!untilValid) {
     throw new Error('config: "home.taxLetterUntil" must be a real MM-DD calendar date');
   }
+  if (home.pendingState !== undefined && typeof home.pendingState !== 'boolean') {
+    throw new Error('config: "home.pendingState" must be true or false when set');
+  }
 
   const organizations = requireObject(cfg, 'organizations');
   requireKeys(organizations, 'organizations', ['portalAccessColumn', 'workEmailColumn', 'addressColumns', 'acknowledgmentSignedOff', 'volunteerFloor']);

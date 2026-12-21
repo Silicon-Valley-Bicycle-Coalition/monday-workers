@@ -7,6 +7,9 @@ export interface HomeConfig {
   renewalWarningDays: number;
   // MM-DD: the last day (inclusive) a tax letter outranks every other state.
   taxLetterUntil: string;
+  // Show Pending (signed up to volunteer, no Completed shift yet) as its own state. Off: a Pending
+  // person with no tier reads as never a member, as before.
+  pendingState?: boolean;
 }
 
 export interface LetterSummary {
@@ -31,11 +34,12 @@ export interface HomePerson {
 export type PersonState =
   | { kind: 'taxLetter'; letter: LetterSummary }
   | { kind: 'renew'; reason: 'due' | 'lapsed' | 'never'; date: string | null }
+  | { kind: 'pending' }
   | { kind: 'newMember' }
   | { kind: 'default' };
 
 // Highest priority first.
-export const STATE_RANK: PersonState['kind'][] = ['taxLetter', 'renew', 'newMember', 'default'];
+export const STATE_RANK: PersonState['kind'][] = ['taxLetter', 'renew', 'pending', 'newMember', 'default'];
 
 export interface PageState {
   kind: PersonState['kind'];
@@ -76,8 +80,12 @@ export function personState(p: HomePerson, today: string, cfg: HomeConfig): Pers
   // Lifetime first: a Lifetime member never gets the renew state, whatever the status says.
   if (p.tier !== 'Lifetime') {
     const until = p.until.trim();
-    // Pending (donation-rollups: signed up to volunteer, first shift still to come) with no tier
-    // is someone who has never been a member, for now. Its own welcome state is a later change.
+    // Pending (donation-rollups: signed up to volunteer, first shift still to come). donation-rollups
+    // writes it only over a blank or Lapsed status, so a lapsed member who signs up again is Pending
+    // too: their membership comes back with the shift, so they get no renew push meanwhile.
+    if (cfg.pendingState === true && p.status === PENDING_STATUS) {
+      return { kind: 'pending' };
+    }
     if ((p.status === '' || p.status === PENDING_STATUS) && p.tier === '') {
       return { kind: 'renew', reason: 'never', date: null };
     }

@@ -142,6 +142,7 @@ page shows the highest any person holds, and its button.
 |---|---|---|
 | Tax letter | a letter exists for last year and today (Pacific) is on or before `home.taxLetterUntil` (`04-15`) | Your giving, `#tax-letters` |
 | Renew | Lapsed, or Member Until already past (the card then greys out and reads "Ended MM/YYYY"); or never a member (no status, no tier); or the membership ends within `home.renewalWarningDays` (30) days. Lifetime never renews, whatever its status | Funraise renewal link (the donate page until `funraise.renewMembershipUrl` is set) |
+| Pending | `home.pendingState` is true (sandbox only, Dec 21, 2026) and Membership Status is Pending: signed up to volunteer, no Completed shift yet. The person shows a "Signed up to volunteer" box instead of a card. Off: Pending with no tier reads as never a member. Lifetime is never Pending | none; the shift is the next step |
 | New member | Member Type is New and Member Since is within `home.newMemberDays` (60) days | Benefits, `#discounts` |
 | Default | anything else | none |
 

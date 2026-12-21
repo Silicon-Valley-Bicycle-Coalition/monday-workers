@@ -160,6 +160,48 @@ describe('homeView — one person', () => {
   });
 });
 
+describe('homeView — Pending', () => {
+  it('one person: signed-up headline, no gold button, no card', () => {
+    const html = homeView(
+      data([{ person: person('j', 'Jordan', { status: 'Pending', tier: '', until: '' }), state: { kind: 'pending' }, card: null }]),
+      'en',
+      RENEW
+    );
+    expect(html).toContain('You&#39;re signed up to volunteer.');
+    expect(html).toContain('Membership starts after the first completed shift.');
+    expect(goldCount(html)).toBe(0);
+    expect(html).toContain('Signed up to volunteer');
+    expect(html).not.toContain('class="member-card');
+  });
+
+  it('a household names who signed up, and the member keeps their card with no extra link', () => {
+    const html = homeView(
+      data([
+        { person: person('j', 'Jordan'), state: { kind: 'default' } },
+        { person: person('s', 'Sam', { status: 'Pending', tier: '', until: '' }), state: { kind: 'pending' }, card: null },
+      ]),
+      'en',
+      RENEW
+    );
+    expect(html).toContain('Sam signed up to volunteer.');
+    expect(goldCount(html)).toBe(0);
+    expect(html).toContain('class="member-card');
+  });
+
+  it('a lapsed member outranks a Pending one for the gold button', () => {
+    const html = homeView(
+      data([
+        { person: person('j', 'Jordan', { status: 'Lapsed', until: '2026-10-31' }), state: { kind: 'renew', reason: 'lapsed', date: '2026-10-31' } },
+        { person: person('s', 'Sam', { status: 'Pending', tier: '', until: '' }), state: { kind: 'pending' }, card: null },
+      ]),
+      'en',
+      RENEW
+    );
+    expect(goldText(html)).toBe('Renew a membership');
+    expect(html).toContain('Signed up to volunteer');
+  });
+});
+
 describe('homeView — household', () => {
   const jordan = person('j', 'Jordan');
 
