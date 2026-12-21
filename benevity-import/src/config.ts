@@ -77,6 +77,11 @@ export function validateConfig(raw: unknown): BenevityImportConfig {
   const donationsColumns = requireObject(benevityImport.donationsColumns, 'benevityImport.donationsColumns');
   requireStringFields(donationsColumns, REQUIRED_DONATIONS_COLUMNS, 'benevityImport.donationsColumns');
 
+  if (benevityImport.paymentMethod !== undefined && benevityImport.paymentMethod !== null) {
+    const paymentMethod = requireObject(benevityImport.paymentMethod, 'benevityImport.paymentMethod');
+    requireStringFields(paymentMethod, ['column', 'label'], 'benevityImport.paymentMethod');
+  }
+
   requireNonEmptyString(benevityImport.organizationsNameColumn, 'benevityImport.organizationsNameColumn');
 
   const peopleColumns = requireObject(benevityImport.peopleColumns, 'benevityImport.peopleColumns');

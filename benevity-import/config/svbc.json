@@ -24,6 +24,7 @@
       "anonymousDonor": "boolean_mm8ng6gp",
       "transactionId": "text_mm8nz4rk"
     },
+    "paymentMethod": { "column": "color_mma5mpzd", "label": "ACH" },
     "organizationsNameColumn": "name",
     "peopleColumns": {
       "personalEmail": "email_mm8nx6qg",

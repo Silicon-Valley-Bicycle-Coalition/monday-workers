@@ -163,6 +163,40 @@ describe('processBenevityQueueBatch', () => {
     }
   });
 
+  describe('Payment Method stamp', () => {
+    const stampConfig = (): BenevityImportConfig => {
+      const config = fakeConfig();
+      config.benevityImport.paymentMethod = { column: 'pm_c', label: 'ACH' };
+      return config;
+    };
+
+    const anonymousRow = () =>
+      fakeParsedRow({
+        donorFirstName: 'Not shared by donor',
+        donorLastName: 'Not shared by donor',
+        email: 'Not shared by donor',
+      });
+
+    it('stamps the configured label on both gifts of a row when they are created', async () => {
+      const deps = fakeDeps({ config: stampConfig() });
+      (deps.rowStore.getRow as ReturnType<typeof vi.fn>).mockResolvedValue(fakeRowRecord(anonymousRow()));
+      await processBenevityQueueBatch([message('TXN001')], deps);
+      const createItem = deps.mondayClient.createItem as ReturnType<typeof vi.fn>;
+      expect(createItem).toHaveBeenCalledTimes(2);
+      for (const call of createItem.mock.calls) expect(call[2]).toMatchObject({ pm_c: 'ACH' });
+    });
+
+    it('leaves it alone when a re-import updates an existing gift — staff may have corrected it', async () => {
+      const deps = fakeDeps({ config: stampConfig() });
+      (deps.rowStore.getRow as ReturnType<typeof vi.fn>).mockResolvedValue(fakeRowRecord(anonymousRow()));
+      (deps.mondayClient.findItemsByColumnValue as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: '900', name: 'existing' }]);
+      await processBenevityQueueBatch([message('TXN001')], deps);
+      const changeColumnValues = deps.mondayClient.changeColumnValues as ReturnType<typeof vi.fn>;
+      expect(changeColumnValues).toHaveBeenCalled();
+      for (const call of changeColumnValues.mock.calls) expect(call[2]).not.toHaveProperty('pm_c');
+    });
+  });
+
   it('updates an existing Donations item instead of creating a duplicate, when one is already stamped with the Transaction ID', async () => {
     const parsed = fakeParsedRow({ matchAmount: 0 }); // single gift, simpler assertion
     const deps = fakeDeps({

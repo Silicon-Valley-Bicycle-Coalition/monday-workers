@@ -343,6 +343,7 @@ own Donations item:
 | Benevity Disbursement Date | block's Period Ending | block's Period Ending |
 | Gift Type | `Donation` | `Matching Donation` |
 | Status | `Received` | `Received` |
+| Payment Method | `ACH`, on create only | same |
 | Donor (connect → People or Organizations) | the Person, if resolved | with `matchDonor: "organization"` (SVBC's setting), the Organization; with `"person"` or absent, the Person, if resolved (the employee the match is credited to) |
 | Matched By (connect → Organizations) | blank | the Organization |
 | Anonymous Donor | checked if no Person | with `"organization"`, never checked (the company is named); otherwise checked if no Person |
@@ -358,6 +359,11 @@ row's own Donation Date stays in the item name.
 Donation`. Do not set Thank You Sent — Benevity, not SVBC, receipts the donor for tax purposes;
 whether SVBC sends its own stewardship thank-you is a staff decision made from the board, and the
 `Amount ≥ $200 → Acknowledgment Tier: Major` automation applies to these items like any other.
+
+**Payment Method** is stamped `ACH` (config `paymentMethod`) when a gift is created, never when a
+re-import updates one, so a staff correction holds. Staff asked for `ACH` on these gifts on
+2026-12-21. The label must exist on the column, or Monday refuses the create. `null` leaves the
+column blank.
 
 ## Resolution
 
@@ -600,7 +606,7 @@ All ids in `config/sandbox.json` (the CRM Sandbox) or `config/svbc.json` (produc
 | Board / column | Purpose |
 |---|---|
 | Donations board | writes |
-| Donations: Donor (connect → People), Matched By (connect → Organizations), Amount, Date, Benevity Disbursement Date, Fiscal Year Ending, Status, Gift Type, Anonymous Donor, Benevity Transaction ID | columns written |
+| Donations: Donor (connect → People), Matched By (connect → Organizations), Amount, Date, Benevity Disbursement Date, Fiscal Year Ending, Status, Gift Type, Payment Method, Anonymous Donor, Benevity Transaction ID | columns written |
 | People board: Personal Email, Household Email, Employer | person resolution |
 | Affiliations board: Person, Organization, Work Email | person resolution |
 | Organizations board: name | company resolution |
