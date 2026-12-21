@@ -154,7 +154,13 @@ export async function loadHomeData(
       : await loadPortalData(
           donorItemIds,
           deps.monday,
-          { enabled: volunteerHistoryEnabled(deps.config), completedStatuses: deps.config.volunteerHistory.completedStatuses },
+          {
+            enabled: volunteerHistoryEnabled(deps.config),
+            completedStatuses: deps.config.volunteerHistory.completedStatuses,
+            upcomingStatuses: deps.config.volunteerHistory.upcomingStatuses,
+            today,
+            shiftDetails: deps.config.volunteerHistory.shiftDetails,
+          },
           donationHistoryEnabled(deps.config, now)
         );
   const letters = await lettersLeg;

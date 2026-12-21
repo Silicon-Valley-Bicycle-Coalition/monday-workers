@@ -1238,6 +1238,22 @@ describe('home config and membership columns', () => {
     expect(validateConfig(svbcConfig).home.pendingState).toBeUndefined();
   });
 
+  it('turns My shifts on in sandbox only', () => {
+    const sandbox = validateConfig(sandboxConfig);
+    expect(sandbox.volunteerHistory.upcomingStatuses).toEqual(['RSVP', 'Confirmed']);
+    expect(sandbox.volunteerHistory.shiftDetails).toEqual({ meetingPoint: 'text_mma7cg5m', whatToBring: 'long_text_mma7dswg' });
+    expect(validateConfig(svbcConfig).volunteerHistory.upcomingStatuses).toBeUndefined();
+  });
+
+  it('rejects a malformed My shifts config', () => {
+    const bad = structuredClone(sandboxConfig) as Record<string, any>;
+    bad.volunteerHistory.shiftDetails = { meetingPoint: 'x' };
+    expect(() => validateConfig(bad)).toThrow('"volunteerHistory.shiftDetails"');
+    const bad2 = structuredClone(sandboxConfig) as Record<string, any>;
+    bad2.volunteerHistory.upcomingStatuses = 'RSVP';
+    expect(() => validateConfig(bad2)).toThrow('"volunteerHistory.upcomingStatuses"');
+  });
+
   it('rejects a pendingState that is not a boolean', () => {
     const raw = structuredClone(sandboxConfig) as Record<string, any>;
     raw.home.pendingState = 'yes';

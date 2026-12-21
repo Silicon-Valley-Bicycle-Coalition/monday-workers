@@ -56,8 +56,28 @@ function pendingLine(locale: Locale): string {
   return `<p class="volunteer-pending"><strong>${escapeHtml(t(locale, 'portal.volunteerPendingLabel'))}</strong> ${escapeHtml(t(locale, 'portal.volunteerPendingStatus'))}</p>`;
 }
 
+// One upcoming sign-up: date and shift, then whatever the listing gives (time, where to meet,
+// what to bring). A blank line is left out, not shown empty.
+function upcomingShiftItem(shift: DonorVolunteerHistory['shifts'][number], locale: Locale): string {
+  const title = [shift.date === '' ? '' : formatShortDate(shift.date), shift.job].filter((s) => s.trim() !== '').join(' · ');
+  const lines: string[] = [];
+  if (shift.shiftTime?.trim()) lines.push(escapeHtml(shift.shiftTime.trim()));
+  if (shift.meetingPoint?.trim()) lines.push(escapeHtml(t(locale, 'portal.shiftMeetingPoint', { place: shift.meetingPoint.trim() })));
+  if (shift.whatToBring?.trim()) lines.push(escapeHtml(t(locale, 'portal.shiftWhatToBring', { items: shift.whatToBring.trim() })));
+  return `<li><p><strong>${escapeHtml(title)}</strong></p>${lines.map((l) => `<p>${l}</p>`).join('')}</li>`;
+}
+
+function upcomingSection(history: DonorVolunteerHistory, locale: Locale): string {
+  const upcoming = history.upcoming ?? [];
+  if (upcoming.length === 0) return '';
+  return `<h4>${escapeHtml(t(locale, 'portal.upcomingShiftsHeading'))}</h4><ul class="my-shifts">${upcoming.map((s) => upcomingShiftItem(s, locale)).join('')}</ul>`;
+}
+
 function volunteerPanel(history: DonorVolunteerHistory, locale: Locale, pending: boolean): string {
-  const lead = pending ? pendingLine(locale) : '';
+  const upcoming = upcomingSection(history, locale);
+  // With upcoming shifts above, the completed part gets its own heading.
+  const completedHeading = upcoming === '' ? '' : `<h4>${escapeHtml(t(locale, 'portal.completedShiftsHeading'))}</h4>`;
+  const lead = `${pending ? pendingLine(locale) : ''}${upcoming}${completedHeading}`;
   if (history.shifts.length === 0) {
     const message = pending ? 'portal.volunteerPendingEmpty' : 'portal.volunteerEmptyMessage';
     return `${lead}${emptyState(message, VOLUNTEER_CTA_URL, 'portal.volunteerButton', locale)}`;

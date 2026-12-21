@@ -30,6 +30,8 @@
       "volunteerJob": "text_mm8h1bw8",
       "volunteerStatus": "color_mm8hc3n7",
       "volunteerTicketType": "text_mm919w2k",
+      "volunteerShiftTime": "text_mm9eswm1",
+      "volunteerListing": "board_relation_mm90cgd7",
       "donationMatchesGift": "REPLACE_WITH_COLUMN_ID",
       "donationMatchStatus": "REPLACE_WITH_COLUMN_ID",
       "donationMatchedBy": "board_relation_mm8hs607",
@@ -175,7 +177,9 @@
     "maxTriggersPerRun": 200
   },
   "volunteerHistory": {
-    "completedStatuses": ["Completed"]
+    "completedStatuses": ["Completed"],
+    "upcomingStatuses": ["RSVP", "Confirmed"],
+    "shiftDetails": { "meetingPoint": "text_mma7cg5m", "whatToBring": "long_text_mma7dswg" }
   },
   "donations": {
     "countableStatuses": ["Received", "Received (Historical)"],

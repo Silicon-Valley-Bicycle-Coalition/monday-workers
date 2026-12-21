@@ -18,6 +18,7 @@ import type {
   PledgeColumns,
   PledgeRecord,
   VolunteerShift,
+  ShiftDetail,
 } from '../types';
 import type { AffiliationRecord } from '../changeRequests/employer';
 import type { OrganizationCandidate } from '../changeRequests/employerName';
@@ -40,6 +41,9 @@ export const MONDAY_FETCH_TIMEOUT_MS = 15_000;
 // retry's backoff (seconds) is worse than a fast error the donor can reload past. The queue
 // consumers (change requests, letters) retry with their own backoff (queueRetry.ts).
 const MAX_ATTEMPTS = 1;
+
+// My shifts reads at most this many Events items at once (items(ids:) caps a page at 100).
+const SHIFT_DETAIL_EVENTS_MAX = 100;
 
 interface MondayColumnValue {
   id: string;
@@ -164,6 +168,9 @@ export interface MondayClient {
   getMemberPortalData(donorItemId: string, options?: { includeDonations?: boolean }): Promise<MemberPortalData>;
   getDiscountOrganizations(): Promise<DiscountOrganization[]>;
   getVolunteerShiftsForDonor(donorItemId: string): Promise<VolunteerShift[]>;
+  // My shifts: the shift subitems (one per ticket type) of the given Events items, with Meeting
+  // Point and What to Bring. Optional so fakes needn't have it.
+  getShiftDetails?(eventItemIds: string[], columns: { meetingPoint: string; whatToBring: string }): Promise<ShiftDetail[]>;
   getDonorContactInfo(donorItemId: string): Promise<DonorContactInfo>;
   // Personal and Household Email with their consent labels, for the info door's address list.
   getDonorEmails(donorItemId: string): Promise<DonorEmails>;
@@ -575,6 +582,10 @@ export class HttpMondayClient implements MondayClient {
     // Optional, so a missing or placeholder id drops the ticket type instead of failing the read.
     const ticketColumn = this.columns.volunteerTicketType;
     const ticketTypeId = ticketColumn !== undefined && ticketColumn !== 'REPLACE_WITH_COLUMN_ID' ? ticketColumn : null;
+    // My shifts, also optional: the listing's time text and its Events item.
+    const optional = (id: string | undefined) => (id !== undefined && id !== 'REPLACE_WITH_COLUMN_ID' ? id : null);
+    const shiftTimeId = optional(this.columns.volunteerShiftTime);
+    const listingId = optional(this.columns.volunteerListing);
 
     const items = await this.fetchItemsLinkedToDonor(
       this.volunteersBoardId,
@@ -586,18 +597,45 @@ export class HttpMondayClient implements MondayClient {
         this.columns.volunteerJob,
         this.columns.volunteerStatus,
         ...(ticketTypeId !== null ? [ticketTypeId] : []),
+        ...(shiftTimeId !== null ? [shiftTimeId] : []),
+        ...(listingId !== null ? [listingId] : []),
       ],
-      false
+      false,
+      listingId !== null
     );
-    return items.map((item) => ({
-      hours: columnText(item, this.columns.volunteerHours),
-      date: columnText(item, this.columns.volunteerDate),
-      job: jobWithTicketType(
-        columnText(item, this.columns.volunteerJob),
-        ticketTypeId !== null ? columnText(item, ticketTypeId) : ''
-      ),
-      status: columnText(item, this.columns.volunteerStatus),
-    }));
+    return items.map((item) => {
+      const ticketType = ticketTypeId !== null ? columnText(item, ticketTypeId) : '';
+      const shift: VolunteerShift = {
+        hours: columnText(item, this.columns.volunteerHours),
+        date: columnText(item, this.columns.volunteerDate),
+        job: jobWithTicketType(columnText(item, this.columns.volunteerJob), ticketType),
+        status: columnText(item, this.columns.volunteerStatus),
+      };
+      if (ticketTypeId !== null) shift.ticketType = ticketType;
+      if (shiftTimeId !== null) shift.shiftTime = columnText(item, shiftTimeId);
+      if (listingId !== null) {
+        const linked = (item.column_values ?? []).find((c) => c.id === listingId)?.linked_item_ids?.[0];
+        if (linked !== undefined) shift.listingItemId = String(linked);
+      }
+      return shift;
+    });
+  }
+
+  async getShiftDetails(eventItemIds: string[], columns: { meetingPoint: string; whatToBring: string }): Promise<ShiftDetail[]> {
+    const ids = [...new Set(eventItemIds)].slice(0, SHIFT_DETAIL_EVENTS_MAX);
+    if (ids.length === 0) return [];
+    const data = await this.request<{ items: { id: string; subitems: MondayItem[] | null }[] | null }>(
+      `query ($ids: [ID!], $columnIds: [String!]) { items(ids: $ids, limit: ${SHIFT_DETAIL_EVENTS_MAX}) { id subitems { id name column_values(ids: $columnIds) { id text } } } }`,
+      { ids, columnIds: [columns.meetingPoint, columns.whatToBring] }
+    );
+    return (data.items ?? []).flatMap((event) =>
+      (event.subitems ?? []).map((sub) => ({
+        eventItemId: String(event.id),
+        shiftName: (sub.name ?? '').trim(),
+        meetingPoint: columnText(sub, columns.meetingPoint),
+        whatToBring: columnText(sub, columns.whatToBring),
+      }))
+    );
   }
 
   async getDonorNames(donorItemIds: string[]): Promise<{ id: string; name: string }[]> {

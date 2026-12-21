@@ -1,16 +1,26 @@
 import type { MondayClient } from '../monday/client';
-import type { DiscountOrganization, DonorVolunteerHistory, MemberPortalData, PortalView, VolunteerShift } from '../types';
+import type { DiscountOrganization, DonorVolunteerHistory, MemberPortalData, PortalView, ShiftDetail, VolunteerShift } from '../types';
 import { parseAmount } from '../letters/loadLetterData';
 import { errorText } from '../logSafe';
 
 export interface VolunteerHistoryOptions {
   enabled: boolean;
   completedStatuses: string[];
+  // My shifts: sign-ups with these statuses dated on or after `today` (Pacific YYYY-MM-DD), or
+  // undated, list as upcoming. Unset or empty: no upcoming list.
+  upcomingStatuses?: string[];
+  today?: string;
+  shiftDetails?: { meetingPoint: string; whatToBring: string };
+}
+
+export interface UpcomingOptions {
+  statuses: string[];
+  today: string;
 }
 
 // Pure so the status-filter/sort/sum rules are testable without a Monday fake. An empty
 // completedStatuses list means "include every status" (see VolunteerHistoryConfig in types.ts).
-export function buildVolunteerHistory(shifts: VolunteerShift[], completedStatuses: string[]): DonorVolunteerHistory {
+export function buildVolunteerHistory(shifts: VolunteerShift[], completedStatuses: string[], upcomingOptions?: UpcomingOptions): DonorVolunteerHistory {
   const included = completedStatuses.length > 0 ? shifts.filter((s) => completedStatuses.includes(s.status)) : shifts;
   // Most recent first; Monday date column text is YYYY-MM-DD so string comparison orders
   // correctly, and shifts with no date sort last.
@@ -20,7 +30,29 @@ export function buildVolunteerHistory(shifts: VolunteerShift[], completedStatuse
   const rawTotal = included.reduce((sum, s) => sum + parseAmount(s.hours), 0);
   // Round to 2 decimals so summed fractional shifts (2.1 + 0.2, …) don't render float noise.
   const totalHours = Math.round(rawTotal * 100) / 100;
-  return { shifts: sorted, totalHours };
+  if (upcomingOptions === undefined || upcomingOptions.statuses.length === 0) return { shifts: sorted, totalHours };
+  // Soonest first; an undated sign-up (Eventbrite date not yet set) goes last.
+  const upcoming = shifts
+    .filter((s) => upcomingOptions.statuses.includes(s.status) && (s.date === '' || s.date >= upcomingOptions.today))
+    .sort((a, b) => (a.date === '' ? 1 : b.date === '' ? -1 : a.date.localeCompare(b.date)));
+  return { shifts: sorted, totalHours, upcoming };
+}
+
+// Fills each upcoming sign-up's Meeting Point and What to Bring from its listing's shift subitem,
+// matched by name (the subitem is named for the Eventbrite ticket type). Pure.
+export function withShiftDetails(upcoming: VolunteerShift[], details: ShiftDetail[]): VolunteerShift[] {
+  const key = (eventItemId: string, name: string) => `${eventItemId}|${name.trim().toLowerCase()}`;
+  const byShift = new Map(details.map((d) => [key(d.eventItemId, d.shiftName), d]));
+  return upcoming.map((shift) => {
+    if (shift.listingItemId === undefined || shift.ticketType === undefined) return shift;
+    const detail = byShift.get(key(shift.listingItemId, shift.ticketType));
+    if (detail === undefined) return shift;
+    return {
+      ...shift,
+      meetingPoint: shift.meetingPoint ?? detail.meetingPoint,
+      whatToBring: shift.whatToBring ?? detail.whatToBring,
+    };
+  });
 }
 
 export async function loadPortalData(
@@ -79,11 +111,30 @@ export async function loadPortalData(
   const completedStatuses = volunteerOptions?.completedStatuses ?? [];
   // Keyed by the donor ids Monday echoed back; shiftsPerDonor stays index-aligned with
   // donorItemIds, so look each loaded donor's shifts up by its original index.
-  const volunteerHistory =
+  const upcomingOptions =
+    volunteerOptions?.upcomingStatuses !== undefined && volunteerOptions.today !== undefined
+      ? { statuses: volunteerOptions.upcomingStatuses, today: volunteerOptions.today }
+      : undefined;
+  const histories =
     shiftsPerDonor === null
       ? null
+      : loaded.map(({ donor, index }) => [donor.id, buildVolunteerHistory(shiftsPerDonor[index] ?? [], completedStatuses, upcomingOptions)] as const);
+
+  // One read for every listing behind an upcoming sign-up. A failure drops only the details.
+  const detailColumns = volunteerOptions?.shiftDetails;
+  const listingIds = (histories ?? []).flatMap(([, h]) => (h.upcoming ?? []).map((s) => s.listingItemId)).filter((id): id is string => id !== undefined);
+  let details: ShiftDetail[] = [];
+  if (detailColumns !== undefined && listingIds.length > 0 && monday.getShiftDetails !== undefined) {
+    details = await monday.getShiftDetails(listingIds, detailColumns).catch((err: unknown) => {
+      console.error(`member-portal shift details load failed: ${errorText(err)}`);
+      return [];
+    });
+  }
+  const volunteerHistory =
+    histories === null
+      ? null
       : Object.fromEntries(
-          loaded.map(({ donor, index }) => [donor.id, buildVolunteerHistory(shiftsPerDonor[index] ?? [], completedStatuses)])
+          histories.map(([id, h]) => [id, h.upcoming === undefined ? h : { ...h, upcoming: withShiftDetails(h.upcoming, details) }])
         );
 
   return {

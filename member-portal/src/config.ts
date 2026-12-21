@@ -218,6 +218,12 @@ export function validateConfig(raw: unknown): Config {
   if ('volunteerTicketType' in columns && typeof columns.volunteerTicketType !== 'string') {
     throw new Error('config: "monday.columns.volunteerTicketType" must be a string when present');
   }
+  // Optional (My shifts).
+  for (const key of ['volunteerShiftTime', 'volunteerListing'] as const) {
+    if (key in columns && typeof columns[key] !== 'string') {
+      throw new Error(`config: "monday.columns.${key}" must be a string when present`);
+    }
+  }
   requireKeys(columns, 'monday.columns', MATCH_COLUMNS);
   requireKeys(columns, 'monday.columns', COMM_PREF_COLUMNS);
   requireKeys(columns, 'monday.columns', EMPLOYER_COLUMN);
@@ -334,6 +340,17 @@ export function validateConfig(raw: unknown): Config {
   const completedStatuses = volunteerHistory.completedStatuses;
   if (!Array.isArray(completedStatuses) || completedStatuses.some((s) => typeof s !== 'string')) {
     throw new Error('config: "volunteerHistory.completedStatuses" must be an array of strings');
+  }
+  const upcomingStatuses = volunteerHistory.upcomingStatuses;
+  if (upcomingStatuses !== undefined && (!Array.isArray(upcomingStatuses) || upcomingStatuses.some((s) => typeof s !== 'string'))) {
+    throw new Error('config: "volunteerHistory.upcomingStatuses" must be an array of strings when set');
+  }
+  const shiftDetails = volunteerHistory.shiftDetails as Record<string, unknown> | undefined;
+  if (
+    shiftDetails !== undefined &&
+    (typeof shiftDetails !== 'object' || shiftDetails === null || typeof shiftDetails.meetingPoint !== 'string' || typeof shiftDetails.whatToBring !== 'string')
+  ) {
+    throw new Error('config: "volunteerHistory.shiftDetails" needs string "meetingPoint" and "whatToBring" column ids when set');
   }
   const donations = requireObject(cfg, 'donations');
   requireKeys(donations, 'donations', REQUIRED_DONATIONS_KEYS);

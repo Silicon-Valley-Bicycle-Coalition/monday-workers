@@ -46,7 +46,7 @@ records, and nothing you submit as one of them is saved.
 | `test-lifetime@example.org` | Lifetime member: no end date on the card, never asked to renew |
 | `test-lapsed@example.org` | Lapsed member: membership ended about three months ago; greyed-out card, asked to renew |
 | `test-donor@example.org` | Gave but never joined: "Not a member yet" and no membership card |
-| `test-pending@example.org` | Signed up to volunteer, no shift done yet (Membership Status Pending): "You're signed up to volunteer", no card and no Join button |
+| `test-pending@example.org` | Signed up to volunteer, no shift done yet (Membership Status Pending): "You're signed up to volunteer", no card and no Join button; the Volunteering tab lists one upcoming shift with its time, meeting point and what to bring |
 | `test-household@example.org` | Two people sharing one inbox (one active, one lapsed); Your info shows that address under each |
 | `test-spanish@example.org` | Member who joined about three weeks ago and prefers Spanish: the new-member welcome, in Spanish |
 | `test-orgrep@example.org` | Member who can also see a business's giving: their own pages plus "You manage: Example Bikes Inc. (test)", with last year's statement |

@@ -33,6 +33,9 @@ export interface MondayColumns {
   // the Job so one person's two shifts at one event don't read as a duplicate. Absent or the
   // placeholder = Job alone.
   volunteerTicketType?: string;
+  // My shifts: the Volunteers row's listing time text and its Eventbrite Listing link. Optional.
+  volunteerShiftTime?: string;
+  volunteerListing?: string;
   // DTD (Double the Donation) match columns — gated together by matchLinesEnabled: the first three
   // live on the Donations board, donorDtdLink on the Donors board.
   donationMatchesGift: string;
@@ -188,6 +191,12 @@ export interface VolunteerHistoryConfig {
   // the total-hours sum). An empty array means "include every status" — for orgs whose
   // Volunteers board has no status column semantics worth filtering on.
   completedStatuses: string[];
+  // My shifts: Volunteers statuses that mean signed up and not yet worked (RSVP, Confirmed). Unset
+  // or empty = no upcoming list.
+  upcomingStatuses?: string[];
+  // Subitem columns on the Events board's shift subitems (eventbrite-sync writes one per ticket
+  // type; staff fill these two). Unset = sign-ups show without them.
+  shiftDetails?: { meetingPoint: string; whatToBring: string };
 }
 
 export interface EventRegistrationColumns {
@@ -441,11 +450,30 @@ export interface VolunteerShift {
   hours: string;
   job: string;
   status: string;
+  // My shifts (upcoming sign-ups), each only when its column is configured: the Eventbrite ticket
+  // type as written (matches the listing's shift subitem name), the listing's own time text, the
+  // Events item of the listing, and the shift's Meeting Point and What to Bring from that subitem.
+  ticketType?: string;
+  shiftTime?: string;
+  listingItemId?: string;
+  meetingPoint?: string;
+  whatToBring?: string;
 }
 
 export interface DonorVolunteerHistory {
   shifts: VolunteerShift[];
   totalHours: number;
+  // Upcoming sign-ups (volunteerHistory.upcomingStatuses, dated today or later or undated), soonest
+  // first. Absent when upcomingStatuses is unset.
+  upcoming?: VolunteerShift[];
+}
+
+// One shift subitem of an Events item: what My shifts shows beside a sign-up for that shift.
+export interface ShiftDetail {
+  eventItemId: string;
+  shiftName: string;
+  meetingPoint: string;
+  whatToBring: string;
 }
 
 export interface PortalView {
