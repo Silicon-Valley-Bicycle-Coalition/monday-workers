@@ -108,6 +108,14 @@
       "hoursColumn": "numeric_mm8nc22"
     },
     "volunteerHoursCapPerDay": 8,
+    "shifts": {
+      "subitemsBoardId": 18438372996,
+      "columns": {
+        "ticketClassId": "text_mma8kmgs",
+        "capacity": "numeric_mma8p3w1",
+        "signedUp": "numeric_mma85y8j"
+      }
+    },
     "registrantsLinkExcludedEventIds": ["1977741403778"],
     "classEmails": {
       "pageUrl": "https://script.google.com/a/macros/bikesiliconvalley.org/s/AKfycbwF1OXrt89F3p6V2sPg__6L6fLzIg1kd4DJ8wODWSyem1J-jucCw7PT96ROpHaTMejP/exec",
