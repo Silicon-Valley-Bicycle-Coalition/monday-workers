@@ -205,5 +205,8 @@
     "addressColumns": ["REPLACE_WITH_COLUMN_ID"],
     "acknowledgmentSignedOff": false,
     "volunteerFloor": 3
+  },
+  "portalReadyEmail": {
+    "maxPerRun": 50
   }
 }

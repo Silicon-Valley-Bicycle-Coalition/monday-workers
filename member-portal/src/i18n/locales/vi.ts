@@ -333,4 +333,9 @@ export const vi: Record<TranslationKey, string> = {
   'emailSettings.savedHeld': "Hiện chúng tôi chưa thể bật lại email dành cho thành viên. Vui lòng thử lại sau.",
   'emailSettings.newsletterSaved': "Đã lưu cài đặt bản tin.",
   'emailSettings.signInToTurnOn': "Để bật lại email, hãy đăng nhập.",
+  "portalReady.subject": "Cổng thành viên SVBC của bạn đã sẵn sàng",
+  "portalReady.greeting": "Chào {{name}},",
+  "portalReady.body": "Cảm ơn bạn đã đăng ký làm tình nguyện viên với SVBC! Cổng thành viên của bạn giờ đã hiển thị các ca sắp tới. Tư cách thành viên của bạn bắt đầu sau ca hoàn thành tiếp theo.",
+  "portalReady.link": "Mở cổng thành viên của bạn",
+  "portalReady.signIn": "Đăng nhập bằng địa chỉ email này. Chúng tôi sẽ gửi mã qua email, nên bạn không cần nhớ mật khẩu.",
 } satisfies Record<TranslationKey, string>;

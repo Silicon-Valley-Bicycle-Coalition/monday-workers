@@ -172,6 +172,9 @@ export interface MondayClient {
   // Point and What to Bring. Optional so fakes needn't have it.
   getShiftDetails?(eventItemIds: string[], columns: { meetingPoint: string; whatToBring: string }): Promise<ShiftDetail[]>;
   getDonorContactInfo(donorItemId: string): Promise<DonorContactInfo>;
+  // Ids of every People item whose Membership Status is the given label ("Your Portal is ready").
+  // Optional so fakes needn't have it.
+  findPeopleIdsByMembershipStatus?(label: string): Promise<string[]>;
   // Personal and Household Email with their consent labels, for the info door's address list.
   getDonorEmails(donorItemId: string): Promise<DonorEmails>;
   // Lightweight id+name lookup (one query for all ids) — exists so the pledges page can label
@@ -762,6 +765,38 @@ export class HttpMondayClient implements MondayClient {
       smsOptOut: checkboxState(item, this.columns.donorSmsOptOut),
       doNotMail: checkboxState(item, this.columns.donorDoNotMail),
     };
+  }
+
+  async findPeopleIdsByMembershipStatus(label: string): Promise<string[]> {
+    const columnId = this.columns.membershipStatus;
+    if (this.donorsBoardId === 0 || columnId === 'REPLACE_WITH_COLUMN_ID') {
+      throw new Error('monday: membership status reads need monday.donorsBoardId and monday.columns.membershipStatus');
+    }
+    // Status rules compare by label index, which differs per board, so read the index first
+    // (same approach as people-reclassification's findItemsByStatus).
+    const settingsData = await this.request<{ boards: { columns: { settings_str: string }[] }[] }>(
+      `query ($boardId: [ID!], $columnId: [String!]) { boards(ids: $boardId) { columns(ids: $columnId) { settings_str } } }`,
+      { boardId: [String(this.donorsBoardId)], columnId: [columnId] }
+    );
+    const settingsStr = settingsData.boards[0]?.columns[0]?.settings_str ?? '{}';
+    const labels = (JSON.parse(settingsStr) as { labels?: Record<string, string> }).labels ?? {};
+    const index = Object.entries(labels).find(([, text]) => text === label)?.[0];
+    if (index === undefined) {
+      throw new Error(`monday: People column "${columnId}" has no "${label}" label`);
+    }
+    const itemFields = 'items { id }';
+    const firstData = await this.request<{ boards: { items_page: { cursor: string | null; items: MondayItem[] } }[] }>(
+      `query ($boardId: [ID!], $query: ItemsQuery) {
+        boards(ids: $boardId) { items_page(limit: 500, query_params: $query) { cursor ${itemFields} } }
+      }`,
+      {
+        boardId: [String(this.donorsBoardId)],
+        query: { rules: [{ column_id: columnId, compare_value: [Number(index)], operator: 'any_of' }] },
+      }
+    );
+    const firstPage = firstData.boards[0]?.items_page;
+    const items = [...(firstPage?.items ?? []), ...(await this.remainingPages(firstPage?.cursor ?? null, itemFields))];
+    return items.map((item) => item.id);
   }
 
   async getDonorEmails(donorItemId: string): Promise<DonorEmails> {

@@ -339,4 +339,9 @@ export const en = {
   'emailSettings.savedHeld': "We couldn't turn member emails back on just now. Please try again later.",
   'emailSettings.newsletterSaved': "Newsletter setting saved.",
   'emailSettings.signInToTurnOn': "To turn emails back on, sign in.",
+  "portalReady.subject": "Your SVBC member portal is ready",
+  "portalReady.greeting": "Hi {{name}},",
+  "portalReady.body": "Thank you for signing up to volunteer with SVBC! Your member portal now shows your upcoming shifts. Your membership starts after your next completed shift.",
+  "portalReady.link": "Open your member portal",
+  "portalReady.signIn": "Sign in with this email address. We'll email you a code, so there's no password to remember.",
 } as const;

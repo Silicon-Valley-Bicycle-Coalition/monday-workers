@@ -31,6 +31,8 @@ import { checkRequestRateLimit } from './requestRateLimit';
 import { lazyGate, readGate, type BatchSkipContext } from './writeSwitch';
 import { logSkip } from './flags';
 import { withTestAccounts } from './testAccounts/testAccountClient';
+import { runPortalReadyEmails } from './volunteers/runPortalReadyEmails';
+import { D1PortalReadySendStore } from './db/portalReadySends';
 
 // In the sandbox every email is redirected to the sink; in production the binding is used as
 // is. Exported for tests. The platform-side guard (the binding's allowedDestinationAddresses
@@ -246,12 +248,48 @@ export default {
       );
     }
 
+    // "Your Portal is ready" (src/volunteers/runPortalReadyEmails.ts): one email to each Pending
+    // person, once. Off unless config portalReadyEmail is set; gated by the write switch. Runs
+    // before the letter cron and never throws, so neither can stop the other.
+    const gate = await readGate(env);
+    const portalReady = await runPortalReadyEmails({
+      monday: new HttpMondayClient(
+        config.monday.apiUrl,
+        tokenProviderFor(env),
+        config.monday.columns,
+        config.monday.donorsBoardId ?? 0,
+        config.monday.donationsBoardId ?? 0,
+        config.monday.organizationsBoardId ?? 0,
+        config.donations
+      ),
+      store: new D1PortalReadySendStore(env.DB),
+      emailSender: new CloudflareEmailSender(
+        emailBindingFor(env),
+        config.email.fromAddress,
+        config.email.fromName,
+        config.email.logoUrl,
+        config.email.replyTo
+      ),
+      config,
+      now: () => new Date(),
+      mode: gate.mode,
+    });
+    if (portalReady.kind === 'skipped' && portalReady.reason === 'write-switch') {
+      logSkip({ ...gate, deliveryId: 'portal-ready' }, 'PortalReadyEmail', 'runPortalReadyEmails', undefined);
+    }
+    if (portalReady.kind === 'ran') {
+      console.log(
+        `member-portal portal-ready${portalReady.dryRun ? ' (dry run, nothing sent)' : ''}: ${portalReady.pending} Pending, ` +
+          `${portalReady.alreadyHandled} already handled, ${portalReady.sent} sent, ${portalReady.skipped} skipped ` +
+          `(no address or opted out), ${portalReady.failed} failed, ${portalReady.deferred} deferred to the next run`
+      );
+    }
+
     // Automatic January letter emails — gated entirely inside runLetterCron (the write switch on,
     // letterCron config filled in, taxLetter signed off for people and organization access on for
     // organization reps, and the Letter Settings board's Auto-send checkbox + start date), so on
     // most days this is one cheap settings read and a no-op. The
     // purges above are operational and run whatever the switch says.
-    const gate = await readGate(env);
     const cronResult = await runLetterCron({
       monday: new HttpMondayClient(
         config.monday.apiUrl,

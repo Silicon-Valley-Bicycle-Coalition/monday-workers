@@ -333,4 +333,9 @@ export const ko: Record<TranslationKey, string> = {
   'emailSettings.savedHeld': "지금은 회원 이메일을 다시 켤 수 없습니다. 나중에 다시 시도해 주세요.",
   'emailSettings.newsletterSaved': "뉴스레터 설정이 저장되었습니다.",
   'emailSettings.signInToTurnOn': "이메일을 다시 켜려면 로그인하세요.",
+  "portalReady.subject": "SVBC 회원 포털이 준비되었습니다",
+  "portalReady.greeting": "{{name}} 님, 안녕하세요.",
+  "portalReady.body": "SVBC 자원봉사에 신청해 주셔서 감사합니다! 이제 회원 포털에서 예정된 근무를 확인하실 수 있습니다. 회원 자격은 다음 근무를 마친 후에 시작됩니다.",
+  "portalReady.link": "회원 포털 열기",
+  "portalReady.signIn": "이 이메일 주소로 로그인하세요. 이메일로 코드를 보내 드리므로 비밀번호를 기억하실 필요가 없습니다.",
 } satisfies Record<TranslationKey, string>;

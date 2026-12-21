@@ -1276,6 +1276,14 @@ describe('home config and membership columns', () => {
     raw.home.pendingState = 'yes';
     expect(() => validateConfig(raw)).toThrow('"home.pendingState" must be true or false');
   });
+
+  it('sends the Portal-ready email on sandbox only, and rejects a bad cap', () => {
+    expect(validateConfig(sandboxConfig).portalReadyEmail).toEqual({ maxPerRun: 50 });
+    expect(validateConfig(svbcConfig).portalReadyEmail).toBeUndefined();
+    const raw = structuredClone(sandboxConfig) as Record<string, any>;
+    raw.portalReadyEmail.maxPerRun = 0;
+    expect(() => validateConfig(raw)).toThrow('"portalReadyEmail.maxPerRun"');
+  });
 });
 
 describe('organizations', () => {

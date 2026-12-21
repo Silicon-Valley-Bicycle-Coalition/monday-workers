@@ -1234,6 +1234,46 @@ speaker's check before real organizations see them.
 
 Staff steps are in [`docs/uat/member-portal.md`](../docs/uat/member-portal.md#give-a-rep-portal-access).
 
+## v11 — "Your Portal is ready" email (sandbox only)
+
+Volunteer's Journey plan PR 5 (spec automation 3). When someone signs up for their first volunteer
+shift, donation-rollups sets their People Membership Status to **Pending** (no qualifying activity
+yet). The daily `scheduled()` run now emails each Pending person once: a welcome that says their
+member portal shows their upcoming shifts, that membership starts after their next completed shift,
+and a button to the Volunteering tab (`/<locale>/portal/volunteering`). It carries no sign-in token:
+the portal asks them to sign in with the same address, by emailed code or link.
+
+- **Once per person, ever.** `portal_ready_sends` (migration 0012) holds one row per People item.
+  The row is claimed before the send, so a person with any row is never emailed again by the run,
+  whatever their status does later. A lapsed member who signs up again is Pending too, and gets
+  the email once if they never had it.
+- **Skipped for good:** no usable email address, or the person opted out of email (Email Consent).
+  Those rows are `skipped`. A failed send removes the claim, so the next run tries again.
+- **Language:** the person's Preferred Language, else English. Nine of the ten locales are drafts
+  that need a native speaker's check before production.
+- **Gates:** config `portalReadyEmail: { "maxPerRun": 50 }` (set in `config/sandbox.json` and
+  `config/local.json`; absent in `config/svbc.json`, so production sends nothing), and the write
+  switch: `on` sends, `off` only counts (no email, no row), `hold` skips. One Monday read for the
+  Pending list (label index looked up first), then one contact read per person.
+- **Turning it on in production** will email every person who is Pending that day (up to
+  `maxPerRun` a day). Per DEPLOY.md, apply migration 0012 to both databases before this merges.
+
+Testing on the sandbox (crons are off there, so run the handler by hand). Apply the migration
+once, then run `scheduled()` against the deployed sandbox bindings. Every sandbox email goes to
+the sink mailbox (`sandbox@bikesiliconvalley.org`) with the real recipient in the subject:
+
+```sh
+pnpm exec cf d1 migrations apply 490a0d98-e168-46eb-a4ee-ef28ecf92043 --mode sandbox
+pnpm exec cf dev --mode sandbox -- --remote --test-scheduled
+curl 'http://localhost:8787/__scheduled?cron=0+9+*+*+*'
+# The log line "member-portal portal-ready: N Pending, ... sent" shows what happened.
+pnpm exec cf d1 query 490a0d98-e168-46eb-a4ee-ef28ecf92043 --sql \
+  "SELECT person_item_id, status, sent_at FROM portal_ready_sends"
+```
+
+To send one person the email again (e.g. staff fixed their address after a skip), delete their row:
+`DELETE FROM portal_ready_sends WHERE person_item_id = '<People item id>'`.
+
 ## Deploying: the write switch
 
 Every write the portal makes on a donor's behalf is gated by the shared write switch (spec

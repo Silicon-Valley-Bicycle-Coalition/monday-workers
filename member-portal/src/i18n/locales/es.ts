@@ -333,4 +333,9 @@ export const es: Record<TranslationKey, string> = {
   'emailSettings.savedHeld': "No pudimos reactivar los correos para miembros en este momento. Por favor intenta más tarde.",
   'emailSettings.newsletterSaved': "Configuración del boletín guardada.",
   'emailSettings.signInToTurnOn': "Para volver a activar los correos, inicia sesión.",
+  "portalReady.subject": "Tu portal de miembros de SVBC está listo",
+  "portalReady.greeting": "Hola, {{name}}:",
+  "portalReady.body": "¡Gracias por inscribirte como voluntario o voluntaria de SVBC! Tu portal de miembros ya muestra tus próximos turnos. Tu membresía comienza después de tu próximo turno completado.",
+  "portalReady.link": "Abre tu portal de miembros",
+  "portalReady.signIn": "Inicia sesión con esta dirección de correo. Te enviaremos un código por correo, así que no necesitas recordar ninguna contraseña.",
 } satisfies Record<TranslationKey, string>;

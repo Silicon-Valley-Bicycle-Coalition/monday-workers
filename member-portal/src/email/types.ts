@@ -42,6 +42,22 @@ export interface SendOrgStatementReadyEmailParams {
   locale: Locale;
 }
 
+// "Your Portal is ready" (src/volunteers/runPortalReadyEmails.ts): sent once to a person at their
+// first volunteer sign-up. No sign-in token: the link opens the portal, which asks them to sign in.
+export interface SendPortalReadyEmailParams {
+  to: string;
+  name: string;
+  // The portal page the button opens (the Volunteering tab, in the person's locale).
+  portalUrl: string;
+  locale: Locale;
+}
+
+// Kept apart from EmailSender so the many EmailSender fakes in tests need no new method; only
+// the daily run uses it.
+export interface PortalReadyEmailSender {
+  sendPortalReadyEmail(params: SendPortalReadyEmailParams): Promise<void>;
+}
+
 export interface EmailSender {
   sendLoginEmail(params: SendLoginEmailParams): Promise<void>;
   sendLetterReadyEmail(params: SendLetterReadyEmailParams): Promise<void>;

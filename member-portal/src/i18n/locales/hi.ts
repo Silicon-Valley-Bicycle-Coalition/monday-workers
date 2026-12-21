@@ -333,4 +333,9 @@ export const hi: Record<TranslationKey, string> = {
   'emailSettings.savedHeld': "हम अभी सदस्य ईमेल फिर से चालू नहीं कर सके। कृपया बाद में फिर कोशिश करें।",
   'emailSettings.newsletterSaved': "न्यूज़लेटर सेटिंग सहेज ली गई।",
   'emailSettings.signInToTurnOn': "ईमेल फिर से चालू करने के लिए साइन इन करें।",
+  "portalReady.subject": "आपका SVBC सदस्य पोर्टल तैयार है",
+  "portalReady.greeting": "नमस्ते {{name}},",
+  "portalReady.body": "SVBC के साथ स्वयंसेवा के लिए साइन अप करने के लिए धन्यवाद! आपके सदस्य पोर्टल में अब आपकी आने वाली शिफ़्टें दिखती हैं। आपकी सदस्यता आपकी अगली पूरी हुई शिफ़्ट के बाद शुरू होगी।",
+  "portalReady.link": "अपना सदस्य पोर्टल खोलें",
+  "portalReady.signIn": "इस ईमेल पते से साइन इन करें। हम आपको ईमेल से एक कोड भेजेंगे, इसलिए कोई पासवर्ड याद रखने की ज़रूरत नहीं है।",
 } satisfies Record<TranslationKey, string>;
