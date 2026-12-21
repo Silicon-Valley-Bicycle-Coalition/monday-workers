@@ -307,6 +307,15 @@ describe('validateConfig', () => {
       expect(() => validateConfig(cfg)).toThrow('attendeeSync.shifts.subitemsBoardId');
     });
 
+    it('accepts volunteers.recruitmentSourceColumn when left out or a column id, and refuses anything else', () => {
+      const cfg = valid();
+      expect(() => validateConfig(cfg)).not.toThrow();
+      cfg.attendeeSync.volunteers.recruitmentSourceColumn = 'text_src';
+      expect(validateConfig(cfg).attendeeSync.volunteers.recruitmentSourceColumn).toBe('text_src');
+      cfg.attendeeSync.volunteers.recruitmentSourceColumn = '';
+      expect(() => validateConfig(cfg)).toThrow('recruitmentSourceColumn');
+    });
+
     it('requires registrations.attendanceColumn to be a column id string', () => {
       const cfg = valid();
       delete cfg.attendeeSync.registrations.attendanceColumn;

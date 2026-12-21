@@ -833,6 +833,20 @@ how full it is (`src/shifts/syncShifts.ts`). A listing mixes roles and times in 
   `numeric_mma8kecm`) is staff's,
   per event; the check-in app will fill it later. This Worker doesn't write it.
 
+### Recruitment source (Volunteer's Journey spec, Dec 2026)
+
+Where a volunteer came from is the Eventbrite **tracking link** they signed up through: staff make one
+per source in Eventbrite (Marketing → Tracking links), such as one for the claim-stub QR code or a
+partner, and the link carries an `aff=` code. Eventbrite reports the code on the attendee as
+`affiliate`, and the volunteer consumer writes it as reported to **🔒 Recruitment Source** on the
+Volunteers board. Eventbrite also fills `affiliate` with codes of its own for its search, browse and
+organizer pages. A delivery with no code writes nothing, so a code is never cleared or guessed.
+
+* **Config:** `attendeeSync.volunteers.recruitmentSourceColumn`, optional; left out or the
+  placeholder = off. Set in `config/sandbox.json` (`text_mma8hg43`, Dec 21, 2026).
+* **Existing sign-ups** get theirs from a `scripts/backfill-attendees.mjs` replay.
+* Tracking links are made per event in Eventbrite's web UI; the API can't create them.
+
 ### Backfill
 
 `scripts/backfill-attendees.mjs` replays an event's attendees to the deployed Worker, as the order

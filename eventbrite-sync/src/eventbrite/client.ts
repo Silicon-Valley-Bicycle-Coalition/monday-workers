@@ -84,6 +84,9 @@ export interface EventbriteAttendee {
   ticket_class_name?: string | null;
   created?: string | null;
   order_id?: string | null;
+  // The tracking link the order came through (its aff= code), or one of Eventbrite's own codes for its
+  // search and organizer pages. Absent when Eventbrite reports none.
+  affiliate?: string | null;
   answers?: EventbriteAnswer[] | null;
 }
 
