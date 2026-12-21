@@ -333,4 +333,9 @@ export const fil: Record<TranslationKey, string> = {
   'emailSettings.savedHeld': "Hindi namin ma-on muli ang mga email para sa miyembro sa ngayon. Pakisubukan muli mamaya.",
   'emailSettings.newsletterSaved': "Na-save ang setting ng newsletter.",
   'emailSettings.signInToTurnOn': "Para i-on muli ang mga email, mag-sign in.",
+  "portalReady.subject": "Handa na ang iyong SVBC member portal",
+  "portalReady.greeting": "Hi {{name}},",
+  "portalReady.body": "Salamat sa pag-sign up bilang volunteer ng SVBC! Makikita na sa iyong member portal ang mga paparating mong shift. Magsisimula ang iyong membership pagkatapos ng susunod mong natapos na shift.",
+  "portalReady.link": "Buksan ang iyong member portal",
+  "portalReady.signIn": "Mag-sign in gamit ang email address na ito. Magpapadala kami ng code sa email mo, kaya walang password na kailangang tandaan.",
 } satisfies Record<TranslationKey, string>;

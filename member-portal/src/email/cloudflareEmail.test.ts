@@ -366,3 +366,38 @@ describe('CloudflareEmailSender', () => {
     });
   });
 });
+
+describe('CloudflareEmailSender.sendPortalReadyEmail', () => {
+  it('sends the welcome with the portal link and no sign-in token', async () => {
+    const binding = fakeBinding();
+    const sender = new CloudflareEmailSender(binding, 'membership@example.org', 'SVBC', LOGO_URL, 'help@example.org');
+
+    await sender.sendPortalReadyEmail({
+      to: 'volunteer@example.org',
+      name: 'Pat <Pending>',
+      portalUrl: 'https://portal.example.org/en/portal/volunteering',
+      locale: 'en',
+    });
+
+    const message = binding.send.mock.calls[0]![0];
+    expect(message.to).toBe('volunteer@example.org');
+    expect(message.replyTo).toBe('help@example.org');
+    expect(message.subject).toBe(`🚴 ${t('en', 'portalReady.subject')}`);
+    expect(message.html).toContain('href="https://portal.example.org/en/portal/volunteering"');
+    expect(message.text).toContain('https://portal.example.org/en/portal/volunteering');
+    // The name is escaped in HTML and plain in text.
+    expect(message.html).toContain('Pat &lt;Pending&gt;');
+    expect(message.text).toContain('Hi Pat <Pending>,');
+    expect(message.html).not.toContain('token');
+    expect(message.html).toContain(LOGO_URL);
+  });
+
+  it('uses the person\'s locale', async () => {
+    const binding = fakeBinding();
+    const sender = new CloudflareEmailSender(binding, 'membership@example.org', 'SVBC', LOGO_URL);
+    await sender.sendPortalReadyEmail({ to: 'v@example.org', name: 'Ana', portalUrl: 'https://p.example.org/es/portal/volunteering', locale: 'es' });
+    const message = binding.send.mock.calls[0]![0];
+    expect(message.subject).toBe(`🚴 ${t('es', 'portalReady.subject')}`);
+    expect(message.text).toContain(t('es', 'portalReady.body'));
+  });
+});

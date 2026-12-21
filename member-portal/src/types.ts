@@ -350,6 +350,14 @@ export interface Config {
   impact: ImpactConfig;
   home: HomeConfig;
   organizations: OrganizationsConfig;
+  // "Your Portal is ready" email to each Pending person, once (src/volunteers/runPortalReadyEmails.ts).
+  // Absent: the daily run sends nothing.
+  portalReadyEmail?: PortalReadyEmailConfig;
+}
+
+export interface PortalReadyEmailConfig {
+  // Emails sent per daily run at most; the rest go out on the next runs.
+  maxPerRun: number;
 }
 
 // Organization reps (spec 2026-11-19-member-portal-organization-reps-design.md). Column ids are

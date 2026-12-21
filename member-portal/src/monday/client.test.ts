@@ -2931,3 +2931,28 @@ describe('Portal access column placeholder', () => {
     for (const body of sent) expect(body.query).not.toContain('REPLACE_WITH_COLUMN_ID');
   });
 });
+
+describe('HttpMondayClient.findPeopleIdsByMembershipStatus', () => {
+  it('looks up the label index, then filters People by it across pages', async () => {
+    const bodies: { query: string; variables: Record<string, unknown> }[] = [];
+    const responses = [
+      { data: { boards: [{ columns: [{ settings_str: JSON.stringify({ labels: { '0': 'Active', '1': 'Lapsed', '7': 'Pending' } }) }] }] } },
+      { data: { boards: [{ items_page: { cursor: 'c1', items: [{ id: '11' }, { id: '12' }] } }] } },
+      { data: { next_items_page: { cursor: null, items: [{ id: '13' }] } } },
+    ];
+    const fetchMock = vi.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(init.body as string) as { query: string; variables: Record<string, unknown> });
+      return { ok: true, status: 200, json: async () => responses.shift() };
+    });
+    const client = new HttpMondayClient('https://api.monday.com/v2', 'token', columns, 999, 1, 2, donationsCfg, pledgesCfg, 3, fetchMock);
+
+    expect(await client.findPeopleIdsByMembershipStatus('Pending')).toEqual(['11', '12', '13']);
+    expect(bodies[0]!.variables).toEqual({ boardId: ['999'], columnId: ['status_col'] });
+    expect(bodies[1]!.variables.query).toEqual({ rules: [{ column_id: 'status_col', compare_value: [7], operator: 'any_of' }] });
+  });
+
+  it('throws when the board has no such label', async () => {
+    const client = makeClient({ data: { boards: [{ columns: [{ settings_str: JSON.stringify({ labels: { '0': 'Active' } }) }] }] } });
+    await expect(client.findPeopleIdsByMembershipStatus('Pending')).rejects.toThrow('no "Pending" label');
+  });
+});

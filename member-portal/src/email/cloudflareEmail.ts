@@ -2,9 +2,16 @@ import { escapeHtml } from '../views';
 import { t } from '../i18n/t';
 import { renderLetterEmailBody } from '../letters/letterEmailBody';
 import { renderEmailLayout } from './layout';
-import type { EmailSender, SendLoginEmailParams, SendLetterReadyEmailParams, SendOrgStatementReadyEmailParams } from './types';
+import type {
+  EmailSender,
+  PortalReadyEmailSender,
+  SendLoginEmailParams,
+  SendLetterReadyEmailParams,
+  SendOrgStatementReadyEmailParams,
+  SendPortalReadyEmailParams,
+} from './types';
 
-export class CloudflareEmailSender implements EmailSender {
+export class CloudflareEmailSender implements EmailSender, PortalReadyEmailSender {
   constructor(
     private emailBinding: SendEmail,
     private fromAddress: string,
@@ -83,6 +90,29 @@ export class CloudflareEmailSender implements EmailSender {
       from: { email: this.fromAddress, name: this.fromName },
       ...(this.replyTo ? { replyTo: this.replyTo } : {}),
       subject: `🚴 ${t(params.locale, 'orgs.emailSubject', vars)}`,
+      html: body.html,
+      text: body.text,
+    });
+  }
+
+  async sendPortalReadyEmail(params: SendPortalReadyEmailParams): Promise<void> {
+    const greeting = t(params.locale, 'portalReady.greeting', { name: params.name });
+    const greetingHtml = t(params.locale, 'portalReady.greeting', { name: escapeHtml(params.name) });
+    const bodyLine = t(params.locale, 'portalReady.body');
+    const link = t(params.locale, 'portalReady.link');
+    const signIn = t(params.locale, 'portalReady.signIn');
+    const body = renderEmailLayout({
+      bodyHtml:
+        `<p>${greetingHtml}</p><p>${bodyLine}</p>` +
+        `<p><a href="${escapeHtml(params.portalUrl)}">${link}</a></p><p>${signIn}</p>`,
+      bodyText: `${greeting}\n\n${bodyLine}\n\n${link}: ${params.portalUrl}\n\n${signIn}`,
+      logoUrl: this.logoUrl,
+    });
+    await this.emailBinding.send({
+      to: params.to,
+      from: { email: this.fromAddress, name: this.fromName },
+      ...(this.replyTo ? { replyTo: this.replyTo } : {}),
+      subject: `🚴 ${t(params.locale, 'portalReady.subject')}`,
       html: body.html,
       text: body.text,
     });

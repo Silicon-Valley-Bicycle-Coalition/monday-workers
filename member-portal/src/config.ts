@@ -494,6 +494,13 @@ export function validateConfig(raw: unknown): Config {
     throw new Error('config: "organizations.volunteerFloor" must be an integer of at least 3 (the privacy floor)');
   }
 
+  if (cfg.portalReadyEmail !== undefined) {
+    const portalReady = requireObject(cfg, 'portalReadyEmail');
+    if (!Number.isInteger(portalReady.maxPerRun) || (portalReady.maxPerRun as number) <= 0) {
+      throw new Error('config: "portalReadyEmail.maxPerRun" must be a positive integer');
+    }
+  }
+
   return cfg as unknown as Config;
 }
 

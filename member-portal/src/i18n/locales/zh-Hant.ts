@@ -333,4 +333,9 @@ export const zhHant: Record<TranslationKey, string> = {
   'emailSettings.savedHeld': "我們暫時無法重新開啟會員郵件。請稍後再試。",
   'emailSettings.newsletterSaved': "電子報設定已儲存。",
   'emailSettings.signInToTurnOn': "如需重新開啟郵件，請先登入。",
+  "portalReady.subject": "您的 SVBC 會員入口網站已備妥",
+  "portalReady.greeting": "{{name}}，您好：",
+  "portalReady.body": "感謝您報名成為 SVBC 志工！您的會員入口網站現在會顯示您即將到來的班次。您的會員資格將在您完成下一個班次後開始。",
+  "portalReady.link": "開啟您的會員入口網站",
+  "portalReady.signIn": "請使用此電子郵件地址登入。我們會透過電子郵件寄送驗證碼給您，無需記住密碼。",
 } satisfies Record<TranslationKey, string>;
