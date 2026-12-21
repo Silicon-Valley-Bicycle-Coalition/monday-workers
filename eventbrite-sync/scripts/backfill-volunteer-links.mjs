@@ -10,6 +10,10 @@
 // check-in, not a backfill's. A link staff set is never replaced: each item's link is read again just
 // before its write. Safe to stop and re-run. Prints counts and item ids only, never names or addresses.
 //
+// A sign-up whose email also sits on a sign-up under another name is left for staff: Eventbrite can
+// give a buyer's email to every ticket on an order, and matching by it would link one person's shift
+// to another person (or create a person with someone else's email).
+//
 // Usage (from eventbrite-sync/):
 //   MONDAY_API_TOKEN=... node scripts/backfill-volunteer-links.mjs --env sandbox           dry run
 //   MONDAY_API_TOKEN=... node scripts/backfill-volunteer-links.mjs --env sandbox --apply   write
@@ -31,13 +35,25 @@ export function pacificToday(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
+const emailKey = (email) => realEmail(email)?.toLowerCase() ?? null;
+const nameKey = (name) => (name ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
 /**
  * The rows to link. rows: [{ itemId, attendeeId, status, dateISO, historical, linked, email, name }].
- * Returns { toLink, counts } where counts says why the rest were left.
+ * Returns { toLink, shared, counts }: shared are open rows left for staff because their email is on
+ * another name's sign-up too (any row on the board, any status); counts says why the rest were left.
  */
 export function planLinks(rows, fromISO) {
-  const counts = { linked: 0, notEventbrite: 0, historical: 0, notOpen: 0, past: 0, noEmail: 0 };
+  const counts = { linked: 0, notEventbrite: 0, historical: 0, notOpen: 0, past: 0, noEmail: 0, sharedEmail: 0 };
+  const namesByEmail = new Map();
+  for (const r of rows) {
+    const key = emailKey(r.email);
+    if (key === null || nameKey(r.name) === '') continue;
+    if (!namesByEmail.has(key)) namesByEmail.set(key, new Set());
+    namesByEmail.get(key).add(nameKey(r.name));
+  }
   const toLink = [];
+  const shared = [];
   for (const r of rows) {
     if (r.attendeeId.trim() === '') counts.notEventbrite += 1;
     else if (r.historical) counts.historical += 1;
@@ -45,9 +61,10 @@ export function planLinks(rows, fromISO) {
     else if (!OPEN_STATUSES.includes(r.status)) counts.notOpen += 1;
     else if (r.dateISO !== null && r.dateISO < fromISO) counts.past += 1;
     else if (realEmail(r.email) === null) counts.noEmail += 1;
+    else if ((namesByEmail.get(emailKey(r.email))?.size ?? 0) > 1) { counts.sharedEmail += 1; shared.push(r); }
     else toLink.push(r);
   }
-  return { toLink, counts };
+  return { toLink, shared, counts };
 }
 
 async function readBoard(monday, boardId, columnIds) {
@@ -141,22 +158,27 @@ export async function run({ argv, config, monday, people, match: matching, io })
     email: emailOf(item, vc.attendeeEmailColumn),
     name: cellText(item, vc.attendeeNameColumn),
   }));
-  const { toLink, counts } = planLinks(rows, fromISO);
+  const { toLink, shared, counts } = planLinks(rows, fromISO);
   log(`read ${rows.length} Volunteers items; open sign-ups from ${fromISO} to link: ${toLink.length}${idList(toLink.map((r) => r.itemId))}`);
   log(`left alone: already linked ${counts.linked}, not Eventbrite ${counts.notEventbrite}, Historical ${counts.historical}, ` +
-    `not RSVP or Confirmed ${counts.notOpen}, dated before ${fromISO} ${counts.past}, no email ${counts.noEmail}`);
+    `not RSVP or Confirmed ${counts.notOpen}, dated before ${fromISO} ${counts.past}, no email ${counts.noEmail}, ` +
+    `email shared with another name ${counts.sharedEmail}`);
+  if (shared.length > 0) log(`for staff to link by hand, email on another name's sign-up too${idList(shared.map((r) => r.itemId))}`);
 
   const batch = toLink.slice(0, limit);
   if (!apply) {
     // Read-only: who would match an existing person, and who would be created.
+    // One lookup per address: an apply creates a person once, and their other sign-ups then match.
     const wouldCreate = [];
     const seen = new Map();
     for (const r of batch) {
-      const email = realEmail(r.email);
-      if (!seen.has(email)) seen.set(email, await people.findItemByColumnValue(peopleBoardId, config.attendeeSync.peopleEmailColumn, email));
-      if (seen.get(email) === null) wouldCreate.push(r.itemId);
+      const key = emailKey(r.email);
+      if (!seen.has(key)) seen.set(key, await people.findItemByColumnValue(peopleBoardId, config.attendeeSync.peopleEmailColumn, realEmail(r.email)));
+      if (seen.get(key) === null) wouldCreate.push(r);
     }
-    log(`dry run: ${batch.length - wouldCreate.length} would link to an existing person; ${wouldCreate.length} would create a new People item${idList(wouldCreate)}`);
+    const newPeople = new Set(wouldCreate.map((r) => emailKey(r.email))).size;
+    log(`dry run: ${batch.length - wouldCreate.length} sign-up(s) would link to an existing person; ${wouldCreate.length} would link to ` +
+      `${newPeople} new People item(s)${idList(wouldCreate.map((r) => r.itemId))}`);
     log('nothing written; add --apply to write');
     return 0;
   }

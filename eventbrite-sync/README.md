@@ -714,7 +714,8 @@ sign-up is never linked, and a link staff set is never overwritten. The link alo
 recordable at once (see "Employer answers"). Open sign-ups made before this (RSVP or Confirmed, dated today
 or later, no link) are linked once by `scripts/backfill-volunteer-links.mjs` with the same matching: a dry run
 by default, `--apply` to write, `--env sandbox` for the sandbox; Completed rows are left alone, because a link
-there would count toward membership. With the link, `donation-rollups` shows the person as Pending. Class emails
+there would count toward membership, and a sign-up whose email is also on another name's sign-up (a buyer's
+email on every ticket) is listed for staff to link by hand. With the link, `donation-rollups` shows the person as Pending. Class emails
 for these events read the Volunteers board and write No-show and the People link back there.
 The board's "Recent events" view (last 90 days, newest first, ungrouped: Monday orders
 relation groups its own way, ignoring the sort) is made by
