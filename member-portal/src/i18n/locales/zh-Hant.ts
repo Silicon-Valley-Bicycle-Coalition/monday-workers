@@ -217,6 +217,7 @@ export const zhHant: Record<TranslationKey, string> = {
   'tabs.benefits': '會員福利',
   'tabs.volunteering': '志工服務',
   'tabs.profile': '個人資料',
+  'tabs.recentBadge': '新',
   'stats.totalGiven': '累計捐款',
   'stats.hoursVolunteered': '志工服務時數',
   'stats.eventsAttended': '參加的活動',

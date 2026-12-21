@@ -217,6 +217,7 @@ export const fil: Record<TranslationKey, string> = {
   'tabs.benefits': 'Mga benepisyo',
   'tabs.volunteering': 'Pagboboluntaryo',
   'tabs.profile': 'Profile',
+  'tabs.recentBadge': 'Bago',
   'stats.totalGiven': 'Kabuuang naibigay',
   'stats.hoursVolunteered': 'Oras ng pagboboluntaryo',
   'stats.eventsAttended': 'Mga event na dinaluhan',

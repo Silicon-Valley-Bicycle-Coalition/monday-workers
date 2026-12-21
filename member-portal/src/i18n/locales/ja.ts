@@ -217,6 +217,7 @@ export const ja: Record<TranslationKey, string> = {
   'tabs.benefits': '特典',
   'tabs.volunteering': 'ボランティア',
   'tabs.profile': 'プロフィール',
+  'tabs.recentBadge': '新着',
   'stats.totalGiven': '寄付総額',
   'stats.hoursVolunteered': 'ボランティア時間',
   'stats.eventsAttended': '参加したイベント',

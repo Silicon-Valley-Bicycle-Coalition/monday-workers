@@ -246,7 +246,9 @@ function tabBar(tabs: TabLink[], active: TabKey, locale: Locale): string {
       const current = tab.key === active ? ' aria-current="page"' : '';
       // Each tab is its own page. portalTabs.ts swaps the panel in place so the page never moves;
       // without it, the fragment at least lands the next page on the tab bar.
-      return `<a class="portal-tab" href="${escapeHtml(`${tab.href}#${TABS_ID}`)}"${current}>${escapeHtml(t(locale, TAB_TITLES[tab.key]))}</a>`;
+      // A tab with recent activity (home.recentActivityDays) gets a small "New" badge.
+      const badge = tab.recent === true ? ` <span class="tab-badge">${escapeHtml(t(locale, 'tabs.recentBadge'))}</span>` : '';
+      return `<a class="portal-tab" href="${escapeHtml(`${tab.href}#${TABS_ID}`)}"${current}>${escapeHtml(t(locale, TAB_TITLES[tab.key]))}${badge}</a>`;
     })
     .join('');
   return `<nav class="portal-tabs" id="${TABS_ID}" aria-label="${escapeHtml(t(locale, 'home.doorsLabel'))}">${items}</nav><script src="${PORTAL_TABS_JS_ASSET.path}" defer></script>`;

@@ -217,6 +217,7 @@ export const vi: Record<TranslationKey, string> = {
   'tabs.benefits': 'Quyền lợi',
   'tabs.volunteering': 'Tình nguyện',
   'tabs.profile': 'Hồ sơ',
+  'tabs.recentBadge': 'Mới',
   'stats.totalGiven': 'Tổng số đã đóng góp',
   'stats.hoursVolunteered': 'Số giờ tình nguyện',
   'stats.eventsAttended': 'Sự kiện đã tham dự',

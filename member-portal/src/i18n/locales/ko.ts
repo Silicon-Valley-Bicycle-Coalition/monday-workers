@@ -217,6 +217,7 @@ export const ko: Record<TranslationKey, string> = {
   'tabs.benefits': '혜택',
   'tabs.volunteering': '자원봉사',
   'tabs.profile': '프로필',
+  'tabs.recentBadge': '새 소식',
   'stats.totalGiven': '총 기부액',
   'stats.hoursVolunteered': '자원봉사 시간',
   'stats.eventsAttended': '참석한 행사',

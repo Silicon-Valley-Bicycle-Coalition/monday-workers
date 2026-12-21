@@ -217,6 +217,7 @@ export const ptBR: Record<TranslationKey, string> = {
   'tabs.benefits': 'Benefícios',
   'tabs.volunteering': 'Voluntariado',
   'tabs.profile': 'Perfil',
+  'tabs.recentBadge': 'Novo',
   'stats.totalGiven': 'Total doado',
   'stats.hoursVolunteered': 'Horas de voluntariado',
   'stats.eventsAttended': 'Eventos que participou',

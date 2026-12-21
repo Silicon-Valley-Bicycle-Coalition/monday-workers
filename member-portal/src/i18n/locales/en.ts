@@ -224,6 +224,7 @@ export const en = {
   'tabs.benefits': 'Benefits',
   'tabs.volunteering': 'Volunteering',
   'tabs.profile': 'Profile',
+  'tabs.recentBadge': 'New',
   'stats.totalGiven': 'Total given',
   'stats.hoursVolunteered': 'Hours volunteered',
   'stats.eventsAttended': 'Events attended',

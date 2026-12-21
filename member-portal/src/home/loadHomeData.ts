@@ -27,6 +27,7 @@ import type { Locale } from '../i18n/locales';
 import { errorText } from '../logSafe';
 import { membershipEnded, pageState, personState } from './homeState';
 import { todayInLosAngeles } from '../dates';
+import { recentTabs } from './recentActivity';
 import type { HomePerson, LetterSummary, PageState, PersonState } from './homeState';
 
 export type TabKey = 'benefits' | 'giving' | 'events' | 'volunteering' | 'profile';
@@ -34,6 +35,8 @@ export type TabKey = 'benefits' | 'giving' | 'events' | 'volunteering' | 'profil
 export interface TabLink {
   key: TabKey;
   href: string;
+  // Has activity in the last home.recentActivityDays days: the tab bar badges it.
+  recent?: boolean;
 }
 
 export interface PersonStats {
@@ -201,11 +204,23 @@ export async function loadHomeData(
     page: pageState(people),
     unavailableCount: portal.unavailableDonorCount ?? 0,
     // A session with no people has no tabs: its page is the organizations alone.
-    tabs: people.length === 0 ? [] : tabLinks(deps, locale),
+    tabs: people.length === 0 ? [] : withRecent(tabLinks(deps, locale), portal, events, today, cfg.recentActivityDays),
     orgs,
     portal,
     events,
   };
+}
+
+function withRecent(
+  tabs: TabLink[],
+  portal: PortalView,
+  events: Record<string, EventRegistrationListing> | null,
+  today: string,
+  days: number | undefined
+): TabLink[] {
+  if (days === undefined) return tabs;
+  const recent = recentTabs({ donors: portal.donors, volunteerHistory: portal.volunteerHistory, events }, today, days);
+  return tabs.map((tab) => (recent.has(tab.key) ? { ...tab, recent: true } : tab));
 }
 
 // Benefits, Your giving and Profile always have something (the discount list, matching gifts, the

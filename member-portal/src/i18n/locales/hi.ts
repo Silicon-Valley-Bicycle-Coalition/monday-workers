@@ -217,6 +217,7 @@ export const hi: Record<TranslationKey, string> = {
   'tabs.benefits': 'लाभ',
   'tabs.volunteering': 'स्वयंसेवा',
   'tabs.profile': 'प्रोफ़ाइल',
+  'tabs.recentBadge': 'नया',
   'stats.totalGiven': 'कुल दान',
   'stats.hoursVolunteered': 'स्वयंसेवा के घंटे',
   'stats.eventsAttended': 'शामिल हुए इवेंट',

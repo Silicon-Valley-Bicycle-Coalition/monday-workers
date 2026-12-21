@@ -217,6 +217,7 @@ export const zhHans: Record<TranslationKey, string> = {
   'tabs.benefits': '会员福利',
   'tabs.volunteering': '志愿服务',
   'tabs.profile': '个人资料',
+  'tabs.recentBadge': '新',
   'stats.totalGiven': '累计捐赠',
   'stats.hoursVolunteered': '志愿服务时长',
   'stats.eventsAttended': '参加的活动',
