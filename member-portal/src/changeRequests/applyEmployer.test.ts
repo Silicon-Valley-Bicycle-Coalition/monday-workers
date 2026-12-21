@@ -63,6 +63,16 @@ describe('applyEmployerAnswer', () => {
     expect(EMPLOYER_LABELS.applied).toBe('Employer (applied)');
   });
 
+  it('applies an Organization that lists the typed name in Also known as', async () => {
+    const m = monday([{ id: '501', name: 'Google, LLC', alsoKnownAs: 'Alphabet' }]);
+    const withColumn = { ...employer, organizationAlsoKnownAsColumn: 'aka' };
+    const deps = { ...m.deps, config: { ...config, changeRequests: { employer: withColumn } } as unknown as Config };
+    const result = await applyEmployerAnswer(row('alphabet'), deps);
+    expect(m.client.findOrganizationsByNames).toHaveBeenCalledWith(expect.objectContaining({ boardId: 3, alsoKnownAsColumnId: 'aka' }));
+    expect(m.client.createAffiliation).toHaveBeenCalledWith(expect.objectContaining({ organizationItemId: '501' }));
+    expect(result).toEqual({ fieldLabel: EMPLOYER_LABELS.applied, newValue: 'Google, LLC' });
+  });
+
   it('moves Primary off the previous one without touching its Status, and names it', async () => {
     const m = monday([GOOGLE], [aff({ id: 'acme', organizationId: '9', organizationName: 'Acme', primary: true })]);
     const result = await applyEmployerAnswer(row('Google'), m.deps);

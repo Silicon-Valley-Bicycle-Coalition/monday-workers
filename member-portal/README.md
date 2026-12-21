@@ -888,7 +888,8 @@ employer affiliation without a staff step.
 * **Apply (writer):** `src/changeRequests/applyEmployer.ts`. The typed name is normalised (case,
   punctuation, one trailing `Inc`/`LLC`/`Ltd`/`Corp`/`Corporation`/`Co`/`Company` dropped) and
   looked up on Organizations by exact name, together with the common suffix spellings
-  (`Google` also finds `Google, LLC`). Then:
+  (`Google` also finds `Google, LLC`). When no Organization has that name, the names staff list
+  in **Also known as** on Organizations count too (semicolons between names). Then:
   * **exactly one match:** that person's affiliation to it becomes Current and Primary (reused if
     one exists, created otherwise). Any *other* Primary affiliation loses Primary only; its
     Status never changes, because Primary on imported data is NPSP's general flag, not
@@ -908,8 +909,9 @@ employer affiliation without a staff step.
   affiliation and log writes are skip lines; `hold` waits on the queue like any change request.
 * **Config** (`config/*.json`): `monday.columns.donorEmployer` (People → Employer Name) and
   `changeRequests.employer` = `{ affiliationsBoardId, affiliationColumns: { personLink,
-  organizationLink, status, primary }, currentStatusLabel, personAffiliationsLink }` (People →
-  Affiliations link), the same ids `donation-rollups` uses. **Gated on `employerAnswerEnabled`:**
+  organizationLink, status, primary }, currentStatusLabel, personAffiliationsLink,
+  organizationAlsoKnownAsColumn }` (People → Affiliations link; Organizations → Also known as,
+  `null` to match on names only), the same ids `donation-rollups` uses. **Gated on `employerAnswerEnabled`:**
   change requests on, the block non-null, `monday.organizationsBoardId` set and `donorEmployer`
   not a placeholder. `local.json` ships it off.
 * **Access:** the writer's `SyncToken` identity now also writes the Affiliations board and reads

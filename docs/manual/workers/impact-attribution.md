@@ -48,7 +48,7 @@ Board ids live in [`config/svbc.json`](../../../impact-attribution/config/svbc.j
 |---|---|---|
 | Donations | `Gift Type` (label `Matching Donation`), `Matched By`, `Donor`, `Date`, `Amount` | Read |
 | People, People (Historical) | `Personal Email`, `Household Email`, employer name, `Last Gift Date` | Read |
-| Organizations | `Website`, item names (for answer lookup) | Read |
+| Organizations | `Website`, item names and `Also known as` (for answer lookup) | Read |
 | Affiliations | `Person`, `Organization`, `Status`, `Work Email` | Read |
 | Affiliations | New items named `<Person> @ <Organization>` with `Person`, `Organization`, `Status` = `Draft`, `Proposed status` (Current or Former) | Write (create), plus an update (comment) listing the evidence |
 

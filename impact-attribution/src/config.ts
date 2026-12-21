@@ -22,7 +22,9 @@ export interface ImpactAttributionConfig {
   excludedPayers: { id: string; note: string }[];
   maxProposalsPerRun: number;
   // Employer answers handed over by other Workers (Eventbrite). Absent: the feature is off.
-  employerAnswers?: { maxAgeDays: number; ignore: string[] };
+  // alsoKnownAs: title of the Organizations text column holding other names, separated by
+  // semicolons; absent matches on item names only.
+  employerAnswers?: { maxAgeDays: number; ignore: string[]; alsoKnownAs?: string };
   // Employer proposals from a donor's company email domain (GL#124). People and Organizations boards
   // are peopleBoardIds and organizationsBoardId; Drafts go to `affiliations`.
   emailDomains: {
@@ -74,7 +76,10 @@ function optionalEmployerAnswers(root: Json): ImpactAttributionConfig['employerA
   if (!Array.isArray(ignore) || !ignore.every((x) => typeof x === 'string')) {
     throw new Error('config: employerAnswers.ignore must be a list of strings');
   }
-  return { maxAgeDays: posInt(e, 'maxAgeDays', 'employerAnswers'), ignore: ignore as string[] };
+  return {
+    maxAgeDays: posInt(e, 'maxAgeDays', 'employerAnswers'), ignore: ignore as string[],
+    ...(e.alsoKnownAs === undefined ? {} : { alsoKnownAs: str(e, 'alsoKnownAs', 'employerAnswers') }),
+  };
 }
 
 // Domains are compared lower-cased.

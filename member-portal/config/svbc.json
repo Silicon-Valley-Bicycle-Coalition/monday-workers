@@ -131,7 +131,8 @@
         "primary": "boolean_mm8nyg8y"
       },
       "currentStatusLabel": "Current",
-      "personAffiliationsLink": "board_relation_mm96jvj6"
+      "personAffiliationsLink": "board_relation_mm96jvj6",
+      "organizationAlsoKnownAsColumn": "text_mma8458n"
     }
   },
   "funraise": {

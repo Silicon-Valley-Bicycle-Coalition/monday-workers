@@ -60,6 +60,13 @@ describe('config split: board and column ids', () => {
     }
   );
 
+  it('names a different Also known as column in each environment', () => {
+    const path = 'changeRequests.employer.organizationAlsoKnownAsColumn';
+    expect(get(sandbox, path)).toMatch(/^text_/);
+    expect(get(production, path)).toMatch(/^text_/);
+    expect(get(sandbox, path)).not.toBe(get(production, path));
+  });
+
   it('no real sandbox column id appears in production', () => {
     const sbColumns = get(sandbox, 'monday.columns') as Record<string, string>;
     const prodColumns = get(production, 'monday.columns') as Record<string, string>;

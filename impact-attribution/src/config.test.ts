@@ -24,6 +24,15 @@ describe('validateConfig', () => {
     expect(() => validateConfig(c)).toThrow(/maxAgeDays/);
     c.employerAnswers = { maxAgeDays: 365, ignore: [1] };
     expect(() => validateConfig(c)).toThrow(/ignore/);
+    c.employerAnswers = { maxAgeDays: 365, ignore: [], alsoKnownAs: '' };
+    expect(() => validateConfig(c)).toThrow(/alsoKnownAs/);
+  });
+
+  it('reads the Also known as title, and leaves it off when absent', () => {
+    expect(validateConfig(production).employerAnswers?.alsoKnownAs).toBe('Also known as');
+    const c = clone();
+    c.employerAnswers = { maxAgeDays: 365, ignore: [] };
+    expect(validateConfig(c).employerAnswers).toEqual({ maxAgeDays: 365, ignore: [] });
   });
 
   it('rejects a missing excludedPayers list', () => {

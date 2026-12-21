@@ -180,10 +180,27 @@ describe('findOrganizationsByNames', () => {
     expect(pickOrganization('Google', found).kind).toBe('several');
   });
 
+  it('adds every Organization with an Also known as, once each, across pages', async () => {
+    const f = fake();
+    f.pageSize = 1;
+    f.addBoard({ id: '400', columns: [{ id: 'aka', title: 'Also known as', type: 'text' }], items: [
+      { id: '1', name: 'Acme Systems, Inc.', cells: { aka: { text: 'Acme; Acme Labs, LLC' } } },
+      { id: '2', name: 'Initech', cells: { aka: { text: 'Initrode' } } },
+      { id: '3', name: 'Globex', cells: {} },
+    ] });
+    const client = new HttpMondayClient('https://x', 'tok', { fetchFn: f.fetchFn });
+    const found = await client.findOrganizationsByNames('400', ['Initech', 'Acme'], 'Also known as');
+    expect(found.sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+      { id: '1', name: 'Acme Systems, Inc.', alsoKnownAs: 'Acme; Acme Labs, LLC' },
+      { id: '2', name: 'Initech', alsoKnownAs: 'Initrode' },
+    ]);
+    expect(pickOrganization('acme', found)).toMatchObject({ kind: 'one', organization: { id: '1' } });
+  });
+
   it('sends nothing for no names', async () => {
     const f = fake();
     const client = new HttpMondayClient('https://x', 'tok', { fetchFn: f.fetchFn });
-    expect(await client.findOrganizationsByNames('400', [])).toEqual([]);
+    expect(await client.findOrganizationsByNames('400', [], 'Also known as')).toEqual([]);
     expect(f.requests).toEqual([]);
   });
 });

@@ -173,7 +173,9 @@ Monday comments; it is never logged.
    that qualifies from matching gifts is proposed by its own rule.
 3. Each distinct answer is resolved to an Organization with one name query (`findOrganizationsByNames`
    on `organizationsBoardId`; `normalizeEmployerName`, `organizationNameVariants` and `pickOrganization`
-   in `src/employerName.ts`). Exactly one Organization whose normalised name equals the answer resolves;
+   in `src/employerName.ts`). When no Organization has the answer as its name, the names staff list in its
+   **Also known as** column count too (semicolons between names; `employerAnswers.alsoKnownAs` is the
+   column's title). Exactly one Organization whose normalised name equals the answer resolves;
    zero or several leave it `pending`, retried nightly, so it becomes a Draft after staff add the
    Organization. No staff item or digest per unmatched answer.
 4. A resolved answer is a candidate with Proposed status **Current** and evidence date `answered_at`.
@@ -205,7 +207,7 @@ answer-only pairs as well; `qualifying` counts match pairs only.
 `last_tried_at`, skips) and logs the counts and `wouldPropose`, and writes nothing to Monday. Under
 `hold`/`unknown` the run skips and answers wait.
 
-**Config.** `employerAnswers: { maxAgeDays, ignore }` in `config/*.json` (non-answers such as `n/a`,
+**Config.** `employerAnswers: { maxAgeDays, ignore, alsoKnownAs }` in `config/*.json` (non-answers such as `n/a`,
 `none`, `retired`, `self employed`, `student`), with Organizations read from the existing
 `organizationsBoardId`. Absent, the RPC returns `disabled` and the run skips the answer step.
 

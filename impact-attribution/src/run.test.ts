@@ -28,14 +28,14 @@ class FakeClient implements ImpactMondayClient {
   failCreateFor = new Set<string>();
   failUpdate = false;
   orgs: OrganizationCandidate[] = [];
-  orgLookups: { boardId: string; names: string[] }[] = [];
+  orgLookups: { boardId: string; names: string[]; alsoKnownAsTitle?: string }[] = [];
   affiliations: AffiliationRecord[] = [];
   affiliationReads = 0;
   private next = 1;
 
-  async findOrganizationsByNames(boardId: string, names: string[]): Promise<OrganizationCandidate[]> {
-    this.orgLookups.push({ boardId, names });
-    return this.orgs.filter((o) => names.includes(o.name));
+  async findOrganizationsByNames(boardId: string, names: string[], alsoKnownAsTitle?: string): Promise<OrganizationCandidate[]> {
+    this.orgLookups.push({ boardId, names, alsoKnownAsTitle });
+    return this.orgs.filter((o) => names.includes(o.name) || (alsoKnownAsTitle !== undefined && o.alsoKnownAs !== undefined));
   }
 
   async readActiveMatches(): Promise<BoardMatchRead> { return this.read; }
@@ -249,6 +249,17 @@ describe('runProposals: employer answers', () => {
     expect(monday.drafts).toEqual([]);
     expect(summary.answers).toEqual(ZERO_ANSWERS);
     expect((await answerRows()).a1).toMatchObject({ state: 'pending', last_tried_at: null });
+  });
+
+  it('resolves an answer through Also known as when the config names the column', async () => {
+    await answer('a1', 'p1', 'Alphabet');
+    const monday = withOrgs([{ id: 'o5', name: 'Google, LLC', alsoKnownAs: 'Alphabet' }]);
+    const summary = await runProposals(
+      deps(monday, { ...config, employerAnswers: { ...config.employerAnswers!, alsoKnownAs: 'Also known as' } }), 'on',
+    );
+    expect(monday.orgLookups[0]!.alsoKnownAsTitle).toBe('Also known as');
+    expect(monday.drafts).toMatchObject([{ personItemId: 'p1', orgItemId: 'o5', proposedStatus: 'Current' }]);
+    expect(summary.answers.resolved).toBe(1);
   });
 
   it('proposes a Current Draft from a resolved answer and records it as answers-only', async () => {
