@@ -93,6 +93,32 @@ describe('eventsTabView', () => {
 });
 
 describe('volunteeringTabView', () => {
+  it('tells a Pending person their membership waits on a completed shift', () => {
+    const html = volunteeringTabView([{ ...jane, pending: true }], false, { 'donor-1': { shifts: [], totalHours: 0 } }, [], 'en');
+    expect(html).toContain('Membership pending:');
+    expect(html).toContain('It starts after your next completed shift.');
+    expect(html).toContain(t('en', 'portal.volunteerPendingEmpty'));
+    expect(html).not.toContain(t('en', 'portal.volunteerEmptyMessage'));
+  });
+
+  it('keeps a Pending person\'s past shifts under the line', () => {
+    const html = volunteeringTabView(
+      [{ ...jane, pending: true }],
+      false,
+      { 'donor-1': { shifts: [{ date: '2025-03-05', hours: '2', job: 'Bike Valet', status: 'Completed' }], totalHours: 2 } },
+      [],
+      'en'
+    );
+    expect(html.indexOf('Membership pending:')).toBeLessThan(html.indexOf('Bike Valet'));
+  });
+
+  it('shows the Pending line even when the volunteer history is off', () => {
+    const html = volunteeringTabView([{ ...jane, pending: true }, also], true, null, [], 'en');
+    expect(html).toContain('Membership pending:');
+    expect(html).not.toContain('<h2>Jane Also</h2>');
+  });
+
+
   it('shows volunteer history without a total, and a volunteer prompt for someone with none', () => {
     const html = volunteeringTabView(
       [jane, also],
