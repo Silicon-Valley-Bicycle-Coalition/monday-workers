@@ -96,13 +96,24 @@ describe('planLinks', () => {
     const { toLink } = planLinks([row({}), row({ itemId: '2', status: 'Confirmed', dateISO: '2026-12-20' }), row({ itemId: '3', dateISO: null })], '2026-12-20');
     expect(toLink.map((r) => r.itemId)).toEqual(['1', '2', '3']);
   });
+  it('leaves a sign-up for staff when its email is on another name\'s sign-up, on any row', () => {
+    const { toLink, shared, counts } = planLinks([
+      row({ itemId: '1', name: 'Ben Rider', email: 'Pat@example.org' }),
+      row({ itemId: '2', name: 'Pat  Rider', email: 'pat@example.org', status: 'Completed', dateISO: '2026-01-01' }),
+      row({ itemId: '3', name: 'Sam Spoke', email: 'sam@example.org' }),
+      row({ itemId: '4', name: 'sam spoke', email: 'SAM@example.org' }),
+    ], '2026-12-20');
+    expect(shared.map((r) => r.itemId)).toEqual(['1']);
+    expect(toLink.map((r) => r.itemId)).toEqual(['3', '4']);
+    expect(counts.sharedEmail).toBe(1);
+  });
   it('leaves Completed, Canceled, past, Historical, linked, non-Eventbrite and email-less rows alone', () => {
     const { toLink, counts } = planLinks([
       row({ status: 'Completed' }), row({ status: 'Canceled' }), row({ status: '' }), row({ dateISO: '2026-12-19' }),
       row({ historical: true }), row({ linked: true }), row({ attendeeId: '' }), row({ email: '' }),
     ], '2026-12-20');
     expect(toLink).toEqual([]);
-    expect(counts).toEqual({ linked: 1, notEventbrite: 1, historical: 1, notOpen: 3, past: 1, noEmail: 1 });
+    expect(counts).toEqual({ linked: 1, notEventbrite: 1, historical: 1, notOpen: 3, past: 1, noEmail: 1, sharedEmail: 0 });
   });
 });
 
@@ -121,8 +132,21 @@ describe('backfill-volunteer-links run', () => {
     expect(r.writes).toEqual([]);
     expect(r.people.created).toEqual([]);
     expect(r.out).toContain('open sign-ups from 2026-12-20 to link: 2: 1, 2');
-    expect(r.out).toContain('1 would link to an existing person; 1 would create a new People item: 2');
+    expect(r.out).toContain('1 sign-up(s) would link to an existing person; 1 would link to 1 new People item(s): 2');
     expect(r.out).toContain('nothing written');
+  });
+
+  it('counts one new person per address in a dry run, however many sign-ups share it', async () => {
+    const r = await backfill([], [volunteer('6', { mail: 'w@example.org' }), volunteer('7', { mail: 'W@example.org' })]);
+    expect(r.out).toContain('2 would link to 1 new People item(s): 6, 7');
+    expect(r.people.finds).toBe(1);
+  });
+
+  it('logs shared-email sign-ups for staff and writes nothing to them', async () => {
+    const r = await backfill(['--apply'], [volunteer('8', { mail: 'c@example.org', name: 'Ben Rider' }), volunteer('9', { mail: 'C@example.org', name: 'Cat Rider' })]);
+    expect(r.writes).toEqual([]);
+    expect(r.people.created).toEqual([]);
+    expect(r.out).toContain('for staff to link by hand, email on another name\'s sign-up too: 8, 9');
   });
 
   it('with --apply links matches and creates the rest, as the Worker does', async () => {
