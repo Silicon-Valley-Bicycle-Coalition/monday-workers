@@ -411,6 +411,38 @@ describe('Gift Type stamp (membership renewal write path, spec 2026-09-15)', () 
   });
 });
 
+describe('Payment Method stamp', () => {
+  const paymentMethodConfig: FunraiseSyncConfig = {
+    ...config,
+    funraiseSync: { ...config.funraiseSync, paymentMethodColumn: 'pm_col', paymentMethodValue: 'Funraise' },
+  };
+
+  it('stamps the configured label when creating a Donations item', async () => {
+    const eventStore = fakeStore(eventRow({ matchedDonorItemId: '7' }));
+    const createItem = vi.fn().mockResolvedValue({ id: 'item-new' });
+    const mondayClient: MondayClient = { findItemByColumnValue: vi.fn().mockResolvedValue(null), createItem, changeColumnValues: vi.fn() };
+    await processFunraiseQueueBatch([fakeMessage()], { eventStore, mondayClient, config: paymentMethodConfig });
+    expect(createItem).toHaveBeenCalledWith(111, expect.any(String), expect.objectContaining({ pm_col: 'Funraise' }));
+  });
+
+  it('never writes it when adopting an existing item — a migrated gift keeps its Salesforce method', async () => {
+    const eventStore = fakeStore(eventRow({ matchedDonorItemId: '7' }));
+    const changeColumnValues = vi.fn().mockResolvedValue(undefined);
+    const mondayClient: MondayClient = { findItemByColumnValue: vi.fn().mockResolvedValue({ id: 'item-orphan' }), createItem: vi.fn(), changeColumnValues };
+    const adoptConfig = { ...paymentMethodConfig, funraiseSync: { ...paymentMethodConfig.funraiseSync, entityIdColumn: 'id_col' } };
+    await processFunraiseQueueBatch([fakeMessage()], { eventStore, mondayClient, config: adoptConfig });
+    expect(changeColumnValues).toHaveBeenCalledWith(111, 'item-orphan', expect.not.objectContaining({ pm_col: expect.anything() }));
+  });
+
+  it('never writes it on a later update — staff may have corrected the gift', async () => {
+    const eventStore = fakeStore(eventRow({ matchedDonorItemId: '7', mondayItemId: 'item-existing' }));
+    const changeColumnValues = vi.fn().mockResolvedValue(undefined);
+    const mondayClient: MondayClient = { findItemByColumnValue: vi.fn(), createItem: vi.fn(), changeColumnValues };
+    await processFunraiseQueueBatch([fakeMessage()], { eventStore, mondayClient, config: paymentMethodConfig });
+    expect(changeColumnValues).toHaveBeenCalledWith(111, 'item-existing', expect.not.objectContaining({ pm_col: expect.anything() }));
+  });
+});
+
 describe('Fiscal Year Ending (derived column, decision 2026-09-17)', () => {
   const fiscalYearConfig: FunraiseSyncConfig = {
     ...config,

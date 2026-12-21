@@ -177,6 +177,8 @@ async function processOne(entityType: EntityType, entityId: string, deps: Proces
     giftTypeColumn,
     giftTypeValue,
     eventGiftTypeValue,
+    paymentMethodColumn,
+    paymentMethodValue,
     fiscalYearColumn,
     recurringGiftLinkColumn,
   } = deps.config.funraiseSync;
@@ -277,6 +279,12 @@ async function processOne(entityType: EntityType, entityId: string, deps: Proces
   if (giftTypeColumn && entityType === 'transaction') {
     const isEventTicket = getPath(rawPayload, EVENT_FIELD) != null;
     columnValues[giftTypeColumn] = isEventTicket ? eventGiftTypeValue : giftTypeValue;
+  }
+
+  // First write only, so a staff correction holds. One label for every Funraise gift: it says where
+  // the gift came from, which is what staff need when reconciling their own checks and cash.
+  if (paymentMethodColumn && entityType === 'transaction') {
+    columnValues[paymentMethodColumn] = paymentMethodValue;
   }
 
   // Fiscal Year Ending is derived (SVBC's July–June year), not a Funraise field, so columnMap

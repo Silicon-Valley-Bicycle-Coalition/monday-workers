@@ -85,6 +85,12 @@ export interface FunraiseSyncConfig {
     giftTypeColumn: string | null;
     giftTypeValue: string;
     eventGiftTypeValue: string;
+    // Status column on the Donations board stamped with paymentMethodValue on a transaction's first
+    // write only, so staff can tell an online gift from a check or cash they entered. The label says
+    // where the gift came from, not how the donor paid (README, "Payment Method"). It must already
+    // exist on the column: Monday refuses the whole create otherwise. null disables the stamp.
+    paymentMethodColumn: string | null;
+    paymentMethodValue: string;
     // Text column on the Donations board holding the SVBC fiscal year (July–June, named for the
     // calendar year it ends in) that the gift falls in, derived from the transaction's
     // `donationDate` on first write only — it isn't a Funraise field, so columnMap can't map it.

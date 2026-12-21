@@ -20,6 +20,8 @@
     "giftTypeColumn": "color_mm9arcwx",
     "giftTypeValue": "Donation",
     "eventGiftTypeValue": "Event Ticket",
+    "paymentMethodColumn": "color_mma5mnyb",
+    "paymentMethodValue": "Funraise",
     "oldestActiveFiscalYear": 2026,
     "fiscalYearColumn": "text_mm8hpk76",
     "recurringGiftLinkColumn": "board_relation_mm8h60g2",

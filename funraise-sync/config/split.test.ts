@@ -24,6 +24,7 @@ const BOARD_KEYS = ['donations:live', 'recurring-gifts', 'people-live'];
 const COLUMN_KEYS = [
   'funraiseSync.thankYouSentColumn',
   'funraiseSync.giftTypeColumn',
+  'funraiseSync.paymentMethodColumn',
   'funraiseSync.fiscalYearColumn',
   'funraiseSync.donorExternalIdColumn',
   'funraiseSync.donorEmailColumn',

@@ -23,6 +23,8 @@ const config: FunraiseSyncConfig = {
     giftTypeColumn: null,
     giftTypeValue: 'Donation',
     eventGiftTypeValue: 'Event Ticket',
+    paymentMethodColumn: null,
+    paymentMethodValue: 'Funraise',
     fiscalYearColumn: 'fiscal_year_col',
     oldestActiveFiscalYear: null,
     recurringGiftLinkColumn: null,
