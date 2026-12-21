@@ -51,19 +51,19 @@ matters: before production consent, remove the integration user from private boa
 need (measured in the sandbox, its token saw 12 private boards outside the sandbox workspace), and
 make the donor boards private (see "Making the production donor boards private" below).
 
-Sandbox is the same shape with its own pieces: the existing **Sandbox Integration** user authorizes
-a separate set of three sandbox apps through the sandbox broker (`svbc-monday-auth-sandbox`);
+Sandbox is the same shape with its own pieces: the **SVBC Sandbox Integration** user
+(`sandbox-integration@`, signs in with SSO) authorizes a separate set of three sandbox apps through
+the sandbox broker (`svbc-monday-auth-sandbox`);
 production's apps cannot be reused there. Setup, consent and re-consent are in
 [`monday-auth/SETUP.md`](monday-auth/SETUP.md); the design and the sandbox verification results are
 in [the broker design](docs/superpowers/specs/2026-10-30-monday-oauth-broker-design.md). The
 sandbox design's [section 4](docs/superpowers/specs/2026-09-18-sandbox-environment-design.md) predates the broker.
-Sandbox Integration's login is a plus-alias that SVBC's monday SSO now blocks, so nobody can open
-its three apps; [`docs/runbooks/sandbox-integration-sso.md`](docs/runbooks/sandbox-integration-sso.md)
-moves the sandbox to a user who signs in with SSO.
+SVBC Sandbox Integration replaced the old Sandbox Integration user, whose plus-alias login SVBC's monday SSO blocks
+([`docs/runbooks/sandbox-integration-sso.md`](docs/runbooks/sandbox-integration-sso.md)).
 
 **Mute the integration users' Monday email.** Monday emails a user every time someone subscribes
 them to a board, so setting up sandbox boards sends a burst of "[You're subscribed]" mail to the
-Sandbox Integration address (a plus-alias of an operator's inbox). No Worker sends these and the
+SVBC Sandbox Integration address (`sandbox-integration@`). No Worker sends these and the
 API has no switch for them: sign in to Monday as the integration user and turn the email
 notifications off under the profile's Notifications settings, or filter that subject in the
 receiving mailbox. Keep any mail filter that narrow, because sign-in and verification mail for the

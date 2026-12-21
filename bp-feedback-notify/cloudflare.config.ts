@@ -122,7 +122,7 @@ export default defineConfig((ctx) => {
 								"sandbox@bikesiliconvalley.org",
 							],
 						}),
-						// The sandbox broker, consented as Sandbox Integration.
+						// The sandbox broker, consented as SVBC Sandbox Integration.
 						MONDAY_AUTH: bindings.worker({
 							worker: "svbc-monday-auth-sandbox",
 							exportName: "SyncToken",

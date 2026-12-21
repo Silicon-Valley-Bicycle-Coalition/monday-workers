@@ -112,7 +112,7 @@ export default defineConfig((ctx) => {
 						FLAGS: bindings.kv({
 							id: "a80c21a348064e07bb9c1bff16bee1a4",
 						}),
-						// The sandbox broker, consented as Sandbox Integration.
+						// The sandbox broker, consented as SVBC Sandbox Integration.
 						MONDAY_AUTH: bindings.worker({
 							worker: "svbc-monday-auth-sandbox",
 							exportName: "SyncToken",

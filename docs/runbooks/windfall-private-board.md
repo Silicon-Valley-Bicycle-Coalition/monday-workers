@@ -25,7 +25,7 @@ dry runs until given `--apply`. `snapshot-counts` needs no token.
 
 Users: Clarrissa 68160704, Felicia 68302743, Deanna 68302747, David 74336833. The sandbox rehearsal
 subscribes David only. Production subscribes all four. The script refuses a board that either
-integration user (SVBC Integration, Sandbox Integration) is subscribed to.
+integration user (SVBC Integration, SVBC Sandbox Integration) is subscribed to.
 
 ## Before you start
 
@@ -234,7 +234,7 @@ node scripts/windfall-board.mjs verify --people 18437909781 --historical 1843790
    any edit there is a mismatch against People and blocks it.
 
    `verify` tolerates SVBC Integration (120827741) being an account admin and prints that it did
-   (`ADMIN_TOLERATED_USERS`); Sandbox Integration must still not be one, and neither may be
+   (`ADMIN_TOLERATED_USERS`); SVBC Sandbox Integration must still not be one, and neither may be
    subscribed. The tolerance rests on the token check below: run it before relying on a passing
    `verify`. It held on 2026-11-15, when all three apps read the board as empty.
 

@@ -14,7 +14,7 @@ First-time setup (the integration user, the OAuth apps, secrets, consent) is in
 
 ## What it does
 
-One Monday user (SVBC Integration in production, Sandbox Integration in the sandbox) authorizes
+One Monday user (SVBC Integration in production, SVBC Sandbox Integration in the sandbox) authorizes
 three Monday OAuth apps. This Worker holds their client credentials and tokens, is the only thing
 that talks to `auth.monday.com`, and hands short-lived access tokens to the other Workers over
 service bindings. Nothing returns a token over HTTP. Monday rotates refresh tokens, so exactly one
@@ -108,7 +108,7 @@ Set with `pnpm exec cf workers secrets update NAME --type secret_text --worker s
 
 | Text binding (`cloudflare.config.ts`) | Meaning |
 |---|---|
-| `EXPECTED_USER_ID` | The only Monday user whose consent is accepted (production `120827741`, sandbox `124303047`, SVBC Sandbox Integration, which signs in with SSO and replaced `117112617`; see [`docs/runbooks/sandbox-integration-sso.md`](../docs/runbooks/sandbox-integration-sso.md)). |
+| `EXPECTED_USER_ID` | The only Monday user whose consent is accepted (production `120827741`, sandbox `124303047`, SVBC Sandbox Integration, which signs in with SSO; see [`docs/runbooks/sandbox-integration-sso.md`](../docs/runbooks/sandbox-integration-sso.md)). |
 | `MONDAY_SUBDOMAIN` | `bikesiliconvalley`; pins the account on the authorize URL. |
 | `PROBE_ENABLED` | `"true"` turns on `/oauth/probe`; anything else makes it 404. |
 | `WEBHOOKS_ENABLED` | `"true"` turns on `/oauth/webhooks`; anything else makes it 404. |

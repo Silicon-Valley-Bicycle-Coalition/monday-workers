@@ -102,7 +102,7 @@ export default defineConfig((ctx) => {
 						PROBE_ENABLED: bindings.text("false"),
 						WEBHOOKS_ENABLED: bindings.text("false"),
 						WEBHOOK_URL_PREFIXES: bindings.text("https://rollups.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://reclassify.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://email.sandbox.bikesiliconvalley.org/webhooks/monday/,https://benevity.workers.sandbox.bikesiliconvalley.org/webhooks/monday/,https://svbc-donation-rollups-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-people-reclassification-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-mailchimp-sync-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-benevity-import-sandbox.svbc-account.workers.dev/webhooks/monday/,https://svbc-dtd-sync-sandbox.svbc-account.workers.dev/webhooks/monday/"),
-						// SVBC Sandbox Integration (sandbox-integration@, signs in with SSO; replaced Sandbox Integration 117112617)
+						// SVBC Sandbox Integration (sandbox-integration@, signs in with SSO)
 						EXPECTED_USER_ID: bindings.text("124303047"),
 						MONDAY_SUBDOMAIN: bindings.text("bikesiliconvalley"),
 						DB: bindings.d1({

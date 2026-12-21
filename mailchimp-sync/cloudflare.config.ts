@@ -285,7 +285,7 @@ export default defineConfig((ctx) => {
 						INBOUND_QUEUE: bindings.queue({
 							name: "mailchimp-sync-inbound-sandbox",
 						}),
-						// The sandbox broker, consented as Sandbox Integration, and the sandbox impact-attribution's
+						// The sandbox broker, consented as SVBC Sandbox Integration, and the sandbox impact-attribution's
 						// EmployerAnswers RPC (GitHub #7).
 						MONDAY_AUTH: bindings.worker({
 							worker: "svbc-monday-auth-sandbox",

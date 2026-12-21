@@ -2,7 +2,7 @@
 
 The one-time Monday and Cloudflare steps a person does by hand: an agent never creates accounts
 or handles client secrets or tokens. Step 1 creates the production integration user (the sandbox
-already has **Sandbox Integration**). Steps 2 and 3 are done per environment (sandbox first, then production at cutover step 0.4):
+already has **SVBC Sandbox Integration**). Steps 2 and 3 are done per environment (sandbox first, then production at cutover step 0.4):
 each environment has its own three apps.
 
 Monday's Developer Center labels below come from Monday's docs and may differ slightly on screen.

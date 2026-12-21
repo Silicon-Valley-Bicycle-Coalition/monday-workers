@@ -181,7 +181,7 @@ export default defineConfig((ctx) => {
 						SYNC_QUEUE: bindings.queue({
 							name: "quickbooks-sync-writes-sandbox",
 						}),
-						// The sandbox broker, consented as Sandbox Integration.
+						// The sandbox broker, consented as SVBC Sandbox Integration.
 						MONDAY_AUTH: bindings.worker({
 							worker: "svbc-monday-auth-sandbox",
 							exportName: "SyncToken",

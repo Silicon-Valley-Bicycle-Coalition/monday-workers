@@ -11,7 +11,7 @@ Monday access for every other Worker: it exposes the `PortalToken`, `SyncToken` 
 ## What it does
 
 It holds the tokens for SVBC's three Monday OAuth apps (Portal, Staff sync, Read-only), all
-authorized by one integration user (SVBC Integration in production, Sandbox Integration in the
+authorized by one integration user (SVBC Integration in production, SVBC Sandbox Integration in the
 sandbox). It keeps those tokens fresh and hands them to other Workers. If it stops, or an app
 loses consent, every Worker on that app stops reading or writing Monday: gifts stop reaching
 the Donations board, rollups go stale, and the donor portal cannot load donor data.

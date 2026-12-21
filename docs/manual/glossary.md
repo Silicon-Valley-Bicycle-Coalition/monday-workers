@@ -61,7 +61,7 @@ A Worker binds to one, and that decides which OAuth app's token it gets.
 **Hono.** The small web framework most Workers use for HTTP routing.
 
 **Integration user.** A Monday user that exists only to authorize the OAuth apps: SVBC Integration
-in production, Sandbox Integration in the sandbox.
+in production, SVBC Sandbox Integration in the sandbox.
 
 **KV (Workers KV).** Cloudflare's key-value store. Here it holds the write switch (`FLAGS`) and
 some caches.

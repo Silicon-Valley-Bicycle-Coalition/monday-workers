@@ -426,7 +426,7 @@ checks it (see "Move mechanics").
    `DB` binding in `cloudflare.config.ts`; `cf d1 migrations apply <that id>`.
 2. `cf workers secrets update RECLASSIFY_SECRET --type secret_text --worker
    svbc-people-reclassification-sandbox` (Monday access is the `MONDAY_AUTH`
-   binding to the sandbox broker, consented as Sandbox Integration — no token secret).
+   binding to the sandbox broker, consented as SVBC Sandbox Integration — no token secret).
 3. `pnpm run deploy:sandbox`. With the switch unset (`off`) the daily cron and
    `POST /reclassify/run` only plan. Every operator call carries the secret as a header:
    `curl -X POST -H "Authorization: Bearer $RECLASSIFY_SECRET" https://<worker>/reclassify/run`.
