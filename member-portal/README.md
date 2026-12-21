@@ -1258,15 +1258,21 @@ the portal asks them to sign in with the same address, by emailed code or link.
 - **Turning it on in production** will email every person who is Pending that day (up to
   `maxPerRun` a day). Per DEPLOY.md, apply migration 0012 to both databases before this merges.
 
-Testing on the sandbox (crons are off there, so run the handler by hand). Apply the migration
-once, then run `scheduled()` against the deployed sandbox bindings. Every sandbox email goes to
-the sink mailbox (`sandbox@bikesiliconvalley.org`) with the real recipient in the subject:
+Testing on the sandbox. Sandbox crons are off (`config/split.test.ts` checks), and cf 1.2's
+`cf dev` takes no `--remote`, so the deployed Worker can't be run by hand from a laptop. Instead:
+
+1. Apply migration 0012 to the sandbox database (and production, per DEPLOY.md):
+   `pnpm exec cf d1 migrations apply 490a0d98-e168-46eb-a4ee-ef28ecf92043 --mode sandbox`
+2. In the Cloudflare dashboard, open the `svbc-member-portal-sandbox` Worker, then Settings, and
+   add a Cron Trigger of `*/5 * * * *`. Watch the logs (`pnpm exec cf observability tail` or the
+   dashboard's Logs) for `member-portal portal-ready: N Pending, ... sent`.
+3. Remove the Cron Trigger after the first run. (The next deploy from `main` removes it anyway.)
+   Later runs send nothing new, because each person already has a row.
+
+Every sandbox email goes to the sink mailbox (`sandbox@bikesiliconvalley.org`) with the real
+recipient in the subject. To see who was handled:
 
 ```sh
-pnpm exec cf d1 migrations apply 490a0d98-e168-46eb-a4ee-ef28ecf92043 --mode sandbox
-pnpm exec cf dev --mode sandbox -- --remote --test-scheduled
-curl 'http://localhost:8787/__scheduled?cron=0+9+*+*+*'
-# The log line "member-portal portal-ready: N Pending, ... sent" shows what happened.
 pnpm exec cf d1 query 490a0d98-e168-46eb-a4ee-ef28ecf92043 --sql \
   "SELECT person_item_id, status, sent_at FROM portal_ready_sends"
 ```
