@@ -229,6 +229,9 @@ description a person wrote is reported, never replaced.
   be caught, so raise a cap when the dashboard's CPU metrics approach it.
 - **Preview URLs off** (`worker.previewUrls: false`) in every mode, so branch uploads can't run with
   production bindings (CI: `preview-urls`).
+- **workers.dev off** (`worker.workersDev: false`) in every mode, so each Worker answers only on
+  its bikesiliconvalley.org Custom Domain, behind the zone's WAF and custom rules (CI:
+  `workers-dev`, [#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)).
 - **No email addresses in logs.** Workers Issues forwards the logs around an error to Slack, so
   log a Monday item id, not an address. CI's `log-safety` step and the pre-commit hook enforce
   this.

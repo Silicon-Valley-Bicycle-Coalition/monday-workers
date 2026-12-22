@@ -403,6 +403,7 @@ jobs:
         run: |
           node scripts/check-monday-auth-bindings.mjs
           node scripts/check-preview-urls.mjs
+          node scripts/check-workers-dev.mjs
       - working-directory: ${{ matrix.worker.dir }}
         run: pnpm install --frozen-lockfile --ignore-scripts
       - working-directory: ${{ matrix.worker.dir }}
