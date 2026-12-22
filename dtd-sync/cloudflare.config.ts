@@ -119,6 +119,7 @@ export default defineConfig((ctx) => {
 					name: "svbc-dtd-sync-sandbox",
 					compatibilityDate: "2026-08-01",
 					entrypoint: "src/index.ts",
+					// workers.dev stays on until the sandbox webhook is remade at the Custom Domain (issue #379).
 					workersDev: true,
 					previewUrls: false,
 					limits: {
@@ -130,7 +131,10 @@ export default defineConfig((ctx) => {
 							enabled: true,
 						},
 					},
-					// No domains: the sandbox webhook stays on workers.dev (its broker allows that host).
+					// The sandbox's own Custom Domain (issue #379); never list production's here.
+					domains: [
+						"dtd.workers.sandbox.bikesiliconvalley.org",
+					],
 					// Sandbox crons disabled to save cost; run handlers manually when testing. 
 					triggers: [
 						triggers.queue({

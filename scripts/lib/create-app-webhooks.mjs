@@ -10,10 +10,10 @@
 import { ANY_COLUMN, WORKERS, columnOf, matching, newUrl } from './move-monday-webhooks.mjs';
 
 // dtd-sync's one webhook. It checks only the signed JWT, so its URL carries no ?secret=.
-// The sandbox host is workers.dev; production uses its Custom Domain.
+// Both environments use their Custom Domain (issue #379).
 export const DTD_SYNC = {
   path: '/webhooks/monday/dtd-export',
-  hosts: { sandbox: 'https://svbc-dtd-sync-sandbox.svbc-account.workers.dev', production: 'https://dtd.workers.bikesiliconvalley.org' },
+  hosts: { sandbox: 'https://dtd.workers.sandbox.bikesiliconvalley.org', production: 'https://dtd.workers.bikesiliconvalley.org' },
   specs(config) {
     const board = config.dtdSyncBoard;
     return [{ label: 'DTD Sync From DTD column', board: String(board.boardId), event: 'change_specific_column_value', columnId: board.fromDtd }];

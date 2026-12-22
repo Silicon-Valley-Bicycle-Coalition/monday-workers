@@ -86,7 +86,7 @@ describe('cloudflare.config.ts sandbox mode', () => {
     expect(textBindings(prodConfig)).toEqual({ MONDAY_WEBHOOK_JWT_REQUIRED: 'true' });
   });
 
-  it('shares no queue, dead-letter queue or rate-limit namespace between the modes, and only production takes a custom domain', () => {
+  it('shares no queue, dead-letter queue or rate-limit namespace between the modes, and each mode takes only its own custom domain', () => {
     const queues = (config: WorkerConfig) =>
       [...queueProducers(config).map((p) => p.queue), ...queueConsumers(config).flatMap((c) => [c.name, c.deadLetterQueue ?? ''])].filter(Boolean);
     expect(queues(prodConfig).length).toBeGreaterThan(0);
@@ -94,7 +94,7 @@ describe('cloudflare.config.ts sandbox mode', () => {
     expect(shared).toEqual([]);
     const ns = (config: WorkerConfig) => bindingsOfType(config, 'rate-limit').map(([, r]) => r.namespace);
     expect(ns(prodConfig)).not.toEqual(ns(sandboxConfig));
-    expect(domains(sandboxConfig)).toEqual([]);
+    expect(domains(sandboxConfig)).toEqual(['dtd.workers.sandbox.bikesiliconvalley.org']);
     expect(domains(prodConfig)).toEqual(['dtd.workers.bikesiliconvalley.org']);
     expect(prodConfig.worker.workersDev).toBe(false);
     expect(sandboxConfig.worker.workersDev).toBe(true);

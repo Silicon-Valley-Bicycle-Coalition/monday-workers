@@ -68,12 +68,12 @@ here until step 7; that is expected.
 - [ ] From the repo root, list them (dry run; it also saves the list to
       `delete-app-webhooks.sandbox.json`, which step 7 uses to check that the same set comes back):
 
-      MONDAY_AUTH_URL=https://svbc-monday-auth-sandbox.svbc-account.workers.dev \
+      MONDAY_AUTH_URL=https://auth.workers.sandbox.bikesiliconvalley.org \
         node scripts/keychain-env.mjs run --env sandbox -- \
         node scripts/delete-app-webhooks.mjs --env sandbox
 
-      (The broker's workers.dev host, because Cloudflare's bot check on the custom domain can
-      answer a script with 403.)
+      (The broker's Custom Domain. The zone's "Skip SBFM" rule lets scripts reach `/oauth/webhooks/`
+      there; its workers.dev host is being turned off, issue #379.)
 
 - [ ] Read the list, then run the same command with `--apply` at the end. It reports how many it
       deleted. A webhook made by another user or app is left, and listed as left. This step
@@ -133,7 +133,7 @@ Secret.
       `PROMOTE_WEBHOOK_SECRET`, `MAILCHIMP_SYNC_MONDAY_WEBHOOK_SECRET`, `BENEVITY_WEBHOOK_SECRET`;
       `dtd-sync` takes none), so each must hold the secret that Worker has deployed. Dry run first:
 
-      MONDAY_AUTH_URL=https://svbc-monday-auth-sandbox.svbc-account.workers.dev \
+      MONDAY_AUTH_URL=https://auth.workers.sandbox.bikesiliconvalley.org \
         node scripts/keychain-env.mjs run --env sandbox -- \
         node scripts/create-app-webhooks.mjs --env sandbox
 
