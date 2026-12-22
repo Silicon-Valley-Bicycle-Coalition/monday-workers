@@ -1,4 +1,5 @@
-import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, TermChange, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, GrantGiftsConfig, MembershipTermsConfig, PersonContactColumns, RollCallConfig, SponsorshipsConfig, RecognitionLists } from './types';
+import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, TermChange, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, GrantGiftsConfig, MembershipTermsConfig, PersonContactColumns, RollCallConfig, SponsorshipsConfig, RecognitionLists, TiersConfig } from './types';
+import { TIER_FACTS } from './types';
 import { FUNDING_STREAMS } from './rollups/classify';
 
 const REQUIRED_DONATION_COLUMNS = ['donorLink', 'amount', 'date', 'status'] as const;
@@ -352,6 +353,43 @@ function validateMembershipTerms(raw: unknown, membershipOn: boolean): Membershi
 
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function validateTiers(raw: unknown, shiftBoardIds: string[]): TiersConfig | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('config: "donationRollups.tiers" must be an object or null');
+  const t = raw as Record<string, unknown>;
+  const season = obj(t.season);
+  if (typeof season.startISO !== 'string' || !ISO_DATE.test(season.startISO)
+    || typeof season.endISO !== 'string' || !ISO_DATE.test(season.endISO) || season.endISO < season.startISO) {
+    throw new Error('config: "donationRollups.tiers.season" must have startISO and endISO as YYYY-MM-DD, end on or after start');
+  }
+  const boards = t.shiftBoardIds;
+  if (!Array.isArray(boards) || boards.length === 0 || boards.some((b) => typeof b !== 'string' || !shiftBoardIds.includes(b))) {
+    throw new Error('config: "donationRollups.tiers.shiftBoardIds" must list one or more boardIds from donationRollups.historicalVolunteerBoards');
+  }
+  const levels = t.levels;
+  if (!Array.isArray(levels) || levels.length === 0) throw new Error('config: "donationRollups.tiers.levels" must be a non-empty array');
+  const seen = new Set<number>();
+  const out = levels.map((raw, i) => {
+    const l = obj(raw);
+    const path = `donationRollups.tiers.levels[${i}]`;
+    if (typeof l.tier !== 'number' || !Number.isInteger(l.tier) || l.tier < 1 || seen.has(l.tier)) {
+      throw new Error(`config: "${path}.tier" must be a unique integer >= 1`);
+    }
+    seen.add(l.tier);
+    if (typeof l.shifts !== 'number' || !Number.isInteger(l.shifts) || l.shifts < 0) {
+      throw new Error(`config: "${path}.shifts" must be an integer >= 0`);
+    }
+    const req = l.requires;
+    if (!Array.isArray(req) || req.some((f) => !TIER_FACTS.includes(f as never))) {
+      throw new Error(`config: "${path}.requires" must be an array of ${TIER_FACTS.join(', ')}`);
+    }
+    return { tier: l.tier, shifts: l.shifts, requires: req as TiersConfig['levels'][number]['requires'] };
+  });
+  return { season: { startISO: season.startISO, endISO: season.endISO }, shiftBoardIds: boards as string[], levels: out };
+}
+
 function validateSponsorships(raw: unknown, ownerBoardIds: string[]): SponsorshipsConfig | null {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('config: "donationRollups.sponsorships" must be an object or null');
@@ -570,6 +608,7 @@ export function validateConfig(raw: unknown): DonationRollupsConfig {
   const membershipTerms = validateMembershipTerms(dr.membershipTerms, membership !== null);
   const rollCall = validateRollCall(dr.rollCall);
   const sponsorships = validateSponsorships(dr.sponsorships, boardIds);
+  const tiers = validateTiers(dr.tiers, historicalVolunteerBoards.map((b) => String(b.boardId)));
   if (recurringGifts !== null && !Object.values(ownerColumnsByBoard).some((o) => o.hasActiveRecurringGift)) {
     throw new Error('config: at least one ownerColumnsByBoard entry must have "hasActiveRecurringGift" when donationRollups.recurringGifts is configured');
   }
@@ -592,7 +631,7 @@ export function validateConfig(raw: unknown): DonationRollupsConfig {
     fiscalYear: validateFiscalYear(cfg.fiscalYear),
     custodian: validateCustodian(cfg.custodian),
     affiliations,
-    donationRollups: { donationBoards, receivedStatusLabel: dr.receivedStatusLabel, ownerColumnsByBoard, membership, donorLevel, volunteerBoards, historicalVolunteerBoards, recurringGifts, grantGifts, membershipTerms, rollCall, sponsorships },
+    donationRollups: { donationBoards, receivedStatusLabel: dr.receivedStatusLabel, ownerColumnsByBoard, membership, donorLevel, volunteerBoards, historicalVolunteerBoards, recurringGifts, grantGifts, membershipTerms, rollCall, sponsorships, tiers },
   };
 }
 

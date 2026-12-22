@@ -14,6 +14,7 @@ import { runRecurring } from './recurring';
 import { runGrants } from './grants';
 import { runRollCall } from './rollcall';
 import { runSponsorshipsBackfill } from './sponsorships';
+import { runTiers } from './tiers';
 import { sharedBoardReads, sharedReadPlan } from './boardReads';
 import { DEFAULT_WRITES_PER_RUN, WriteBudget } from './writeBudget';
 import { formatCents, parseAmountCents } from '../money';
@@ -82,7 +83,7 @@ export interface CustodianDeps {
 
 export interface DutyReport { ok: boolean; summary: string; detail?: unknown }
 
-export const DUTIES = ['archive', 'capacity', 'sweep', 'reconcile', 'requeue', 'classify', 'membership', 'recurring', 'rollcall', 'sponsorships', 'grants'] as const;
+export const DUTIES = ['archive', 'capacity', 'sweep', 'reconcile', 'requeue', 'classify', 'membership', 'recurring', 'rollcall', 'sponsorships', 'grants', 'tiers'] as const;
 // force: rollcall only, past its mass-delete guard.
 export interface DutyOptions { all?: boolean; since?: string; force?: boolean }
 export type Duty = (typeof DUTIES)[number];
@@ -103,6 +104,7 @@ export type Duty = (typeof DUTIES)[number];
 export function dutiesForDate(
   now: Date, fiscalYear: FiscalYearConfig, lastRuns: { duty: string; report: unknown }[] = [],
   sponsorships: SponsorshipsConfig | null = null,
+  tiersOn = false,
 ): Duty[] {
   const { year, month, day } = localDateParts(now, fiscalYear.timeZone);
   // requeue: fix 5; classify: chartable labels; membership: term anniversaries (13 months, 12 from termChange); recurring: Has
@@ -112,6 +114,8 @@ export function dutiesForDate(
   // sponsorships: backfills per-gift sponsorship facts; its January 1 sweep (calendar year
   // basis only) rolls the Sponsorships section's window over to the new year.
   if (sponsorships !== null) duties.push('sponsorships');
+  // tiers: report only (execution plan PR 9), nightly while configured.
+  if (tiersOn) duties.push('tiers');
   if (new Date(Date.UTC(year, month - 1, day)).getUTCDay() === 1) duties.push('capacity');
   if (month === fiscalYear.startMonth && day === 1) duties.push('sweep');
   if (sponsorships?.yearBasis === 'calendar' && month === 1 && day === 1 && !duties.includes('sweep')) duties.push('sweep');
@@ -144,7 +148,8 @@ export async function runScheduled(deps: CustodianDeps, gate: BatchSkipContext):
   const d: CustodianDeps = { ...proxied, mondayClient: sharedBoardReads(proxied.mondayClient, sharedReadPlan(proxied.config)),
     writeBudget: new WriteBudget(proxied.config.custodian.writesPerRun ?? DEFAULT_WRITES_PER_RUN) };
   const label = disposition === 'dry-run' ? ' (dry run)' : '';
-  for (const duty of dutiesForDate(now, d.config.fiscalYear, await d.gifts.lastRuns(), d.config.donationRollups.sponsorships)) {
+  for (const duty of dutiesForDate(now, d.config.fiscalYear, await d.gifts.lastRuns(), d.config.donationRollups.sponsorships,
+    (d.config.donationRollups.tiers ?? null) !== null)) {
     const report = await runDuty(duty, d);
     console.log(`custodian ${duty}${label}: ${report.ok ? 'ok' : 'ATTENTION'} — ${report.summary}`);
   }
@@ -162,6 +167,7 @@ export async function runDuty(duty: Duty, deps: CustodianDeps, opts: DutyOptions
       : duty === 'classify' ? await runClassify(deps.mondayClient, deps.config, deps.writeBudget)
       : duty === 'recurring' ? await runRecurring(deps)
       : duty === 'grants' ? await runGrants(deps, now)
+      : duty === 'tiers' ? await runTiers(deps)
       : duty === 'sponsorships' ? await runSponsorshipsBackfill(deps, now)
       : duty === 'rollcall' ? await runRollCall(deps, now, { force: opts.force ?? false })
       : duty === 'membership' ? await runMembership(deps, now, { all: opts.all ?? false, since: opts.since ?? null },

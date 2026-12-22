@@ -662,6 +662,30 @@ Pending**, so the member portal and staff can see the membership that their firs
 * **Readers.** `mailchimp-sync` gives Pending no membership tag (not the lapsed one), and the
   member portal treats a Pending person with no tier like someone who has never been a member.
 
+## Volunteer tiers, report only (Volunteer's Journey spec, automation 7; plan PR 9; Dec 2026)
+
+The custodian duty `tiers` counts each person's Completed shifts in the season and works out the
+tier they would hold. It runs nightly while `donationRollups.tiers` is configured (also
+`POST /custodian/run/tiers`). **It writes nothing to Monday.** Its report says how many people sit
+at each tier, so staff can see the effect of the thresholds before they sign them off.
+
+**Rules** (`src/tiers/compute.ts`). A tier needs a count of Completed shifts in the season and, for
+some tiers, facts SVBC does not record yet: `portalSignIn`, `ambassadorSignUp`,
+`ambassadorTraining`, `localTeamOrRide`. A fact with no source reads as false, so nobody reaches a
+tier that needs one; the report counts those people as `heldByMissingFacts`. Shifts are the
+qualifying rows in `volunteer_activity` from the boards in `shiftBoardIds` (the Volunteers board),
+dated inside the season, both ends inclusive. Sign-ups never count. `keptTier` holds the rule that a
+tier is never taken away inside a season; it is used once the duty writes.
+
+**Config.** `donationRollups.tiers`: `season` (`startISO`, `endISO`), `shiftBoardIds` (ids from
+`historicalVolunteerBoards`) and `levels` (`tier`, `shifts`, `requires`). The sandbox carries
+Zachary Kearsley's draft tiers of Dec 16, 2026 and a guessed 2026 season (Aug 1 to Feb 28).
+Production has no block, so the duty is off there.
+
+**Still open before it writes:** staff sign-off of tier names, thresholds and rewards; the season
+dates and whether non-NFL shifts count (Zachary); a Tier column on People and a private Rewards
+board (dwk's yes); a source for each fact above.
+
 ## Membership periods and the Membership Terms board (plan "Membership on any date", Dec 2026)
 
 People keeps one membership period per person: the latest. To answer "who was a member on date D"
@@ -747,7 +771,7 @@ so the ledger self-heals. Bootstrap: `scripts/bootstrap-gifts-from-artifacts.mjs
 loaded 2026-08-31; 32,739 Received, 33,541 archived).
 
 The **custodian** runs its duties (listed below) from one daily cron (09:00 UTC; `dutiesForDate` gates them)
-and mirrors each as an authenticated route — `POST /custodian/run/{archive|capacity|sweep|reconcile|requeue|classify|membership|recurring|rollcall|sponsorships|grants}`
+and mirrors each as an authenticated route — `POST /custodian/run/{archive|capacity|sweep|reconcile|requeue|classify|membership|recurring|rollcall|sponsorships|grants|tiers}`
 and `GET /custodian/status` (last run per duty, from `custodian_runs`), each with
 `Authorization: Bearer <CUSTODIAN_SECRET>` (issue [GL#63](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/63) — its own secret, never the webhook's,
 which sits in Monday's webhook URL; a `?secret=` query parameter is ignored; unset = every

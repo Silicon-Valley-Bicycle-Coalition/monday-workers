@@ -72,4 +72,21 @@ describe('D1VolunteerActivityStore', () => {
       { ownerItemId: 'z-owner-1', ownerBoardId: 'people' }, { ownerItemId: 'z-owner-2', ownerBoardId: 'people' }]);
     expect(await store.ownersWithActivity('z-owner-1', 1)).toEqual([{ ownerItemId: 'z-owner-2', ownerBoardId: 'people' }]);
   });
+
+  it('seasonShiftCounts counts qualifying, linked, dated rows on the named boards inside the season', async () => {
+    const store = new D1VolunteerActivityStore(env.DB);
+    await store.upsertMany([
+      row({ registrationItemId: 'ss-1', boardId: 'vol', ownerItemId: 'ss-a', activityDateISO: '2026-09-01' }),
+      row({ registrationItemId: 'ss-2', boardId: 'vol', ownerItemId: 'ss-a', activityDateISO: '2026-12-20T18:00:00Z' }),
+      row({ registrationItemId: 'ss-3', boardId: 'vol', ownerItemId: 'ss-a', activityDateISO: '2026-07-31' }),
+      row({ registrationItemId: 'ss-4', boardId: 'vol', ownerItemId: 'ss-a', activityDateISO: '2026-10-01', qualifies: false }),
+      row({ registrationItemId: 'ss-5', boardId: 'other', ownerItemId: 'ss-a', activityDateISO: '2026-10-01' }),
+      row({ registrationItemId: 'ss-6', boardId: 'vol', ownerItemId: 'ss-b', activityDateISO: '2027-02-28' }),
+      row({ registrationItemId: 'ss-7', boardId: 'vol', ownerItemId: null, activityDateISO: '2026-10-01' }),
+      row({ registrationItemId: 'ss-8', boardId: 'vol', ownerItemId: 'ss-c', activityDateISO: null }),
+    ], NOW);
+    expect(await store.seasonShiftCounts(['vol'], '2026-08-01', '2027-02-28'))
+      .toEqual([{ ownerItemId: 'ss-a', shifts: 2 }, { ownerItemId: 'ss-b', shifts: 1 }]);
+    expect(await store.seasonShiftCounts([], '2026-08-01', '2027-02-28')).toEqual([]);
+  });
 });

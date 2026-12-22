@@ -240,7 +240,7 @@ describe('validateConfig — membership block', () => {
     const raw = rawSandboxConfig.donationRollups.ownerColumnsByBoard as Record<string, any>;
     const enabled = { ...rawSandboxConfig, donationRollups: { ...rawSandboxConfig.donationRollups,
       ownerColumnsByBoard: { ...raw, '18437342592': { ...raw['18437342592'], membership: membershipColumns } },
-      membership: documentedMembershipBlock, volunteerBoards: [], historicalVolunteerBoards: [] } };
+      membership: documentedMembershipBlock, volunteerBoards: [], historicalVolunteerBoards: [], tiers: null } };
     expect(validateConfig(enabled).donationRollups.membership?.eligibleGiftTypes).toEqual(['Donation']);
   });
 });
@@ -643,5 +643,34 @@ describe('validateConfig — monday.accountId (issue #110)', () => {
     for (const accountId of [0, -1, 1.5, '26331880', null]) {
       expect(() => validateConfig({ ...base, monday: { ...base.monday, accountId } }), String(accountId)).toThrow(/monday\.accountId/);
     }
+  });
+});
+
+describe('validateConfig — donationRollups.tiers (execution plan PR 9)', () => {
+  const tiers = {
+    season: { startISO: '2026-08-01', endISO: '2027-02-28' },
+    shiftBoardIds: ['9'],
+    levels: [{ tier: 1, shifts: 0, requires: ['portalSignIn'] }, { tier: 2, shifts: 1, requires: [] }],
+  };
+  const withTiers = (t: unknown) => ({ ...base, donationRollups: { ...base.donationRollups, tiers: t } });
+
+  it('is off when absent or null', () => {
+    expect(validateConfig(base).donationRollups.tiers).toBeNull();
+    expect(validateConfig(withTiers(null)).donationRollups.tiers).toBeNull();
+  });
+  it('passes a valid block through', () => {
+    expect(validateConfig(withTiers(tiers)).donationRollups.tiers).toEqual(tiers);
+  });
+  it('rejects a bad season, a board that is not a historical Volunteers board, and bad levels', () => {
+    expect(() => validateConfig(withTiers({ ...tiers, season: { startISO: '2027-03-01', endISO: '2027-02-28' } }))).toThrow(/tiers\.season/);
+    expect(() => validateConfig(withTiers({ ...tiers, shiftBoardIds: ['7'] }))).toThrow(/tiers\.shiftBoardIds/);
+    expect(() => validateConfig(withTiers({ ...tiers, levels: [] }))).toThrow(/tiers\.levels/);
+    expect(() => validateConfig(withTiers({ ...tiers, levels: [{ tier: 1, shifts: 0, requires: [] }, { tier: 1, shifts: 1, requires: [] }] }))).toThrow(/levels\[1\]\.tier/);
+    expect(() => validateConfig(withTiers({ ...tiers, levels: [{ tier: 1, shifts: -1, requires: [] }] }))).toThrow(/levels\[0\]\.shifts/);
+    expect(() => validateConfig(withTiers({ ...tiers, levels: [{ tier: 1, shifts: 0, requires: ['donor'] }] }))).toThrow(/levels\[0\]\.requires/);
+  });
+  it('the sandbox config carries the draft tiers and production has none yet', () => {
+    expect(validateConfig(rawSandboxConfig).donationRollups.tiers?.levels.map((l) => l.tier)).toEqual([1, 2, 3, 4, 5]);
+    expect(validateConfig(rawConfig).donationRollups.tiers).toBeNull();
   });
 });
