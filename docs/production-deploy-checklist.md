@@ -22,6 +22,10 @@ schedule — its checklist is [its README's Deploy section](../svbc-calendars/RE
 `quickbooks-sync` is postponed indefinitely (decided 2026-10-28) and is out of scope: don't
 deploy it, set its secrets, or register its webhooks at cutover. Its `writes` key stays `off`.
 
+**The cutover is done.** This checklist is kept as the record and as a template for a fork; its boxes were not
+all ticked as the work happened. What is live today is in the [root README's status table](../README.md#status-at-a-glance).
+`dtd-sync` and `nearby-search` are live now too.
+
 **Status as of 2026-10-06, wording refreshed 2026-10-30** (readiness review): nothing below is done unless marked (Phase 1 items resolved
 2026-09-29, 2026-10-01 and 2026-10-06 are ticked). **Since then (2026-11-11), per the root README's
 status table, these have deployed to production without their boxes here being ticked:**

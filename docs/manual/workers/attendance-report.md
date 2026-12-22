@@ -2,7 +2,7 @@
 
 [Appendix A](../reference/attendance-report.md) lists this Worker's routes, storage and bindings.
 
-`attendance-report` runs as the Cloudflare Worker `svbc-attendance-report` on `attendance.bikesiliconvalley.org` (sandbox: `svbc-attendance-report-sandbox` on `attendance.sandbox.bikesiliconvalley.org`). Both hostnames are meant to sit behind Cloudflare Access applications ("SVBC Attendance Report" and its sandbox twin), which don't exist yet. It reaches Monday through the `monday-auth` broker's `ReadOnlyToken` entrypoint and never writes to Monday.
+`attendance-report` runs as the Cloudflare Worker `svbc-attendance-report` on `attendance.bikesiliconvalley.org` (sandbox: `svbc-attendance-report-sandbox` on `attendance.sandbox.bikesiliconvalley.org`). Both hostnames sit behind Cloudflare Access applications ("SVBC Attendance Report" and its sandbox twin), whose AUD tags are in config. CI deploys the sandbox; production is deployed by hand. It reaches Monday through the `monday-auth` broker's `ReadOnlyToken` entrypoint and never writes to Monday.
 
 ## What it does
 

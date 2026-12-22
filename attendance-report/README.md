@@ -8,7 +8,7 @@ reports and the Impact Report. Design:
 
 It reads Monday and **never writes it**, and it stores nothing: every Count reads the boards live.
 
-Status: **built, not deployed.** Needs the Access applications (below) before anyone can open it.
+Status: **deployed** in the sandbox (by CI) and in production (by hand, since 2026-12-11), behind Access.
 
 ## What staff see
 

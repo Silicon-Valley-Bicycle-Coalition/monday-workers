@@ -70,7 +70,8 @@ in this repo:
 
 ```sh
 git worktree list                                         # what's already checked out
-git worktree add ../monday-workers-<topic> -b feat/<topic>
+git fetch origin
+git worktree add ../monday-workers-<topic> -b feat/<topic> origin/main
 cd ../monday-workers-<topic>
 ```
 
@@ -130,7 +131,7 @@ pnpm run dev:sandbox                   # local Worker, sandbox config
 scripts/               repo-wide CI checks and operator tools (.mjs, node:test)
 docs/                  manual, runbooks, design specs, UAT scripts, design system
 .github/workers.json   CI roster: every Worker directory
-.github/workflows/     checks.yml (repo checks), workers.yml (per-Worker tests, sandbox deploy)
+.github/workflows/     checks.yml (repo checks), workers.yml (per-Worker tests, sandbox and production deploys)
 ```
 
 ## D1 migrations

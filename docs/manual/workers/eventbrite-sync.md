@@ -133,7 +133,7 @@ both, so Home County isn't written), and in the sandbox `orderIdColumn` and
 the consumer refuses to write, and messages dead-letter. The Volunteers path turns on only when all
 five of its new column ids are real; a half-filled set fails config validation.
 
-The production Pledge to Ride board exists, but `pledge.events` is empty. Each new year's event
+`pledge.events` holds one entry per year's Pledge to Ride event. Each new year's event
 must be added to config and deployed **before** it is published on Eventbrite (see Operator
 scripts).
 
@@ -219,6 +219,10 @@ sandbox `--worker-url` (the script refuses a mismatch).
 | `setup-volunteers-board.mjs` | Create missing Volunteers columns (the Send event email mirror included), the Shift Lead columns on Events, and the "Recent events" and "Upcoming by event" views; prints config ids | `MONDAY_API_TOKEN=… node scripts/setup-volunteers-board.mjs --board <id> --events-board <id> --people-boards <people id>,<people historical id> [--apply]` |
 | `setup-pledge-board.mjs` | Create the private Pledge to Ride board; prints config. Subscribe the integration user and `monday-backup`'s user | `MONDAY_API_TOKEN=… node scripts/setup-pledge-board.mjs --workspace <id> [--subscribe <userId>] [--apply]` |
 | `pledge-event-config.mjs` | Each year, on the **draft** Pledge to Ride event; paste the output into config and deploy before publishing | `EVENTBRITE_PRIVATE_TOKEN=… node scripts/pledge-event-config.mjs --event-id <id> --year <n>` |
+| `backfill-classes.mjs` | One time: replay VTA and SMCTA classes from before the attendee webhook (to 2025-10-22), so the funder reports count them. Lists only, unless `--apply` | `node ../scripts/keychain-env.mjs run --env production -- node scripts/backfill-classes.mjs [--funder VTA\|SMC] [--apply]` |
+| `backfill-tracker-numbers.mjs` | One time, after `attendance-report`'s `backfill-tracker.mjs`: fill blank attendance numbers, Event Type and times on past Education Tracker rows (dry run by default; production only) | `node ../scripts/keychain-env.mjs run --env production -- node scripts/backfill-tracker-numbers.mjs [--apply]` |
+| `backfill-volunteer-links.mjs` | One time: link open volunteer sign-ups from before 2026-12-18 to People | `node ../scripts/keychain-env.mjs run --env production -- node scripts/backfill-volunteer-links.mjs`; usage in its header |
+| `build-zip-counties.mjs` | Print the zip lists for Home County from a Census file; reads local files only | `node scripts/build-zip-counties.mjs --census <zcta_county_rel_10.txt>` |
 | `compare-attendee-pairs.mjs` | Read-only check whether two attendee rows for one person are real in Eventbrite | `EVENTBRITE_PRIVATE_TOKEN=… node scripts/compare-attendee-pairs.mjs --event <id> --attendees <id>,<id>` |
 
 Eventbrite publishes a limit of 2,000 calls an hour, shared with live traffic, so pace large

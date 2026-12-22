@@ -58,16 +58,26 @@ employer search) runs in a sandboxed, opaque-origin document at
   prior calendar year, up to `letterCron.maxTriggersPerRun` (200) a day.
 - Each donor+year is sent at most once. Nothing sends until `taxLetter` is signed off.
 
+### Volunteers before their first shift (sandbox only)
+
+On in `config/sandbox.json` and off in production until the translations have a native speaker's check:
+
+- a **Pending** box for someone who signed up to volunteer and has no completed shift yet;
+- **Your upcoming shifts** on the Volunteering tab, with a link to Eventbrite's own tickets page to cancel;
+- one **"Your Portal is ready"** email per Pending person, sent by the daily cron
+  ([README](../../../member-portal/README.md), v11).
+
 ### Cron: `0 9 * * *` (daily, production only)
 
-Runs the January letter sweep and purges expired `sessions`, `magic_link_tokens`,
-`login_attempts`, old `change_requests` and revoked `card_tokens` (at most 10,000 rows per table
+Runs the January letter sweep (and the Portal-ready email where it is on) and purges expired `sessions`, `magic_link_tokens`,
+`login_attempts`, `code_failures`, `verified_emails`, old `change_requests` and revoked `card_tokens` (at most 10,000 rows per table
 per run).
 
 ### D1 tables
 
 `sessions`, `magic_link_tokens`, `login_attempts` (hashed addresses), `card_tokens` (plaintext,
-because the QR code is redrawn from them), `change_requests`, `letter_sends`. The writer shares
+because the QR code is redrawn from them), `change_requests`, `letter_sends`,
+`code_failures`, `verified_emails`, `portal_ready_sends`. The writer shares
 the same database.
 
 ## Monday boards and columns
@@ -157,13 +167,15 @@ without `--apply` they print what they would create and write nothing.
 |---|---|---|
 | `setup-production-boards.mjs` | Once per environment: the Organizations discount columns and the Change Requests board | `MONDAY_API_TOKEN=... node scripts/setup-production-boards.mjs --org-board-id <id> --donors-board-id <id> --historical-board-id <id> --workspace <id> [--name "Change Requests"]` |
 | `create-letter-settings-board.mjs` | Once per environment, before the January send; prints the `letterCron` config block | `MONDAY_API_TOKEN=... node scripts/create-letter-settings-board.mjs --workspace <id>`; `--add-locale-columns <boardId>` upgrades an older board |
+| `end-sessions.mjs` | End one person's sign-in sessions and unused links, after an email was removed, a contact merged or an address compromised. Counts first, deletes with `--apply` | `node scripts/end-sessions.mjs --env production --person <People item id> [--apply]` |
+| `eventbrite-refund-test.mjs` | One-off check of Eventbrite's Refund Order call on a free test order. Eventbrite refused it (403) on 2026-12-22, so the portal links to Eventbrite's tickets page instead | See its header |
 
 ## Changing it
 
 Key files: `src/index.ts` (portal entry, queue and cron), `src/writer.ts` (writer entry),
 `src/routes.ts`, `src/flags.ts` (**canonical** write-switch module; copy it to every other Worker
 after editing), `src/writeSwitch.ts`, `src/securityHeaders.ts`, `src/email/`,
-`src/changeRequests/` (`employerName.ts` is canonical; `impact-attribution` holds a copy),
+`src/changeRequests/` (`employerName.ts` is canonical; `impact-attribution` and `dtd-sync` hold copies),
 `src/letters/`, `config/*.json`.
 
 Gotchas:

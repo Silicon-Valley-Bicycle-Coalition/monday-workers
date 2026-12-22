@@ -38,7 +38,7 @@ of a dedicated integration user. No Worker holds a Monday token of its own.
 | [`eventbrite-sync`](workers/eventbrite-sync.md) | Ingest | Webhooks, hourly cron | Paid Eventbrite orders become Donations items; attendee feeds for classes |
 | [`benevity-import`](workers/benevity-import.md) | Ingest | Monday webhook, daily cron | A Benevity report staff upload to Monday becomes Donations items |
 | [`dtd-sync`](workers/dtd-sync.md) | Ingest | Weekly cron, upload webhook, hourly and nightly crons | Double the Donation matching-gift status, by a weekly export that staff carry from DTD to Monday (nothing is sent to DTD) |
-| [`zoom-phone-sync`](workers/zoom-phone-sync.md) | Ingest | Webhooks | Zoom Phone calls and texts become People timeline entries. **Ingest only, not deployed** |
+| [`zoom-phone-sync`](workers/zoom-phone-sync.md) | Ingest | Webhooks | Zoom Phone calls and texts become People timeline entries. **Built, not live** |
 | [`mailchimp-sync`](workers/mailchimp-sync.md) | Ingest / serve | Webhooks, crons | Keeps Mailchimp's audience and Monday's People and consent columns in step |
 | [`donation-rollups`](workers/donation-rollups.md) | Keep current | Monday webhooks, crons | Lifetime and yearly giving, membership, tier and last gift on People and Organizations |
 | [`people-reclassification`](workers/people-reclassification.md) | Keep current | Daily cron, webhook | Moves people inactive for 7 years to People (Historical), and back |
@@ -50,6 +50,8 @@ of a dedicated integration user. No Worker holds a Monday token of its own.
 | [`report-digests`](workers/report-digests.md) | Serve | Hourly cron | Scheduled email digests of Monday board views for staff |
 | [`member-map`](workers/member-map.md) | Serve | HTTP (staff), weekly cron | Staff-only map of members and membership gaps |
 | [`dashboard-feed`](workers/dashboard-feed.md) | Serve | Daily cron, HTTP (token) | Monthly giving, event and member-email totals for the staff Data Studio dashboard. **Not deployed** |
+| [`attendance-report`](workers/attendance-report.md) | Serve | HTTP (staff) | Staff-only counts of class and event attendance by funder, program and zip code |
+| [`email-signature`](workers/email-signature.md) | Serve | HTTP (staff) | Staff page that builds Gmail signatures, with an admin editor for the shared template. **Not deployed** |
 | [`nearby-search`](workers/nearby-search.md) | Serve | HTTP (staff), hourly cron | Staff-only search for contacts near an address or road |
 | [`monday-backup`](workers/monday-backup.md) | Safety net | Daily cron, Workflow | Encrypted snapshot of every Monday board and doc to Google Drive |
 | [`sync-watchdog`](workers/sync-watchdog.md) | Safety net | Hourly cron | Slack alert when a cron stops, a write switch is wrong or a queue backs up |
@@ -57,6 +59,7 @@ of a dedicated integration user. No Worker holds a Monday token of its own.
 | [`monday-auth`](workers/monday-auth.md) | Platform | Service binding, cron | Monday OAuth token broker for every other Worker |
 | [`svbc-calendars`](workers/svbc-calendars.md) | Website | HTTP (public), cron | Events widget and committee and event `.ics` calendar feeds |
 | [`tracker-list`](workers/tracker-list.md) | Website | HTTP (public), weekly cron | Public list of the trackers and third-party services the website loads, at `/privacy/trackers` |
+| [`onecause-embeds`](workers/onecause-embeds.md) | Website | HTTP (public) | Static embeds for the OneCause event pages. **Sandbox only so far** |
 | [`svbc-bike-lanes`](workers/svbc-bike-lanes.md) | Serve | HTTP (staff), weekly build | Staff-only tracker of bike lane miles by county, city and class |
 | [`quickbooks-sync`](workers/quickbooks-sync.md) | Ingest | Webhooks | QuickBooks invoices and customers. **Postponed indefinitely**, so its writes stay off. |
 | [`salesforce-import`](workers/salesforce-import.md) | One-time | Local CLI | The Salesforce → Monday migration pipeline, kept for reference and re-runs |
@@ -77,13 +80,13 @@ One more item in the repository isn't on that list:
 | Funraise | Online donation forms | Inbound webhook and API |
 | Eventbrite | Event tickets and registrations | Inbound webhook and API |
 | Mailchimp | Newsletter audience, membership journeys | Both ways |
-| Double the Donation | Employer matching-gift lookups | Both ways (API) |
+| Double the Donation | Employer matching-gift status | Staff carry an export file to Monday. Nothing is sent to DTD |
 | Benevity | Workplace-giving disbursement reports | Staff upload a file to Monday |
 | Google Workspace (Shared Drive; Sheets and Data Studio) | Backup destination; a Google Sheet pulls `dashboard-feed`'s CSV for the staff Data Studio dashboard | Outbound (the Sheet pulls) |
 | Slack | Private staff alert channel | Outbound |
 | Census Geocoder, OpenStreetMap | Geocoding and map tiles for the staff maps | Outbound, no account |
 | Intuit QuickBooks Online | Accounting sync (postponed) | Not in use |
-| Box | Where this manual's PDF is published | Not used by code |
+| Box | Where this manual's PDF is published; a drop-off folder for Benevity reports (`benevity-import`) | Inbound webhook and file download |
 
 [Chapter 3](03-accounts-and-access.md) covers each account: who administers it (by role), what
 the Workers use it for, and where its credentials go.
@@ -97,7 +100,8 @@ the Workers use it for, and where its credentials go.
   `events.bikesiliconvalley.org` and `committees.bikesiliconvalley.org` for calendars, and
   `map.bikesiliconvalley.org`. Webhook receivers answer on `<name>.workers.bikesiliconvalley.org`
   (sandbox: `<name>.workers.sandbox.bikesiliconvalley.org`), so the zone's WAF and bot rules cover
-  them; their `*.workers.dev` addresses stay on until every caller has moved (#379).
+  them. Every `*.workers.dev` address is off, and CI keeps it that way
+  ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)).
   Appendix A lists every route.
 - **The two command-line tools** (`salesforce-import`, `geo-filter`) and the operator scripts run
   on an operator's laptop with Node.js.

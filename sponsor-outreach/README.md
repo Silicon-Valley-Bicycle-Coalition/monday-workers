@@ -1,6 +1,6 @@
 # sponsor-outreach
 
-**Status: built, not deployed.** The first sandbox deploy is by hand (see Deploy), and
+**Status: deployed by hand in the sandbox (2026-12-18), not in production.**
 `.github/workers.json` has no `sandbox` or `production` entry yet. It goes to production after Martha's Build
 list test on the CRM Sandbox board passes. A new deployment ships **off**: an unset write switch
 means `off`, and every press is a dry run that writes nothing and posts nothing.

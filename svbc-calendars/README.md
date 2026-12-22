@@ -158,7 +158,7 @@ was done, kept for forks and for a rebuild from scratch:
 
 `CALENDAR_KV` is provisioned (id in `cloudflare.config.ts`). A separate `sandbox-CALENDAR_KV` namespace
 backs sandbox mode (`pnpm run deploy -- --mode sandbox` deploys `svbc-calendars-sandbox` on
-`calendars.workers.sandbox.bikesiliconvalley.org`, #379, and on its `workers.dev` URL until that is done). Unlike the migration Workers' sandbox mode, this is a plain staging tier with
+`calendars.workers.sandbox.bikesiliconvalley.org`; its `workers.dev` URL is off, #379). Unlike the migration Workers' sandbox mode, this is a plain staging tier with
 nothing to do with the "inbound only" convention — and its `domains` **must list only its own sandbox hostname**:
 under Wrangler the sandbox env inherited the production custom domains unless it listed its own, and the first sandbox deploy silently
 took `events.`/`committees.bikesiliconvalley.org` over to the untested Worker. Set the sandbox

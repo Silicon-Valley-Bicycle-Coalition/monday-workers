@@ -147,6 +147,7 @@ Run from `funraise-sync/`. Add `--env sandbox` for the sandbox.
 | `redrive-failed.mjs` | After fixing the cause of `failed` or dead-lettered rows. POSTs each stored payload back to the Worker | `FUNRAISE_WEBHOOK_SECRET=... node scripts/redrive-failed.mjs --worker-url https://<host> [--env sandbox] --dry-run`, then without `--dry-run` |
 | `replay-window.mjs` | Moving Funraise's webhook between Workers: replays one Worker's stored deliveries since a time into the other | `node scripts/replay-window.mjs --since <ISO UTC> --dry-run`; then `FUNRAISE_WEBHOOK_SECRET=<target's secret> node scripts/replay-window.mjs --since <ISO UTC> --worker-url https://<target> [--until <ISO>] [--source-env sandbox\|production] [--pause-ms 2000]` |
 | `check-funraise-ids.mjs` | Read-only check that no Funraise ID is on more than one Donations item (after a replay or re-drive) | `MONDAY_API_TOKEN=... node scripts/check-funraise-ids.mjs [--env sandbox]` |
+| `compare-donation-shape.mjs` | Compare one gift's stored webhook payload with Funraise's API, path by path. Prints paths and verdicts, never values | `FUNRAISE_API_KEY=... node scripts/compare-donation-shape.mjs [--id <transaction id>] [--mode sandbox]` |
 
 Keep `--pause-ms` at 2000 or more: the route allows 60 requests a minute per address, and a 429
 counts as a failure. Re-run a replay until every row reads `already present`.

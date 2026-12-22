@@ -31,7 +31,7 @@ is stored, is in the **private appendix** ([chapter 0](00-about.md#whats-public-
 | Account | "SVBC Account", id `f323cb191edeb5d30acc4d289427a010` (public in every `cloudflare.config.ts`) |
 | Plan | Workers Paid; the zone is on Business through Project Galileo |
 | Zone | `bikesiliconvalley.org`: Worker custom domains, Email sending, Access, WAF |
-| `workers.dev` subdomain | `svbc-account.workers.dev` (e.g. `https://svbc-monday-auth.svbc-account.workers.dev`); being retired in favour of `*.workers.bikesiliconvalley.org` Custom Domains (#379) |
+| `workers.dev` subdomain | `svbc-account.workers.dev`. Off for every Worker since December 2026: each answers only on its `bikesiliconvalley.org` Custom Domain ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)) |
 | Admin role | **Cloudflare Super Administrator**. As of this writing every member holds this role, and there are no read-only members. |
 | Used by | Every Worker; `scripts/flags.mjs`; deploys |
 
@@ -53,7 +53,7 @@ Things to know:
     Workers it lists, `svbc-calendars` and `svbc-monday-backup` among them. Its permissions are in
     [chapter 6](06-ci-and-deploy.md#the-production-deploy-token).
   - No Worker uses Workers Builds since December 2026. Its build token, "svbc-events-widgets build
-    token", is no longer needed. Delete it once both Workers Builds connections are disconnected.
+    token", is no longer needed and can be deleted.
   - The GitHub `sandbox` environment holds the `CLOUDFLARE_API_TOKEN` the `deploy-sandbox` job
     uses: an account token named `github-sandbox-deploy`, set 2026-11-24 with a one-year
     expiration. It can edit only the sandbox Workers it lists. Its permissions, and how to add
@@ -61,20 +61,19 @@ Things to know:
   - The GitHub `svbc-bike-lanes` environment holds its own `CLOUDFLARE_API_TOKEN` for the bike
     lanes site's weekly production deploy: Workers Editor scoped to that Worker and
     Workers Routes: Write on the zone (see [its chapter](workers/svbc-bike-lanes.md)).
-- **Cloudflare Access** protects the staff-only Workers (`member-map`, `nearby-search`, `status-page`, `svbc-bike-lanes`). Each has
-  (or, for `nearby-search`, will have once production is deployed; its sandbox has one) an Access application in Zero Trust → Access → Applications, allowing SVBC staff email
-  addresses. `member-map`, `nearby-search` and `status-page` also verify the Access JWT themselves (`access.aud`
-  and `access.teamDomain` in their config); `svbc-bike-lanes` is static files with no script, so
-  Access is its only gate.
+- **Cloudflare Access** protects the staff-only Workers (`member-map`, `nearby-search`, `status-page`,
+  `attendance-report`, `svbc-bike-lanes`, and `email-signature` when it is deployed). Each has an Access application
+  in Zero Trust → Access → Applications, allowing SVBC staff email addresses. All but `svbc-bike-lanes`
+  also verify the Access JWT themselves (the `access` block in their config); `svbc-bike-lanes` is static files with no
+  script, so Access is its only gate.
 - **WAF / Super Bot Fight Mode.** The zone challenges non-browser clients. Calendar apps polling
   `.ics` feeds and vendors posting webhooks to a custom domain would be blocked, so a WAF custom
   rule ("Skip SBFM for feeds, calendar Worker routes, the portal webhook and one-click
   unsubscribe") skips SBFM for those paths. **Any new custom-domain route that serves non-browser
   clients must be added to that rule** (see [`svbc-calendars/README.md`](../../svbc-calendars/README.md),
   Deploy step 7). `dashboard-feed`'s CSV route needs it before the Google Sheet can pull
-  ([its chapter](workers/dashboard-feed.md#trigger-and-data-flow)). Routes on `*.workers.dev`
-  aren't affected, but the `*.workers.bikesiliconvalley.org` Custom Domains are (#379): add each
-  webhook path to the skip rule before its caller moves.
+  ([its chapter](workers/dashboard-feed.md#trigger-and-data-flow)). The rule also covers the
+  `*.workers.bikesiliconvalley.org` hosts that receive webhooks.
 - **Other WAF custom rules on the zone:** one blocks requests Cloudflare's WAF scores as attacks
   (since 2026-09-25); one, added 2026-12-08, challenges requests to the main site
   (`bikesiliconvalley.org`, `www.`) from hosting and cloud networks (a list of ASNs), to keep bot
@@ -82,8 +81,8 @@ Things to know:
   the Squarespace RSS/iCal feeds, `robots.txt` and `sitemap.xml` through, so no Worker route is
   affected. Its owner and reasons are in the Box "Google Analytics Protocol", section 10.
 - **Billing alert:** Manage account → Notifications → "Billing Budget Alert", $10 a month.
-- **Email sending** (`bindings.sendEmail`) from `member-portal`, `bp-feedback-notify` and
-  `report-digests` uses Cloudflare Email Routing on the zone. Sandbox bindings may send only to
+- **Email sending** (`bindings.sendEmail`) from `member-portal`, `bp-feedback-notify`,
+  `report-digests`, `mailchimp-sync` and `dtd-sync` uses Cloudflare Email Routing on the zone. Sandbox bindings may send only to
   `sandbox@bikesiliconvalley.org` (`allowedDestinationAddresses` in the sandbox mode of `cloudflare.config.ts`).
 
 ## GitHub
@@ -94,7 +93,7 @@ Things to know:
 | Private repo | `Silicon-Valley-Bicycle-Coalition/monday-migration` (migration plan, private appendix) |
 | Admin role | **GitHub organization owner** |
 | Branch protection | A ruleset on `main` requires a pull request and the `ci-ok` and `checks` status checks, and forbids force-pushes |
-| Actions secrets | `sandbox` environment (restricted to `main`): `CLOUDFLARE_API_TOKEN`, set 2026-11-24. `svbc-bike-lanes` environment: its own `CLOUDFLARE_API_TOKEN` |
+| Actions secrets | `production` and `sandbox` environments (both restricted to `main`): each its own `CLOUDFLARE_API_TOKEN`. `sandbox-pr` environment: the token for pull request deploys ([chapter 6](06-ci-and-deploy.md#deploying-a-pull-request-to-the-sandbox)). `svbc-bike-lanes` environment: its own `CLOUDFLARE_API_TOKEN` |
 | History | GitLab (`gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers`) is the read-only record before 2026-11-17. `GL#NN` in files means a GitLab issue. |
 
 ## Monday.com
@@ -125,8 +124,9 @@ Rules:
 - **Board privacy.** Make donor boards **private**. Subscribe SVBC Integration only to the
   private boards its Workers need. Subscribe SVBC Sandbox Integration to no production board.
 - **Signing secrets.** Each app has a Signing Secret (Developer Center → app → Basic
-  Information). It is different from the OAuth client secret. `donation-rollups` and
-  `people-reclassification` hold the Staff sync app's as `MONDAY_SIGNING_SECRET`.
+  Information). It is different from the OAuth client secret. `donation-rollups`,
+  `people-reclassification`, `mailchimp-sync`, `benevity-import`, `dtd-sync` and `quickbooks-sync` hold the
+  Staff sync app's as `MONDAY_SIGNING_SECRET`.
 - Setup, consent and re-consent: [`monday-auth/SETUP.md`](../../monday-auth/SETUP.md).
 
 ## Vendor accounts
@@ -139,11 +139,11 @@ Rules:
 | Double the Donation | `dtd-sync` | None for DTD: no API and nothing sent; staff carry one export file by hand (DTD's API needs a paid upgrade, declined 2026-12-01). `MONDAY_SIGNING_SECRET` for the upload webhook | The Staff sync app's Signing Secret, from its page in Monday's developer center | None: nothing is sent to DTD from either environment |
 | Zoom | `zoom-phone-sync` (not deployed) | `ZOOM_WEBHOOK_SECRET` (the S2S app's webhook secret token) | Zoom App Marketplace → Develop → the Server-to-Server OAuth app → Feature → Event Subscriptions | Its own S2S app on the same Zoom account, limited to one test line by `zoom.includeUsers` |
 | Benevity | `benevity-import` | `BENEVITY_WEBHOOK_SECRET` (URL secret for the Monday webhook) | No API. Staff download the report from the Benevity Causes portal and upload it to Monday. | n/a |
-| Google Workspace | `monday-backup` | `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, `BACKUP_ENCRYPTION_KEY` | Google Cloud console → IAM → Service accounts → Keys. The account is a **Contributor** member of the backup Shared Drive. | Separate Drive folder (not yet configured) |
+| Google Workspace | `monday-backup` | `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, `BACKUP_ENCRYPTION_KEY` | Google Cloud console → IAM → Service accounts → Keys. The account is a **Contributor** member of the backup Shared Drive. | Its own Shared Drive |
 | Google Sheets (Apps Script) | `dashboard-feed` (the Sheet pulls; the Worker calls nothing) | `FEED_TOKEN`, the same value as the Worker secret, in the Sheet's Apps Script **Script Properties** | You generate it (`openssl rand -base64 32`); keep it in the IT keychain | The sandbox Worker has its own `FEED_TOKEN`; no Sheet pulls it |
 | Slack | `monday-auth`, `monday-backup`, `mailchimp-sync`, `svbc-calendars`, `sync-watchdog`; Workers Issues | `SLACK_WEBHOOK_URL` (an incoming webhook into the private staff channel) | api.slack.com/apps → the app → Incoming Webhooks (app collaborators only). Which app owns each URL is recorded in the private appendix | Mostly unset; sandbox Workers don't alert |
 | Intuit QuickBooks | `quickbooks-sync` (postponed) | `QB_CLIENT_ID`, `QB_CLIENT_SECRET`, `QB_WEBHOOK_VERIFIER_TOKEN`, `QB_TOKEN_ENCRYPTION_KEY` | Intuit Developer portal | Intuit sandbox company |
-| Box | Nobody in code | — | — | — |
+| Box | `benevity-import` (Benevity drop-off folder) | `BOX_CLIENT_ID`, `BOX_CLIENT_SECRET`, `BOX_ENTERPRISE_ID`, `BOX_WEBHOOK_PRIMARY_KEY`, `BOX_WEBHOOK_SECONDARY_KEY` | Box developer console → the app (its README, "Box drop-off") | See its chapter |
 
 Each Worker chapter lists its own secrets, including internal ones such as `START_KEY`,
 `TOKEN_ENC_KEY`, `CUSTODIAN_SECRET`, `DIGESTS_SECRET` and `RECLASSIFY_SECRET`. Operators
@@ -297,8 +297,8 @@ sender. A secret change applies immediately and needs no deploy.
    `pnpm exec cf auth whoami`.
 3. GitHub: a member of the `Silicon-Valley-Bicycle-Coalition` organization with write access to
    both repos.
-4. Monday: an admin seat for yourself and a personal API token in your `.env.production` and
-   `.env.sandbox`. Never use the integration users' tokens.
+4. Monday: an admin seat for yourself and a personal API token in your own keychain environments
+   `production` and `sandbox` ([chapter 5](05-development.md#secrets-on-your-laptop)). Never use the integration users' tokens.
 5. Slack: a member of the private staff alert channel.
 6. Google: Manager on the backup Shared Drive, to restore from backups.
 7. Vendor consoles (Funraise, Eventbrite, Mailchimp, DTD): admin logins as listed in the private

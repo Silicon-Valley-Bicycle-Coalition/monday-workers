@@ -15,7 +15,7 @@ chapter reads as a variation on them. The root [`README.md`](../../README.md) an
   - **R2** for files such as `member-map`'s snapshots.
 - **Scheduling:** Cron Triggers, plus one Cloudflare **Workflow** (`monday-backup`'s snapshot) for
   work too long for a single invocation.
-- **Tests:** Vitest with `@cloudflare/vitest-pool-workers`. These run in a local copy of the real
+- **Tests:** Vitest with `@cloudflare/vitest-plugin`. These run in a local copy of the real
   runtime (workerd), with D1 and queues simulated.
 - **Each Worker is self-contained.** It has its own `package.json`, lockfile, `cloudflare.config.ts`,
   `config/`, `migrations/` and tests. The repo has no root `package.json` and no shared npm
@@ -54,14 +54,14 @@ Why it's built this way:
   consumer stops calling Monday for the rest of that batch and retries everything later
   (`src/monday/outage.ts`). This keeps one bad minute from spending every message's retries.
 - **DLQ consumers** mark the D1 row as dead-lettered and log one error. The error raises a
-  Workers Issues alert in Slack. (`member-portal`'s two DLQs are the exception: they have no
+  Workers Issues alert in Slack. (`member-portal`'s two DLQs and `sponsor-outreach`'s are the exception: they have no
   consumer.) Several Workers ship a re-drive script that puts dead letters back through the
   normal path once the cause is fixed ([chapter 7](07-operations.md#queues-and-dead-letters)).
 
 ## Pattern 2: cron-polled Workers and the cursor rule
 
-A Worker that polls on a schedule (`dtd-sync`, `funraise-sync`'s recurring-gift poll,
-`mailchimp-sync`'s consent columns) needs no queue, because a failed poll is retried by the next
+A Worker that polls on a schedule (`funraise-sync`'s recurring-gift poll,
+`people-reclassification`, `mailchimp-sync`'s consent columns) needs no queue, because a failed poll is retried by the next
 run. One rule matters: **a "last processed" cursor in D1 advances only after Monday confirms the
 write.** If it advanced first, a failed run would silently skip the records it was supposed to
 process, with nothing to retry them.
@@ -117,7 +117,7 @@ internet-facing Worker. So SVBC uses:
   |---|---|---|---|
   | Portal | `PortalToken` | read boards | `member-portal` |
   | Staff sync | `SyncToken` | read and write boards, webhooks, updates, docs | every Worker that writes |
-  | Read-only | `ReadOnlyToken` | read boards, docs, workspaces | `monday-backup`, `report-digests`, `member-map` |
+  | Read-only | `ReadOnlyToken` | read boards, docs, workspaces | `monday-backup`, `report-digests`, `member-map`, `attendance-report`, `dashboard-feed`, `sync-watchdog` |
 
 - **`monday-auth`**, a broker Worker that holds the apps' client secrets and tokens and refreshes
   them. Monday rotates refresh tokens on every use, so only one component may refresh, and this
@@ -190,8 +190,8 @@ file, copy it over every listed copy, and commit them together.
 | Write switch | `member-portal/src/flags.ts` | `worker-flags-copies` |
 | Employer-name matching | `member-portal/src/changeRequests/employerName.ts` | `employer-name-copies` |
 | Corridor and point geometry | `geo-filter/src/geometry.ts` | `geo-geometry-copies` |
-| Monday webhook JWT check | `donation-rollups/src/mondayJwt.ts` (also in `people-reclassification`) | No CI step. Keep identical by hand (`cmp` them). |
-| Branded email layout | `member-portal/src/email/layout.ts` | Copies in `bp-feedback-notify` and `report-digests`, kept by hand |
+| Monday webhook JWT check | `donation-rollups/src/mondayJwt.ts` | `monday-jwt-copies` |
+| Branded email layout | `member-portal/src/email/layout.ts` | No CI step. Copies in `bp-feedback-notify`, `report-digests` and `dtd-sync`, kept by hand |
 
 These files must stay **strip-only TypeScript**: no enums, namespaces or constructor parameter
 properties. Operator `.mjs` scripts import them directly through Node's built-in type stripping
@@ -220,7 +220,8 @@ description a person wrote is reported, never replaced.
 - **Per-IP rate limiting.** Every public route checks a `REQUEST_RATE_LIMITER` binding before it
   does anything else. Webhook receivers allow 60 requests a minute; the portal and calendars
   allow 120. Each limiter needs a unique `namespace` (CI: `rate-limit-namespaces`).
-- **CPU cap.** Every Worker sets `worker.limits.cpuMs`, so a runaway invocation can't bill Workers
+- **CPU cap.** `worker.limits.cpuMs` is set in every Worker except `attendance-report`,
+  `email-signature`, `status-page` and the two static sites (`onecause-embeds`, `svbc-bike-lanes`), so a runaway invocation can't bill Workers
   Paid's 30-second default. Webhook receivers and the portal use 100 ms, far above their normal
   use. Cron Workers that do real work per run are set higher, sized to measured use, from 500 ms
   (`report-digests`), 1,000 ms (`mailchimp-sync`, `contact-roles`, `people-reclassification`,

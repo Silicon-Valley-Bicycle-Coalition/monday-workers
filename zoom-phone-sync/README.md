@@ -71,7 +71,7 @@ There is one Zoom account, so the sandbox has its own Server-to-Server OAuth app
     the fixtures land.
   * `sandbox-worker`: points at this Worker's sandbox Custom Domain (#379),
     `https://zoom-phone.workers.sandbox.bikesiliconvalley.org/webhooks/zoom`. Not added yet.
-    Never point it at the `workers.dev` host, which #379 turns off later.
+    The `workers.dev` host is off (#379).
 
 Both subscriptions send for every user on the account. The sandbox Worker drops every staff line
 outside `zoom.includeUsers` before D1, so production staff calls never reach the sandbox People

@@ -1,15 +1,17 @@
 # Runbook: holding writes during the Salesforce to Monday load
 
+**Status:** the Salesforce load is done (production writes on since early November 2026). Use this
+runbook for the next bulk change that Workers must not react to; read "the load" as that change.
+
 Uses the write switch (README, "Write switch: off / hold / on"). Run every command from the repo
 root. Never run `hold` to `off` to leave a hold: it drops the held messages. Never run
-`all writes on`: `donation-rollups` (during the load), `impact-attribution`, `quickbooks-sync`,
-`dtd-sync` and `nearby-search` must stay `off` (below), and `all` would turn them on.
+`all writes on`: `donation-rollups` (during the load) and the stays-`off` group below would turn on too.
 
 The in-scope Workers (`IN_SCOPE` in `scripts/check-worker-flags.mjs`), in groups that this runbook treats differently:
 
 - **Writing normally** (`on` outside the hold): `benevity-import`, `bp-feedback-notify`,
-  `eventbrite-sync`, `funraise-sync`, `mailchimp-sync`, `member-portal`,
-  `monday-backup`, `people-reclassification` (live since 2026-11-03), `report-digests`.
+  `dtd-sync` (live since 2026-12-21), `eventbrite-sync`, `funraise-sync`, `impact-attribution`, `mailchimp-sync`,
+  `member-portal`, `monday-backup`, `people-reclassification`, `report-digests`.
   `mailchimp-sync`'s hourly consent column cron (2026-11-16) is stateless: `hold`/`unknown`
   skip it, `off` dry-runs it, and the next `on` run writes whatever still differs.
 - **`donation-rollups`**: `on` only once its Monday webhooks are subscribed
@@ -19,14 +21,15 @@ The in-scope Workers (`IN_SCOPE` in `scripts/check-worker-flags.mjs`), in groups
   README, so it is not in the first-deploy loop below. A stateless cron with no cursor: under `hold`/`unknown`
   it skips, and under `off` it dry-runs (computes and logs, writes nothing). Either way nothing
   needs catching up, because the next `on` run recomputes every `Contacts` column.
-- **`impact-attribution`**: ships `off`; goes `on` only after its production gate (its README,
-  "Operator setup": the payer summary and email-domain domain list from an `off` dry run are
-  reviewed and `excludedPayers` filled);
-  never part of a bulk flip. A nightly cron with no queue: under `hold`/`unknown` it skips the night, and
+- **`impact-attribution`**: `on` in production, so it is held and released with the writing-normally group.
+  A new deployment ships `off` and goes `on` only after its production gate (its README, "Operator setup").
+  A nightly cron with no queue: under `hold`/`unknown` it skips the night, and
   under `off` it refreshes its D1 match history and logs what it would propose. Nothing needs catching
   up: the next `on` run reads the board again and proposes from the full history.
+- **`nearby-search`**: deployed to production. Check its switch with `flags.mjs status` before a hold, and hold it
+  only if it reads `on`.
 - **Stays `off`, never part of a bulk flip:** `quickbooks-sync` (postponed indefinitely, decided
-  2026-10-28), and `dtd-sync` and `nearby-search` (built, not yet deployed; a missing key reads
+  2026-10-28), and `sponsor-outreach` and `zoom-phone-sync` (not in production yet; a missing key reads
   `off`).
 
 ## Merging / first deploy sequencing
@@ -111,11 +114,11 @@ node scripts/flags.mjs donation-rollups writes off --env production
 
 4. Hold the writing-normally group and `contact-roles`, one Worker at a time. Each Worker's KV key is set first, then
    its main queues are paused (DLQs never are). Don't use `all writes hold`: it would also move
-   `impact-attribution`, `donation-rollups`, `quickbooks-sync`, `dtd-sync` and `nearby-search` from `off` to `hold`, and releasing them later
+   `donation-rollups` and the stays-`off` group from `off` to `hold`, and releasing them later
    with `on` would turn them on.
 
 ```sh
-for w in benevity-import bp-feedback-notify contact-roles eventbrite-sync funraise-sync mailchimp-sync member-portal monday-backup people-reclassification report-digests; do
+for w in benevity-import bp-feedback-notify contact-roles dtd-sync eventbrite-sync funraise-sync impact-attribution mailchimp-sync member-portal monday-backup people-reclassification report-digests; do
   node scripts/flags.mjs "$w" writes hold --env production || echo "FAILED: $w"
 done
 ```
@@ -124,10 +127,9 @@ done
    the hold" for what that costs.)
 
 5. Check the result. Every held Worker should read `writes=hold`, queues `paused`;
-   `impact-attribution`, `donation-rollups` and the stays-`off` group read `writes=off`; no `MISMATCH`, no `?`. A Worker
+   `donation-rollups` and the stays-`off` group read `writes=off`; no `MISMATCH`, no `?`. A Worker
    with no production deploy yet reads its queues as `missing` (and a loop above prints `FAILED`
-   for it), which makes `status` exit non-zero: expected for `quickbooks-sync` and
-   `nearby-search`, and for any writing-normally Worker not yet deployed to production.
+   for it), which makes `status` exit non-zero: expected for the stays-`off` group.
 
 ```sh
 node scripts/flags.mjs status --env production
@@ -153,6 +155,8 @@ node scripts/flags.mjs status --env production
   CSVs into the Box folder again after the flip.
 - `contact-roles` skips its 10-minute run under `hold`/`unknown` and has nothing to catch up:
   after the flip, the next run recomputes every `Contacts` column.
+- `dtd-sync` skips its crons under `hold`; an uploaded file is kept and applied after the flip. If the hold covers a
+  Monday, no weekly item is made that week, so ask staff to send the file with the form.
 - `impact-attribution` skips its nightly run under `hold`/`unknown`; after the flip, the next night
   proposes as usual (its match history and ledger are unaffected).
 - A `member-portal` letter queued under `hold` but consumed under `off` (someone flipped the
@@ -178,7 +182,7 @@ node scripts/flags.mjs status --env production
    never `all`. The CLI waits 60 s before resuming each Worker's queues.
 
 ```sh
-for w in benevity-import bp-feedback-notify contact-roles eventbrite-sync funraise-sync mailchimp-sync member-portal monday-backup people-reclassification report-digests; do
+for w in benevity-import bp-feedback-notify contact-roles dtd-sync eventbrite-sync funraise-sync impact-attribution mailchimp-sync member-portal monday-backup people-reclassification report-digests; do
   node scripts/flags.mjs "$w" writes on --env production || echo "FAILED: $w"
 done
 ```

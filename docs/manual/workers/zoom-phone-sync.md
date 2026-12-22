@@ -94,7 +94,9 @@ Zoom gives up after those three retries, so an ingest outage over about 85 minut
 
 ## Operator scripts
 
-None yet. `scripts/flags.mjs` sets the write switch.
+`redact-capture.mjs` turns captured Zoom deliveries into test fixtures with stand-in numbers and names:
+`node scripts/redact-capture.mjs <capture.json>... [--out test/fixtures]`. Read each file it writes before you
+commit it. The root `scripts/flags.mjs` sets the write switch.
 
 ## Changing it
 

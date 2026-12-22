@@ -109,11 +109,12 @@ pnpm exec cf d1 query <db id> [--mode sandbox] --sql "SELECT event_id, error FRO
 
 ## Operator scripts
 
-The Worker has no `scripts/` directory. Operator tasks are D1 commands:
+`scripts/seed-token-sql.mjs` prints the SQL that seeds an encrypted token pair (usage in its header). The other
+operator tasks are D1 commands:
 
 | Task | Command |
 |---|---|
-| Seed or re-seed the QuickBooks token pair (from Intuit's OAuth Playground, expiry in the past so the first call refreshes and encrypts it) | The `INSERT … ON CONFLICT` statement under "OAuth tokens" in the README, via `pnpm exec cf d1 query <db id> [--mode sandbox] --sql "..."` |
+| Seed or re-seed the QuickBooks token pair (from Intuit's OAuth Playground; the first call refreshes it) | `node scripts/seed-token-sql.mjs --env sandbox > seed.sql`, then `pnpm exec cf d1 query <db id> [--mode sandbox] --sql "$(cat seed.sql)"`. The four values come from the environment ([README](../../../quickbooks-sync/README.md#oauth-tokens)) |
 | Advance a create's `requestid` | `pnpm exec cf d1 query <db id> [--mode sandbox] --sql "UPDATE monday_events SET create_attempt = create_attempt + 1, create_sends = 0 WHERE event_id = '<Monday item id>'"` |
 | Write switch | `node scripts/flags.mjs quickbooks-sync writes on\|hold\|off --env sandbox\|production` |
 

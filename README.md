@@ -9,8 +9,12 @@ build shape, and open questions.
 Worker and one for the Monday boards themselves, saying what a non-technical tester can try in
 the sandbox and what they should see. The migration's own data-validation UAT (the sample
 review) stays in the private planning repo; everything that keeps running after cutover is
-tested from here. When a Worker's sandbox behaviour changes, update its script in the same merge
+tested from here. When a Worker's sandbox behaviour changes, update its script in the same pull
 request.
+
+**The IT manual is [`docs/manual/`](docs/manual/README.md)**: architecture, accounts, environments,
+deploys, operations and one chapter per Worker. Start there if you run this system. This page holds
+the status table and the reasoning behind the conventions every Worker shares.
 
 **Open-sourced so other nonprofits can fork and redeploy** any of these against their own
 Monday.com/CRM setup. When building, avoid hardcoding SVBC-specific values (board IDs, field
@@ -24,9 +28,9 @@ README here is written to be buildable without them, and the private references 
 SVBC-specific background exists.
 
 Shared stack, used by every Worker here unless its README says otherwise: **Hono + TypeScript +
-D1** (`npm create cloudflare@latest`), secrets via `cf workers secrets update`, deployed to SVBC's
-existing Cloudflare account. This is the default pattern set in the plan's Guiding Philosophy
-(build over subscription) and repeated build-for-build rather than restated per worker.
+D1** (to start a new Worker, copy the closest one:
+[manual chapter 9](docs/manual/09-extending.md)), secrets via `cf workers secrets update`, deployed to SVBC's
+existing Cloudflare account. This is the default pattern (build over subscription), so each Worker's README covers only what differs.
 
 **Least-privilege Monday tokens, also shared across every Worker here:** a Monday personal API
 token carries the full permissions of the user who minted it, so a compromise of any one Worker
@@ -130,51 +134,53 @@ served as itself — see [GL#39](https://gitlab.com/silicon-valley-bicycle-coali
 
 ## Status at a glance
 
-For the picture version, see [`docs/systems-map.html`](docs/systems-map.html): one row per
-Worker (upstream system, trigger shape, where the data lands), the shared webhook → D1 → Queue
-reliability pattern, and a sandbox/production state table. It is a self-contained HTML page, so
-open it in a browser. Keep it in step with this table — it carries an "as of" date in its header.
+**This table is the only place for deploy status.** Other docs link here. Keep a row to a line or two:
+what the Worker does, whether production and the sandbox run, and what is still open. History belongs
+in the Worker's own README and in git. Update the row in the pull request that changes it.
 
-| Worker | Status | Priority |
-|---|---|---|
-| [`monday-auth`](monday-auth/README.md) | **Production deployed 2026-10-31** (cutover step 0.4) and consented as SVBC Integration the same day; latest production deploy 2026-11-14 (version `ee055b6a`). Sandbox verified 2026-10-31. The [GL#104](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/104) hardening (rate-limited `/oauth`, encrypted token columns, trimmed `/health`) and `limits.cpu_ms` ([GL#117](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/117)) went live in both environments on 2026-11-14, after `TOKEN_ENC_KEY` was set in each ([README](monday-auth/README.md), "Secrets"). | Migration-blocking: every Monday-writing Worker gets its token here |
-| [`salesforce-import`](salesforce-import/README.md) | Built (merged). **Production config targets the Donors & Contacts workspace (18201685) since 2026-10-26** (3fcaa80, merged [GL!235](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/merge_requests/235)), and the production boards exist: `donation-rollups`' production config took its board ids from this tool's production load (`boards.json`) on 2026-11-01 (1526652). This repo doesn't record the production load's run dates or its `validate` results. History: full pipeline rehearsed against the **sandbox v2** workspace (2026-08-28, resume 2026-09-08 — monday-migration `docs/18` §9); **batched load re-rehearsed 2026-10-09 → 12** ([GL!211](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/merge_requests/211)): 27 h 51 min against a ≈ 26.7 h projection, `validate --live` 18 OK / 2 FAIL (the two pre-existing `recon-funraise-*` checks); `configure` builds Find views and an Overview dashboard on each of the 12 CRM boards ([GL!216](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/merge_requests/216), [GL!217](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/merge_requests/217), merged 2026-10-20), and the importer stamps `Eventbrite Order ID` on migrated ticket gifts (2026-10-19) | **Blocking.** Central migration deliverable — the production load was the cutover |
-| [`funraise-sync`](funraise-sync/README.md) | **Production:** every id in `config/svbc.json` filled 2026-11-01 for Donations, Recurring Gifts and People in workspace 18201685 (aa45bb1); production's first Worker-written gifts came from it on 2026-11-02 (`donation-rollups/README.md`, Acknowledgment Tier backstop). This repo doesn't record when Funraise's webhook was repointed from the sandbox Worker to production. **Sandbox:** `svbc-funraise-sync-sandbox` since 2026-09-19; its `config/sandbox.json` still names the `(sandbox v3)` Donations board (18431577310), not CRM Sandbox v4. History: first deployed and proven end to end 2026-09-18 (route → D1 → queue → consumer, Funraise webhook registered and Enabled, re-proven with its Test button); hourly Recurring Gifts poller built 2026-09-18 and bootstrapped 2026-09-19 (1,175 subscriptions mirrored; design [`docs/superpowers/specs/2026-09-18-funraise-subscriptions-poller-design.md`](docs/superpowers/specs/2026-09-18-funraise-subscriptions-poller-design.md)); remapped to `(sandbox v3)` 2026-09-30 (ledger rebuilt, 53 held gifts re-driven — README "Rebuilt boards"); write switch rehearsed in the sandbox 2026-10-27/28 (hold → on → off; README "Deploying: the write switch"). | Blocking (feeds the import) |
-| [`quickbooks-sync`](quickbooks-sync/README.md) | **Postponed indefinitely (decided 2026-10-28)** — not shipping at migration; production waits on Deanna's sign-off (a hand deploy on 2026-12-01 was deleted 2026-12-02). Sandbox write switch set `off` 2026-10-28 (production was already `off`) and its `deploy-sandbox` CI job removed; the code, tests and CI test job stay so it can be picked up again. History: built (merged) — production not deployed; needs real board ids. The Intuit app-review question is resolved 2026-09-21 (a private single-company app still needs Intuit's ~40-minute self-assessment questionnaire, but not the full app-store review). Has a **sandbox environment** on Intuit's sandbox host, deployed as `svbc-quickbooks-sync-sandbox` (by hand — `pnpm run deploy:sandbox`; merging does not deploy it, see "Deploys"). **D1 and queues provisioned and verified 2026-09-22**: `svbc-quickbooks-sync-sandbox` D1 (id wired 2026-09-20) had a pending migration (`0002_qb_events_pending_monday_item_id`, added 2026-09-21) that had never actually run against it — closed today, both migrations now applied and confirmed via schema check; both queues (`quickbooks-sync-writes-sandbox` and its `-dlq`) confirmed provisioned; config split test, typecheck, unit tests, and a `wrangler deploy --dry-run --env sandbox` all pass. **`MONDAY_API_TOKEN` and `MONDAY_WEBHOOK_SECRET` set 2026-09-22** (the former reuses the shared `Sandbox Integration` user already used by the other sandbox Workers; the latter's local copy is lost, so regenerate and re-set it when the Monday webhook is registered). **Sandbox Customers/Invoices/Products boards created and wired 2026-09-29.** **Still blocked** on staff-side prerequisites before it can process anything live: an Intuit sandbox company and development keys, and a token pair seeded via the OAuth Playground (`QB_CLIENT_ID`/`QB_CLIENT_SECRET`/`QB_WEBHOOK_VERIFIER_TOKEN` remain unset; `QB_TOKEN_ENCRYPTION_KEY` and `MONDAY_SIGNING_SECRET` were set in the sandbox 2026-11-30) — see [the sandbox design](docs/superpowers/specs/2026-09-18-sandbox-environment-design.md) **Sandbox redeployed from `main` 2026-10-09** (canonical Monday transport, dead-letter retry delay after a D1 failure, production D1 id wired); no D1 migrations were pending. | Postponed indefinitely — not part of cutover |
-| [`svbc-calendars`](svbc-calendars/README.md) | **Deployed and live** in production at `events.bikesiliconvalley.org` / `committees.bikesiliconvalley.org` — `workers.yml`'s `deploy-production` job deploys it on merges to `main` that touch `svbc-calendars/` (Cloudflare Workers Builds deployed it on every merge from 2026-09-28 until December 2026). See [svbc-calendars/README.md](svbc-calendars/README.md)'s Deploy section for how it was set up. **Its `.ics` feeds depend on a WAF custom rule in the Cloudflare zone** — added 2026-10-02 to exempt `GET /calendars/*.ics` on both hostnames from Super Bot Fight Mode, which had been serving calendar clients a managed-challenge page since 2026-09-25; the rule lives in the dashboard, not in this repo, so see that README's Deploy step 7 for the expression and how to check it is still in place. Merged 2026-08-27 from `events-widgets`, `committee-calendars`, and the standalone `bike-calendars` project (history: see [the merge design doc](docs/superpowers/specs/2026-08-27-events-bike-calendars-merge-design.md)) | Not migration-related; predates this repo |
-| [`svbc-bike-lanes`](svbc-bike-lanes/README.md) | **Production deployed 2026-11-20** (moved off Pages; the Pages project is deleted). Staff-only tracker of bike lane miles in San Mateo and Santa Clara Counties at `lanes.bikesiliconvalley.org`, behind Access. An Eleventy site moved from its own GitLab repo and Cloudflare Pages to a static-assets-only Worker; `.github/workflows/svbc-bike-lanes.yml` rebuilds it weekly from the MTC data, deploys it, and records a snapshot on the `svbc-bike-lanes-history` branch. The first deploy was by hand; the workflow has deployed on its own since 2026-11-20 with the `svbc-bike-lanes` environment's `CLOUDFLARE_API_TOKEN` | Not migration-related |
-| [`member-portal`](member-portal/README.md) | Code-complete through v8 and organization reps (v10: a rep signs in and sees their organization's page and year-end statement; built, sandbox on, production on since 2026-11-19 (Portal access `boolean_mm9859qh` configured; reps appear once staff tick it)), plus the donor-supplied employer (v4.1, [GL#127](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/127); the writer now also writes Affiliations). **Production config filled 2026-11-02** (813261b, [GL!299](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/merge_requests/299): People, Donations, Organizations and Volunteers ids in workspace 18201685); this repo doesn't record a production deploy yet. Remaining `config/svbc.json` placeholders are feature gates, not deploy blockers (opt-out and language columns, the Change Requests board, letters, event registrations, pledges, renew URL — see its README). The deploy order is the `monday-auth` broker first, then the portal, then `member-portal-writer` ([DEPLOY.md](member-portal/DEPLOY.md)). **Sandbox** live at `member.sandbox.bikesiliconvalley.org` since 2026-09-22, emailing only `sandbox@bikesiliconvalley.org` ([the sandbox design](docs/superpowers/specs/2026-09-18-sandbox-environment-design.md)); its `config/sandbox.json` still names the `(sandbox v3)` Donations board (18431577310). | Post-migration, non-blocking (Membership dependency resolved 2026-08-21) |
-| [`mailchimp-sync`](mailchimp-sync/README.md) | Built — repurposed from the never-deployed `membership-reminders` (2026-08-26). **Production deployed and writing, outbound only** (since at least 2026-11-14). **Hourly consent column sync built 2026-11-16** ([design](docs/superpowers/specs/2026-11-16-mailchimp-consent-columns-design.md)): keeps Personal, Household and Work Email Consent at Mailchimp's status; on in the sandbox and, since 2026-11-17, in production. **Sandbox provisioned and verified 2026-09-22** (`pnpm run deploy:sandbox`, `config/sandbox.json`) against a live "SVBC Sandbox" Mailchimp audience that may only write to a sandbox audience — see [the sandbox design](docs/superpowers/specs/2026-09-18-sandbox-environment-design.md) | Post-migration, **time-sensitive** — newsletter segmentation and both membership email journeys depend on it once Salesforce retires |
-| [`donation-rollups`](donation-rollups/README.md) | **Sandbox moved to the CRM Sandbox v4 workspace (18210301) 2026-10-28** (4fe2c97, [GL!251](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/merge_requests/251): boards, rollup/classification/membership/affiliation columns and a new Annual Giving Summary board; recompute consumer to batch 10, concurrency 3), recurring duty turned on there (be736a6). **Production config filled 2026-11-01** from `salesforce-import`'s production load (1526652), with the private Donor Roll Call board added 2026-11-02 (fdba786); this repo doesn't record a production deploy yet. Since 2026-10-28: the donor roll call board, an Acknowledgment Tier nightly backstop (3190fe6) and trashed gifts/owners treated as gone (535a390). **The sandbox is split:** five other Workers' sandbox configs still name the `(sandbox v3)` Donations board, so their sandbox gifts don't reach the v4 board this Worker watches. History: live in the sandbox since 2026-08-31 (sandbox v2, then `(sandbox v3)` from 2026-09-29); D1's Free-tier write cap stalled it twice (README "operational findings, 2026-09-17"), lifted by Workers Paid (2026-09-29); activity-based membership rule 2026-10-11 ([GL!213](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/merge_requests/213)); webhook deletions fixed 2026-10-12 ([GL!214](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/merge_requests/214), `a27a0bc`) — production must run a build at or after it. | Post-migration, non-blocking — `salesforce-import` ships correct initial values; this Worker keeps This/Last Year, Largest/Smallest/Average, and Last Gift from going stale afterward |
-| [`monday-backup`](monday-backup/README.md) | **Production deployed 2026-11-03** from `main` (e4f0678, version `43d05351`) with both crons, `writes on` and the production Shared Drive destination; Monday access through the `monday-auth` broker's `ReadOnlyToken`. **Production deploys on merge** through `workers.yml`'s `deploy-production` job, on merges to `main` that touch `monday-backup/` (Workers Builds did this from 2026-11-03 until December 2026). **The first 09:00 UTC run (2026-11-04) captured 19 of about 262 boards**, because a complete run takes longer than a cron gets, so the snapshot now runs as a Workflow ([design](docs/superpowers/specs/2026-11-04-monday-backup-complete-snapshot-design.md)). **First complete snapshot 2026-11-04 (run 3): 264 boards, 24 docs, no errors.** **Production Slack alerts verified 2026-11-03/04** (real usage and partial-backup alerts delivered); moved to a private staff channel 2026-11-04 ([GL#52](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/52)). **`svbc-monday-backup-sandbox` has been deployed since 2026-09-22** with its own D1; it backs up CRM Sandbox v4 into its own Shared Drive (first complete snapshot 2026-11-10, run 46), with the Google service-account and Slack secrets set. Ships a restore CLI ([`RESTORE.md`](monday-backup/RESTORE.md)); the sandbox restore rehearsal is pending [GL#14](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/14). Has a **sandbox environment** (`pnpm run deploy:sandbox`, `config/backup.sandbox.json`) that snapshots the sandbox workspace into a separate Drive folder — see [the sandbox design](docs/superpowers/specs/2026-09-18-sandbox-environment-design.md) **Sandbox redeployed from `main` 2026-10-09** (typed `MondayApiError` transport, production D1 id wired); no D1 migrations were pending. | Post-migration, non-blocking, but time-relevant once real donor data lives in Monday with no Salesforce copy to fall back on |
-| [`benevity-import`](benevity-import/README.md) | **Deployed to production 2026-11-02** (ddfccfe; production config 97267bc), `writes on`: `Benevity Uploads` board and a `Benevity Disbursement Date` column on Donations created that day, both Monday webhooks (upload and Retry) registered. No report has been uploaded to production yet. **Sandbox** verified end to end 2026-09-19, remapped to `(sandbox v3)` and re-verified 2026-09-30, redeployed 2026-10-19 with the Retry and Key columns and Retry webhook; its `config/sandbox.json` still names the `(sandbox v3)` Donations board. Needs two `salesforce-import` column changes (see its README). | Post-migration, non-blocking — staff can keep hand-entering matches on the board meanwhile |
-| [`dtd-sync`](dtd-sync/README.md) | **Live in production since 2026-12-21** (reworked 2026-12-01 from the API sync after DTD said its API needs a paid upgrade, which SVBC is not buying; design [`docs/superpowers/specs/2026-12-01-dtd-manual-sync-design.md`](docs/superpowers/specs/2026-12-01-dtd-manual-sync-design.md)): a weekly Monday cron creates a DTD Sync board item (Status `Waiting for export`); staff drop DTD's Donations export on it and a Monday webhook applies it (match status and employer onto Donations and People). Nothing is sent to DTD (decided 2026-12-02: SVBC's own post-gift email contacts donors). Also Matching Donation pairing and the nightly Matching Gift Program summary. Weekly steps: [`docs/runbooks/dtd-weekly-sync.md`](docs/runbooks/dtd-weekly-sync.md). A post-gift matching email is built and off (`outreach: null`; never sent). Went live 2026-12-21: writes on, webhook subscribed, history loaded (613 gifts, Jul 11 to Dec 21); the watchdog checks its crons, export queue and weekly heartbeat | Post-migration, non-blocking — donors outside Funraise get no matching-gift prompt until the post-gift email is on |
-| [`eventbrite-sync`](eventbrite-sync/README.md) | **Deployed: sandbox 2026-10-26, production 2026-11-02** (its README "Deploy"; production config and D1 c579d0d, [GL!291](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/merge_requests/291)); latest production deploy 2026-11-19 (version `c2a4dc77`, `main` at `b5c70c37`). Pledge to Ride live: 2025 and 2026 backfilled 2026-11-20 to the private board, matching Eventbrite (2,906 and 3,272 Pledged), with a dashboard (its README "Pledge to Ride"). Paid Eventbrite orders → Donations items (Status `Received`, Gift Type `Event Ticket`, buyer matched on People by email; refunds → `Refunded`); design [`docs/superpowers/specs/2026-10-06-eventbrite-orders-design.md`](docs/superpowers/specs/2026-10-06-eventbrite-orders-design.md). Production's order path is filled (`Eventbrite Order ID` `text_mm8n459q`, stamped on migrated ticket gifts by `salesforce-import`); its attendee feed is configured (2026-11-03; event emails go through the Apps Script send page, deployed 2026-11-04, version 4 on 2026-11-19) and its webhook is registered, with the 17 live upcoming events backfilled. The production order webhook was registered the same day; the 8 orders placed before that were all $0. **The sandbox order path can't write yet:** `orderIdColumn` in `config/sandbox.json` is `REPLACE_WITH_COLUMN_ID`. Its README doesn't record whether the `Refunded` label (shared with `funraise-sync`) has been added. Ships `scripts/backfill-orders.mjs` for the gap between the final extract and the webhook registration; never backfill an event that sold tickets before 2026. **Send event email links kept current (2026-11-19):** only 7 of 242 events had the current link, so a backfill wrote the other 235 and a daily sweep now rewrites any missing or stale one; its first production run is 2026-11-20 15:00 UTC (its README "Keeping the link current"). **Employer answers ([GL#127](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/127)) enabled in both configs** (`employerAnswers.enabled: true`; each environment binds its own `impact-attribution` `EmployerAnswers` entrypoint; its README "Employer answers"). **Grant report and Education Tracker live (2026-11-25 UTC):** a validated Home Zip per registration, class totals on the staff tracker, and Grant copied from its Funder (its README "Grant report" and "Class totals on the tracker"). Home County is built but off until staff approve its zip lists. | Post-cutover — takes every Eventbrite order after the final extract |
-| [`bp-feedback-notify`](bp-feedback-notify/README.md) | **Live in production 2026-11-03**: writes on, `Post-Event Feedback` column and webhook automation on the live `BP Request Form` board, handshake answered 200; no real item has gone through it yet. **Sandbox confirmed working end-to-end 2026-09-21** (`svbc-bp-feedback-notify-sandbox`): a real status change on `BP Request Form (sandbox)` fired the webhook and the email reached the sandbox sink. Sent/Failed write-back to the item is configured in production (`sendStatus` in `config/production.json`, labels `Sent to Organizer` / `Send Failed`) and off in the sandbox (`sendStatus: null`). **Sandbox redeployed from `main` 2026-10-09** (send-outcome logging with redacted recipients, background status write-back, Workers Issues); no D1 migrations were pending. | Post-migration, non-blocking — closes the Organizer Feedback Form gap; nothing depends on it |
-| [`people-reclassification`](people-reclassification/README.md) | **Live in production and sandbox, writes on** (2026-11-03). Sandbox: one live move, then a full pass of 400 moves verified, 0 failed. Production: first live pass 2027-01-01, quarterly; its dry run planned 400 aged-out moves. Board limit is **100,000 items** (decided 2026-11-03; it was sized against 10,000). The periodic pass the plan's "Still open" first bullet asks for: moves People items whose latest activity (Last Gift Date, Member Until, counted event registrations, volunteer hours; Lifetime members and Funraise-linked people never age out) is outside a rolling **7-year** window to People (Historical), and reactivated Historical people back — daily cron that fires a pass on the first of each quarter, when People crosses 85% of the ceiling, or to continue unfinished work; `POST /reclassify/run` on demand. Every write is **dry-run** until the write switch (`people-reclassification:writes`) is `on`; a D1 ledger records every decision. Warns (and optionally raises an IT Requests item) when Historical nears its own ceiling. Staff can promote someone from their item, and a logged call or meeting brings someone back by the next morning (both deployed 2026-11-16; promote set up on production 2026-11-17: Promote to People and 🔒 Promoted On on both People boards, `PROMOTE_WEBHOOK_SECRET`, and webhooks registered as the Staff sync app, so Monday signs them). Until that setup, every logged-contact run and promote sweep aborted on the missing column. | Post-cutover, non-blocking — both People boards are at ~8% of the 100,000-item limit; this keeps People to the last seven years of activity |
-| [`sync-watchdog`](sync-watchdog/README.md) | **Production deployed 2026-11-17** (hourly at :40, writes nothing to Monday; also writes `snapshot:latest` to its KV for `status-page`, deployed 2026-11-23) (design [`docs/superpowers/specs/2026-11-17-sync-failure-alerting-design.md`](docs/superpowers/specs/2026-11-17-sync-failure-alerting-design.md)). Hourly cron that posts to the private staff Slack channel when a production Worker's cron stops running, its write switch isn't the expected value, or a production queue stops draining. Pairs with Workers Issues automations for errors; runbook [`docs/runbooks/sync-alerting.md`](docs/runbooks/sync-alerting.md). No write switch. | Operational: makes silent sync failures visible |
-| [`email-signature`](email-signature/README.md) | **Admin editing built, not deployed** (#317 part 2; part 1's first deploy failed on the token and is still pending). Staff-only page at `signature.bikesiliconvalley.org`, behind Access, where staff fill in their details and copy their Gmail signatures (full and reply); admins edit the shared template (campaign banner, links, logo) at `/admin/` with draft, preview, publish and restore. A Hono Worker with D1 (versions, draft, images) and R2 (uploads), sandbox environment, no Monday or Google access. Shares its renderer with `scripts/build-email-signature.mjs`. Manual steps before merge: `email-signature/README.md` "Deploy" | Not migration-related |
-| [`status-page`](status-page/README.md) | **Deployed 2026-11-23** (production and sandbox, behind Access; checked signed in). Staff-only status page at `status.bikesiliconvalley.org`: SVBC syncs in plain language (from `sync-watchdog`'s `snapshot:latest`), Cloudflare platform status for the products our Workers use, and each SaaS vendor's live status or official status-page link (design [`docs/superpowers/specs/2026-11-20-status-page-design.md`](docs/superpowers/specs/2026-11-20-status-page-design.md)). No secrets, no Monday access, no write switch. Access applications created 2026-11-23 (`aud` in config) | Not migration-blocking |
-| [`contact-roles`](contact-roles/README.md) | **Deployed in both environments, writes `on` in both; production on since 2026-11-24** (checked 2026-11-24; built 2026-11-11; design [`docs/superpowers/specs/2026-11-11-organization-contact-roles-design.md`](docs/superpowers/specs/2026-11-11-organization-contact-roles-design.md)). Stateless 10-minute cron that rewrites a read-only `Contacts` column on opportunity boards from confirmed `SVBC Roles` on Current Affiliations (no D1, no queue). Production enabled: 2027 PROSPECTING - Sponsorships and Donations; the other boards in its README are disabled, with what switches each on. Writes nothing until staff confirm a role in `SVBC Roles` (none yet, 2026-11-24). | Post-migration, non-blocking |
-| [`impact-attribution`](impact-attribution/README.md) | **Deployed in both environments with writes `on` in both, and all D1 migrations (`0001`–`0003`) applied** (checked 2026-11-19; [GL#125](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/125); D1 created and migrated, production match history bootstrapped, Proposed status column added to both Affiliations boards; design [`docs/superpowers/specs/2026-11-16-employer-affiliation-proposals-design.md`](docs/superpowers/specs/2026-11-16-employer-affiliation-proposals-design.md)). Nightly cron that proposes a **Draft** Affiliation (Current or Former) when the same company has matched a person at least twice within 365 days, from a D1 match history bootstrapped from the import artifacts (archived gifts read empty on Monday). A second job in the same run ([GL#124](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/124)) proposes a Draft (Proposed status Current) when a donor's Personal or Household Email is on a company domain that maps to one Organization (overrides, Current Work Emails, Organization websites), and rebuilds the resolver's D1 `email_index`; both jobs share one ledger, so a pair is proposed once. The matching-gift job also takes **employer answers** from `eventbrite-sync` ([GL#127](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/127); `EmployerAnswers` RPC, D1 `employer_answers`, migration `0003`) and proposes a Draft when one names an Organization SVBC has. Production's `excludedPayers` list is filled (its README "Operator setup"). The rest of the email resolver this Worker is named for is not built | Post-migration, non-blocking — employer data from matches otherwise never reaches Affiliations |
-| [`report-digests`](report-digests/README.md) | **Deployed: sandbox 2026-10-26, deployed to production 2026-11-01 with writes on** (`svbc-report-digests-sandbox`, secrets set). The recent-gifts digest dropped its Windfall columns (committed 2026-11-06, deployed to production 2026-11-11; the old wealth digest was still sent 2026-11-09, see [GL#81](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/81)). Five scheduled email digests of Monday board views that replace the seven Salesforce report subscriptions still live in October 2026 (unmatched gifts, membership renewals, recent gifts of $400 and up, with no wealth-screening data, the fiscal year by gift size, last week's gifts). Hourly cron, Pacific schedules in config, recipients as Monday user ids. Why not Monday: scheduled dashboard email is Enterprise-only, and Pro's 5 scheduled PDF exports can't skip an empty run or join a donor's columns. Sandbox sends bounced at the sink mailbox on 2026-10-26; it took a test email on 2026-11-24, and a digest send is still to be retried (see its README). Every send is gated by the write switch (`report-digests:writes`); a digest due under `hold` is not caught up. A sixth, `receipt-review` (gifts that may still need a receipt or a tax disclosure; PR 149, 2026-11-25), is sandbox only until staff choose who gets it | Done at cutover: it replaced the Salesforce subscriptions, which would have emailed frozen data from then on |
-| [`member-map`](member-map/README.md) | **Production deployed 2026-11-03** (`map.bikesiliconvalley.org`, behind Access; sandbox on `map.sandbox.bikesiliconvalley.org`). Staff-only map of members over OpenStreetMap, shading the Census block groups where membership is thin (population gap, warm-lead gap, bike lane density), with an Equity Priority Communities outline and member dots linking to Monday. Weekly cron snapshot to private R2; privately geocodes people with no Lat/Lng; read-only (no write switch). Production deploys by hand (`pnpm run deploy`); CI deploys only the sandbox | Post-migration, non-blocking |
-| [`attendance-report`](attendance-report/README.md) | **Built 2026-12-10, not deployed** (design [`docs/superpowers/specs/2026-12-01-attendance-report-design.md`](docs/superpowers/specs/2026-12-01-attendance-report-design.md)). Staff-only page at `attendance.bikesiliconvalley.org` (behind Access, not yet created) counting unique attendees and registrants over a date range: classes on the Education Tracker by funder, or events by Program, with funder and zip breakdowns. Reads Monday live, stores nothing, read-only (no write switch). `scripts/backfill-tracker.mjs` proposes tracker rows for classes from before the tracker existed. CI deploys only the sandbox | Post-migration, non-blocking |
-| [`dashboard-feed`](dashboard-feed/README.md) | **Built 2026-12-08, not deployed** (listed in `.github/workers.json` for tests only until its KV namespaces exist). Daily cron that totals Donations, Event Registrations and Member Email Results by month (counts and sums only, small dollar cells blanked) into a token-protected CSV that a Google Sheet pulls for the staff Data Studio dashboard's Programs & Giving page. Read-only (ReadOnlyToken, no write switch) | Post-migration, non-blocking |
-| [`nearby-search`](nearby-search/README.md) | **Built; deployed to the sandbox** (2026-11-02; design [`docs/superpowers/specs/2026-11-02-nearby-search-design.md`](docs/superpowers/specs/2026-11-02-nearby-search-design.md)). Staff-only map search for People, People (Historical) and Organizations near an address, intersection or road segment (OpenStreetMap), behind Cloudflare Access; confirming a search queues one results-board row per match and a Nearby label on each person, which `mailchimp-sync` syncs as a Mailchimp tag. Hourly Census geocode backfill for contacts without coordinates. Sandbox: deployed at `nearby.sandbox.bikesiliconvalley.org` behind its Access application (verified 2026-11-30). Production: provisioned 2026-12-01 (D1, queues, columns, Access application at `nearby.bikesiliconvalley.org`); CI deploys it from `main`. Every Monday write is gated by the write switch (`nearby-search:writes`) | Post-cutover, non-blocking — replaces the Salesforce Bike-lane GIS proximity lookups |
-| [`sponsor-outreach`](sponsor-outreach/README.md) | **Built 2026-12-18, not deployed yet (first sandbox deploy is by hand), writes off** (design [`docs/superpowers/specs/2026-11-09-sponsor-outreach-board-design.md`](docs/superpowers/specs/2026-11-09-sponsor-outreach-board-design.md)). The Sponsor Outreach board (built 2026-12-17) holds one item per yearly sponsor email; its Build list button queues a run that picks the segment's companies (Current, Lapsed, Prospect or Hand-picked) from 15 years of sponsorship history and their Sponsor Contact affiliations, opt-outs excluded, for Martha's Gmail mail merge. Production follows the sandbox Build list test. `scripts/sponsor-outreach-setup.mjs` adds the columns ([runbook](docs/runbooks/sponsor-outreach-setup.md)). The send page is not built | Post-cutover, non-blocking — replaces the Salesforce report and spreadsheet mail merge |
-| [`zoom-phone-sync`](zoom-phone-sync/README.md) | **Built, not live** (ingest #52, phone index #53, consumer #54; sandbox Worker, D1, queues and Zoom app exist, the Worker's webhook secret and Zoom subscription are next, then the test-line run #55). Design decided 2026-11-19; design [`docs/superpowers/specs/2026-11-19-zoom-phone-sync-design.md`](docs/superpowers/specs/2026-11-19-zoom-phone-sync-design.md)). Zoom Phone calls and texts with supporters logged as People timeline entries plus a 🔒 Last Phone Contact date, from Zoom Phone webhooks matched by phone number. Every staff line; texts logged without their content, linking to Zoom; shared numbers log on each person; staff told through the communication-logging protocol at launch. 59% of People (70% of current members) have a usable phone number (counted 2026-11-19) | Post-cutover, non-blocking |
+Checked against the configs, the CI roster and Cloudflare's Worker list on 2026-12-22. "Live" means deployed, with the
+write switch expected `on` where the Worker has one ([`sync-watchdog`](sync-watchdog/README.md) alerts when it
+isn't). Which Workers deploy on merge is in
+[manual chapter 6](docs/manual/06-ci-and-deploy.md#what-deploys-when). For the picture version, open
+[`docs/systems-map.html`](docs/systems-map.html) in a browser.
 
-Two related builds are **deliberately not Workers**:
+| Worker | What it does | Production | Sandbox |
+|---|---|---|---|
+| [`monday-auth`](monday-auth/README.md) | Token broker: every other Worker gets its Monday access here | Live since 2026-10-31. Deploy it before anything that needs a new entrypoint | Deployed, by hand |
+| [`funraise-sync`](funraise-sync/README.md) | Funraise gifts and recurring gifts → Donations, Recurring Gifts, People | Live since 2026-11-02 | Deployed |
+| [`eventbrite-sync`](eventbrite-sync/README.md) | Eventbrite orders and attendees → Donations, Event Registrations; Pledge to Ride; class numbers for grant reports | Live since 2026-11-02. Home County is built but off until staff approve its zip lists | Deployed. The paid-order path can't write: `orderIdColumn` in `config/sandbox.json` is a placeholder |
+| [`benevity-import`](benevity-import/README.md) | Benevity report files dropped on a Monday board → Donations | Live since 2026-11-02 | Deployed |
+| [`dtd-sync`](dtd-sync/README.md) | Double the Donation export files → matching status and employer on Donations and People. Nothing is sent to DTD | Live since 2026-12-21. The post-gift matching email is off (`outreach: null`) | Deployed. The post-gift email is on and reaches only the sandbox mailbox |
+| [`donation-rollups`](donation-rollups/README.md) | Giving totals, membership status and tier, affiliations, donor roll call | Live | Deployed |
+| [`member-portal`](member-portal/README.md) | Donor and member portal, plus the `member-portal-writer` Worker that applies change requests | Live at `member.bikesiliconvalley.org`. Not on yet: Pending members, My shifts and the "Your Portal is ready" email (Phase 2 of the bike parking work), and the features whose columns are still placeholders in `config/svbc.json` | Deployed at `member.sandbox.bikesiliconvalley.org`, Phase 2 parts on |
+| [`mailchimp-sync`](mailchimp-sync/README.md) | Monday → Mailchimp fields, tags and Journeys; Mailchimp consent → Monday; stewardship emails | Live. The Journey send log is off (`journeyLog: null`) | Deployed, on its own Mailchimp audience |
+| [`monday-backup`](monday-backup/README.md) | Nightly snapshot of every Monday board to a Google Shared Drive; restore CLI | Live since 2026-11-03 | Deployed, with its own Shared Drive. The restore rehearsal is still open ([GL#14](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/14)) |
+| [`bp-feedback-notify`](bp-feedback-notify/README.md) | Emails a bike parking organizer the feedback form after the event | Live since 2026-11-03 | Deployed |
+| [`people-reclassification`](people-reclassification/README.md) | Moves people inactive for 7 years to People (Historical), and brings them back | Live since 2026-11-03. The first quarterly pass is 2027-01-01 | Deployed |
+| [`contact-roles`](contact-roles/README.md) | Fills the `Contacts` column on opportunity boards from confirmed roles | Live since 2026-11-24, on the boards enabled in `config/svbc.json` | Deployed |
+| [`impact-attribution`](impact-attribution/README.md) | Proposes draft employer Affiliations from matching gifts, email domains and employer answers | Live | Deployed |
+| [`report-digests`](report-digests/README.md) | Scheduled email digests of Monday views | Live since 2026-11-01. The `receipt-review` digest is sandbox only until staff choose who gets it | Deployed |
+| [`nearby-search`](nearby-search/README.md) | Staff map search for people and organizations near a place | Deployed by CI at `nearby.bikesiliconvalley.org`, behind Access. `sync-watchdog` doesn't watch it yet | Deployed at `nearby.sandbox.bikesiliconvalley.org` |
+| [`member-map`](member-map/README.md) | Staff map of members and thin spots; reads Monday only | Live since 2026-11-03 at `map.bikesiliconvalley.org`, behind Access | Deployed at `map.sandbox.bikesiliconvalley.org` |
+| [`attendance-report`](attendance-report/README.md) | Staff page that counts class and event attendance by funder, program and zip; reads Monday only | Deployed by hand since 2026-12-11 at `attendance.bikesiliconvalley.org`, behind Access. No `production` entry in the CI roster | Deployed at `attendance.sandbox.bikesiliconvalley.org` |
+| [`sync-watchdog`](sync-watchdog/README.md) | Alerts staff on Slack when a cron, a queue, a write switch or a form goes wrong | Live since 2026-11-17 | Deployed, by hand. It never posts to Slack |
+| [`status-page`](status-page/README.md) | Staff status page for the syncs, Cloudflare and vendors | Live since 2026-11-23 at `status.bikesiliconvalley.org`, behind Access | Deployed |
+| [`tracker-list`](tracker-list/README.md) | The public website's list of trackers, rescanned each week | Live at `bikesiliconvalley.org/privacy/trackers` | Deployed |
+| [`svbc-calendars`](svbc-calendars/README.md) | Public event widget and committee calendar feeds. Not part of the migration | Live at `events.` and `committees.bikesiliconvalley.org`. The `.ics` feeds need a WAF rule that lives in the Cloudflare dashboard (its README, Deploy step 7) | Deployed, by hand |
+| [`svbc-bike-lanes`](svbc-bike-lanes/README.md) | Staff tracker of bike lane miles. Not part of the migration | Live since 2026-11-20 at `lanes.bikesiliconvalley.org`, behind Access; its own weekly workflow | None |
+| [`email-signature`](email-signature/README.md) | Staff page that builds Gmail signatures, with an admin editor | Not deployed. The first deploys failed on the token; steps in its README, "Deploy" | Not deployed |
+| [`onecause-embeds`](onecause-embeds/README.md) | Static embeds for the OneCause event pages | Not deployed | Deployed |
+| [`sponsor-outreach`](sponsor-outreach/README.md) | Build list button on the Sponsor Outreach board: picks companies and contacts for the yearly sponsor email | Not deployed. It follows the sandbox Build list test | Deployed by hand |
+| [`zoom-phone-sync`](zoom-phone-sync/README.md) | Zoom Phone calls and texts → People timeline | Not deployed | Deployed by hand; the Zoom subscription and the test-line run (#55) are next |
+| [`dashboard-feed`](dashboard-feed/README.md) | Daily totals as a CSV for the staff Data Studio dashboard; reads Monday only | Not deployed. Its KV namespaces don't exist yet | Not deployed |
+| [`quickbooks-sync`](quickbooks-sync/README.md) | QuickBooks invoices and customers | Postponed indefinitely (2026-10-28). Don't deploy it | Deployed by hand, writes `off` |
 
-* **[`geo-filter`](geo-filter/README.md)** — "contacts near a point or corridor," generalized
-  2026-09-21 from the original bike-lane-specific design (svbc-monday-migration#24) into zip,
-  radius, and arbitrary-corridor modes for any campaign. Explicitly scoped as "a one-off
-  TypeScript script (Node.js), not standing infrastructure," run on request per project. Only
-  worth wrapping as a persistent Worker if it becomes a frequent, recurring ask. See "Bike-lane
-  GIS proximity" in the plan for the original design this generalizes.
-* **Per-contact bike-lane map** — a static Leaflet.js + CyclOSM page with no backend logic, hosted
-  on **Cloudflare Pages**, not a Worker. See "Mapping a contact relative to bike lanes" in the plan.
+Two command-line tools live here too:
+
+* **[`salesforce-import`](salesforce-import/README.md)**: the one-time Salesforce → Monday load. Its production
+  boards went into the Workers' configs on 2026-11-01, so its work is done.
+* **[`geo-filter`](geo-filter/README.md)**: "contacts near a point or corridor", by zip, radius or corridor, run on request.
+  `nearby-search` is the staff page version.
 
 ## Reliability: webhook ingestion and retries
 
@@ -201,8 +207,10 @@ in February 2026 — 10,000 operations/day included. SVBC's actual event volume 
 Funraise transactions a month, occasional QuickBooks events) is nowhere near
 that ceiling; this is a genuine build-over-subscription fit, not a paid upgrade.
 
-**Applies to:** `funraise-sync`, `quickbooks-sync` — every Worker driven by a webhook or firehose
-with no natural retry of its own. Each Worker's own README notes this in its Data Flow section.
+**Applies to** every Worker driven by a webhook with no natural retry of its own: `benevity-import`,
+`donation-rollups`, `dtd-sync`, `eventbrite-sync`, `funraise-sync`, `mailchimp-sync`, `quickbooks-sync`
+and `zoom-phone-sync`. `member-portal` (change requests and letter emails), `nearby-search` and
+`sponsor-outreach` queue their writes the same way. `bp-feedback-notify` has no queue.
 
 **Lower risk, but not risk-free: a Cron-polled Worker** self-heals on the next scheduled run if a
 poll fails — no Queue needed there. But its D1 "last processed" cursor must only advance **after**
@@ -256,11 +264,12 @@ deliveries. Mitigations, in every such Worker:
 
 A Monday webhook created **by an app** (with that app's OAuth token) carries
 `Authorization: <JWT>`, HS256-signed with the app's **Signing Secret**; one created with a
-personal API token carries none. `donation-rollups`, `people-reclassification`,
-`mailchimp-sync`, `benevity-import` and `quickbooks-sync` verify it after the URL secret and
-require it (the last three since 2026-12-01; quickbooks-sync has no Monday subscription yet, so
-register its Customers webhook through the broker when it gets one). (`src/mondayJwt.ts`, donation-rollups' copy canonical and the rest byte-identical,
-held by the `monday-jwt-copies` step of `checks.yml`: WebCrypto HMAC verify, HS256 only.) Every app request is signed with the same secret, so the token is also bound to its use:
+personal API token carries none. Six Workers verify and require it: `donation-rollups`,
+`people-reclassification`, `mailchimp-sync`, `benevity-import`, `dtd-sync` and `quickbooks-sync`.
+They check it after the URL secret, except `dtd-sync`, whose URL has no secret: the JWT is its only
+check. (`quickbooks-sync` has no Monday subscription yet, so register its Customers webhook through the
+broker when it gets one.) The code is `src/mondayJwt.ts`, donation-rollups' copy canonical and the rest
+byte-identical, held by the `monday-jwt-copies` step of `checks.yml`: WebCrypto HMAC verify, HS256 only. Every app request is signed with the same secret, so the token is also bound to its use:
 `accountId` (or `dat.account_id`) must equal config `monday.accountId` (26331880, the
 `bikesiliconvalley` account, which holds both the production and sandbox boards; read with
 `query { account { id } }`), `aud` must name the request's origin and path, and `exp` must be
@@ -306,10 +315,11 @@ Every Worker that writes to Monday (or sends email) reads a per-Worker mode from
 Workers KV namespace, `FLAGS`, so a migration or an incident can stop writes in seconds without a
 deploy. Design: [`docs/superpowers/specs/2026-10-26-write-switch-design.md`](docs/superpowers/specs/2026-10-26-write-switch-design.md);
 the migration procedure: [`docs/runbooks/migration-hold.md`](docs/runbooks/migration-hold.md).
-In scope, fourteen Workers: `benevity-import`, `bp-feedback-notify`, `contact-roles`, `donation-rollups`, `dtd-sync`,
-`eventbrite-sync`, `funraise-sync`, `mailchimp-sync`, `member-portal`,
-`monday-backup`, `nearby-search`, `people-reclassification`, `quickbooks-sync` and
-`report-digests` (`svbc-calendars` excluded).
+In scope, seventeen Workers (`IN_SCOPE` in `scripts/check-worker-flags.mjs`): `benevity-import`,
+`bp-feedback-notify`, `contact-roles`, `donation-rollups`, `dtd-sync`, `eventbrite-sync`,
+`funraise-sync`, `impact-attribution`, `mailchimp-sync`, `member-portal`, `monday-backup`,
+`nearby-search`, `people-reclassification`, `quickbooks-sync`, `report-digests`, `sponsor-outreach`
+and `zoom-phone-sync`. The rest don't write to Monday or send email.
 
 | Mode | Behaviour |
 |---|---|
@@ -384,10 +394,11 @@ before resuming queues on `on`.
 seconds (1 minute doubling to 1 hour), raised to any longer hint (`Retry-After`, midnight for a
 daily limit; hinted waits capped at 12 h), with `maxRetries: 100` (about 4 days) before the DLQ.
 Combined with 14-day retention, a multi-day Monday outage or a long `hold` queues up instead of
-dead-lettering. Error classification (retryable vs terminal) is unchanged per Worker.
+dead-lettering. Error classification (retryable vs terminal) is per Worker. Two queues differ:
+`sponsor-outreach` retries 10 times, and `member-map`'s refresh doesn't retry.
 
 **KV namespaces** were created 2026-10-27: `FLAGS` (`1dec1f10ebcc41e7a464179ba2b37628`) and
-`sandbox-FLAGS` (`a80c21a348064e07bb9c1bff16bee1a4`). All 14 in-scope `cloudflare.config.ts` files carry
+`sandbox-FLAGS` (`a80c21a348064e07bb9c1bff16bee1a4`). All 17 in-scope `cloudflare.config.ts` files carry
 both ids (forks: create your own with `pnpm exec cf kv namespaces create --title FLAGS` and
 `pnpm exec cf kv namespaces create --title sandbox-FLAGS`, and replace them);
 `node scripts/check-worker-flags.mjs --strict` (`worker-flags-copies` step of `.github/workflows/checks.yml`) verifies they match and that every Worker's `src/flags.ts` is
@@ -405,9 +416,8 @@ following a surprise bill:
 
 **Per-IP request rate limiting**, via Cloudflare's [Workers Rate Limiting
 binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) — GA,
-included on every plan, no upgrade needed. Every publicly-reachable Worker (`member-portal`,
-`svbc-calendars`, and every webhook receiver: `benevity-import`, `bp-feedback-notify`,
-`donation-rollups`, `funraise-sync`, `mailchimp-sync`, `quickbooks-sync`) checks a blanket
+included on every plan, no upgrade needed. Every Worker with a hostname and code behind it (webhook
+receivers, public pages and staff pages) checks a blanket
 `REQUEST_RATE_LIMITER` binding — keyed on `CF-Connecting-IP` — before any routing, D1, or Monday
 work happens, in each Worker's own `src/rateLimit.ts` (`member-portal`'s is
 `src/requestRateLimit.ts`, since this filesystem is case-insensitive and it already has a
@@ -429,7 +439,7 @@ HTTP surface (`worker.workersDev`/`worker.previewUrls` both `false`, no domains)
 in each Worker's `cloudflare.config.ts` rate-limit bindings as real traffic patterns emerge.
 
 **A per-invocation CPU cap**, via `worker.limits.cpuMs` ([`limits.cpu_ms`](https://developers.cloudflare.com/workers/wrangler/configuration/#limits) in Wrangler's terms)
-in every Worker's `cloudflare.config.ts` — a cost guardrail against a runaway invocation, not only a
+in the Worker's `cloudflare.config.ts` — a cost guardrail against a runaway invocation, not only a
 traffic one. Cloudflare's own pricing
 docs name this the specific mitigation for "accidental runaway bills or denial-of-wallet attacks."
 It matters because Workers Paid's *default* is 30 seconds/request (up to 5 minutes, or 15
@@ -441,11 +451,14 @@ for one request. Cron Workers that do real work per run are capped higher, each 
 (see its `cloudflare.config.ts`): `report-digests` 500ms; `contact-roles`, `mailchimp-sync`,
 `people-reclassification` and `sync-watchdog` 1,000ms; `nearby-search` 2,000ms;
 `donation-rollups` (its nightly custodian reads every People item for the donor roll call),
-`dtd-sync` and `impact-attribution` 30,000ms; `monday-backup` and `member-map` 300,000ms (the
+`dtd-sync` and `impact-attribution` 30,000ms; `sponsor-outreach` 2,000ms, `zoom-phone-sync` 1,000ms,
+`tracker-list` 10,000ms and `dashboard-feed` 60,000ms; `monday-backup` and `member-map` 300,000ms (the
 configurable maximum; a CPU-limit kill is uncatchable, and the old 100ms cap silently killed every
 backup run, [GL#29](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/29)). Raise a cap when real
 usage approaches it — the Cloudflare dashboard's per-Worker CPU-time metrics are the source of
-truth for that, not a guess made here.
+truth for that, not a guess made here. Five Workers set no cap (checked 2026-12-22):
+`attendance-report`, `email-signature` and `status-page`, plus the static sites `onecause-embeds` and
+`svbc-bike-lanes`. Set one in every new Worker.
 
 **Account-level spend alerting is not code-configurable** — Cloudflare has no API/CLI-managed
 hard spend cap, only a dashboard Notification on a usage threshold. One already exists on this
@@ -501,9 +514,9 @@ composer can't run this repo's code.
 
 ## Deploys
 
-**First production deploy at cutover:** follow
-[`docs/production-deploy-checklist.md`](docs/production-deploy-checklist.md) — the ordered,
-cross-Worker checklist around the `salesforce-import` production load.
+**First production deploy of the whole set:** [`docs/production-deploy-checklist.md`](docs/production-deploy-checklist.md)
+is the ordered, cross-Worker checklist SVBC used around the `salesforce-import` production load. The
+cutover is done; it is kept for forks.
 
 **Production deploys come from GitHub Actions too.** `workers.yml`'s `deploy-production` job runs
 `pnpm exec cf deploy --mode production` (or the entry's own `mode`) on pushes to `main`, after the sandbox deploy, for each changed Worker with a
@@ -522,8 +535,7 @@ the label comes off or the PR closes unmerged
 
 **Sandbox deploys come from GitHub Actions.** `.github/workflows/workers.yml`'s `deploy-sandbox`
 job runs `pnpm exec cf deploy --mode sandbox` (or the entry's own `mode`) on pushes to `main`, for each changed Worker with a
-`sandbox` entry in `.github/workers.json`. Cloudflare Workers Builds isn't used for any Worker.
-Don't connect a Worker to it: the two deploy paths would deploy each merge twice. The job's `CLOUDFLARE_API_TOKEN` ([GL#58](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/58)) is a secret of the GitHub `sandbox`
+`sandbox` entry in `.github/workers.json`. The job's `CLOUDFLARE_API_TOKEN` ([GL#58](https://gitlab.com/silicon-valley-bicycle-coalition/svbc-monday-workers/-/issues/58)) is a secret of the GitHub `sandbox`
 environment, which is restricted to the `main` branch; pull requests (forks included) never see it,
 and it must never be a repository secret. In Cloudflare it is limited to editing the named sandbox
 Workers, plus queue and route writes, because the sandbox shares production's account
@@ -532,17 +544,9 @@ If the secret is missing the job fails rather than skipping green (#89). The rul
 and `checks` required, no force push) and Actions' approval requirement for first-time fork
 contributors are the rest of the boundary.
 
-**Cloudflare Workers Builds is retired (December 2026).** Until then, `svbc-calendars` and
-`svbc-monday-backup` deployed to production through Workers Builds connections, with
-`pnpm exec wrangler deploy` and their own `wrangler.jsonc` files. Now both have a `production`
-entry in `.github/workers.json` and deploy through `deploy-production`, like the other production
-Workers. `svbc-calendars` now deploys only on merges that touch `svbc-calendars/`, not on every
-merge. Both `wrangler.jsonc` files are deleted, and `scripts/check-cloudflare-configs.mjs` allows
-no Wrangler config anywhere. Before this change merged, dwk added both Workers to the
-`github-production-deploy` token and disconnected both Workers Builds connections (Settings →
-Builds → Disconnect). The "svbc-events-widgets build token" that Cloudflare made for Workers Builds
-can then be deleted. Don't add a Workers Builds connection back: a branch build runs that branch's
-code with the connection's build token, and a second deploy path deploys each merge twice.
+**Cloudflare Workers Builds is retired (December 2026).** Don't connect a Worker to it: a branch
+build runs that branch's code with the connection's build token, and a second deploy path deploys
+each merge twice. The "svbc-events-widgets build token" that Cloudflare made for it can be deleted.
 
 Production Workers with a `production` entry deploy on merge through the `deploy-production` job, and
 `svbc-bike-lanes` through its own workflow; [manual chapter 6](docs/manual/06-ci-and-deploy.md#what-deploys-when)
@@ -563,17 +567,6 @@ This repo exists as a deliberate split from SVBC's private planning repo, so the
 and data-survey docs (which contain SVBC-internal detail) stay private while the Workers can be
 public, as it is on GitHub since 2026-11-17. Keep the split clean: nothing from the private repo's `docs/` tree belongs
 here.
-
-## Build order
-
-1. **`salesforce-import`** and **`funraise-sync`** first — both are blocking on the October
-   Salesforce cutover; everything else here is explicitly post-migration and non-blocking.
-2. **`mailchimp-sync` next** — it's post-migration but time-sensitive: Salesforce's
-   renewal-reminder automation and newsletter segmentation die at retirement, and members stop
-   being asked to renew and segmented for newsletters until this ships.
-3. Everything else can happen in any order, gated mainly by available time (see the table
-   above). `member-portal`'s former dependency on the Membership design was resolved 2026-08-21 — the
-   Status/Tier slice it needs is now part of the import scope.
 
 ## Issue and MR numbers
 

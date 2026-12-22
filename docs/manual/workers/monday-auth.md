@@ -162,14 +162,13 @@ Key files: [`src/index.ts`](../../../monday-auth/src/index.ts) (entrypoints, cro
 
 Gotchas:
 
-- **Deploys are by hand.** CI runs tests and typecheck but has no sandbox deploy job for this
-  Worker, because D1 migrations must be applied before the code that needs them. Per environment,
-  migrate, then deploy:
+- **CI deploys production, not the sandbox.** `deploy-production` deploys this Worker first in roster order,
+  and holds it while its D1 has unapplied migrations. The sandbox has no deploy job, so deploy it by hand. Migrate
+  before you merge or deploy the code that needs it:
   ```sh
   pnpm exec cf d1 migrations apply 810908bd-9f8e-4a19-baf9-ff7d373f962d --mode sandbox
   pnpm run deploy:sandbox
-  pnpm exec cf d1 migrations apply bafa2bf8-25b7-4bcb-8631-a946e6fe7d94
-  pnpm run deploy
+  pnpm exec cf d1 migrations apply bafa2bf8-25b7-4bcb-8631-a946e6fe7d94   # production, then merge
   ```
 - Turn on `PROBE_ENABLED` or `WEBHOOKS_ENABLED` for one deploy from an uncommitted edit to
   `cloudflare.config.ts`, never a committed one (`cf deploy` has no `--var`). Confirm afterward
