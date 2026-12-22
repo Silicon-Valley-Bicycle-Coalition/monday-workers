@@ -555,7 +555,7 @@ after a person says so. The list is a board with one item per question and kind 
 | Same as (`sameAsColumn`, optional) | text | **staff**: for a reworded question, the old wording |
 | Column ID (`columnIdColumn`) | text | the Worker: the question's dropdown, once made |
 
-The two optional columns are left out of config until they exist on the board; without them everything else works.
+The two optional columns can be left out of config; without them everything else works. The sandbox board has both (added 2026-12-22).
 
 **How a question gets on the list** (`src/consumer/questionList.ts`):
 

@@ -170,7 +170,9 @@
       "keyColumn": "text_mma9zgmv",
       "seenOnColumn": "text_mma96yxd",
       "saveColumn": "boolean_mma9cy0x",
-      "columnIdColumn": "text_mma9shpv"
+      "columnIdColumn": "text_mma9shpv",
+      "askedOnColumn": "color_mma9c0rt",
+      "sameAsColumn": "text_mma9mvcc"
     },
     "tracker": {
       "boardId": 18441450135,
