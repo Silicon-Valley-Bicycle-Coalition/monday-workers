@@ -681,7 +681,7 @@ tier is never taken away inside a season; it is used once the duty writes.
 `historicalVolunteerBoards`) and `levels` (`tier`, `shifts`, `requires`). The sandbox carries
 Zachary Kearsley's draft tiers of Dec 16, 2026 and the 2026 NFL season at Levi's Stadium as the
 49ers publish it: the first home game (preseason, Aug 13, 2026) to the NFC Championship weekend
-(Jan 24, 2027), so a home playoff game counts. Each season's dates go in config from the 49ers'
+(Jan 31, 2027), so a home playoff game counts. Each season's dates go in config from the 49ers'
 published schedule.
 Production has no block, so the duty is off there.
 
