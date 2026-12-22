@@ -89,7 +89,7 @@ async function readEverything(monday, config) {
   };
 }
 
-export async function writePage(monday, { boardId, doc }, name, markdown) {
+export async function writePage(monday, { boardId, doc }, name, markdown, sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); })) {
   const found = await monday.request('query ($boardId: ID!, $doc: [String!]) { boards(ids: [$boardId]) { items_page(limit: 500) { items { id name column_values(ids: $doc) { ... on DocValue { file { doc { id } } } } } } } }', { boardId, doc: [doc] });
   const item = found.boards[0].items_page.items.find((i) => i.name === name);
   const itemId = item?.id ?? (await monday.request('mutation ($boardId: ID!, $name: String!) { create_item(board_id: $boardId, item_name: $name) { id } }', { boardId, name }, { idempotent: false })).create_item.id;
@@ -98,9 +98,17 @@ export async function writePage(monday, { boardId, doc }, name, markdown) {
 
   // New content first, then the old is removed: a failure half way leaves both, never an empty page.
   const old = await docBlocks(monday, docId);
-  for (const part of splitMarkdown(markdown)) {
-    const added = await monday.request('mutation ($docId: ID!, $markdown: String!) { add_content_to_doc_from_markdown(docId: $docId, markdown: $markdown) { success error } }', { docId, markdown: part }, { idempotent: false });
-    if (!added.add_content_to_doc_from_markdown.success) throw new Error(`writing the doc for ${name} failed; run it again to replace what was written`);
+  const parts = splitMarkdown(markdown);
+  // Without a place, Monday adds a part at the end as it last knew it, which can be the end before the part
+  // just written, and the two parts come out mixed. So each part goes after the last block of the one before.
+  let top = old;
+  let after;
+  for (const part of parts) {
+    const added = (await monday.request('mutation ($docId: ID!, $markdown: String!, $after: String) { add_content_to_doc_from_markdown(docId: $docId, markdown: $markdown, afterBlockId: $after) { success error block_ids } }', { docId, markdown: part, after }, { idempotent: false })).add_content_to_doc_from_markdown;
+    if (!added.success) throw new Error(`writing the doc for ${name} failed; run it again to replace what was written`);
+    if (parts.length === 1) break;
+    top = await blocksAfterAdd(monday, docId, { old, before: top, added: added.block_ids ?? [], name, sleep });
+    after = top.at(-1);
   }
   await monday.request('mutation ($docId: ID!, $name: String!) { update_doc_name(docId: $docId, name: $name) }', { docId, name: `${name} report numbers` });
   // Monday deletes at most 100 blocks in one call.
@@ -108,12 +116,31 @@ export async function writePage(monday, { boardId, doc }, name, markdown) {
   return itemId;
 }
 
-// Top-level blocks only: a table's cells go with it.
-async function docBlocks(monday, docId) {
+// The doc's top-level blocks once it shows a part just added. They must be the old content, the parts before,
+// in order, and then this part: anything else is a mixed page, and stopping here keeps the old content on it.
+// The old content's own order doesn't matter: two blocks of an already mixed page can swap between reads.
+const READS = 10;
+async function blocksAfterAdd(monday, docId, { old, before, added, name, sleep }) {
+  const isOld = new Set(old);
+  for (let read = 0; read < READS; read++) {
+    if (read > 0) await sleep(2000);
+    const all = [];
+    const top = await docBlocks(monday, docId, all);
+    const shown = new Set(all);
+    if (top.length === before.length || !added.every((id) => shown.has(id))) continue;
+    if (before.some((id, i) => (i < old.length ? !isOld.has(top[i]) : top[i] !== id))) throw new Error(`monday put part of ${name} in the wrong place; run it again to replace the page`);
+    return top;
+  }
+  throw new Error(`the doc for ${name} doesn't show what was just added; run it again to replace the page`);
+}
+
+// Top-level blocks only, in page order: a table's cells go with it. `all` collects every block's id.
+async function docBlocks(monday, docId, all = []) {
   const ids = [];
   for (let page = 1; ; page++) {
     const { docs } = await monday.request('query ($ids: [ID!], $page: Int) { docs(ids: $ids) { blocks(limit: 100, page: $page) { id parent_block_id } } }', { ids: [docId], page });
     const blocks = docs[0]?.blocks ?? [];
+    all.push(...blocks.map((b) => b.id));
     ids.push(...blocks.filter((b) => b.parent_block_id === null).map((b) => b.id));
     if (blocks.length < 100) return ids;
   }
