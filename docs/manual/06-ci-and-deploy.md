@@ -21,6 +21,7 @@ and forbids force-pushes.
 | `worker-flags-copies` | A `flags.ts` copy differs, or the FLAGS KV ids disagree across configs |
 | `monday-auth-bindings` | A Worker binds the wrong broker entrypoint or environment |
 | `preview-urls` | A mode of a `cloudflare.config.ts` doesn't set `worker.previewUrls: false` (`member-portal`'s local-only mode excepted while nothing deploys it) |
+| `workers-dev` | A mode of a `cloudflare.config.ts` doesn't set `worker.workersDev: false` ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379); same exception as `preview-urls`) |
 | `rate-limit-namespaces` | Two rate-limit bindings share a `namespace`, across Workers or modes |
 | `cloudflare-configs` | A Worker's config isn't `<worker>/cloudflare.config.ts` (with `<worker>/wrangler.config.ts` for the bundler), a `wrangler.json`/`.jsonc`/`.toml` or `.wrangler/` file is tracked, a workflow deploys other than with `pnpm exec cf deploy` and a defined mode, or a `.github/workers.json` `mode` isn't one the config defines |
 | `log-safety` | Any `scripts/*.test.mjs` fails, or a `console.*` call could log an email address |
@@ -239,11 +240,11 @@ Workers. A merged PR needs no restore: its push to `main` deploys it in the usua
 - **Code only**, like `deploy-sandbox`: apply a PR's new sandbox D1 migrations, secrets or flags
   by hand first.
 - **The config checks run in the job.** A PR deploy doesn't wait for the `checks` workflow, so
-  the job runs `check-monday-auth-bindings.mjs` and `check-preview-urls.mjs` itself before
+  the job runs `check-monday-auth-bindings.mjs`, `check-preview-urls.mjs` and `check-workers-dev.mjs` itself before
   `cf deploy`. A sandbox Worker bound to the production broker, or to the wrong entrypoint,
   fails there. The broker gives a token to any Worker that binds it, so when approving a deploy,
   read the PR's changes to service bindings (`bindings.worker`) in any `cloudflare.config.ts`, and
-  to this workflow and those two scripts, which the PR itself supplies.
+  to this workflow and those three scripts, which the PR itself supplies.
 
 **Setup.** The token lives in a separate GitHub environment, **`sandbox-pr`**, so `sandbox` stays
 restricted to `main`:

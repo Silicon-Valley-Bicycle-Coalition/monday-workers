@@ -31,7 +31,7 @@ where something does.
 |---|---|---|
 | 1 | Create `<worker>/` with `package.json`, lockfile, `cloudflare.config.ts`, `wrangler.config.ts`, `tsconfig.json`, `src/`, `test/`, `README.md` (the spec) | — |
 | 2 | Add it to **`.github/workers.json`**, with `extraPaths` if it imports `scripts/lib/**`, and `sandbox: {}` if CI should deploy its sandbox (then also add it to the [deploy token](06-ci-and-deploy.md#the-sandbox-deploy-token) once its sandbox Worker exists) | `ci-changed-workers.mjs` fails on an unlisted directory |
-| 3 | Name it `svbc-<worker>` (`worker.name`), set `worker.previewUrls: false` in every mode | `preview-urls` and `cloudflare-configs` checks |
+| 3 | Name it `svbc-<worker>` (`worker.name`), set `worker.previewUrls: false` and `worker.workersDev: false` in every mode | `preview-urls`, `workers-dev` and `cloudflare-configs` checks |
 | 4 | Add a **`sandbox`** mode (`case "sandbox"`, and a `default` that throws on an unknown mode) with its own name, D1, queues (names suffixed `-sandbox`), KV, an `ENVIRONMENT` text binding of `"sandbox"`, and no production hostname in `worker.domains` | `cloudflare-configs` check (names); review; Appendix A shows the result |
 | 5 | Add `config/svbc.json`, `config/sandbox.json`, `src/environment.ts` and **`config/split.test.ts`**, copied from `member-portal` | The split test |
 | 6 | Monday access: bind **`MONDAY_AUTH`** to the right broker entrypoint (`SyncToken` to write, `ReadOnlyToken` to read) in both modes. Never add a `MONDAY_API_TOKEN` secret. | `monday-auth-bindings` check (add the Worker to `EXPECTED` in `scripts/check-monday-auth-bindings.mjs`) |
