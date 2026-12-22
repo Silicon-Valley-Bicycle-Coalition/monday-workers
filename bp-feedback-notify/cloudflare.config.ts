@@ -87,9 +87,8 @@ export default defineConfig((ctx) => {
 					name: "svbc-bp-feedback-notify-sandbox",
 					compatibilityDate: "2026-08-01",
 					entrypoint: "src/index.ts",
-					// workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
-					// set explicitly, not left to the default for a Worker with domains.
-					workersDev: true,
+					// Off: no caller uses the sandbox workers.dev address any more (issue #379).
+					workersDev: false,
 					previewUrls: false,
 					limits: {
 						cpuMs: 100,

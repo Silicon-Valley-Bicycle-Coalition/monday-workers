@@ -194,9 +194,8 @@ export default defineConfig((ctx) => {
 					name: "svbc-mailchimp-sync-sandbox",
 					compatibilityDate: "2026-08-01",
 					entrypoint: "src/index.ts",
-					// workers.dev stays on until every caller has moved to the Custom Domain (issue #379), so it
-					// is set explicitly here rather than left to the default.
-					workersDev: true,
+					// Off: no caller uses the sandbox workers.dev address any more (issue #379).
+					workersDev: false,
 					previewUrls: false,
 					limits: {
 						cpuMs: 1000,

@@ -4,7 +4,7 @@
 
 Deployed as `svbc-people-reclassification` (production) and `svbc-people-reclassification-sandbox`
 (sandbox), on `reclassify.workers.bikesiliconvalley.org` and `reclassify.workers.sandbox.bikesiliconvalley.org`.
-Operator calls and the promote webhook use that Custom Domain, inside the zone's bot rules; the production `workers.dev` address is off ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)); the sandbox one still answers. It gets Monday access from the `monday-auth` broker's
+Operator calls and the promote webhook use that Custom Domain, inside the zone's bot rules; the `workers.dev` addresses are off ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)). It gets Monday access from the `monday-auth` broker's
 `SyncToken` entrypoint (the Staff sync OAuth app), which needs edit rights on both People boards.
 
 ## What it does

@@ -4,7 +4,7 @@
 
 Deployed as `svbc-calendars` on two custom domains, `events.bikesiliconvalley.org` and
 `committees.bikesiliconvalley.org`, plus a staging copy, `svbc-calendars-sandbox`, on
-`calendars.workers.sandbox.bikesiliconvalley.org` (its `workers.dev` URL still answers until #379 is done). It has no Monday access at all. It is not part of the CRM migration and
+`calendars.workers.sandbox.bikesiliconvalley.org` (its `workers.dev` URL is off, #379). It has no Monday access at all. It is not part of the CRM migration and
 predates it. The `deploy-production` job deploys it, so **every merge to `main` that touches
 `svbc-calendars/` redeploys production**.
 
@@ -155,7 +155,7 @@ Test and deploy from `svbc-calendars/`:
 ```sh
 pnpm test
 pnpm run typecheck
-pnpm exec cf deploy --mode sandbox        # staging, on workers.dev
+pnpm exec cf deploy --mode sandbox        # staging, on calendars.workers.sandbox.bikesiliconvalley.org
 ```
 
 Production deploys through `workers.yml`'s `deploy-production` job when a PR that touches

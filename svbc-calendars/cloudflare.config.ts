@@ -102,7 +102,8 @@ export default defineConfig((ctx) => {
 					name: "svbc-calendars-sandbox",
 					compatibilityDate: "2026-08-27",
 					entrypoint: "src/index.ts",
-					workersDev: true,
+					// Off: no caller uses the sandbox workers.dev address any more (issue #379).
+					workersDev: false,
 					previewUrls: false,
 					limits: {
 						cpuMs: 100,

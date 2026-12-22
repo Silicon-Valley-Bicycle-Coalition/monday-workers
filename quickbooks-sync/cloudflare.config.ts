@@ -132,11 +132,10 @@ export default defineConfig((ctx) => {
 					name: "svbc-quickbooks-sync-sandbox",
 					compatibilityDate: "2026-08-01",
 					entrypoint: "src/index.ts",
-					// Monday and QuickBooks webhooks reach the sandbox at its workers.dev hostname until they move
-					// to this Custom Domain (issue #379). Production's routes stay unset while it is not deployed.
-					// workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
-					// with a domain set, the default would otherwise turn it off.
-					workersDev: true,
+					// Monday and QuickBooks webhooks reach the sandbox on this Custom Domain (issue #379).
+					// Production's routes stay unset while it is not deployed.
+					// Off: no caller uses the sandbox workers.dev address any more (issue #379).
+					workersDev: false,
 					previewUrls: false,
 					limits: {
 						cpuMs: 100,
