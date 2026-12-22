@@ -229,6 +229,17 @@ describe('HttpEventbriteClient', () => {
     expect(fetchImpl.mock.calls[1]![0]).toBe('https://www.eventbriteapi.com/v3/events/77/ticket_classes/?continuation=c2');
   });
 
+  it("lists every question on an event's form across pages", async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(response(200, { questions: [{ id: '1', type: 'radio', question: { text: 'Bike?' } }], pagination: { has_more_items: true, continuation: 'c2' } }))
+      .mockResolvedValueOnce(response(200, { questions: [{ id: '2', type: 'text', question: { text: 'Notes' } }], pagination: { has_more_items: false } }));
+    const client = new HttpEventbriteClient('https://www.eventbriteapi.com/v3', 'tok', fetchImpl);
+    expect((await client.getQuestions('77')).map((q) => q.id)).toEqual(['1', '2']);
+    expect(fetchImpl.mock.calls[0]![0]).toBe('https://www.eventbriteapi.com/v3/events/77/questions/');
+    expect(fetchImpl.mock.calls[1]![0]).toBe('https://www.eventbriteapi.com/v3/events/77/questions/?continuation=c2');
+    await expect(client.getQuestions('../x')).rejects.toThrow('non-numeric event id');
+  });
+
   it('refuses a non-numeric event id for ticket classes', async () => {
     const client = new HttpEventbriteClient('https://www.eventbriteapi.com/v3', 'tok', vi.fn());
     await expect(client.getTicketClasses('../x')).rejects.toThrow('non-numeric event id');

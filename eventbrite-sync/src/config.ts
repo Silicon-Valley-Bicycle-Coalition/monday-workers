@@ -258,6 +258,11 @@ function validateQuestionList(raw: unknown): void {
       throw new Error(`config: "attendeeSync.questionList.${key}" must be a real Monday column id`);
     }
   }
+  for (const key of ['askedOnColumn', 'sameAsColumn']) {
+    if (raw[key] !== undefined && (!isNonEmptyString(raw[key]) || raw[key] === PLACEHOLDER_COLUMN_ID)) {
+      throw new Error(`config: "attendeeSync.questionList.${key}" must be a real Monday column id, or be left out`);
+    }
+  }
 }
 
 function validateHeardAbout(raw: unknown): void {

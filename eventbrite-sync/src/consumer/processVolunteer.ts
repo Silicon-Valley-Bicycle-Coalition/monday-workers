@@ -14,6 +14,7 @@ import { linkedItemId } from '../util/itemId';
 import type { AttendeeQueueMessage, ProcessBatchDeps } from './processBatch';
 import { recordEmployerAnswer } from './employerAnswer';
 import { recordNewsletterOptIn } from './newsletterOptIn';
+import { recordQuestionAnswers } from './questionList';
 import { eventHours } from './eventHours';
 import { syncShiftsQuietly } from '../shifts/syncShifts';
 
@@ -227,6 +228,7 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
     await recordEmployerAnswer(attendee, null, event.name?.text ?? '', deps);
     await recordNewsletterOptIn(attendee, row, deps);
     await attendeeStore.updateStatus(attendeeId, 'written', { ...person, mondayItemId, writtenAt });
+    await recordQuestionAnswers(attendee, { itemId: mondayItemId, destination: 'volunteers', eventName: event.name?.text ?? '' }, deps);
     await syncShiftsQuietly(eventId, eventRow.mondayItemId, deps);
     return;
   }
@@ -235,5 +237,6 @@ export async function processVolunteer(message: AttendeeQueueMessage, ctx: Volun
   await recordEmployerAnswer(attendee, null, event.name?.text ?? '', deps);
   await recordNewsletterOptIn(attendee, row, deps);
   await attendeeStore.updateStatus(attendeeId, 'written', { ...person, mondayItemId: item.id, writtenAt });
+  await recordQuestionAnswers(attendee, { itemId: item.id, destination: 'volunteers', eventName: event.name?.text ?? '' }, deps);
   await syncShiftsQuietly(eventId, eventRow.mondayItemId, deps);
 }

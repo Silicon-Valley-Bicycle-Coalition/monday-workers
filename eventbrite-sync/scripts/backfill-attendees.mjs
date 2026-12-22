@@ -11,6 +11,8 @@
 //     --worker-url https://eventbrite.workers.bikesiliconvalley.org \
 //     [--env sandbox]        read config/sandbox.json's API base; the Worker URL must be a -sandbox Worker
 //     [--pause-ms 2000]      wait between deliveries (the consumer runs one at a time)
+//     [--event-only]         deliver only the event, not its attendees; --event-id then takes several ids
+//                            separated by commas (lists the questions on their forms, README "Question list")
 //     [--dry-run]            list the plan without posting anything
 //
 // The token only lists the event's attendees (read-only; only ids are kept). The secret goes in
@@ -29,6 +31,7 @@ const secret = process.env.EVENTBRITE_WEBHOOK_SECRET;
 const eventId = argValue('--event-id', null);
 const workerUrl = argValue('--worker-url', null);
 const dryRun = process.argv.includes('--dry-run');
+const eventOnly = process.argv.includes('--event-only');
 const pauseMs = Number(argValue('--pause-ms', 2000));
 const targetEnv = argValue('--env', null);
 if (!token || !eventId) {
@@ -50,26 +53,39 @@ const { eventbrite } = JSON.parse(readFileSync(join(HERE, '..', 'config', config
 const log = (m) => console.log(`${new Date().toISOString()} ${m}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const attendees = [];
-let continuation = null;
-let pages = 0;
-do {
-  const res = await fetch(listAttendeesUrl(eventbrite.apiUrl, eventId, { continuation }), {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-  });
-  if (!res.ok) {
-    console.error(`backfill-attendees: listing attendees for event ${eventId} failed with HTTP ${res.status}`);
-    process.exit(1);
+const deliveries = [];
+if (eventOnly) {
+  for (const id of eventId.split(',').map((part) => part.trim())) {
+    if (!/^\d+$/.test(id)) {
+      console.error(`backfill-attendees: event id "${id}" must be numeric`);
+      process.exit(1);
+    }
+    deliveries.push(...planAttendeeBackfill([], { apiUrl: eventbrite.apiUrl, eventId: id }).deliveries);
   }
-  const page = parseAttendeesPage(await res.json());
-  attendees.push(...page.attendees);
-  continuation = page.continuation;
-  pages++;
-} while (continuation !== null);
+  log(`${deliveries.length} event delivery(ies), no attendees`);
+} else {
+  const attendees = [];
+  let continuation = null;
+  let pages = 0;
+  do {
+    const res = await fetch(listAttendeesUrl(eventbrite.apiUrl, eventId, { continuation }), {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      console.error(`backfill-attendees: listing attendees for event ${eventId} failed with HTTP ${res.status}`);
+      process.exit(1);
+    }
+    const page = parseAttendeesPage(await res.json());
+    attendees.push(...page.attendees);
+    continuation = page.continuation;
+    pages++;
+  } while (continuation !== null);
 
-const { deliveries, skipped } = planAttendeeBackfill(attendees, { apiUrl: eventbrite.apiUrl, eventId });
-log(`event ${eventId}: ${attendees.length} attendee(s) over ${pages} page(s) — ${deliveries.length} delivery(ies) incl. the event, ${skipped.length} skipped`);
-for (const s of skipped) log(`  skip ${s.attendeeId}: ${s.reason}`);
+  const plan = planAttendeeBackfill(attendees, { apiUrl: eventbrite.apiUrl, eventId });
+  deliveries.push(...plan.deliveries);
+  log(`event ${eventId}: ${attendees.length} attendee(s) over ${pages} page(s) — ${deliveries.length} delivery(ies) incl. the event, ${plan.skipped.length} skipped`);
+  for (const s of plan.skipped) log(`  skip ${s.attendeeId}: ${s.reason}`);
+}
 for (const d of deliveries) log(`  ${d.label}: ${d.delivery.config.action} ${d.delivery.api_url}`);
 if (dryRun) process.exit(0);
 
