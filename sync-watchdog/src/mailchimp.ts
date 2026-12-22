@@ -3,7 +3,8 @@
 // The numbers come from mailchimp-sync's UsageReport entrypoint over a service binding, so this
 // Worker never holds the Mailchimp key.
 //
-//   mailchimp:contacts  the billed count reached warnPercent of the plan's limit
+//   mailchimp:contacts  the billed count reached warnPercent of the plan's limit; while it stays
+//                       over, it posts again every contactsRemindEveryDays, not daily
 //   mailchimp:jump      the count rose by more than jumpPerRun since the previous hourly run
 //                       (an import or a bulk resubscribe), the day it happens
 //   mailchimp:sends     this month's campaign sends reached sendWarnPercent of the plan's
@@ -64,6 +65,7 @@ export async function mailchimpSubjects(
   const threshold = Math.ceil((m.limit * m.warnPercent) / 100);
   results.push({
     subject: 'mailchimp:contacts',
+    remindEveryDays: m.contactsRemindEveryDays,
     health:
       count < threshold
         ? { ok: true }

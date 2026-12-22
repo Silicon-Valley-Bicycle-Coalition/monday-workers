@@ -89,7 +89,10 @@ export async function runWatchdog(deps: RunDeps): Promise<void> {
   for (const r of results) {
     if (r.health === 'check-failed') continue; // state left as it was
     const prev = r.subject.startsWith('cron:') ? (cronStates.get(r.subject) ?? null) : await loadState(state, r.subject);
-    let { post, next } = decide(r.subject, r.health, prev, now, { repostOnNewDetail: r.subject.startsWith('domains:') || r.subject.startsWith('form:') });
+    let { post, next } = decide(r.subject, r.health, prev, now, {
+      repostOnNewDetail: r.subject.startsWith('domains:') || r.subject.startsWith('form:'),
+      remindEveryDays: r.remindEveryDays,
+    });
     if (post && (await send(withMentions(cfg, r.subject, post.kind, post.text), r.subject)) && post.kind !== 'recovered') next = markSent(next, now);
     await state.put(key(r.subject), JSON.stringify(next));
   }

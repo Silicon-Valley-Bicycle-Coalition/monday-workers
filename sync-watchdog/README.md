@@ -22,8 +22,8 @@ the questions it should: see ["Enter a gift" form](#enter-a-gift-form).
 It also warns before the **Mailchimp plan's limits** (contacts, a sudden jump in contacts, and
 monthly sends): see [Mailchimp usage](#mailchimp-usage).
 
-It posts when a check goes bad, once a day while it stays bad, and once when it recovers. Every
-Monday's 16:40 UTC run posts a one-line heartbeat; if that stops arriving, the watchdog itself is
+It posts when a check goes bad, once a day while it stays bad (`mailchimp:contacts`: once a week),
+and once when it recovers. Every Monday's 16:40 UTC run posts a one-line heartbeat; if that stops arriving, the watchdog itself is
 down. Errors inside Workers are not this Worker's job: Workers Issues automations cover them
 (see [`docs/runbooks/sync-alerting.md`](../docs/runbooks/sync-alerting.md)).
 
@@ -66,7 +66,8 @@ report"):
 
 - `mailchimp:contacts`: the billed count reaches `warnPercent` of `limit`. `basis` says what is
   billed: `subscribed` on Legacy Monthly, `contacts` (subscribed + unsubscribed + non-subscribed)
-  on Essentials, Standard and Premium.
+  on Essentials, Standard and Premium. While it stays over, it posts again every
+  `contactsRemindEveryDays` (7; leave it out for daily).
 - `mailchimp:jump`: the count rose by more than `jumpPerRun` since the previous hourly run, the
   sign of an import or a bulk resubscribe. It clears on the next run unless the count keeps
   climbing. The previous count is `mailchimp:last-count` in `STATE`.

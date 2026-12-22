@@ -228,6 +228,41 @@ describe('runWatchdog', () => {
     expect((await stateOf('mailchimp:contacts')).lastAlertAt).toBe(TUESDAY.toISOString());
   });
 
+  it('reminds weekly about mailchimp:contacts and daily about everything else, from the state already stored', async () => {
+    const billing: WatchdogConfig = {
+      ...cfg,
+      mailchimp: {
+        plan: 'Standard 25,000',
+        basis: 'contacts',
+        limit: 25_000,
+        warnPercent: 90,
+        contactsRemindEveryDays: 7,
+        jumpPerRun: 1_000,
+        monthlySendLimit: 300_000,
+        sendWarnPercent: 80,
+        notify: [],
+      },
+    };
+    // Over on contacts and on sends, both already alerted by a build with no weekly setting.
+    const alerted = { armedAt: LONG_AGO, bad: true, lastAlertAt: TUESDAY.toISOString(), detail: 'x' };
+    await armAll();
+    await env.STATE.put('subject:mailchimp:contacts', JSON.stringify(alerted));
+    await env.STATE.put('subject:mailchimp:sends', JSON.stringify(alerted));
+    await env.STATE.put('subject:writes:funraise-sync', JSON.stringify(alerted));
+    await env.STATE.delete('mailchimp:last-count');
+    await env.FLAGS.put('funraise-sync:writes', 'hold');
+    const mailchimpUsage = { usage: async () => ({ subscribed: 0, contacts: 25_868, audiences: 1, sendsThisMonth: 290_000, monthStart: '', readAt: '' }) };
+    const remindedAfter = async (days: number) => {
+      slack.posts = [];
+      await runWatchdog(deps({ cfg: billing, mailchimpUsage, now: new Date(TUESDAY.getTime() + days * 86_400_000) }));
+      return slack.posts.flatMap((p) => /^sync-watchdog: (\S+) still failing/.exec(p)?.[1] ?? []).sort();
+    };
+    expect(await remindedAfter(1)).toEqual(['mailchimp:sends', 'writes:funraise-sync']);
+    expect(await remindedAfter(7)).toEqual(['mailchimp:contacts', 'mailchimp:sends', 'writes:funraise-sync']);
+    expect((await stateOf('mailchimp:contacts')).lastAlertAt).toBe(new Date(TUESDAY.getTime() + 7 * 86_400_000).toISOString());
+    expect(await remindedAfter(8)).toEqual(['mailchimp:sends', 'writes:funraise-sync']);
+  });
+
   it('messages start with "sync-watchdog:" and contain no @', async () => {
     await armAll();
     await env.FLAGS.put('funraise-sync:writes', 'off');

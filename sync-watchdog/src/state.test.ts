@@ -33,6 +33,17 @@ describe('decide', () => {
     expect(decide('writes:funraise-sync', bad, prev, hours(24)).post?.kind).toBe('reminder');
   });
 
+  it('remindEveryDays spaces the reminders, not the first alert or the recovery', () => {
+    const opts = { remindEveryDays: 7 };
+    const over = { ok: false as const, detail: '25,868 contacts' };
+    expect(decide('mailchimp:contacts', over, state(), T0, opts).post?.kind).toBe('bad');
+    const prev = state({ bad: true, lastAlertAt: T0.toISOString(), detail: '25,800 contacts' });
+    expect(decide('mailchimp:contacts', over, prev, hours(24), opts).post).toBeNull();
+    expect(decide('mailchimp:contacts', over, prev, hours(7 * 24 - 1), opts).post).toBeNull();
+    expect(decide('mailchimp:contacts', over, prev, hours(7 * 24), opts).post?.kind).toBe('reminder');
+    expect(decide('mailchimp:contacts', { ok: true }, prev, hours(48), opts).post?.kind).toBe('recovered');
+  });
+
   it('a bad subject whose alert never went out posts again next run', () => {
     const prev = state({ bad: true, lastAlertAt: null, detail: bad.detail });
     expect(decide('writes:funraise-sync', bad, prev, hours(1)).post?.kind).toBe('bad');

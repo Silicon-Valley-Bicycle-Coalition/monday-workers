@@ -99,6 +99,16 @@ describe('validateConfig', () => {
     expect(() => validateConfig(plan)).toThrow(/mailchimp.plan/);
   });
 
+  it('mailchimp.contactsRemindEveryDays is optional, and must be a positive number', () => {
+    const c = base();
+    delete c.mailchimp.contactsRemindEveryDays;
+    expect(() => validateConfig(c)).not.toThrow();
+    for (const days of [0, -7, '7', null]) {
+      c.mailchimp.contactsRemindEveryDays = days;
+      expect(() => validateConfig(c)).toThrow(/contactsRemindEveryDays/);
+    }
+  });
+
   it('requires mailchimp.notify to hold Slack user ids, not names or emails', () => {
     for (const notify of [undefined, 'U067Q6LT8AW', ['deanna'], ['@deanna'], ['a@b.org']]) {
       const c = base();

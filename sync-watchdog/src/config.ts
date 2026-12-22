@@ -39,6 +39,7 @@ export interface MailchimpWatch {
   basis: 'subscribed' | 'contacts';
   limit: number; // contacts the plan (or tier) covers
   warnPercent: number; // alert when the count reaches this share of the limit
+  contactsRemindEveryDays?: number; // days between mailchimp:contacts reminders while it stays over; default 1
   jumpPerRun: number; // alert when the count rises by more than this between hourly runs
   monthlySendLimit: number | null;
   sendWarnPercent: number;
@@ -142,6 +143,9 @@ export function validateConfig(raw: unknown): WatchdogConfig {
     for (const k of ['limit', 'jumpPerRun'] as const) if (!positive(m[k])) fail(`mailchimp.${k} must be a positive number`);
     for (const k of ['warnPercent', 'sendWarnPercent'] as const) {
       if (!positive(m[k]) || (m[k] as number) > 100) fail(`mailchimp.${k} must be a number from 1 to 100`);
+    }
+    if (m.contactsRemindEveryDays !== undefined && !positive(m.contactsRemindEveryDays)) {
+      fail('mailchimp.contactsRemindEveryDays must be a positive number');
     }
     if (!(m.monthlySendLimit === null || positive(m.monthlySendLimit))) fail('mailchimp.monthlySendLimit must be a positive number or null');
     if (!Array.isArray(m.notify) || !m.notify.every((id) => typeof id === 'string' && /^[UW][A-Z0-9]{2,}$/.test(id))) {
