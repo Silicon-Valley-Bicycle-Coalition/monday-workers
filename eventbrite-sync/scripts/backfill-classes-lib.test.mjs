@@ -20,6 +20,13 @@ describe('funderFromName', () => {
     expect(funderFromName('Bike Basics (SRP)')).toBeNull();
     expect(funderFromName('Volunteer: Bike Basics (VTA)')).toBeNull();
   });
+  it('reads the 2023 VTA names, but not their test event', () => {
+    for (const name of ['VTA and SVBC Winter Biking', 'How to Haul Anything By Bike (VTA and SVBC)', 'Biking Basics (VTA & SVBC)', 'Biking Basics - Classroom (VTA )']) {
+      expect(funderFromName(name), name).toBe('VTA');
+    }
+    expect(funderFromName('VTA and SVBC Hybrid Class Test Event')).toBeNull();
+    expect(funderFromName('Smart Cycling Part 2 - South San Francisco')).toBeNull();
+  });
 });
 
 describe('listEventsUrl', () => {

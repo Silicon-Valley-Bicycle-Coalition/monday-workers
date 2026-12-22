@@ -21,15 +21,15 @@ import { MondayGraphQL, MONDAY_API_VERSION } from '../src/monday/graphql.ts';
 import { validateConfig } from '../src/config.ts';
 
 // Funder from the event name, first match wins. The names follow Eventbrite listing habits:
-// "(VTA)", "(Commute.org TA C/CAG)" for San Mateo, "Lyft…", "(SRP)".
+// "(VTA)", or "VTA and SVBC …" in 2023, "(Commute.org TA C/CAG)" for San Mateo, "Lyft…", "(SRP)".
 export const FUNDER_PATTERNS = [
-  { pattern: /\(VTA\)/i, funder: 'VTA' },
+  { pattern: /\(VTA\s*\)|\bVTA (and|&) SVBC\b/i, funder: 'VTA' },
   { pattern: /commute\.org|c\/cag|\(SMC(TA)?\)/i, funder: 'SMC' },
   { pattern: /\(SRP\)/i, funder: 'SRP' },
   { pattern: /\blyft/i, funder: 'Lyft' },
 ];
 // Volunteer listings sometimes carry a funder too (repair clinics); they aren't classes.
-const NOT_A_CLASS = /^volunteer\b|volunteer:/i;
+const NOT_A_CLASS = /^volunteer\b|volunteer:|\btest event\b/i;
 const CLASS_PROGRAMS = new Set(['Public', 'Private']);
 
 export const HEADER = ['action', 'event_id', 'date', 'funder', 'tracker_name', 'event_name', 'note'];
