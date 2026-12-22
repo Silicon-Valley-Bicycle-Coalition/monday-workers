@@ -79,6 +79,8 @@ export const hi: Record<TranslationKey, string> = {
   'portal.completedShiftsHeading': 'पूरी की गई शिफ्ट',
   'portal.shiftMeetingPoint': 'मिलने की जगह: {{place}}',
   'portal.shiftWhatToBring': 'क्या लाएँ: {{items}}',
+  'portal.cancelShiftHelp': 'रद्द करना है? Eventbrite में साइन इन करें और शिफ्ट शुरू होने से पहले अपना ऑर्डर रद्द करें। अगर एक ऑर्डर में कई लोग हैं, तो SVBC स्टाफ़ से संपर्क करें।',
+  'portal.cancelShiftLink': 'मेरे Eventbrite टिकट खोलें',
   'portal.givingLinksHeading': 'अपना दान प्रबंधित करें',
   'portal.manageRecurringLink': 'अपना नियमित दान प्रबंधित करें',
   'portal.renewMembershipLink': 'अपनी सदस्यता नवीनीकृत करें',

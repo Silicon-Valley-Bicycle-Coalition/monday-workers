@@ -1281,19 +1281,22 @@ pnpm exec cf d1 query 490a0d98-e168-46eb-a4ee-ef28ecf92043 --sql \
 To send one person the email again (e.g. staff fixed their address after a skip), delete their row:
 `DELETE FROM portal_ready_sends WHERE person_item_id = '<People item id>'`.
 
-## Cancel from the portal (planned, plan PR 8)
+## Cancel from the portal (plan PR 8)
 
-Eventbrite's API v3 has no call that cancels one attendee: every attendee call only reads. The
-only write on an order is "Refund Order", `POST /orders/{order_id}/refunds/` ("Fully refund an
-order", marked "orphan" in the [API reference](https://www.eventbrite.com/platform/api)). So
-Cancel will refund the whole order, and the portal will offer it only for a free order that holds
-one attendee, linked to the signed-in person. Orders for several people (a parent and kids, one
-email for a group) get "ask staff" instead.
+The portal doesn't cancel through Eventbrite's API. Under "Your upcoming shifts" it links to
+Eventbrite's own tickets page (`https://www.eventbrite.com/mytickets/`), where the signed-in
+volunteer cancels a free order before the event starts ([Eventbrite help](https://support.eventbrite.com/hc/en-us/articles/34821371173522-Cancel-your-free-registration)).
+Cancel Order cancels the whole order, so the line asks people on a shared order to contact staff.
+eventbrite-sync then marks the sign-up Canceled from Eventbrite's webhook, as for any cancel.
 
-The token comes from a dedicated Eventbrite login (integration+cancel@) with the least role that
-can refund orders, and lives in member-portal-writer only.
+Why not the API: Eventbrite's API v3 has no call that cancels one attendee, and its one order
+write, "Refund Order" (`POST /orders/{order_id}/refunds/`, marked "orphan" in the
+[API reference](https://www.eventbrite.com/platform/api)), answered 403 NOT_AUTHORIZED ("The
+feature that you requested is not available to you") on Dec 22, 2026, on a free one-person test
+order, from a login (integration+cancel@) whose role has "Manage orders, refunds, transfers and
+attendees". The test script below stays for a retry if Eventbrite turns refunds on.
 
-Before building it, check the call on a free test event (one-person order) with that token. Keep
+To retry the refund call on a free test event (one-person order): Keep
 the token in the operator keychain (`scripts/keychain-env.mjs`), not on the command line, where
 your shell history would keep it. From `member-portal/`:
 

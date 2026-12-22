@@ -79,6 +79,8 @@ export const ptBR: Record<TranslationKey, string> = {
   'portal.completedShiftsHeading': 'Turnos concluídos',
   'portal.shiftMeetingPoint': 'Ponto de encontro: {{place}}',
   'portal.shiftWhatToBring': 'O que levar: {{items}}',
+  'portal.cancelShiftHelp': 'Precisa cancelar? Entre no Eventbrite e cancele seu pedido antes do início do turno. Se um pedido incluir várias pessoas, fale com a equipe da SVBC.',
+  'portal.cancelShiftLink': 'Abrir meus ingressos no Eventbrite',
   'portal.givingLinksHeading': 'Gerencie suas doações',
   'portal.manageRecurringLink': 'Gerenciar sua doação recorrente',
   'portal.renewMembershipLink': 'Renovar sua associação',

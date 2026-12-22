@@ -79,6 +79,8 @@ export const ja: Record<TranslationKey, string> = {
   'portal.completedShiftsHeading': '終えたシフト',
   'portal.shiftMeetingPoint': '集合場所: {{place}}',
   'portal.shiftWhatToBring': '持ち物: {{items}}',
+  'portal.cancelShiftHelp': 'キャンセルが必要ですか？Eventbrite にサインインし、シフト開始前に注文をキャンセルしてください。1 件の注文に複数の人が含まれる場合は、SVBC のスタッフにご連絡ください。',
+  'portal.cancelShiftLink': 'Eventbrite のチケットを開く',
   'portal.givingLinksHeading': 'ご寄付の管理',
   'portal.manageRecurringLink': '定期寄付の管理',
   'portal.renewMembershipLink': '会員資格の更新',

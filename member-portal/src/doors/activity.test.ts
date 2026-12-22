@@ -120,10 +120,25 @@ describe('volunteeringTabView', () => {
     expect(html.indexOf('Completed shifts')).toBeLessThan(html.indexOf('Bike Valet'));
   });
 
+  it('links upcoming shifts to Eventbrite\'s tickets page for cancelling, once, below the list', () => {
+    const html = volunteeringTabView(
+      [jane],
+      false,
+      { 'donor-1': { shifts: [], totalHours: 0, upcoming: [{ date: '2027-01-17', hours: '', job: 'Bike Parking MVP', status: 'RSVP' }, { date: '2027-01-24', hours: '', job: 'Return Attendant', status: 'RSVP' }] } },
+      [],
+      'en'
+    );
+    expect(html).toContain('Need to cancel? Sign in to Eventbrite and cancel your order before the shift starts.');
+    expect(html).toContain('<a href="https://www.eventbrite.com/mytickets/" target="_blank" rel="noopener noreferrer">Open my Eventbrite tickets</a>');
+    expect(html.split('mytickets').length - 1).toBe(1);
+    expect(html.indexOf('Return Attendant')).toBeLessThan(html.indexOf('Need to cancel?'));
+  });
+
   it('adds no headings when nothing is coming up', () => {
     const html = volunteeringTabView([jane], false, { 'donor-1': { shifts: [], totalHours: 0, upcoming: [] } }, [], 'en');
     expect(html).not.toContain('Your upcoming shifts');
     expect(html).not.toContain('Completed shifts');
+    expect(html).not.toContain('mytickets');
   });
 
 
