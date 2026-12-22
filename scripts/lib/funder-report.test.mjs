@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, countyOf, parseQuarter, renderReport } from './funder-report.mjs';
+import { buildReport, countyOf, parsePeriod, parseQuarter, renderReport } from './funder-report.mjs';
 
 const QUARTER = parseQuarter('2026-Q4');
 const TODAY = '2026-11-24';
@@ -17,7 +17,7 @@ const answer = (over = {}) => ({
   classRating: '5', instructorRating: '4', permission: 'Yes, anonymously', liked: 'The maps', wish: '', difference: '', ...over,
 });
 const build = (over = {}) => buildReport({
-  funder: FUNDER, quarter: QUARTER, today: TODAY, rows: [row()], registrations: [], survey: [], spanishDates: [], county: () => 'Santa Clara', options: OPTIONS, ...over,
+  funder: FUNDER, period: QUARTER, today: TODAY, rows: [row()], registrations: [], survey: [], spanishDates: [], county: () => 'Santa Clara', options: OPTIONS, ...over,
 });
 
 describe('parseQuarter', () => {
@@ -28,6 +28,24 @@ describe('parseQuarter', () => {
 
   it('refuses anything else', () => {
     for (const bad of ['2026-Q5', '2026Q4', 'Q4']) assert.throws(() => parseQuarter(bad), /quarter/);
+  });
+});
+
+describe('parsePeriod', () => {
+  it('takes a quarter, a calendar year, a July to June fiscal year, or two dates', () => {
+    assert.deepEqual(parsePeriod({ quarter: '2026-Q4' }), QUARTER);
+    assert.deepEqual(parsePeriod({ year: '2026' }), { label: '2026', from: '2026-01-01', to: '2026-12-31' });
+    assert.deepEqual(parsePeriod({ fiscalYear: '2027' }), { label: 'FY2027', from: '2026-07-01', to: '2027-06-30' });
+    assert.deepEqual(parsePeriod({ from: '2026-10-01', to: '2026-11-15' }), { label: '2026-10-01 to 2026-11-15', from: '2026-10-01', to: '2026-11-15' });
+    assert.equal(parsePeriod({ from: '2026-10-01', to: '2026-10-01' }).from, '2026-10-01');
+  });
+
+  it('refuses none, two at once, half a range, a date that isn’t one, and dates backwards', () => {
+    for (const bad of [
+      {}, { quarter: '2026-Q4', year: '2026' }, { quarter: '2026-Q4', from: '2026-10-01', to: '2026-10-02' }, { from: '2026-10-01' }, { to: '2026-10-01' },
+      { from: '2026-02-30', to: '2026-03-01' }, { from: '10/1/2026', to: '2026-11-01' }, { from: '', to: '2026-11-01' }, { from: '2026-11-01', to: '2026-10-01' },
+      { year: '26' }, { fiscalYear: 'FY2027' },
+    ]) assert.throws(() => parsePeriod(bad), Error, JSON.stringify(bad));
   });
 });
 
@@ -55,6 +73,23 @@ describe('attendance', () => {
     assert.equal(attendance.held, 1);
     assert.equal(attendance.canceledClasses, 1);
     assert.equal(attendance.upcoming, 2);
+  });
+
+  it('counts across quarters, first and last day included, and names the dates on the page', () => {
+    const period = parsePeriod({ from: '2026-09-30', to: '2026-11-16' });
+    const report = build({ period, rows: [row(), row({ id: 'b', date: '2026-09-30' }), row({ id: 'c', date: '2026-09-29' }), row({ id: 'd', date: '2026-11-17' })], survey: [answer(), answer({ date: '2026-09-30' })] });
+    assert.equal(report.attendance.held, 2);
+    assert.equal(report.survey.responses, 2);
+    const text = renderReport(report, { quotes: true });
+    assert.ok(text.startsWith('# VTA 2026-09-30 to 2026-11-16 report numbers'));
+    assert.ok(text.includes('Classes from 2026-09-30 to 2026-11-16, held before 2026-11-24.'));
+  });
+
+  it('says when an event with no Event Type is left out of the classes', () => {
+    const report = build({ rows: [row(), row({ id: 'u', date: '2026-10-05', eventType: '' }), row({ id: 'v', date: '2026-10-20', eventType: '' })] });
+    assert.equal(report.attendance.held, 1);
+    assert.equal(report.otherEvents.length, 2);
+    assert.ok(report.gaps.some((g) => g.startsWith('2 events from 2026-10-05 to 2026-10-20 with no Event Type')));
   });
 
   it('counts a class missing a number as held but not in the totals, and says so', () => {
