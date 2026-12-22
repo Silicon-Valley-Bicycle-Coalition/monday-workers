@@ -688,7 +688,8 @@ Staff fill Size and move Status (To do, Ordered, Ready, Given, Not needed) on th
 **Config.** `donationRollups.tiers`: `season` (`startISO`, `endISO`), `shiftBoardIds` (ids from
 `historicalVolunteerBoards`), `levels` (`tier`, `shifts`, `requires`) and `output`. The sandbox
 carries Zachary Kearsley's tiers and rewards of Dec 16, 2026 (labels Tier 1 to Tier 5 until names
-are chosen), People (sandbox v4) column `🔒 Volunteer Tier` and the private board
+are chosen), the 2026 NFL season at Levi's Stadium from the 49ers' published schedule (first home
+game Aug 13, 2026, to the conference championships, Jan 31, 2027, so a home playoff game counts), People (sandbox v4) column `🔒 Volunteer Tier` and the private board
 `Volunteer Rewards (sandbox v4)`, with `writes: false`. Production has no block, so the duty is off
 there.
 
