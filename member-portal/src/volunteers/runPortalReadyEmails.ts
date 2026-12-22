@@ -31,6 +31,10 @@ export type RunPortalReadyResult =
       deferred: number; // over maxPerRun; next run
     };
 
+// Personal Email Consent labels that mean "send nothing": the person unsubscribed, or Mailchimp
+// cleaned the address after it bounced.
+export const NO_EMAIL_CONSENT_LABELS: readonly string[] = ['Unsubscribed', 'Cleaned'];
+
 export interface RunPortalReadyDeps {
   monday: Pick<MondayClient, 'findPeopleIdsByMembershipStatus' | 'getDonorContactInfo'>;
   store: PortalReadySendStore;
@@ -95,9 +99,11 @@ export async function runPortalReadyEmails(deps: RunPortalReadyDeps): Promise<Ru
 async function sendOne(personItemId: string, deps: RunPortalReadyDeps, dryRun: boolean): Promise<'sent' | 'skipped' | 'raced'> {
   const contact = await deps.monday.getDonorContactInfo(personItemId);
   const recipient = contact.email.trim();
-  // An opted-out person gets no email from us; no address means there is nobody to send to.
-  // Neither is transient, so a skipped row stops the daily retry. The address is never logged.
-  const skip = !isPlausibleEmail(recipient) || contact.emailOptOut === true;
+  // Personal Email Consent is the newsletter status, so blank or "Not in Mailchimp" (most new
+  // volunteers) still gets this welcome. Only someone who unsubscribed, or whose address bounced
+  // (Cleaned), is skipped. No address means nobody to send to. None of these is transient, so a
+  // skipped row stops the daily retry. The address is never logged.
+  const skip = !isPlausibleEmail(recipient) || NO_EMAIL_CONSENT_LABELS.includes(contact.emailConsentLabel ?? '');
   if (dryRun) return skip ? 'skipped' : 'sent';
 
   const nowISO = deps.now().toISOString();

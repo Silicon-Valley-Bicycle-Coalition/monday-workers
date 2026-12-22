@@ -82,15 +82,30 @@ describe('runPortalReadyEmails', () => {
     expect(emailSender.sendPortalReadyEmail).toHaveBeenCalledTimes(2);
   });
 
-  it('skips for good a person with no usable address or who opted out of email', async () => {
-    const { d, store, emailSender } = deps({ pending: ['1', '2', '3'], contacts: { '1': { email: '' }, '2': { emailOptOut: true } } });
+  it('skips for good a person with no usable address, who unsubscribed, or whose address bounced', async () => {
+    const { d, store, emailSender } = deps({
+      pending: ['1', '2', '3', '4'],
+      contacts: { '1': { email: '' }, '2': { emailConsentLabel: 'Unsubscribed' }, '3': { emailConsentLabel: 'Cleaned' } },
+    });
 
     const result = await runPortalReadyEmails(d);
 
-    expect(result).toMatchObject({ sent: 1, skipped: 2 });
+    expect(result).toMatchObject({ sent: 1, skipped: 3 });
     expect(emailSender.sendPortalReadyEmail).toHaveBeenCalledTimes(1);
     expect(store.rows.get('1')).toBe('skipped');
     expect(store.rows.get('2')).toBe('skipped');
+    expect(store.rows.get('3')).toBe('skipped');
+    expect(store.rows.get('4')).toBe('sent');
+  });
+
+  it('still welcomes a person who is not on the newsletter (blank, Not in Mailchimp)', async () => {
+    // emailOptOut reads "not Subscribed" as opted out, so it can't decide this email.
+    const { d, emailSender } = deps({
+      pending: ['1', '2'],
+      contacts: { '1': { emailConsentLabel: '', emailOptOut: true }, '2': { emailConsentLabel: 'Not in Mailchimp', emailOptOut: true } },
+    });
+    expect(await runPortalReadyEmails(d)).toMatchObject({ sent: 2, skipped: 0 });
+    expect(emailSender.sendPortalReadyEmail).toHaveBeenCalledTimes(2);
   });
 
   it('hands a failed send back for the next run', async () => {

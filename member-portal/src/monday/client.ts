@@ -762,6 +762,7 @@ export class HttpMondayClient implements MondayClient {
       preferredLanguage: columnText(item, this.columns.preferredLanguage),
       employer: this.columns.donorEmployer === 'REPLACE_WITH_COLUMN_ID' ? '' : columnText(item, this.columns.donorEmployer),
       emailOptOut: emailConsentOptOut(item, this.columns.donorEmailConsent),
+      emailConsentLabel: this.columns.donorEmailConsent === 'REPLACE_WITH_COLUMN_ID' ? '' : columnText(item, this.columns.donorEmailConsent),
       smsOptOut: checkboxState(item, this.columns.donorSmsOptOut),
       doNotMail: checkboxState(item, this.columns.donorDoNotMail),
     };

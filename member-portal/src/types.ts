@@ -443,6 +443,9 @@ export interface DonorContactInfo {
   // null = that preference's Donors-board checkbox column isn't configured yet (still the
   // placeholder id), so the current state is unknowable — distinct from false (unchecked).
   emailOptOut: boolean | null;
+  // The Personal Email Consent label as Mailchimp sync writes it (Subscribed, Unsubscribed,
+  // Cleaned, Not in Mailchimp), or '' when blank or unconfigured. Optional so fakes needn't set it.
+  emailConsentLabel?: string;
   smsOptOut: boolean | null;
   doNotMail: boolean | null;
 }
