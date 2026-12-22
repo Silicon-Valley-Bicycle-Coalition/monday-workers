@@ -14,6 +14,7 @@
 // Pure: no I/O. Member Emails Off, Do Not Solicit and an address that bounces are checked here.
 // Type imports only: a Node script imports this file under type stripping.
 import { isPlausibleEmail } from '../email/plausibleEmail';
+import { monthsShorter, type TermChange } from '../membershipTerm';
 import type { StageKey } from './emails';
 
 export interface StewardshipLabels {
@@ -42,6 +43,9 @@ export interface StewardshipPerson {
   doNotSolicit: boolean;
   // The number column's text, '' when blank.
   lastGiftAmount: string;
+  // YYYY-MM-DD or '' (also '' when columns.lastGiftDate isn't configured). Tells a new term from an
+  // old one where Member Until can't (../membershipTerm.ts).
+  lastGiftDate: string;
   // The Mailchimp consent label of the email column ('' when blank), kept by the consent sync.
   emailConsent: string;
 }
@@ -56,7 +60,10 @@ export interface StewardshipPlanOptions {
   // A normal day's window, in days before today, and welcome 2's window, which `from` never widens.
   catchUpDays: number;
   // Months to send the renewal reminders ahead of Member Until; 0 counts from Member Until itself.
+  // A term that termChange made shorter is sent that many months less ahead.
   renewalMonthsEarly: number;
+  // When memberships got shorter; null or absent = every term is the same length.
+  termChange?: TermChange | null;
   // A late 3-week or 1-week reminder is held (nothing sent) when the next one falls due within this
   // many days of today; it goes on its own date instead. 0 holds nothing.
   renewalMinGapDays: number;
@@ -114,7 +121,7 @@ export interface StewardshipPlan {
   skippedBadAddress: number;
 }
 
-// Days before the reminder date (Member Until less renewalMonthsEarly) each renewal reminder goes,
+// Days before the reminder date (Member Until less renewalMonthsEarly, for the person's term) each renewal reminder goes,
 // in sending order.
 export const RENEWAL_DAYS = [21, 7, 0] as const;
 // Days after Member Since each welcome email goes.
@@ -174,7 +181,7 @@ function planRenewal(p: StewardshipPerson, o: StewardshipPlanOptions): Stewardsh
   if (!isDate(p.memberUntil)) return null;
   const stages = renewalStages(o.labels);
   const current = stages.indexOf(p.label);
-  const reminder = monthsBefore(p.memberUntil, o.renewalMonthsEarly);
+  const reminder = monthsBefore(p.memberUntil, Math.max(0, o.renewalMonthsEarly - monthsShorter(p.memberUntil, p.lastGiftDate, o.termChange)));
   // Renewed (the date moved past the first reminder): start the next cycle from a blank label.
   if ((current >= 0 || p.label === o.labels.lapsed) && daysUntil(reminder, o.today) > RENEWAL_DAYS[0]) {
     const renewedAfter: StageKey = current >= 0 ? RENEWAL_KEYS[current]! : 'lapsed';

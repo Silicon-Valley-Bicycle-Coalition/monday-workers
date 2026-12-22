@@ -464,6 +464,19 @@ describe('validateConfig: consent', () => {
     expect(validateConfig(raw).stewardship).toEqual(stewardship());
   });
 
+  it('reads stewardship.plan.termChange, and rejects a bad one or one without lastGiftDate', () => {
+    const s = stewardship();
+    const good = { fromISO: '2027-01-01', termMonths: 12, previousTermMonths: 13 };
+    const withChange = (termChange: unknown, lastGiftDate: unknown = 'gd') =>
+      validateConfig({ ...(validRaw() as Record<string, unknown>), stewardship: { ...s, columns: { ...s.columns, lastGiftDate }, plan: { ...s.plan, termChange } } });
+    expect(withChange(good).stewardship?.plan.termChange).toEqual(good);
+    expect(withChange(null).stewardship?.plan.termChange).toBeNull();
+    expect(() => withChange(good, null)).toThrow('lastGiftDate');
+    for (const bad of [{ fromISO: '2027-02-30' }, { termMonths: 0 }, { termMonths: 12.5 }, { previousTermMonths: 12 }, { previousTermMonths: undefined }]) {
+      expect(() => withChange({ ...good, ...bad })).toThrow('stewardship.plan.termChange');
+    }
+  });
+
   it('rejects a stewardship block missing what it needs', () => {
     const s = stewardship();
     for (const bad of [

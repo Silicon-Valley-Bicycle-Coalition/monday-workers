@@ -1,5 +1,6 @@
 import type { MondayTokenSource } from './monday/graphql';
 import type { WriteStamp } from './flags';
+import type { TermChange } from './membershipTerm';
 import type { EmployerAnswerSink } from './employerAnswers/run';
 
 export interface MailchimpMergeFieldsConfig {
@@ -77,7 +78,8 @@ export interface ConsentConfig {
 }
 
 export interface RenewalDueConfig {
-  // The tag kept on active members whose Member Until is today or within daysBefore days.
+  // The tag kept on active members whose Member Until is today or within daysBefore days (31 days
+  // fewer for each month stewardship.plan.termChange made the person's term shorter).
   tag: string;
   daysBefore: number;
 }
@@ -240,6 +242,8 @@ export interface StewardshipConfig {
     doNotSolicit: string;
     // Blank or zero means the person never gave (a volunteer's membership): no email.
     lastGiftAmount: string;
+    // Last Gift Date (donation-rollups' rollup). Required with plan.termChange, unused without it.
+    lastGiftDate?: string;
     // The person's first name, for the greeting.
     firstName: string;
     // The checkbox that stops every member email (welcome and renewal).
@@ -263,6 +267,10 @@ export interface StewardshipConfig {
     // Months to send the renewal reminders ahead of Member Until. Member Until is 13 months after
     // the last gift; 1 keeps Salesforce's 12-month timing.
     renewalMonthsEarly: number;
+    // When a gift or shift began to earn a shorter membership (src/membershipTerm.ts): keep it equal to
+    // donation-rollups' membership.termChange. The reminders for a shorter term go that many months
+    // less ahead, and the renewal-due tag follows. null or absent = every term is the same length.
+    termChange?: TermChange | null;
     // A late 3-week or 1-week reminder waits when the next reminder is due within this many days
     // (src/stewardship/plan.ts); 0 to 6, 0 holds nothing.
     renewalMinGapDays: number;

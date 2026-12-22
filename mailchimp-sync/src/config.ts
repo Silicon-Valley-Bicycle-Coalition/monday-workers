@@ -1,4 +1,5 @@
 import type { Config, ConsentConfig, EmailResultsConfig, EmployerAnswersConfig, JourneyInterestsConfig, JourneyLogConfig, ProfileLinksConfig, RenewalDueConfig, StewardshipConfig, DonorColumnsConfig, HistoricalBoardConfig, MondayColumnsConfig, MailchimpMergeFieldsConfig, MailchimpTagsConfig } from './types';
+import { isDate } from './stewardship/plan';
 
 const REQUIRED_TOP_LEVEL = ['monday', 'mailchimp', 'lifetimeTierValue', 'activeStatusValue', 'dnsConfirmedValue', 'consent'] as const;
 
@@ -292,6 +293,17 @@ function resultsConfig(value: unknown): EmailResultsConfig | null {
   };
 }
 
+// Optional: absent or null means every membership term is the same length (src/membershipTerm.ts).
+function termChangeConfig(value: unknown, columns: Record<string, unknown>): void {
+  if (value === undefined || value === null) return;
+  const path = 'stewardship.plan.termChange';
+  const change = requireObject(value, path);
+  if (typeof change.fromISO !== 'string' || !isDate(change.fromISO)) throw new Error(`config: "${path}.fromISO" must be a date, YYYY-MM-DD`);
+  const months = intInRange(change.termMonths, 1, 23, `${path}.termMonths`);
+  intInRange(change.previousTermMonths, months + 1, 24, `${path}.previousTermMonths`);
+  if (!nonEmptyString(columns.lastGiftDate)) throw new Error(`config: "stewardship.columns.lastGiftDate" is required with "${path}"`);
+}
+
 // Optional: absent or null turns the stewardship emails and the unsubscribe page off. Once emails
 // have gone out, stop them with send: false instead, which keeps the page up.
 function stewardshipConfig(value: unknown): StewardshipConfig | null {
@@ -319,6 +331,7 @@ function stewardshipConfig(value: unknown): StewardshipConfig | null {
   if (typeof early !== 'number' || !Number.isInteger(early) || early < 0 || early > 11) {
     throw new Error('config: "stewardship.plan.renewalMonthsEarly" must be an integer from 0 to 11');
   }
+  termChangeConfig(plan.termChange, columns);
   // On-time reminders are 7 days apart, so a gap under a week only ever holds a late one.
   const gap = plan.renewalMinGapDays;
   if (typeof gap !== 'number' || !Number.isInteger(gap) || gap < 0 || gap > 6) {

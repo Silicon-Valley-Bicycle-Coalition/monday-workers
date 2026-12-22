@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import production from './svbc.json';
 import sandbox from './sandbox.json';
+import rollups from '../../donation-rollups/config/svbc.json';
+import rollupsSandbox from '../../donation-rollups/config/sandbox.json';
 import { binding, bindingsOfType, configFor, crons, queueConsumers, queueProducers, textBindings, type QueueTrigger, type WorkerConfig } from '../test/cloudflareConfig';
 import { validateConfig } from '../src/config';
 import { queueBaseName } from '../src/environment';
@@ -53,6 +55,15 @@ describe('config split: the Mailchimp sink', () => {
   it('merge fields and tags are the same in both — they name Mailchimp fields, not ids', () => {
     expect(sandbox.mailchimp.mergeFields).toEqual(production.mailchimp.mergeFields);
     expect(sandbox.mailchimp.tags).toEqual(production.mailchimp.tags);
+  });
+});
+
+describe('membership term', () => {
+  it('plan.termChange matches the rule donation-rollups sets Member Until by', () => {
+    for (const [cfg, source] of [[production, rollups], [sandbox, rollupsSandbox]] as const) {
+      const { termMonths, termChange } = source.donationRollups.membership;
+      expect(cfg.stewardship.plan.termChange).toEqual({ ...termChange, previousTermMonths: termMonths });
+    }
   });
 });
 

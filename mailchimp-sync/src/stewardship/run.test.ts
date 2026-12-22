@@ -53,7 +53,7 @@ const SENT_AT = '2026-12-01T17:00:00.000Z';
 
 const base: StewardshipPerson = {
   itemId: '1', email: 'due@x.org', firstName: 'Ada', memberEmailsOff: false, label: '', membershipStatus: 'Active', membershipTier: 'Member', memberType: 'Continuing',
-  memberSince: '2025-12-22', memberUntil: '2026-12-22', hasActiveRecurringGift: false, doNotSolicit: false, lastGiftAmount: '50', emailConsent: 'Subscribed',
+  memberSince: '2025-12-22', memberUntil: '2026-12-22', hasActiveRecurringGift: false, doNotSolicit: false, lastGiftAmount: '50', lastGiftDate: '', emailConsent: 'Subscribed',
 };
 const people: StewardshipPerson[] = [
   base,                                                                                      // renewal, 3 weeks
@@ -1032,6 +1032,15 @@ describe('createStewardshipMonday', () => {
       { ...base, itemId: '1', email: 'a@x.org', firstName: 'Ada', membershipTier: '', memberType: '', memberSince: '', hasActiveRecurringGift: true, emailConsent: '' },
       { ...base, itemId: '2', email: '', firstName: '', memberEmailsOff: true, label: 'Renewal: day of', membershipStatus: '', membershipTier: '', memberType: '', memberSince: '', memberUntil: '', doNotSolicit: true, lastGiftAmount: '', emailConsent: '' },
     ]);
+  });
+
+  it('reads Last Gift Date when its column is configured', async () => {
+    const withDate: StewardshipConfig = { ...settings, columns: { ...settings.columns, lastGiftDate: 'giftdate' } };
+    const item = { id: '1', column_values: [...row('1', {}).column_values, { id: 'giftdate', text: '2027-01-15' }] };
+    const request = vi.fn().mockResolvedValueOnce({ boards: [{ items_page: { cursor: null, items: [item] } }] });
+    const out = await createStewardshipMonday(request as unknown as GraphQLRequest).readPeople(withDate);
+    expect(out[0]?.lastGiftDate).toBe('2027-01-15');
+    expect((request.mock.calls[0]![1] as { columnIds: string[] }).columnIds).toContain('giftdate');
   });
 
   it('fails loudly on a mistyped column id', async () => {

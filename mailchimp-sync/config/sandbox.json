@@ -70,7 +70,7 @@
     "journeyInterests": null,
     "renewalDue": {
       "tag": "renewal-due",
-      "daysBefore": 28
+      "daysBefore": 59
     },
     "nearbyTagPrefix": "Near: "
   },
@@ -157,6 +157,7 @@
       "hasActiveRecurringGift": "boolean_mm8hzx4e",
       "doNotSolicit": "boolean_mm8h1x0b",
       "lastGiftAmount": "numeric_mm8j2c4e",
+      "lastGiftDate": "date_mm8jhwag",
       "firstName": "text_mm8sz56r",
       "memberEmailsOff": "boolean_mm9knsht",
       "emailConsent": "color_mm8h9ee2"
@@ -175,6 +176,7 @@
       "newMemberTypeValue": "New",
       "catchUpDays": 2,
       "renewalMonthsEarly": 1,
+      "termChange": { "fromISO": "2027-01-01", "termMonths": 12, "previousTermMonths": 13 },
       "renewalMinGapDays": 3,
       "welcomeMaxDaysLate": 60,
       "catchUpFrom": "2026-11-20",
