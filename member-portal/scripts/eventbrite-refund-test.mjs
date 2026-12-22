@@ -5,7 +5,7 @@
 //
 // Usage (from member-portal/), with the token of the dedicated cancel account kept in the operator
 // keychain (never typed on the command line, where shell history keeps it):
-//   node ../scripts/keychain-env.mjs edit --env eventbrite-cancel     # once: EVENTBRITE_CANCEL_TOKEN=<token>
+//   node ../scripts/keychain-env.mjs edit --env eventbrite-cancel     # once: EVENTBRITE_PRIVATE_TOKEN=<token>
 //   node ../scripts/keychain-env.mjs run --env eventbrite-cancel -- node scripts/eventbrite-refund-test.mjs --order-id <id>
 //   ... same, with --apply after <id>, to refund it
 //
@@ -15,11 +15,11 @@
 
 import { readArg, orderUrl, refundUrl, ticketClassesUrl, summarizeOrder, refusalReason, soldByTicketClass, describe } from './eventbrite-refund-test-lib.mjs';
 
-const token = process.env.EVENTBRITE_CANCEL_TOKEN;
+const token = process.env.EVENTBRITE_PRIVATE_TOKEN;
 const orderId = readArg(process.argv, '--order-id');
 const apply = process.argv.includes('--apply');
 if (!token || !orderId) {
-  console.error('eventbrite-refund-test: EVENTBRITE_CANCEL_TOKEN and --order-id are required');
+  console.error('eventbrite-refund-test: EVENTBRITE_PRIVATE_TOKEN and --order-id are required');
   process.exit(1);
 }
 const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
