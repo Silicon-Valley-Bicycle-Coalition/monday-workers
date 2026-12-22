@@ -16,9 +16,9 @@ const GOOD = `${HEADER}\n2026-11-28,25,pat@example.org,Acme,Waiting for Donor,fr
 
 const result = (over: Partial<ApplyResult> = {}): ApplyResult => ({ rows: 2, written: 2, unchanged: 0, confirmed: 0, unresolved: 0, notOnPeople: 0, ownMismatch: 0, ownMismatchIds: [], ...over });
 
-interface Harness { deps: IngestDeps; statuses: string[]; updates: string[]; applied: string[][]; fetched: string[]; calls: string[] }
-function harness(opts: { csv?: string; itemName?: string; item?: 'ok' | 'other-board' | 'gone'; assetIds?: string[]; asset?: 'gone' | 'ok'; apply?: ApplyResult; fetchError?: Error; boardError?: Error } = {}): Harness {
-  const h = { statuses: [] as string[], updates: [] as string[], applied: [] as string[][], fetched: [] as string[], calls: [] as string[] } as Harness;
+interface Harness { deps: IngestDeps; statuses: string[]; updates: string[]; applied: string[][]; fetched: string[]; calls: string[]; byItem: string[] }
+function harness(opts: { csv?: string; itemName?: string; item?: 'ok' | 'other-board' | 'gone'; assetIds?: string[]; asset?: 'gone' | 'ok'; apply?: ApplyResult; fetchError?: Error; boardError?: Error; waiting?: { id: string; name: string }[]; waitingError?: Error } = {}): Harness {
+  const h = { statuses: [] as string[], updates: [] as string[], applied: [] as string[][], fetched: [] as string[], calls: [] as string[], byItem: [] as string[] } as Harness;
   const board = {
     getAsset: async (id: string) => {
       if (opts.boardError) throw opts.boardError;
@@ -28,8 +28,13 @@ function harness(opts: { csv?: string; itemName?: string; item?: 'ok' | 'other-b
       opts.item === 'gone' ? null
         : { name: opts.itemName ?? 'DTD sync 2026-12-07', boardId: opts.item === 'other-board' ? '1' : '777', assetIds: opts.assetIds ?? ['a1'] }
     ),
-    setStatus: async (_item: string, label: string) => { h.statuses.push(label); },
-    postUpdate: async (_item: string, body: string) => { h.updates.push(body); },
+    setStatus: async (item: string, label: string) => { h.statuses.push(label); h.byItem.push(`${item}:status:${label}`); },
+    postUpdate: async (item: string, body: string) => { h.updates.push(body); h.byItem.push(`${item}:note`); },
+    itemsWithStatus: async (label: string, prefix: string) => {
+      h.calls.push(`itemsWithStatus:${label}:${prefix}`);
+      if (opts.waitingError) throw opts.waitingError;
+      return opts.waiting ?? [];
+    },
   } as unknown as SyncBoardClient;
   h.deps = {
     board,
@@ -125,7 +130,7 @@ describe('ingestExport', () => {
     expect(await env.FLAGS.get(WEEKLY_DONE_KEY)).toBe(NOW.toISOString());
   });
 
-  it('a backfill item (not a weekly name) never writes the heartbeat', async () => {
+  it('a backfill item never writes the heartbeat, whatever the case of its name', async () => {
     await ingestExport(msg(), harness({ itemName: 'DTD backfill', apply: result({ ownMismatch: 1, ownMismatchIds: ['501'] }) }).deps);
     expect(await env.FLAGS.get(WEEKLY_DONE_KEY)).toBeNull();
   });
@@ -200,6 +205,50 @@ describe('ingestExport', () => {
     await ingestExport(msg(), h.deps);
     expect(h.statuses).toEqual(['Done']);
     expect(await env.FLAGS.get(WEEKLY_DONE_KEY)).toBeNull();
+  });
+
+  it('a file sent through the upload form (an item of its own) writes the heartbeat and closes the weekly items still waiting', async () => {
+    const h = harness({ itemName: 'DTD upload', waiting: [{ id: '7', name: 'DTD sync 2026-12-07' }, { id: '6', name: 'DTD sync 2026-11-30' }] });
+    await ingestExport(msg(), h.deps);
+    expect(await env.FLAGS.get(WEEKLY_DONE_KEY)).toBe(NOW.toISOString());
+    expect(h.calls).toEqual(['itemsWithStatus:Waiting for export:DTD sync ']);
+    expect(h.byItem).toEqual(['42:status:Done', '42:note', '7:status:Done', '7:note', '6:status:Done', '6:note']);
+    expect(h.updates[1]).toBe('The file for this week came in through the upload form, on the item "DTD upload". Its note has the counts.');
+    expect(await uploadStatus()).toBe('done');
+  });
+
+  it('a form upload with row problems writes the heartbeat but leaves the weekly items waiting', async () => {
+    const h = harness({ itemName: 'DTD upload', apply: result({ ownMismatch: 1, ownMismatchIds: ['501'] }), waiting: [{ id: '7', name: 'DTD sync 2026-12-07' }] });
+    await ingestExport(msg(), h.deps);
+    expect(await env.FLAGS.get(WEEKLY_DONE_KEY)).toBe(NOW.toISOString());
+    expect(h.calls).toEqual([]);
+    expect(h.statuses).toEqual(['Needs review']);
+  });
+
+  it('a form upload that applies nothing neither writes the heartbeat nor closes a weekly item', async () => {
+    const h = harness({ itemName: 'DTD upload', csv: 'a,b\n1,2\n', waiting: [{ id: '7', name: 'DTD sync 2026-12-07' }] });
+    await ingestExport(msg(), h.deps);
+    expect(await env.FLAGS.get(WEEKLY_DONE_KEY)).toBeNull();
+    expect(h.calls).toEqual([]);
+    expect(h.statuses).toEqual(['Needs review']);
+  });
+
+  it('a file on the weekly item itself or on a backfill item closes no other item', async () => {
+    for (const itemName of ['DTD sync 2026-12-07', 'DTD Backfill']) {
+      await env.DB.prepare("UPDATE uploads SET status = 'queued'").run();
+      const h = harness({ itemName, waiting: [{ id: '7', name: 'DTD sync 2026-11-30' }] });
+      await ingestExport(msg(), h.deps);
+      expect(h.calls, itemName).toEqual([]);
+      expect(h.statuses, itemName).toEqual(['Done']);
+    }
+  });
+
+  it('a failure closing the weekly items is logged and the upload stays Done', async () => {
+    const h = harness({ itemName: 'DTD upload', waitingError: new Error('monday down') });
+    await ingestExport(msg(), h.deps);
+    expect(h.statuses).toEqual(['Done']);
+    expect(await uploadStatus()).toBe('done');
+    expect(logs.some((l) => l.includes('closing the waiting weekly items failed'))).toBe(true);
   });
 
   it('a redelivery of a finished asset does nothing', async () => {

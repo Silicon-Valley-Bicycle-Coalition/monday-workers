@@ -1,4 +1,5 @@
-// The DTD Sync board: one item per week, where staff drop DTD's Donations export in From DTD.
+// The DTD Sync board: one item per week, plus one per file staff send through the board's upload
+// form; DTD's Donations export lands in From DTD.
 // Built on the shared Monday transport for GraphQL.
 import type { DtdSyncConfig } from '../config';
 import { MondayGraphQL, type MondayGraphQLOptions, type TokenProvider } from './graphql';
@@ -20,6 +21,8 @@ export interface SyncBoardClient {
   itemsOlderThan(dateISO: string): Promise<{ id: string; hasFiles: boolean }[]>;
   /** Empties the From DTD column. */
   clearFiles(itemId: string): Promise<void>;
+  /** Live items whose name starts with `namePrefix` and whose Status is `label`. */
+  itemsWithStatus(label: string, namePrefix: string): Promise<{ id: string; name: string }[]>;
 }
 
 const DEFAULT_OPTIONS: MondayGraphQLOptions = { maxAttempts: 3, requestTimeoutMs: 30_000 };
@@ -138,6 +141,18 @@ export class HttpSyncBoardClient implements SyncBoardClient {
       )).next_items_page;
     }
     return out;
+  }
+
+  async itemsWithStatus(label: string, namePrefix: string): Promise<{ id: string; name: string }[]> {
+    const data = await this.transport.request<{ items_page_by_column_values: { items: { id: string; name: string; state?: string | null }[] } }>(
+      `query ($boardId: ID!, $columns: [ItemsPageByColumnValuesQuery!]!) {
+        items_page_by_column_values(board_id: $boardId, limit: 100, columns: $columns) { items { id name state } }
+      }`,
+      { boardId: this.board.boardId, columns: [{ column_id: this.board.status, column_values: [label] }] },
+    );
+    return data.items_page_by_column_values.items
+      .filter((i) => i.state !== 'deleted' && i.name.startsWith(namePrefix))
+      .map((i) => ({ id: String(i.id), name: i.name }));
   }
 
   async clearFiles(itemId: string): Promise<void> {

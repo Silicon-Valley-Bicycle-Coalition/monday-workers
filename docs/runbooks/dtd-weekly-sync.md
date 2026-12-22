@@ -19,30 +19,26 @@ up or fixes it.
 **When:** Monday morning. Monday notifies you when the week's item is ready, assigned to you.
 **Where:** the **DTD Sync** board in Monday, and DTD (360MatchPro) in your browser.
 
-You will do two things: download a file from DTD, and drop it on the Monday item.
+You will do two things: download a file from DTD, and send it to Monday with a form.
 
-### 1. Find this week's item
+### 1. Download DTD's records
 
-Open the **DTD Sync** board. At the top is the item for this week, named `DTD sync` and the date
-(for example `DTD sync 2026-12-07`). Its **Status** says **Waiting for export**, and the note on it
-repeats these steps.
-
-### 2. Download DTD's records
-
-1. In DTD, go to **Donations**.
+1. [Sign in to DTD](https://doublethedonation.com/members/login/) and go to **Donations**.
 2. Set the date range to the **last 90 days**.
 3. Click **CSV Download**.
 
-### 3. Drop the file on the Monday item
+### 2. Send the file with the form
 
-Drag the CSV you just downloaded onto the item's **From DTD** column. Don't open and re-save it in a
-spreadsheet first.
+Open the **DTD Sync** board. Its first view is the **Upload DTD file** form, with these steps at the
+top. Give the upload a name you'll recognize (it starts as "DTD upload"), attach the CSV you just
+downloaded, and press **Submit**. Don't open and re-save the file in a spreadsheet first.
 
-Within a minute or two the **Status** changes and the item gets a note:
+The form makes a new item on the board's **Main table**. Within a minute or two its **Status**
+changes and it gets a note:
 
 | Status | What it means | What you do |
 |---|---|---|
-| **Done** | DTD's answers are in Monday. The note gives counts: how many gifts were updated, how many it could not match to a gift yet | Nothing. You are finished |
+| **Done** | DTD's answers are in Monday. The note gives counts: how many gifts were updated, how many it could not match to a gift yet. This week's `DTD sync` item turns Done too | Nothing. You are finished |
 | **Needs review** | The file could not be used. The note says why | See "If it says Needs review", below |
 
 **What "not matched to a gift yet" means.** DTD holds records for gifts from before the move to
@@ -58,7 +54,7 @@ applied**; for two of them the good rows **were applied** and only the bad ones 
 
 **Nothing was applied** (the note ends "Nothing was applied"): a missing column, a quote left open,
 a file over 10 MB, a file not in this item's From DTD column, or a file that is gone from the board.
-Fix the cause and drop a new file; nothing needs undoing.
+Fix the cause and send a new file with the form; nothing needs undoing.
 
 **The good rows were applied** (the note gives counts, and Status is still Needs review): malformed
 rows, or an identifier whose donor email or amount does not agree. Every other row in the file was
@@ -67,13 +63,17 @@ applying a file is idempotent, so rows already applied just show as unchanged.
 
 | The note says | What to do |
 |---|---|
-| The file is missing a required column | You downloaded the wrong file. Download it again from **Donations** with **CSV Download** (not from Data Export or Import History) and drop the new file on the same item's **From DTD** column |
+| The file is missing a required column | You downloaded the wrong file. Download it again from **Donations** with **CSV Download** (not from Data Export or Import History) and send the new file with the form |
 | A quote left open (nothing applied), or rows with too few cells (the other rows were applied) | The file was edited or cut off. Download it again from DTD and drop the new one |
 | The file is over 10 MB | Use a shorter date range, such as the last 30 days, and download again |
 | The identifier points at a gift whose donor email or amount does not agree (the other rows were applied; this can only happen for older gifts sent to DTD before December 2026) | The note ends with "Donations item ids:" and a list of `monday-<id>` identifiers; each number is the Donations item id of a gift that shows up in DTD with a different email or amount. Search for that identifier in DTD and check that record. If the Monday gift or the donor's email on People is wrong, fix it there, then drop the file again. If you are unsure, ask the development team |
-| The file was not in this item's From DTD column | Drop it on the **From DTD** column of the right item |
+| The file was not in this item's From DTD column | Send it with the form, or drop it on the **From DTD** column of the right item |
 
-To try again, drop a new file on the same column. Don't delete the item.
+To try again, send a new file with the form. Don't delete the item.
+
+**Dropping the file on the week's item still works.** If you'd rather, drag the CSV onto the
+**From DTD** column of this week's `DTD sync` item (Status **Waiting for export**) on the Main
+table. It is read the same way.
 
 ### If nothing happens
 
@@ -81,7 +81,10 @@ Wait two minutes and refresh the board. If **Status** is still **Waiting for exp
 tell the development team which item and when you dropped the file: it may not have reached the
 system.
 
-If **no item appeared on a Monday**, tell the development team. Once the system is fully set up, it
+The form works any day. Each Monday the board also gets a `DTD sync` item with the date, assigned
+to you, as a reminder; Monday notifies you when it appears. A file sent with the form that ends
+**Done** marks that item Done too. If **no `DTD sync` item appeared on a Monday**, tell the
+development team. Once the system is fully set up, it
 also posts a Slack alert when a week goes more than eight days without a file read and applied.
 
 ### If you missed a week
@@ -105,7 +108,10 @@ the operator's own step; never paste one into chat or a file in the repo.
 
 ### What exists
 
-- A private Monday board, **DTD Sync**, with the columns Owner, From DTD and Status.
+- A private Monday board, **DTD Sync**, with the columns Owner, From DTD and Status, and a pinned
+  form view, **Upload DTD file**, that staff use to send the file. The form requires a Monday sign-in;
+  it shows the name and From DTD questions and hides Owner and Status. If you remake it, turn
+  **Require login** on (a new form starts public) and never put its link in this repo.
 - A weekly job (Mondays 15:00 UTC) that creates the item, sets Status `Waiting for export`, posts the
   steps on it and assigns it to the owner. It sends nothing to DTD.
 - A Monday webhook on From DTD that sends each dropped file to the Worker, which reads it and sets
@@ -113,7 +119,7 @@ the operator's own step; never paste one into chat or a file in the repo.
 - The Worker, `svbc-dtd-sync` (production) and `svbc-dtd-sync-sandbox`, and its write switch,
   `dtd-sync:writes`.
 - The watchdog's `dtd-sync:weekly` check, once the Worker is live. Its heartbeat is written when a
-  weekly item's file was read and applied: **Done**, or **Needs review** caused only by row
+  file is read and applied on any item but a backfill (a weekly item or one the form made): **Done**, or **Needs review** caused only by row
   problems (malformed rows, ownership mismatches). It is not written when nothing was applied.
 
 ### Setup, sandbox first
@@ -150,7 +156,8 @@ The exact commands, in order, are in the README's "Operator setup". In short:
 5. **One-time history load**, before the first weekly run. Create an item named `DTD backfill` on the
    DTD Sync board. In DTD, Donations, set the date range from before 2026-07-11 (DTD's records start
    then; about 537 records, 155 KB), CSV Download, and drop the file on that item's From DTD column.
-   It should finish **Done**. A `DTD backfill` item does not count as a weekly run for the watchdog.
+   It should finish **Done**. An item with "backfill" in its name does not count as a weekly run for
+   the watchdog, and it closes no `DTD sync` item.
 6. In the same change that moves `dtd-sync` off `notLive` in `sync-watchdog/config/svbc.json`, add
    `{ "subject": "dtd-sync:weekly", "key": "dtd-sync:weekly-done", "maxAgeHours": 192 }` to its
    `heartbeats` (see `docs/runbooks/sync-alerting.md`).
@@ -171,7 +178,7 @@ queue and is only logged; upload the file again.
 | Problem | Cause and fix |
 |---|---|
 | No item on a Monday | Check the flag is not `hold`. Tail the Worker for `dtd-sync: weekly`. `boardId is not set` means the config still has `boardId` 0 |
-| Dropped a file, nothing happens | The webhook is missing or points at the wrong URL (`setup-webhook.mjs` without `--apply` lists it), `MONDAY_SIGNING_SECRET` is wrong or unset (the log says the JWT was rejected), or the flag is `off` (the upload was dropped) |
+| Sent or dropped a file, nothing happens | The webhook is missing or points at the wrong URL (`setup-webhook.mjs` without `--apply` lists it), `MONDAY_SIGNING_SECRET` is wrong or unset (the log says the JWT was rejected), or the flag is `off` (the upload was dropped) |
 | `Needs review`: file not in From DTD | A file went onto another column or board. Drop it on From DTD |
 | Watchdog alert: weekly sync missed | The newest item is more than eight days old without Done. Ask Felicia; check the board and the Worker logs |
 

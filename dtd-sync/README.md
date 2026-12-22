@@ -40,7 +40,8 @@ staff move one file a week (about two minutes, Felicia Ward):
 
 * **asks for the export.** Every Monday it creates a "DTD sync <date>" item on the DTD Sync board,
   Status `Waiting for export`, with a note on how to download DTD's Donations CSV;
-* **reads DTD's export.** Staff drop that file on the item. The Worker writes each record's match
+* **reads DTD's export.** Staff send that file with the board's **Upload DTD file** form (its
+  pinned view), or drop it on the item. The Worker writes each record's match
   status and employer back onto Donations and People, so staff can follow up and the member portal
   can show the result;
 * **emails** non-Funraise donors itself (built, off; see "Post-gift email");
@@ -56,20 +57,22 @@ The weekly steps for staff are in [`docs/runbooks/dtd-weekly-sync.md`](../docs/r
 Cron 0 15 * * 2  (Mondays 15:00 UTC, 7 or 8 am Pacific; Cloudflare counts 1 = Sunday)
   └─ weekly   create the "DTD sync <YYYY-MM-DD>" item on the DTD Sync board (jobs/weekly.ts)
                  · Owner = dtdSyncBoard.ownerUserId (Felicia Ward in production; a staff test user in the sandbox), so Monday notifies her
-                 · Status `Waiting for export` and one update: drop DTD's Donations CSV (Donations,
-                   last 90 days, CSV Download) into From DTD
+                 · Status `Waiting for export` and one update: send DTD's Donations CSV (Donations,
+                   last 90 days, CSV Download) with the Upload DTD file form, or drop it into From DTD
                  · nothing is sent to DTD; a rerun the same Monday finds the item by name and does nothing
               then remove the files from items older than 8 weeks (the items and their notes stay)
 
 Staff (Felicia)
   1. DTD: Donations, date range the last 90 days, CSV Download
-  2. drop that file on the item's From DTD column
+  2. send that file with the board's Upload DTD file form (a form view, the board's pinned view,
+     that makes an item of its own with the file in From DTD), or drop it on the item's From DTD column
 
 Monday webhook on From DTD  →  POST /webhooks/monday/dtd-export  (JWT-verified)
   └─ webhook   records the file in D1 `uploads` (deduped by asset id) and enqueues it
   └─ queue     dtd-sync-exports → consumer/ingestExport.ts → jobs/applyRecords.ts
                  · Status `Done` and an update with counts, or `Needs review` and an update saying why
-                 · on a weekly item whose file was read and applied (Done, or Needs review caused only by row problems: malformed rows or ownership mismatches), FLAGS `dtd-sync:weekly-done` = now (the watchdog's heartbeat); nothing is written when nothing was applied
+                 · on any item but a backfill (a name with "backfill" in it, any case) whose file was read and applied (Done, or Needs review caused only by row problems: malformed rows or ownership mismatches), FLAGS `dtd-sync:weekly-done` = now (the watchdog's heartbeat); nothing is written when nothing was applied
+                 · a file that ends Done on an item the form made (not a weekly or backfill item) also sets every weekly item still `Waiting for export` to Done, with a note naming the form's item; a failure there is only logged
 
 Cron 15 * * * *  (hourly, UTC)
   └─ pairing  Matching Donation items with no link → Matches gift + Match pairing; then every
@@ -388,7 +391,7 @@ Only after the sandbox UAT passes.
 6. **Load the history once**, before the first weekly run: in DTD, Donations, set the date range from
    before 2026-07-11 (DTD's records start there; 537 of them, about 155 KB), CSV Download, create an
    item named `DTD backfill` on the DTD Sync board and drop the file on its From DTD column. It
-   applies like any export, but it is not a weekly item, so it does not set the watchdog's heartbeat.
+   applies like any export, but its name has "backfill" in it, so it does not set the watchdog's heartbeat.
    Confirm the item finishes `Done` with counts that look right.
 7. Put the watchdog on it: in `sync-watchdog/config/svbc.json` move `dtd-sync` out of `notLive` and add
    `{ "subject": "dtd-sync:weekly", "key": "dtd-sync:weekly-done", "maxAgeHours": 192 }` to its

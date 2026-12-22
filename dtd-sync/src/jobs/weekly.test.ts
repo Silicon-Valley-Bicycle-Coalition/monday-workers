@@ -24,6 +24,7 @@ function fakeBoard(opts: { existing?: string; old?: { id: string; hasFiles: bool
     postUpdate: async (_id, body) => { f.calls.push('update'); f.updates.push(body); },
     itemsOlderThan: async (date) => { f.calls.push(`older:${date}`); return opts.old ?? []; },
     clearFiles: async (id) => { f.calls.push(`clear:${id}`); },
+    itemsWithStatus: async () => [],
   };
   return f;
 }
