@@ -329,12 +329,12 @@ describe('planKind', () => {
       expect(planKind('thank-you', vf, roster, [], DURING).refusal).toBe('This event has not ended yet, so this email cannot be sent.');
     });
 
-    it('an update reaches only that Shift\'s reminded people', () => {
+    it('an update reaches only that Shift\'s people, reminded or not', () => {
       const roster = [v('a', 'Registered', 'AM'), v('b', 'Registered', 'AM'), v('c', 'Registered', 'PM')];
-      const ledger = [row('a', 'sent'), row('c', 'sent')];
-      expect(ids(planKind('update', { ...vf, shift: 'AM' }, roster, ledger, BEFORE, 1))).toEqual(['a']);
+      const ledger = [row('a', 'sent')];
+      expect(ids(planKind('update', { ...vf, shift: 'AM' }, roster, ledger, BEFORE, 1))).toEqual(['a', 'b']);
       expect(ids(planKind('update', { ...vf, shift: 'PM' }, roster, ledger, BEFORE, 1))).toEqual(['c']);
-      expect(ids(planKind('update', vf, roster, ledger, BEFORE, 1))).toEqual(['a', 'c']);
+      expect(ids(planKind('update', vf, roster, ledger, BEFORE, 1))).toEqual(['a', 'b', 'c']);
     });
 
     it('another Shift can send the same update round, and its counts are its own', () => {
@@ -346,9 +346,9 @@ describe('planKind', () => {
       expect(planKind('update', { ...vf, shift: 'AM' }, roster, ledger, BEFORE, 1)).toMatchObject({ recipients: [], sent: 1 });
     });
 
-    it('a person reminded on another Shift is not sent this Shift\'s update', () => {
+    it('a person on two Shifts gets each Shift\'s update', () => {
       const roster = [v('a', 'Registered', 'AM', { email: 'x@x.org' }), v('b', 'Registered', 'PM', { email: 'x@x.org' })];
-      expect(ids(planKind('update', { ...vf, shift: 'PM' }, roster, [row('a', 'sent')], BEFORE, 1))).toEqual([]);
+      expect(ids(planKind('update', { ...vf, shift: 'PM' }, roster, [row('a', 'sent', 'update', 1)], BEFORE, 1))).toEqual(['b']);
     });
 
     it('without a shift, plans as before', () => {
@@ -362,11 +362,16 @@ describe('planKind', () => {
 });
 
 describe('planKind update', () => {
-  it('update goes to Registered people whose reminder was sent', () => {
+  it('update goes to everyone Registered when no reminder has gone out yet', () => {
     const roster = [entry('a', 'Registered'), entry('b', 'Registered')];
-    const plan = planKind('update', facts, roster, [row('a', 'sent')], BEFORE, 1);
+    const plan = planKind('update', facts, roster, [], BEFORE, 1);
     expect(plan.refusal).toBeNull();
-    expect(ids(plan)).toEqual(['a']);
+    expect(ids(plan)).toEqual(['a', 'b']);
+  });
+
+  it('update also goes to someone who signed up after the reminder', () => {
+    const roster = [entry('a', 'Registered'), entry('late', 'Registered')];
+    expect(ids(planKind('update', facts, roster, [row('a', 'sent')], BEFORE, 1))).toEqual(['a', 'late']);
   });
 
   it('update skips a reminded registration no longer Registered', () => {
@@ -379,14 +384,9 @@ describe('planKind update', () => {
     expect(ids(planKind('update', facts, roster, [row('a', 'sent')], BEFORE, 1))).toEqual(['a']);
   });
 
-  it('a shared address reminded on its second registration still gets the update once', () => {
-    const roster = [entry('a', 'Registered', { email: 'same@x.org' }), entry('b', 'Registered', { email: 'same@x.org' })];
-    expect(ids(planKind('update', facts, roster, [row('b', 'sent')], BEFORE, 1))).toEqual(['a']);
-  });
-
-  it('update skips reminders that are only claimed or failed', () => {
+  it('update reaches people whose reminder is only claimed or failed', () => {
     const roster = [entry('a', 'Registered'), entry('b', 'Registered')];
-    expect(ids(planKind('update', facts, roster, [row('a', 'claimed'), row('b', 'failed')], BEFORE, 1))).toEqual([]);
+    expect(ids(planKind('update', facts, roster, [row('a', 'claimed'), row('b', 'failed')], BEFORE, 1))).toEqual(['a', 'b']);
   });
 
   it('update skips people outside the audience', () => {
@@ -402,7 +402,7 @@ describe('planKind update', () => {
     expect(planKind('update', facts, roster, ledger, BEFORE, 2).sent).toBe(0);
   });
 
-  it('update rows do not count as reminders', () => {
+  it('an update sent before the reminder does not use up the reminder', () => {
     const roster = [entry('a', 'Registered')];
     expect(ids(planKind('reminder', facts, roster, [row('a', 'sent', 'update', 1)], BEFORE))).toEqual(['a']);
   });
