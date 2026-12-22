@@ -128,7 +128,7 @@ Labels and types that must be right:
 - Volunteers Status: RSVP, Completed, Canceled (staff-set No-show, Prospect and Confirmed are kept).
 
 Config placeholders that switch features off: `homeCountyColumn` (`REPLACE_WITH_COLUMN_ID` in
-both, so Home County isn't written), `heardAboutColumn` (the same, so Heard About It isn't written), and in the sandbox `orderIdColumn` and
+both, so Home County isn't written), and in the sandbox `orderIdColumn` and
 `events.sendLinkColumn`. While `orderIdColumn` is a placeholder the route stores deliveries but
 the consumer refuses to write, and messages dead-letter. The Volunteers path turns on only when all
 five of its new column ids are real; a half-filled set fails config validation.

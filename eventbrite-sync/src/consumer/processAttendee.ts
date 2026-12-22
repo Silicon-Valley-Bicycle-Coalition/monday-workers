@@ -162,7 +162,7 @@ export async function processAttendee(message: AttendeeQueueMessage, deps: Proce
   }
 
   // Monday refuses a whole write that names a dropdown label the column lacks, and a missing label must
-  // never cost the registration. Only labels from config can be created (mapping/heardAbout.ts).
+  // never cost the registration. Only labels from config or a form's own choices can be created (mapping/heardAbout.ts).
   const options: [WriteOptions?] = cols.heardAboutColumn in columnValues ? [{ createLabelsIfMissing: true }] : [];
 
   const addRegistrantsLink = async (itemId: string) => {

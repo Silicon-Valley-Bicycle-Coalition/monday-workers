@@ -33,7 +33,11 @@ describe('heardAboutFromAnswers', () => {
       .toEqual(['Word of mouth (family or friend)', 'VTA website']);
   });
 
-  it('leaves out a choice nobody listed, and warns without its text', () => {
+  it('writes a choice staff added to the form as it stands, after the listed ones', () => {
+    expect(heardAboutFromAnswers(attendee(' Bike  shop flyer | VTA website | bike shop flyer'), HEARD_ABOUT)).toEqual(['VTA website', 'bike shop flyer']);
+  });
+
+  it('leaves out typed text, and warns without it', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(heardAboutFromAnswers(attendee('free-text-fixture | Eventbrite', QUESTION, 'text'), HEARD_ABOUT)).toEqual(['Eventbrite']);
     expect(warn).toHaveBeenCalledTimes(1);
