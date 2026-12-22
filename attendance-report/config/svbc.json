@@ -28,7 +28,7 @@
     "skipStatusLabels": ["Canceled"],
     "backfill": {
       "groupId": "group_mm7q2kn",
-      "doneStatusLabel": "Done"
+      "doneStatusLabel": "Archived"
     }
   },
   "funders": [

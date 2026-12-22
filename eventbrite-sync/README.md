@@ -876,6 +876,20 @@ node ../scripts/keychain-env.mjs run --env production -- node scripts/backfill-c
   about `backfill-orders.mjs`; don't run that one on these classes.
 * **Afterward:** a class counts in the attendance report only once a tracker row links to it. Run
   `attendance-report/scripts/backfill-tracker.mjs` for the same dates (`attendance-report/README.md`).
+  The funder reports need more than the link: run `scripts/backfill-tracker-numbers.mjs` after that (next).
+
+**Numbers on past tracker rows.** `scripts/backfill-tracker-numbers.mjs` fills in the tracker rows of past classes, which
+`scripts/funder-report.mjs` otherwise leaves out: Registered, Checked in and No-shows from the registrations (by the Worker's
+own rule, so a class where nobody was checked in stays blank), Event Type from the class name, and Event Start and Event End
+from Eventbrite, which the Tracker needs for student-hours. It fills blank cells only and is safe to re-run. It stops before
+`attendeeSync.tracker.startDate`, where the hourly sweep takes over, and by default at 2026-09-27, after which staff made the rows.
+
+```sh
+# Dry run: one line per class, with what it would fill and what a person has to check.
+node ../scripts/keychain-env.mjs run --env production -- node scripts/backfill-tracker-numbers.mjs
+# To choose an Event Type yourself, set it on the board. Then write:
+node ../scripts/keychain-env.mjs run --env production -- node scripts/backfill-tracker-numbers.mjs --apply
+```
 
 ## Pledge to Ride
 

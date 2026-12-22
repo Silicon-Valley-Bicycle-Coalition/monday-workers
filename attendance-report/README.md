@@ -52,8 +52,14 @@ node ../scripts/keychain-env.mjs run --env production -- node scripts/backfill-t
 node ../scripts/keychain-env.mjs run --env production -- node scripts/backfill-tracker.mjs --config config/svbc.json --apply review.tsv
 ```
 
-Rows go to the tracker's Archived group with Status Done. Re-running is safe: an event already
-linked from a tracker row is skipped. eventbrite-sync's tracker sweep ignores rows dated before its
+Rows go to the tracker's Archived group with Status Archived. **First turn off the tracker's "When an item is created"
+automation**, and turn it on again after: it adds six or seven setup to-dos to each new row, assigned to staff, and sets
+Status back to Planning (on 2026-12-22, 385 to-dos on 62 past classes had to be archived).
+
+Then run `eventbrite-sync/scripts/backfill-tracker-numbers.mjs` (its README, "Backfill"): the funder reports count a class
+only when its row has numbers and an Event Type. This page needs only the row and its link.
+
+Re-running is safe: an event already linked from a tracker row is skipped. eventbrite-sync's tracker sweep ignores rows dated before its
 `startDate`, so it leaves these alone.
 
 ## Build shape
