@@ -28,7 +28,7 @@
   "type": "module",
   "main": "src/index.ts",
   "dependencies": {
-    "hono": "^4.13.23",
+    "hono": "^4.13.26",
     "jose": "^6"
   }
 }
