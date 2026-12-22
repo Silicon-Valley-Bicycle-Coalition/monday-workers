@@ -15,7 +15,7 @@ export default defineConfig((ctx) => {
 					entrypoint: "src/index.ts",
 					// The one HTTP surface is POST /webhooks/monday/dtd-export (Monday's webhook, JWT-verified), on the
 					// Custom Domain only, like the other production Workers since issue #379: the production broker's
-					// WEBHOOK_URL_PREFIXES lists Custom Domains only. The sandbox mode stays on workers.dev.
+					// WEBHOOK_URL_PREFIXES lists Custom Domains only. The sandbox mode is the same.
 					workersDev: false,
 					previewUrls: false,
 					// The daily run walks Donations and People; CPU time excludes DTD/Monday/D1 I/O wait. Keep in
@@ -119,8 +119,8 @@ export default defineConfig((ctx) => {
 					name: "svbc-dtd-sync-sandbox",
 					compatibilityDate: "2026-08-01",
 					entrypoint: "src/index.ts",
-					// workers.dev stays on until the sandbox webhook is remade at the Custom Domain (issue #379).
-					workersDev: true,
+					// Off: no caller uses the sandbox workers.dev address any more (issue #379).
+					workersDev: false,
 					previewUrls: false,
 					limits: {
 						cpuMs: 30000,

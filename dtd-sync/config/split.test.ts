@@ -99,7 +99,7 @@ describe('cloudflare.config.ts sandbox mode', () => {
     expect(domains(sandboxConfig)).toEqual(['dtd.workers.sandbox.bikesiliconvalley.org']);
     expect(domains(prodConfig)).toEqual(['dtd.workers.bikesiliconvalley.org']);
     expect(prodConfig.worker.workersDev).toBe(false);
-    expect(sandboxConfig.worker.workersDev).toBe(true);
+    expect(sandboxConfig.worker.workersDev).toBe(false);
   });
 
   it('locks the sandbox EMAIL binding to exactly the sink', () => {

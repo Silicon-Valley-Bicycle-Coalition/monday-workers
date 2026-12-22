@@ -73,7 +73,7 @@ here until step 7; that is expected.
         node scripts/delete-app-webhooks.mjs --env sandbox
 
       (The broker's Custom Domain. The zone's "Skip SBFM" rule lets scripts reach `/oauth/webhooks/`
-      there; its workers.dev host is being turned off, issue #379.)
+      there; its workers.dev host is off, issue #379.)
 
 - [ ] Read the list, then run the same command with `--apply` at the end. It reports how many it
       deleted. A webhook made by another user or app is left, and listed as left. This step
