@@ -1281,6 +1281,32 @@ pnpm exec cf d1 query 490a0d98-e168-46eb-a4ee-ef28ecf92043 --sql \
 To send one person the email again (e.g. staff fixed their address after a skip), delete their row:
 `DELETE FROM portal_ready_sends WHERE person_item_id = '<People item id>'`.
 
+## Cancel from the portal (planned, plan PR 8)
+
+Eventbrite's API v3 has no call that cancels one attendee: every attendee call only reads. The
+only write on an order is "Refund Order", `POST /orders/{order_id}/refunds/` ("Fully refund an
+order", marked "orphan" in the [API reference](https://www.eventbrite.com/platform/api)). So
+Cancel will refund the whole order, and the portal will offer it only for a free order that holds
+one attendee, linked to the signed-in person. Orders for several people (a parent and kids, one
+email for a group) get "ask staff" instead.
+
+The token comes from a dedicated Eventbrite login (integration+cancel@) with the least role that
+can refund orders, and lives in member-portal-writer only.
+
+Before building it, check the call on a free test event (one-person order) with that token. Keep
+the token in the operator keychain (`scripts/keychain-env.mjs`), not on the command line, where
+your shell history would keep it. From `member-portal/`:
+
+```sh
+# once: add a line EVENTBRITE_CANCEL_TOKEN=<token> in the editor that opens, then save and quit
+node ../scripts/keychain-env.mjs edit --env eventbrite-cancel
+node ../scripts/keychain-env.mjs run --env eventbrite-cancel -- node scripts/eventbrite-refund-test.mjs --order-id <id>          # look only
+node ../scripts/keychain-env.mjs run --env eventbrite-cancel -- node scripts/eventbrite-refund-test.mjs --order-id <id> --apply  # refund it
+```
+
+It refuses a paid order and an order with more than one attendee, and prints ids, statuses and
+the ticket class's sold count before and after (no names or addresses).
+
 ## Deploying: the write switch
 
 Every write the portal makes on a donor's behalf is gated by the shared write switch (spec
