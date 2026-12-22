@@ -32,9 +32,9 @@ the row as `MISMATCH`. Fix it by re-running the same command.
 
 - **Leave `hold` with `on`, never `off`.** Going from `hold` to `off` throws away everything
   held.
-- **Never run `all writes on`.** Several Workers must stay `off` until their own rollout gates
-  pass: `impact-attribution`, `dtd-sync`, `nearby-search` and `quickbooks-sync`.
-  `all` would turn them on. Flip Workers one at a time.
+- **Never run `all writes on`.** Some Workers must stay `off` until their own rollout gates pass:
+  `quickbooks-sync` (postponed), `sponsor-outreach` and `zoom-phone-sync` (not live). `all` would turn
+  them on. Flip Workers one at a time.
 - **Wait about a minute after `hold`** before relying on it. Reads are cached for 30 seconds.
 - `sync-watchdog` alerts when a production Worker's switch isn't the value in its config
   (`expectedWrites`). If you change a switch on purpose for more than a few hours, update
@@ -70,14 +70,13 @@ A growing **main queue** backlog has one of three causes: the consumer is failin
 Messages wait up to 14 days.
 
 A message in a **dead-letter queue** has used all its retries. Every DLQ except
-`member-portal`'s two has a consumer, which:
+`member-portal`'s two and `sponsor-outreach`'s has a consumer, which:
 
 - marks the Worker's D1 row as dead-lettered;
 - logs one error per batch, which raises a Workers Issues alert in Slack.
 
-`member-portal`'s DLQs (`member-portal-change-requests-dlq`, `member-portal-letter-emails-dlq`)
-raise no alert, so check them by hand: `pnpm exec cf queues metrics get <queue id>` shows the backlog. See
-its chapter.
+Those three (`member-portal-change-requests-dlq`, `member-portal-letter-emails-dlq` and
+`sponsor-outreach-builds-dlq`) raise no alert, so check them by hand: `pnpm exec cf queues metrics get <queue id>` shows the backlog.
 
 To recover:
 
@@ -96,8 +95,8 @@ To recover:
 
 ## Which version is live?
 
-`main` isn't necessarily what's running, because most Workers deploy by hand
-([chapter 6](06-ci-and-deploy.md#what-deploys-when)). Before debugging code, find out which build is
+`main` isn't necessarily what's running: a deploy can fail or be held by an unapplied migration, and some
+Workers deploy by hand ([chapter 6](06-ci-and-deploy.md#what-deploys-when)). Before debugging code, find out which build is
 live:
 
 ```sh
@@ -144,7 +143,7 @@ by cause.
 
 ## Alerts and what they mean
 
-Two sources post to the **private staff Slack channel**. The sandbox never alerts.
+Two sources post to the **private staff Slack channel**. The sandbox never posts there.
 
 1. **Workers Issues automations**, set up in the dashboard. Each production Worker has two
    automations: "occurs once" and "recurs after 24 hours". They fire when a Worker throws, logs
@@ -153,7 +152,10 @@ Two sources post to the **private staff Slack channel**. The sandbox never alert
    - a cron didn't run within its allowed gap;
    - a write switch isn't the expected value;
    - a queue isn't draining;
-   - a Custom Domain or Workers route on the zone changed.
+   - a Custom Domain or Workers route on the zone changed;
+   - the "Enter a gift" form shows a question it shouldn't;
+   - `dtd-sync`'s weekly import didn't finish;
+   - the Mailchimp contact count or monthly sends come near the plan's limit.
 
    It repeats an unresolved problem after 24 hours, says when the problem recovers, and posts a
    heartbeat every Monday at 16:40 UTC. **If the heartbeat stops, the watchdog itself is down.**
@@ -205,11 +207,13 @@ Also keep in mind:
 ## Operator scripts at the repo root
 
 All are dependency-free Node scripts with `node:test` tests beside them. Each starts with a
-comment describing its usage. Load your Monday token first (`source .env.production` or
-`.env.sandbox`).
+comment describing its usage. Run one with your own token from the keychain:
+`node scripts/keychain-env.mjs run --env production -- node scripts/<name>.mjs …`
+([chapter 5](05-development.md#secrets-on-your-laptop)). A Worker's own scripts are listed in its chapter.
 
 | Script | Use |
 |---|---|
+| `keychain-env.mjs` | Keeps operator secrets in a locked macOS keychain and passes them to one command ([chapter 5](05-development.md#secrets-on-your-laptop)) |
 | `flags.mjs` | Write switch and queue retention (above) |
 | `check-monday-token-scope.mjs` | Which workspaces and boards a Monday token can actually reach |
 | `make-boards-private.mjs` | List or change board privacy, with a dry run by default. As of this writing `--apply` fails on SVBC's account, so make boards private in the UI. |
@@ -217,10 +221,15 @@ comment describing its usage. Load your Monday token first (`source .env.product
 | `check-donation-form.mjs` | Checks the staff "Enter a gift" form shows only the expected questions, each for the right Status (`--form <token>`) |
 | `smoke-donation-entry.mjs` | Creates, checks and deletes test gifts, and a pledge through to payment, on a **sandbox** Donations board |
 | `windfall-board.mjs`, `funding-leads-board.mjs`, `sponsor-outreach-setup.mjs`, `propose-partner-types.mjs` | One-off board builders, each with a runbook in `docs/runbooks/` |
-| `build-font-modules.mjs` | Regenerates the self-hosted fonts in `member-portal`, `svbc-calendars`, `status-page` and `email-signature` |
+| `funder-report.mjs` | Writes the VTA and SMCTA report numbers for a quarter, a year or any dates to a Monday doc on the private Funder Reports board; dry run by default (ids in `funder-report.config.json`) |
+| `move-monday-webhooks.mjs` | Moves one Worker's Monday webhooks to its Custom Domain, through the broker |
+| `delete-app-webhooks.mjs`, `create-app-webhooks.mjs` | List, save, delete and re-create the Staff sync app's webhooks when the broker moves to another app ([runbook](../runbooks/sandbox-integration-sso.md)) |
+| `build-stewardship-emails.mjs` | Refreshes the previews in `docs/email-branding/stewardship/` from the copy in `mailchimp-sync/src/stewardship/copy/` ([runbook](../runbooks/stewardship-emails.md)) |
+| `build-font-modules.mjs` | Regenerates the self-hosted fonts in `member-portal`, `svbc-calendars`, `status-page`, `email-signature` and `attendance-report` |
 | `check-bimi-svg.mjs` | Checks the BIMI inbox logo, the repo copy or the hosted URL ([runbook](../runbooks/bimi.md)) |
 | `build-email-signature.mjs` | Builds a staff member's Gmail signatures from a JSON file of their details, the same HTML as the staff page at `signature.bikesiliconvalley.org` ([runbook](../runbooks/email-signature.md)) |
 | `manual-reference.mjs`, `check-manual.mjs`, `build-manual.mjs` | This manual |
+| `copy-gitlab-issues.mjs`, `rewrite-gitlab-refs.mjs` | Used once for the move from GitLab (November 2026) |
 | `check-*.mjs` (other) | The CI checks in [chapter 6](06-ci-and-deploy.md#checksyml-steps). Run any of them locally. |
 
 ## Recurring chores

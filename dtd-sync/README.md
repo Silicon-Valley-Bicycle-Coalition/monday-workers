@@ -6,9 +6,9 @@ import file. Nothing is sent to DTD. Built and tested. **Sandbox (2026-12-16):**
 columns exist and their ids are in `config/sandbox.json`, D1 migrations `0001` to `0006` are applied,
 and `svbc-dtd-sync-sandbox` is deployed. **2026-12-21:** the sandbox webhook was remade under SVBC
 Sandbox Integration and a DTD export dropped on the board finished `Done`.
-**Production (2026-12-21):** the board, columns and Matching Gift Program board exist and their ids
-are in `config/svbc.json`; `svbc-dtd-sync` deploys from `main` once its D1 migrations are applied
-(Operator setup, Production steps 2 to 7).
+**Production:** live since 2026-12-21, writes on, history loaded. `svbc-dtd-sync` deploys from `main`.
+**Post-gift email:** on in the sandbox since 2026-12-22 (it reaches only the sandbox mailbox), off in
+production (`outreach: null`).
 **Priority:** Post-migration, non-blocking. Donors who give outside Funraise get no matching-gift
 prompt until the post-gift email is switched on (see "The ask" and "Post-gift email (off)").
 **Stack:** TypeScript, one weekly cron plus an hourly and a nightly one, one webhook route, a queue,
@@ -89,7 +89,7 @@ Cron 0 10 * * *  (nightly, UTC)
 Each row is resolved to a Donations item by Identifier: the Funraise ID, else the Salesforce ID, else
 our own `monday-<itemId>`, which counts only if the D1 `pushes` ledger shows an export contained it
 (an item on another board doesn't count). The Worker no longer exports, so a new `monday-<id>` row
-never resolves; the ledger and this gate stay for legacy rows (the Worker never ran in production, so there are none yet). Then:
+never resolves; the ledger and this gate stay for legacy rows (production has none). Then:
 
 * Donations: **Match Status** (mapped from Matching Gift Stage and Employer Identification through
   `statusLabels`), **DTD Status (raw)** (the stage text as exported, so a mapping can be fixed without
@@ -217,7 +217,7 @@ Values seen in the all-time export (537 records, which reach back only to 2026-0
 | Queues | `dtd-sync-exports` and its `-dlq` (`-sandbox` suffix in the sandbox). | The consumer retries with the fleet's outage policy (about four days); the DLQ consumer only logs. |
 | D1 | `DB`: `dtd_records` (rows not yet resolved to a gift), `pushes` (the export ledger), `uploads` (one row per accepted file), `sync_state` (pairing review sweep), `prompts` (post-gift email). | Migrations `0001` to `0006`; `0005_manual_ledger.sql` and `0006_uploads.sql` are the weekly sync's. |
 
-**Decided 2026-12-02 (David): email mode, no DTD API, no gifts sent to DTD.** DTD's API needs a paid add-on (about $5k a year, offered at half that), SVBC isn't renewing DTD after July 2028, and the manual CSV export covers DTD's own records meanwhile. So `dtd-sync` is meant to run with `outreach.mode: "email"` and no `DTD_PRIVATE_KEY`: it pairs matches and emails non-Funraise donors itself, and never calls DTD. Both configs still ship `outreach: null` until the sign-offs under "Post-gift email (off)" are done.
+**Decided 2026-12-02 (David): email mode, no DTD API, no gifts sent to DTD.** DTD's API needs a paid add-on (about $5k a year, offered at half that), SVBC isn't renewing DTD after July 2028, and the manual CSV export covers DTD's own records meanwhile. So `dtd-sync` is meant to run with `outreach.mode: "email"` and no `DTD_PRIVATE_KEY`: it pairs matches and emails non-Funraise donors itself, and never calls DTD. Production ships `outreach: null` until the steps under "Turning it on" are done.
 
 **No endpoint updates a match stage, so "match paid" is not written back to DTD.** "Matched" in
 Monday comes from pairing a Matching Donation to its gift, not from DTD.
@@ -299,13 +299,14 @@ node scripts/flags.mjs status --env sandbox
 `cf deploy --mode sandbox` (pnpm run deploy:sandbox) deploys `svbc-dtd-sync-sandbox` against CRM Sandbox v4 and a sandbox
 DTD Sync board, with its own D1 (`svbc-dtd-sync-sandbox`), queues, flags namespace and broker. Nothing
 is sent to DTD from either environment; the sandbox only reads an export file dropped on its board.
-`push.allowEmails` is `null` in `config/sandbox.json`, so the post-gift email (when on) reaches no one
-until staff test addresses are added; production is `"*"`. The sandbox has **no cron**, so the weekly step does not run by itself there (see "Operator
+`push.allowEmails` in `config/sandbox.json` lists only the sandbox mailbox, so the post-gift email reaches
+no one else; production is `"*"`. The sandbox has **no cron**, so the weekly step does not run by itself there (see "Operator
 setup", step 8).
 
 ## Operator setup
 
-In order. Sandbox steps 1, 2 and 5 are done (2026-12-02); the rest, and all of Production, are not. Commands marked *(dtd-sync/)* run from the `dtd-sync/` directory, the rest
+In order. SVBC did both environments in December 2026 (production went live 2026-12-21); the steps stay for a
+fork or a rebuild. Commands marked *(dtd-sync/)* run from the `dtd-sync/` directory, the rest
 from the repo root. All crons are UTC. The checklist for the people who do it, with the staff routine
 that follows, is in [`docs/runbooks/dtd-weekly-sync.md`](../docs/runbooks/dtd-weekly-sync.md).
 
@@ -318,8 +319,7 @@ step 2) before relying on a merge to deploy it. The sandbox deploy
 `dtd-sync-exports-sandbox` and `dtd-sync-exports-sandbox-dlq` don't exist, so **create them
 before merging** (sandbox step 2), or `main` goes red. Unapplied sandbox migrations don't fail it: the
 deployed sandbox build is inert until the board id is set (no cron, flag `off`, the route ignores
-events while `boardId` is 0). `config/svbc.json` as shipped would throw at config load in every
-handler, so even an accidental production deploy reads and writes nothing.
+events while `boardId` is 0).
 
 ### Sandbox
 
@@ -402,7 +402,8 @@ The first weekly run is the next Monday 15:00 UTC.
 ## Post-gift email (off)
 
 Design: [`docs/superpowers/specs/2026-11-16-post-gift-match-email-design.md`](../docs/superpowers/specs/2026-11-16-post-gift-match-email-design.md)
-(issue #7). **Built, off in both environments, and it has never sent an email.** It is the only
+(issue #7). **On in the sandbox (every email goes to the sandbox mailbox), off in production, where it has
+never sent an email.** It is the only
 outbound contact with donors about matching (decided 2026-12-02: no gifts are sent to DTD): this Worker
 sends one email itself for each eligible non-Funraise gift of $10 to $10,000 (DTD's own Lower and
 Upper Donation Amount Limits), 2 to 30 days after the gift
@@ -411,7 +412,7 @@ with no employer on file is asked to tell SVBC where they work; anyone else gets
 copy is the wording staff already approved for Double the Donation's own Match Eligible and
 Identification in Progress emails (see the comment at the top of `src/outreach/email.ts`).
 
-**The switch is `outreach` in `config/*.json`.** `null`, as shipped, is off. `mode: "email"` runs
+**The switch is `outreach` in `config/*.json`.** `null` (production) is off. `mode: "email"` runs
 pairing and then `prompt` on the hourly cron. `mode: "dtd"` is the same as off apart from the
 summary numbers. A block holding a `REPLACE_…` placeholder fails validation, and a Worker whose config
 fails validation runs no job at all, so deploy only a finished block.

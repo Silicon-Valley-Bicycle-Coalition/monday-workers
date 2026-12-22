@@ -1,15 +1,15 @@
 # UAT script: DTD sync
 
-**Status 2026-12-16: not testable yet.** The sandbox Worker is deployed and the sandbox DTD Sync
-board exists, but the From DTD webhook is not subscribed. Run this after the operator steps in
-[`dtd-sync/README.md`](../../dtd-sync/README.md), "Operator setup", Sandbox. The link to the sandbox
+**Status 2026-12-22: testable now.** The sandbox Worker is deployed, its webhook works, and a file
+dropped on the board on 2026-12-21 finished **Done**. The link to the sandbox
 DTD Sync board is the one printed by `setup-columns.mjs` (`dtdSyncBoard.boardId`).
 
 ## What it does
 
 Double the Donation (DTD) finds a donor's employer and tells us whether it matches gifts. Once a
 week the system creates an item on the DTD Sync board asking you to download DTD's Donations records
-and drop the file on it. It then reads the file and writes each donor's match status and employer
+and drop the file on it. (Production staff can also send it with the board's **Upload DTD file** form.)
+It then reads the file and writes each donor's match status and employer
 back onto the gift and the person in Monday. SVBC does not send gifts to DTD (its API costs about
 $5,000 a year, so the system makes no DTD calls); donors outside Funraise are emailed by SVBC's own
 post-gift email once that is switched on, which has its own test.

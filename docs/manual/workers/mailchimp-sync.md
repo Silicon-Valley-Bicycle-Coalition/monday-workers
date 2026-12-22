@@ -175,6 +175,10 @@ Run from `mailchimp-sync/`. Most are dry runs unless `--apply` is passed.
 | `seed-journey-interests.mjs` | Bulk-set Renewal Reminders, or undo Welcome Drip for existing members | `MAILCHIMP_API_KEY=... node scripts/seed-journey-interests.mjs --env production\|sandbox (--renewal <id> \| --undo-welcome <id> --joined-before YYYY-MM-DD) [--apply]` |
 | `renewal-opt-out.mjs` | Tag Salesforce renewal opt-outs (or a CSV) `renewal-opt-out` | `MAILCHIMP_API_KEY=... node scripts/renewal-opt-out.mjs --env production\|sandbox [--csv file.csv] [--interest <id>]` |
 | `port-salesforce-templates.mjs` | One-time: copy the Salesforce membership email templates into Mailchimp | `MAILCHIMP_API_KEY=... node scripts/port-salesforce-templates.mjs --env production\|sandbox [--apply]` |
+| `stewardship-preview.mjs` | Read-only: counts the stewardship emails the next catch-up run would send, per stage | `MONDAY_API_TOKEN=... node scripts/stewardship-preview.mjs --config config/<env>.json [--from YYYY-MM-DD]` |
+| `seed-member-emails-off.mjs` | One time: tick Member Emails Off on People for `renewal-opt-out` members ([runbook](../../runbooks/stewardship-emails.md)) | Usage in its header; `--apply` writes |
+| `email-results-board.mjs` | Build or complete the Member Email Results board and print its config block ([runbook](../../runbooks/member-email-results.md)) | `MONDAY_API_TOKEN=... node scripts/email-results-board.mjs --workspace <id> [--board <id>] [--apply]` |
+| `backfill-city.mjs` | One time: fill Mailchimp's City field from Monday for existing members | Usage in its header; `--apply` writes |
 
 ## Changing it
 

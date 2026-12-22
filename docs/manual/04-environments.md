@@ -7,8 +7,8 @@ production boards. Design:
 
 ## How the split works
 
-Every deployed Worker has a `sandbox` mode: a `case "sandbox"` in its `cloudflare.config.ts`,
-selected with `--mode sandbox`. `svbc-calendars`' sandbox is different: it only isolates its cache and
+Every Worker except `svbc-bike-lanes` has a `sandbox` mode: a `case "sandbox"` in its
+`cloudflare.config.ts`, selected with `--mode sandbox`. `svbc-calendars`' sandbox is different: it only isolates its cache and
 analytics, and it doesn't follow the rest of this chapter. `member-portal`'s writer has one too:
 the `writer-sandbox` mode beside `writer` in the same file. An unknown mode throws, so a typo
 can't fall through to production.
@@ -25,7 +25,7 @@ can't fall through to production.
 | Monday boards | Production workspaces (e.g. Donors & Contacts) | The CRM Sandbox workspace |
 | Email | Real recipients | Only `sandbox@bikesiliconvalley.org` |
 | Alerts | Slack, Workers Issues automations | None |
-| Crons | On | Off (no scheduled triggers in any sandbox mode) to save cost; run handlers by hand |
+| Crons | On | Off to save cost, except `zoom-phone-sync`'s nightly index rebuild; run handlers by hand |
 
 Each mode of `cloudflare.config.ts` is a whole config and lists its own **bindings** (text, D1,
 queues, KV, services, email) and secrets are set per Worker name, so a sandbox deployment can't
@@ -62,12 +62,11 @@ When you change a config, keep the two files from sharing anything. If a split t
 ## The sandbox Monday workspace
 
 The sandbox boards live in the **CRM Sandbox v4** workspace (`18210301`) in the same Monday
-account. Some sandbox configs still name boards in an older "(sandbox v3)" workspace. The root
-README's status table notes which. Sandbox data is synthetic or scrubbed, so treat it as test
+account. Sandbox data is synthetic or scrubbed, so treat it as test
 data.
 
-The sandbox Funraise and Eventbrite webhooks point at the sandbox Workers' `workers.dev` URLs until
-they move to the `*.workers.sandbox.bikesiliconvalley.org` Custom Domains (#379).
+Sandbox webhooks point at the `*.workers.sandbox.bikesiliconvalley.org` Custom Domains. Funraise
+allows one webhook per account, and it points at production, so replay Funraise events by hand.
 Sandbox Mailchimp traffic goes to the "SVBC Sandbox" audience.
 
 ## Testing a change in the sandbox

@@ -2,11 +2,11 @@
 
 [Appendix A](../reference/sponsor-outreach.md) lists this Worker's routes, crons, queues, storage and bindings.
 
-`sponsor-outreach` runs as the Cloudflare Worker `svbc-sponsor-outreach` (sandbox: `svbc-sponsor-outreach-sandbox`) on the custom domain `outreach.workers.bikesiliconvalley.org` (sandbox: `outreach.workers.sandbox.bikesiliconvalley.org`). It reaches Monday through the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync app). It is not deployed yet: the first sandbox deploy is by hand, CI deploys the sandbox once the Worker is on the sandbox deploy token, and production follows the sandbox Build list test. A new deployment ships with its write switch off.
+`sponsor-outreach` runs as the Cloudflare Worker `svbc-sponsor-outreach` (sandbox: `svbc-sponsor-outreach-sandbox`) on the custom domain `outreach.workers.bikesiliconvalley.org` (sandbox: `outreach.workers.sandbox.bikesiliconvalley.org`). It reaches Monday through the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync app). The sandbox is deployed by hand (since 2026-12-18). Production isn't deployed: it follows the sandbox Build list test. The Worker has no `sandbox` or `production` entry in `.github/workers.json`, so CI only tests it. A new deployment ships with its write switch off.
 
 ## What it does
 
-The Sponsor Outreach board holds one item per yearly sponsor email ("Lapsed BTWD", "Prospects"). When Martha presses **Build list** on an item, this Worker picks the companies for that segment from 15 years of sponsorship history and their sponsor contacts, and writes them to the item for her Gmail mail merge. If it stops, Build list does nothing; the board and the lists already built are unaffected.
+The Sponsor Outreach board holds one item per yearly sponsor email ("Lapsed BTWD", "Prospects"). When the sponsorship lead presses **Build list** on an item, this Worker picks the companies for that segment from 15 years of sponsorship history and their sponsor contacts, and writes them to the item for a Gmail mail merge. If it stops, Build list does nothing; the board and the lists already built are unaffected.
 
 ## Trigger and data flow
 
@@ -63,7 +63,7 @@ The key is `sponsor-outreach:writes` in the `FLAGS` namespace (`sandbox-FLAGS` i
 | `build-done` logs counts but the item doesn't change | The write switch is `off` | `node scripts/flags.mjs status --env <env>` |
 | `build-failed` with an error class, then retries | A Monday read or write failed (column renamed, outage, auth) | Check the column titles in config still exist; for 401s see the `monday-auth` chapter. After 10 tries the message goes to the dead-letter queue |
 | `build-update-ambiguous` | Monday may or may not have posted the update | Nothing; the list was written. The update is not retried so it can't post twice |
-| Excluded lists "Event names not in the event table" | A Sponsorship Cycle uses event text that `config/event-names.json` doesn't map | Add it to the table (Martha approves) |
+| Excluded lists "Event names not in the event table" | A Sponsorship Cycle uses event text that `config/event-names.json` doesn't map | Add it to the table (the sponsorship lead approves) |
 
 Logs carry ids and counts only, never names, emails or companies.
 
@@ -80,7 +80,7 @@ Logs carry ids and counts only, never names, emails or companies.
 - `src/flags.ts` and `src/monday/graphql.ts` are byte-identical copies. Edit the canonical files and copy them over (see [Development](../05-development.md)).
 - `scripts/lib/sponsor-cycles.mjs` parses Sponsorship Cycle text, shared with the setup script.
 - Tests: `cd sponsor-outreach && pnpm test`, `pnpm run typecheck`.
-- Deploy: `pnpm run deploy` (production), `pnpm run deploy:sandbox`. CI deploys the sandbox from `main`.
+- Deploy: `pnpm run deploy` (production), `pnpm run deploy:sandbox`, both by hand. To have CI deploy it, add it to the deploy tokens, then add the roster entries.
 
 ## Further reading
 

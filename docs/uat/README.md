@@ -81,7 +81,7 @@ report again.
 | [QuickBooks sync](quickbooks-sync.md) | Two-way sync of customers, invoices, and products | Postponed indefinitely (2026-10-28) — nothing to test |
 | [Monday backup](monday-backup.md) | Nightly copy of every board to Google Drive | Production live 2026-11-03; sandbox not configured. The only check is the dated folder in the production Drive |
 | [Member map](member-map.md) | A staff-only map of where SVBC members live, shaded to show the neighborhoods where membership is thin | Production live 2026-11-03 (staff-only); see the script |
-| [DTD sync](dtd-sync.md) | A weekly item asking staff to drop Double the Donation's export, and DTD's match answers written back onto the gift and donor | Not testable yet (built 2026-12-01; not deployed). Nothing is sent to DTD |
+| [DTD sync](dtd-sync.md) | Drop Double the Donation's export on the weekly item and see DTD's match answers on the gift and donor | **Testable now**. The sandbox has no schedule, so ask for the weekly step. Production live since 2026-12-21. Nothing is sent to DTD |
 | [Public calendars](svbc-calendars.md) | The events widget and committee calendar feeds on bikesiliconvalley.org | Live in production; a five-minute smoke check |
 
 ## How to give feedback
@@ -141,4 +141,4 @@ Drive copy.
 *For engineers: each Worker's `README.md` is its spec and its deploy and verification record.
 These scripts describe only what a staff tester can see and do. Keep them in step: when a
 Worker's sandbox behaviour changes, update its script and the status table above in the same
-merge request.*
+pull request.*

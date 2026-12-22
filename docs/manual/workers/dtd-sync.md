@@ -2,26 +2,24 @@
 
 [Appendix A](../reference/dtd-sync.md) lists this Worker's routes, crons, queues, storage and bindings.
 
-Configured as `svbc-dtd-sync` (production) and `svbc-dtd-sync-sandbox` (sandbox). It has one HTTP
-route, `POST /webhooks/monday/dtd-export`, on `dtd.workers.bikesiliconvalley.org` in production
-(workers.dev off) and on `dtd.workers.sandbox.bikesiliconvalley.org` in the sandbox (both Custom Domains; workers.dev off, #379), plus three crons and an export queue. It gets Monday access from the `monday-auth`
-broker's `SyncToken` entrypoint (the Staff sync app). It is built but not yet deployed:
-`config/svbc.json` still holds `REPLACE_WITH_COLUMN_ID` placeholders, which config validation
-rejects, so a deployed build reads and writes nothing until they are filled. See the root README's
-[Status at a glance](../../../README.md#status-at-a-glance).
+Deployed as `svbc-dtd-sync` (production) and `svbc-dtd-sync-sandbox` (sandbox). It has one HTTP
+route, `POST /webhooks/monday/dtd-export`, on the Custom Domains `dtd.workers.bikesiliconvalley.org` and
+`dtd.workers.sandbox.bikesiliconvalley.org`, plus three crons (production only) and an export queue. It gets
+Monday access from the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync app). Production
+went live on 2026-12-21. See the root README's [Status at a glance](../../../README.md#status-at-a-glance).
 
 ## What it does
 
 It connects Monday to Double the Donation (DTD, also called 360MatchPro), the service that finds a
 donor's employer and tells us whether it matches gifts. It sends DTD nothing. Each week it creates an
-item on the DTD Sync board asking staff to download DTD's Donations export and drop it there, then
-reads the file and writes DTD's match status and employer onto Donations and People. It also pairs
+item on the DTD Sync board asking staff to download DTD's Donations export and send it with the board's
+**Upload DTD file** form (or drop it on the item), then reads the file and writes DTD's match status and employer onto Donations and People. It also pairs
 each Matching Donation with the gift it matched, and keeps a per-year summary on the Matching Gift
 Program board. Donors who give outside Funraise are contacted by this Worker's own post-gift email
-(built, off), not by DTD. Without the Worker, staff must log into DTD to see match status.
+(on in the sandbox, off in production), not by DTD. Without the Worker, staff must log into DTD to see match status.
 
 **Why files and not the API, and why nothing goes to DTD.** On 2026-12-01 DTD told SVBC that API
-access needs a paid account upgrade, and on 2026-12-02 David decided against sending gifts to DTD at
+access needs a paid account upgrade, and on 2026-12-02 IT decided against sending gifts to DTD at
 all: the add-on is about $5,000 a year, DTD is not renewed after July 2028, and a hand-imported file
 would have DTD email donors a second time alongside our own email. The Worker makes no DTD calls; a
 person moves one CSV file a week (about two minutes). Staff steps:
@@ -31,10 +29,10 @@ person moves one CSV file a week (about two minutes). Staff steps:
 
 | Trigger | What happens |
 |---|---|
-| Cron `0 15 * * 2` (Mondays, UTC; Cloudflare counts 1 = Sunday) | **weekly:** creates the `DTD sync <YYYY-MM-DD>` item on the DTD Sync board, assigned to the owner (`dtdSyncBoard.ownerUserId`, Felicia Ward in production), sets Status `Waiting for export` and posts one update telling staff to download DTD's Donations CSV (last 90 days) into **From DTD**. A rerun the same Monday does nothing. Then it removes the files from items older than 8 weeks |
+| Cron `0 15 * * 2` (Mondays, UTC; Cloudflare counts 1 = Sunday) | **weekly:** creates the `DTD sync <YYYY-MM-DD>` item on the DTD Sync board, assigned to the owner (`dtdSyncBoard.ownerUserId`), sets Status `Waiting for export` and posts one update telling staff to download DTD's Donations CSV (last 90 days) and send it with the form or drop it into **From DTD**. A rerun the same Monday does nothing. Then it removes the files from items older than 8 weeks |
 | Monday webhook on the **From DTD** file column | Verifies Monday's JWT, records the file in D1 `uploads` (once per asset id) and enqueues it |
 | Queue `dtd-sync-exports` | Downloads the file (10 MB cap), parses it by header name, applies it, sets Status `Done` or `Needs review`, and posts an update with counts |
-| Cron `15 * * * *` (hourly) | pairing; with `outreach` in email mode (off), then the post-gift email |
+| Cron `15 * * * *` (hourly) | pairing; with `outreach` in email mode, then the post-gift email |
 | Cron `0 10 * * *` (nightly) | summary, including **DTD data from** (the earliest DTD record held) |
 
 Each cron job has its own try/catch, so one failing job is logged by name and the run continues.
@@ -69,9 +67,9 @@ A paired gift gets Match Status `Matched`, and applying an export stops overwrit
 **Summary:** recomputes one row per fiscal year (current and previous) on the Matching Gift Program
 board from scratch. DTD counts lag by up to a week, since they come from the latest imported file.
 
-**Prompt (off):** with `outreach.mode` set to `email` in config, the hourly run is pairing and then one
-matching-gift email per eligible gift. Both configs ship `outreach: null`, so no email has ever been
-sent. It sends through the `EMAIL` binding; in the sandbox every recipient is rewritten to
+**Post-gift email (off in production):** with `outreach.mode` set to `email` in config, the hourly run is pairing and then one
+matching-gift email per eligible gift. Production ships `outreach: null`, so no donor has had one. The
+sandbox has it in email mode since 2026-12-22. It sends through the `EMAIL` binding; in the sandbox every recipient is rewritten to
 `sandbox@bikesiliconvalley.org`. How to turn it on is in the [README](../../../dtd-sync/README.md),
 "Post-gift email". It is the only outbound contact with donors about matching.
 
@@ -85,7 +83,7 @@ Ids live in `config/svbc.json` (production) and `config/sandbox.json` (CRM Sandb
 
 | Board | Reads | Writes |
 |---|---|---|
-| DTD Sync (private) | The From DTD file | The weekly item: Owner, Status; updates with counts |
+| DTD Sync (private) | The From DTD file, on the weekly item or one the form made | Status and updates with counts; the weekly item's Owner. A clean form file also sets waiting weekly items to Done |
 | Donations | Amount, Date, Status, Gift Type, Funraise ID, Salesforce ID, Benevity Transaction ID, Anonymous Donor, Donor, Matched By | Match Status, DTD Status (raw), Match Company, Matches gift, Match pairing, Sent to DTD |
 | People | Personal Email, Household Email, Phone, First Name, Last Name | DTD Company |
 | People (Historical) | — | — (DTD Company must exist here too; see below) |
@@ -112,16 +110,8 @@ There is no DTD secret. (The old `DTD_PRIVATE_KEY` was exposed on 2026-11-03; de
 copy from the Worker and rotate the key in DTD's dashboard.) No Monday secret: access comes from the
 broker.
 
-**Decided 2026-12-02 (David): email mode, no DTD API.** DTD's API needs a paid add-on (about $5k a year, offered at half that), SVBC isn't renewing DTD after July 2028, and the manual CSV export covers DTD's own records meanwhile. So `dtd-sync` runs with `outreach.mode: "email"` and no `DTD_PRIVATE_KEY`: it pairs matches and emails non-Funraise donors itself, and never calls DTD. Leave `DTD_PRIVATE_KEY` unset; the key exposed on 2026-11-03 still needs rotating in DTD only
-if DTD mode is ever revived. Before the first deploy: the email-mode sign-offs in the Worker README,
-"Post-gift email (off)".
-
-**Before the first deploy:** create the queues, apply D1 migrations `0005` and `0006`, set the secret
-and fill the config ids. `.github/workers.json` has a `sandbox` entry only, so a merge to `main`
-deploys the sandbox; the sandbox deploy fails without its queues (create them before merging) and
-has no migrations check. The go-live change adds `"production": {}`; until migrations are applied
-`scripts/ci-pending-migrations.mjs` would refuse that deploy. A production build deployed with the
-placeholder config throws at load in every handler and writes nothing.
+Leave `DTD_PRIVATE_KEY` unset: the Worker runs without DTD's API (see "Why files and not the API" above).
+Before the post-gift email goes on in production, work through the README's "Turning it on".
 
 ## Write switch
 
@@ -145,9 +135,6 @@ When a file is read and applied on any item but a backfill (a weekly item, or on
 DTD file form made), the Worker also writes `dtd-sync:weekly-done` (an ISO time) to the `FLAGS`
 namespace. A clean file from the form also sets every weekly item still `Waiting for export` to Done,
 with a note naming the form's item. `sync-watchdog` reads it as a heartbeat and alerts when it is older than 192 hours.
-The production watchdog config leaves the heartbeat out while `dtd-sync` is `notLive`; add
-`{ "subject": "dtd-sync:weekly", "key": "dtd-sync:weekly-done", "maxAgeHours": 192 }` in the same change
-that makes it live.
 
 See [Operations](../07-operations.md).
 
@@ -200,9 +187,12 @@ DTD has no endpoint to update a match stage, so "match paid" is not written back
     --config dtd-sync/config/svbc.json --worker-url https://dtd.workers.bikesiliconvalley.org [--apply]
   ```
 
-- **One-time history load:** before the first weekly run, export DTD's Donations for all dates
-  (records start 2026-07-11; about 155 KB) and drop the file on a `DTD backfill` item on the DTD Sync
-  board. Its name has "backfill" in it, so it doesn't set the watchdog heartbeat.
+- **`seed-matching-employers.mjs`** lists the employers on Matching Donations of the last three fiscal
+  years, to start `outreach.matchingEmployers` from. It reads Monday and prints; it writes nothing.
+  From `dtd-sync/`: `MONDAY_API_TOKEN=... node scripts/seed-matching-employers.mjs [--config config/svbc.json]`.
+
+- **One-time history load** (done 2026-12-21): DTD's Donations for all dates, dropped on a `DTD backfill`
+  item on the DTD Sync board. A name with "backfill" in it doesn't set the watchdog heartbeat.
 
 
 ## Changing it
@@ -237,10 +227,8 @@ pnpm run deploy:sandbox
 pnpm run deploy
 ```
 
-First deploy order, per environment: create the board and fill the config ids, create the queues,
-apply migrations, set `MONDAY_SIGNING_SECRET`, deploy, subscribe the webhook, set writes `on`, then
-run the UAT (and, in production, the one-time history load). The README's "Operator setup" has the
-full checklist. See [CI and deploy](../06-ci-and-deploy.md).
+A merge that touches `dtd-sync/` deploys both environments. The README's "Operator setup" has the first-deploy
+checklist for a fork. See [CI and deploy](../06-ci-and-deploy.md).
 
 ## Further reading
 

@@ -17,7 +17,8 @@ and forbids force-pushes.
 | `monday-graphql-copies` | A Worker's `src/monday/graphql.ts` differs from `monday-backup`'s canonical copy |
 | `monday-outage-copies` | An `outage.ts` copy differs from `funraise-sync`'s, or isn't in the roster |
 | `geo-geometry-copies` | `nearby-search/src/geometry.ts` differs from `geo-filter`'s |
-| `employer-name-copies` | `impact-attribution`'s employer-name module differs from `member-portal`'s |
+| `monday-jwt-copies` | A `mondayJwt.ts` copy differs from `donation-rollups`' |
+| `employer-name-copies` | The employer-name module in `impact-attribution` or `dtd-sync` differs from `member-portal`'s |
 | `worker-flags-copies` | A `flags.ts` copy differs, or the FLAGS KV ids disagree across configs |
 | `monday-auth-bindings` | A Worker binds the wrong broker entrypoint or environment |
 | `preview-urls` | A mode of a `cloudflare.config.ts` doesn't set `worker.previewUrls: false` (`member-portal`'s local-only mode excepted while nothing deploys it) |
@@ -73,17 +74,21 @@ a terminal: `gh workflow run workers.yml --ref main -f workers="donation-rollups
 
 ## What deploys when
 
+`.github/workers.json` decides: a `production` entry deploys that Worker to production on a merge that touches
+it, and a `sandbox` entry deploys it to the sandbox. As of 2026-12-22:
+
 | Worker | Production | Sandbox |
 |---|---|---|
-| `svbc-calendars` | **Automatically**, by `deploy-production` on merges that touch `svbc-calendars/` | **By hand**: `pnpm run deploy -- --mode sandbox` |
-| `monday-backup` | **Automatically**, by `deploy-production` on merges that touch `monday-backup/` | **Automatically**, by `deploy-sandbox` |
-| `svbc-bike-lanes` | **Automatically**, by its own workflow (`svbc-bike-lanes.yml`) | n/a |
+| `benevity-import`, `bp-feedback-notify`, `contact-roles`, `donation-rollups`, `dtd-sync`, `eventbrite-sync`, `funraise-sync`, `impact-attribution`, `mailchimp-sync`, `member-map`, `member-portal` and its writer, `monday-backup`, `nearby-search`, `people-reclassification`, `report-digests`, `status-page`, `tracker-list` | **Automatically**, by `deploy-production` | **Automatically**, by `deploy-sandbox` |
 | `monday-auth`, `sync-watchdog` | **Automatically**, by `deploy-production` | **By hand**: `pnpm run deploy:sandbox` |
-| `email-signature` | **Automatically**, by `deploy-production` on merges that touch it (held while its D1 has unapplied migrations) | **Automatically**, by `deploy-sandbox` |
-| Every Worker with a `production` entry in `.github/workers.json` (`benevity-import`, `bp-feedback-notify`, `contact-roles`, `donation-rollups`, `eventbrite-sync`, `funraise-sync`, `impact-attribution`, `mailchimp-sync`, `member-map`, `member-portal` and its writer, `people-reclassification`, `report-digests`, `status-page`) | **Automatically**, by `deploy-production` on merges that touch it | **Automatically**, by `deploy-sandbox` |
-| `dtd-sync` | **By hand**: `pnpm run deploy` (no `production` entry until go-live) | **Automatically**, by `deploy-sandbox` |
-| `nearby-search` | **By hand**: `pnpm run deploy` (not deployed yet) | **Automatically**, by `deploy-sandbox` |
-| Not live yet (`quickbooks-sync`, `zoom-phone-sync`) | **By hand**: `pnpm run deploy` | **By hand**: `pnpm run deploy:sandbox` |
+| `svbc-calendars` | **Automatically**, by `deploy-production` | **By hand**: `pnpm run deploy -- --mode sandbox` |
+| `email-signature` | Has both entries, but isn't deployed yet: its first deploys failed on the token ([its README](../../email-signature/README.md), "Deploy") | Same |
+| `attendance-report` | **By hand**: `pnpm run deploy` (no `production` entry) | **Automatically**, by `deploy-sandbox` |
+| `onecause-embeds` | Not deployed (no `production` entry) | **Automatically**, by `deploy-sandbox` |
+| `svbc-bike-lanes` | **Automatically**, by its own workflow (`svbc-bike-lanes.yml`) | n/a |
+| Not live yet: `dashboard-feed`, `quickbooks-sync`, `sponsor-outreach`, `zoom-phone-sync` | **By hand**: `pnpm run deploy` | **By hand**: `pnpm run deploy:sandbox` |
+
+An entry is held while the Worker's D1 has unapplied migrations.
 
 So merging a pull request deploys what it touched, sandbox first, then production. Before
 merging a change that needs a new secret, queue, D1 migration, custom domain or write-switch
@@ -186,7 +191,7 @@ production Workers:
 
 | Policy | Permission | Why |
 |---|---|---|
-| Workers → Specified Workers | **Individual Workers Editor** on each Worker with a `production` entry in `.github/workers.json` (20 Workers, listed below) | Uploads the script. |
+| Workers → Specified Workers | **Individual Workers Editor** on each Worker with a `production` entry in `.github/workers.json` (listed below) | Uploads the script. |
 | Entire account | **Queues: Write** | `cf deploy` updates queue consumers. |
 | Zone `bikesiliconvalley.org` | **Workers Routes: Write** | `cf deploy` re-checks custom domains. |
 | Entire account | **D1: Read** | The pending-migrations check reads each database's `d1_migrations` table. Read is enough: D1 refuses writes without Edit ([release notes, 2025-02-04 and 2025-05-02](https://developers.cloudflare.com/d1/platform/release-notes/)). |
@@ -201,7 +206,7 @@ Workers that already exist, so for a Worker never deployed, first create a place
 same name (dashboard: Workers & Pages › Create › Hello World, named as in its `cloudflare.config.ts`),
 add it to the token, then merge: the first deploy replaces the placeholder's code and settings.
 
-The token's Workers policy, as of 2026-12-17 (the `worker.name` in each Worker's production mode
+The token's Workers policy, as of 2026-12-22 (the `worker.name` in each Worker's production mode
 of `cloudflare.config.ts`):
 
 `svbc-benevity-import`, `svbc-bp-feedback-notify`,
@@ -209,7 +214,8 @@ of `cloudflare.config.ts`):
 `svbc-donation-rollups`, `svbc-dtd-sync` (added for its go-live, December 2026), `svbc-email-signature` (a dashboard placeholder until its first deploy; the sandbox token needs the same placeholder for `svbc-email-signature-sandbox`), `svbc-eventbrite-sync`, `svbc-funraise-sync`,
 `svbc-impact-attribution`, `svbc-mailchimp-sync`, `svbc-member-map`, `svbc-member-portal`,
 `svbc-member-portal-writer` (`member-portal`'s `writer` mode), `svbc-monday-auth`,
-`svbc-monday-backup` (added when Workers Builds was retired, December 2026),
+`svbc-monday-backup` (added when Workers Builds was retired, December 2026), `svbc-nearby-search` (CI has
+deployed it since 2026-12-14),
 `svbc-people-reclassification`, `svbc-report-digests`, `svbc-status-page`,
 `svbc-sync-watchdog`, `svbc-tracker-list` (added 2026-12-14).
 
@@ -325,7 +331,7 @@ its specific steps (secrets, webhooks, one-time setup). Its chapter here summari
 **From a cloud session whose proxy injects the Cloudflare token** (a Claude Code cloud
 environment with a network secret for `api.cloudflare.com`, and `CLOUDFLARE_API_TOKEN` set to a
 placeholder), Workers without static assets deploy normally. A Worker with an `assets` block
-(`member-map`, `svbc-bike-lanes`, `email-signature`) fails with `POST …/workers/assets/upload -> 401 Unauthorized`:
+(such as `member-map`, `svbc-bike-lanes` or `email-signature`) fails with `POST …/workers/assets/upload -> 401 Unauthorized`:
 wrangler sent that upload a short-lived upload token in the `Authorization` header, and the proxy
 replaced it with the API token. Deploy those from a machine where cf holds the token itself
 (seen 2026-11-30 with wrangler; not yet retried with cf). The token is account-owned, so check it with
@@ -374,5 +380,5 @@ one-time sequence each Worker went through to reach production:
 - register webhooks;
 - smoke test.
 
-Use it as a template when a built-but-undeployed Worker (for example `nearby-search`) goes live. Its README's "Deploy" or "Operator setup" section has the
+Use it as a template when a built-but-undeployed Worker (for example `sponsor-outreach`) goes live. Its README's "Deploy" or "Operator setup" section has the
 specifics.

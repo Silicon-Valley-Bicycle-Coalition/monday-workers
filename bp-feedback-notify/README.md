@@ -303,8 +303,8 @@ pnpm run deploy         # production: live, and goes straight to real organizers
   pattern for secret-authenticated, webhook-only Workers in this repo (`funraise-sync`,
   `quickbooks-sync`, `mailchimp-sync`, `donation-rollups`, `benevity-import` all take webhook
   traffic on their default `*.workers.dev` URL with no custom route — access control is the
-  shared secret, not domain trust). No route to add here. *Superseded by #379:* every public
-  Worker moves to a `*.workers.bikesiliconvalley.org` Custom Domain so the zone's WAF applies.
+  shared secret, not domain trust). No route to add here. *Superseded by #379 (done December 2026):* every public
+  Worker answers on a `*.workers.bikesiliconvalley.org` Custom Domain, so the zone's WAF applies, and `workers.dev` is off.
 - ~~Production `feedbackFormUrl` is a placeholder~~ — resolved (2026-09-20): points at the real
   live form now (see Sandbox environment section above for the URL and what's still cosmetically
   pending on the board itself).
