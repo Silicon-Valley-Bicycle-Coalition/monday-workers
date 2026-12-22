@@ -17,7 +17,10 @@ export const STATUS = {
 } as const;
 
 export const WEEKLY_INSTRUCTIONS =
-  "In DTD, open Donations, set the range to the last 90 days, and download the CSV. Drop that file into this item's From DTD column.";
+  "In DTD, open Donations, set the range to the last 90 days, and download the CSV. Send it with the Upload DTD file form at the top of this board, or drop it into this item's From DTD column. Either way, this item turns Done once the file is applied.";
+
+/** Items whose name starts with this are the weekly ones. */
+export const WEEKLY_ITEM_PREFIX = 'DTD sync ';
 
 export interface WeeklyDeps {
   board: SyncBoardClient;
@@ -33,7 +36,7 @@ export async function runWeekly(deps: WeeklyDeps, now: Date): Promise<{ itemId: 
     return { itemId: '' };
   }
   const date = todayLosAngeles(now);
-  const name = `DTD sync ${date}`;
+  const name = `${WEEKLY_ITEM_PREFIX}${date}`;
 
   const existing = await board.findItemByName(name);
   if (existing !== null) {

@@ -22,6 +22,17 @@ describe('HttpSyncBoardClient reads and writes', () => {
     expect(await c.findItemByName('DTD sync 2026-12-07')).toBe('3');
   });
 
+  it('itemsWithStatus asks for the Status label and keeps live items with the name prefix', async () => {
+    const calls: Call[] = [];
+    const c = client(() => ({ data: { items_page_by_column_values: { items: [
+      { id: 1, name: 'DTD sync 2026-12-07', state: 'active' }, { id: 2, name: 'DTD upload', state: 'active' },
+      { id: 3, name: 'DTD sync 2026-11-30', state: 'deleted' },
+    ] } } }), calls);
+    expect(await c.itemsWithStatus('Waiting for export', 'DTD sync ')).toEqual([{ id: '1', name: 'DTD sync 2026-12-07' }]);
+    const vars = JSON.parse(calls[0]!.init.body as string).variables;
+    expect(vars.columns).toEqual([{ column_id: 'status_1', column_values: ['Waiting for export'] }]);
+  });
+
   it('createWeeklyItem assigns the owner, and omits the owner for 0', async () => {
     const calls: Call[] = [];
     const c = client(() => ({ data: { create_item: { id: '55' } } }), calls);

@@ -42,8 +42,8 @@ Cron expressions must be ones `src/cron.ts` can read (numbers, `*`, `*/n`, range
 names, `L`, `W` or `#`); config validation rejects the rest. Weekdays are Cloudflare's: 1 is Sunday.
 
 Heartbeats (`heartbeats` in config) watch a FLAGS key a Worker writes on success. The one entry,
-`dtd-sync:weekly` (`dtd-sync:weekly-done`, 192 h), alerts when no weekly DTD export has been applied
-for 8 days. `validateConfig` rejects a heartbeat for a Worker still in `notLive`.
+`dtd-sync:weekly` (`dtd-sync:weekly-done`, 192 h), alerts when no DTD export (weekly item or upload
+form; backfills don't count) has been applied for 8 days. `validateConfig` rejects a heartbeat for a Worker still in `notLive`.
 
 ## How cron runs are read
 

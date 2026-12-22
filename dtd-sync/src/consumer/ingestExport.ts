@@ -6,7 +6,7 @@ import { finishUpload, getUploadStatus } from '../db/uploads';
 import { messageDisposition, recordingProxy, retryDelaySeconds, type SkipContext } from '../flags';
 import type { ApplyDeps, ApplyResult } from '../jobs/applyRecords';
 import type { DtdDonation } from '../dtd/types';
-import { STATUS } from '../jobs/weekly';
+import { STATUS, WEEKLY_ITEM_PREFIX } from '../jobs/weekly';
 import { parseDtdExport } from '../manual/exportCsv';
 import { redactText } from '../logSafe';
 import type { DtdMondayClient } from '../monday/client';
@@ -24,11 +24,16 @@ export interface ExportMessage {
 /** A DTD Donations export is a few hundred KB; anything near this is not one. */
 export const MAX_EXPORT_BYTES = 10 * 1024 * 1024;
 
-/** FLAGS key holding the ISO time a weekly item's file was last read and applied (Done, or Needs review for row problems only); the watchdog reads it. */
+/** FLAGS key holding the ISO time a file was last read and applied (Done, or Needs review for row problems only), on any item but a backfill; the watchdog reads it. */
 export const WEEKLY_DONE_KEY = 'dtd-sync:weekly-done';
 
-/** Items whose name starts with this are the weekly ones (jobs/weekly.ts); a backfill item is not. */
-const WEEKLY_ITEM_PREFIX = 'DTD sync ';
+/**
+ * A history load, not a weekly file: it never counts as the week's run. The runbook names it
+ * "DTD backfill"; any item with "backfill" in its name counts, whatever its case.
+ */
+export function isBackfillItem(name: string): boolean {
+  return /backfill/i.test(name);
+}
 
 /** Thrown once a response passes MAX_EXPORT_BYTES. A plain error is retried; this one is final. */
 export class ExportTooLargeError extends Error {}
@@ -127,8 +132,9 @@ function summary(result: ApplyResult, malformedRows: number): string {
 async function finish(message: ExportMessage, deps: IngestDeps, outcome: 'done' | 'needs-review', note: string, itemName: string, applied = false): Promise<void> {
   const { board, db, flags } = deps;
   await board.setStatus(message.itemId, outcome === 'done' ? STATUS.done : STATUS.review);
-  // Only a weekly item is the heartbeat; the watchdog reads it to tell a missed week from a quiet one.
-  if (applied && itemName.startsWith(WEEKLY_ITEM_PREFIX)) await flags.put(WEEKLY_DONE_KEY, deps.now().toISOString());
+  // Any applied file but a backfill is the heartbeat: on the weekly item, or on an item the board's
+  // upload form made. The watchdog reads it to tell a missed week from a quiet one.
+  if (applied && !isBackfillItem(itemName)) await flags.put(WEEKLY_DONE_KEY, deps.now().toISOString());
   // The note comes after the steps that are likelier to fail, and before the ledger row that stops
   // a redelivery, so a retry repeats it only if finishing the ledger itself fails.
   await board.postUpdate(message.itemId, note);
@@ -180,6 +186,25 @@ export async function ingestExport(message: ExportMessage, deps: IngestDeps): Pr
   console.log(`dtd-sync: export applied, ${result.rows} rows, ${result.written} written, ${result.unresolved} unresolved, ${result.notOnPeople} not on People, ${result.ownMismatch} ownership mismatches, ${parsed.malformedRows} malformed`);
   const clean = parsed.malformedRows === 0 && result.ownMismatch === 0;
   await finish(message, deps, clean ? 'done' : 'needs-review', summary(result, parsed.malformedRows), context.name, true);
+  if (clean && !context.name.startsWith(WEEKLY_ITEM_PREFIX) && !isBackfillItem(context.name)) {
+    await closeWaitingWeeklyItems(board, context.name);
+  }
+}
+
+/**
+ * A clean file sent through the upload form lands on an item of its own, so the weekly items still
+ * waiting for a file (this week's, and any missed week's: a 90-day export covers them) are closed
+ * with a note naming that item. Tidying only: a failure is logged and the upload stays Done.
+ */
+async function closeWaitingWeeklyItems(board: SyncBoardClient, uploadItemName: string): Promise<void> {
+  try {
+    for (const item of await board.itemsWithStatus(STATUS.waiting, WEEKLY_ITEM_PREFIX)) {
+      await board.setStatus(item.id, STATUS.done);
+      await board.postUpdate(item.id, `The file for this week came in through the upload form, on the item "${uploadItemName}". Its note has the counts.`);
+    }
+  } catch (err) {
+    console.error(`dtd-sync: closing the waiting weekly items failed ${err instanceof Error ? redactText(err.message).slice(0, 200) : 'unknown error'}`);
+  }
 }
 
 export interface QueueMessageLike<T> {

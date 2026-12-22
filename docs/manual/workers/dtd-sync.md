@@ -141,8 +141,10 @@ node scripts/flags.mjs dtd-sync writes off --env sandbox
 node scripts/flags.mjs dtd-sync writes on --env sandbox
 ```
 
-On a weekly item reaching `Done`, the Worker also writes `dtd-sync:weekly-done` (an ISO time) to the
-`FLAGS` namespace. `sync-watchdog` reads it as a heartbeat and alerts when it is older than 192 hours.
+When a file is read and applied on any item but a backfill (a weekly item, or one the board's Upload
+DTD file form made), the Worker also writes `dtd-sync:weekly-done` (an ISO time) to the `FLAGS`
+namespace. A clean file from the form also sets every weekly item still `Waiting for export` to Done,
+with a note naming the form's item. `sync-watchdog` reads it as a heartbeat and alerts when it is older than 192 hours.
 The production watchdog config leaves the heartbeat out while `dtd-sync` is `notLive`; add
 `{ "subject": "dtd-sync:weekly", "key": "dtd-sync:weekly-done", "maxAgeHours": 192 }` in the same change
 that makes it live.
@@ -200,7 +202,7 @@ DTD has no endpoint to update a match stage, so "match paid" is not written back
 
 - **One-time history load:** before the first weekly run, export DTD's Donations for all dates
   (records start 2026-07-11; about 155 KB) and drop the file on a `DTD backfill` item on the DTD Sync
-  board. It is not a weekly item, so it doesn't set the watchdog heartbeat.
+  board. Its name has "backfill" in it, so it doesn't set the watchdog heartbeat.
 
 
 ## Changing it
