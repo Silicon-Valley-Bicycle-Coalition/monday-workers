@@ -3,12 +3,14 @@ import { env } from 'cloudflare:workers';
 import { emailFor, runCron, HOURLY_CRON, NIGHTLY_CRON, WEEKLY_CRON, type Jobs, type Clients } from './index';
 import worker from './index';
 import type { DtdMondayClient } from './monday/client';
-import { validateConfig, type OutreachConfig } from './config';
+import { validateConfig, type DtdSyncConfig, type OutreachConfig } from './config';
 import { rawOutreach } from '../test/outreach';
 import { DEFAULT_PII_KEYS, type SkipContext } from './flags';
 import sandbox from '../config/sandbox.json';
+import production from '../config/svbc.json';
 
-const config = validateConfig(sandbox);
+// The sandbox config has the post-gift email on; these tests start from it switched off.
+const config: DtdSyncConfig = { ...validateConfig(sandbox), outreach: null };
 const NOW = new Date('2026-11-03T12:00:00Z');
 
 function ctx(mode: 'on' | 'off'): SkipContext {
@@ -65,9 +67,10 @@ describe('runCron', () => {
     expect(order).toEqual(['pairing']);
   });
 
-  it('ships with the post-gift email off, so prompt never runs', async () => {
-    expect(config.outreach).toBeNull();
-    await runCron(HOURLY_CRON, clients([]), config, 'run', ctx('on'), NOW, jobs());
+  it('production ships with the post-gift email off, so prompt never runs', async () => {
+    const shipped = validateConfig(production);
+    expect(shipped.outreach).toBeNull();
+    await runCron(HOURLY_CRON, clients([]), shipped, 'run', ctx('on'), NOW, jobs());
     expect(order).not.toContain('prompt');
   });
 

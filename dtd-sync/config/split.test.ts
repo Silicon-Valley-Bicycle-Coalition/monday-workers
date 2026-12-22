@@ -56,9 +56,11 @@ describe('config split', () => {
     expect(sandbox.dtdSyncBoard.ownerUserId).not.toBe(production.dtdSyncBoard.ownerUserId);
   });
 
-  it('both environments ship with the post-gift email off', () => {
+  // The sandbox rehearses the post-gift email first; production turns it on in its own change.
+  it('production ships with the post-gift email off, and the sandbox emails only its allow-list', () => {
     expect(production.outreach).toBeNull();
-    expect(sandbox.outreach).toBeNull();
+    expect(sandbox.outreach).toMatchObject({ mode: 'email' });
+    expect(sandbox.push.allowEmails).toEqual([SINK]);
   });
 
   it('the employer form is never the same host in both environments', () => {
