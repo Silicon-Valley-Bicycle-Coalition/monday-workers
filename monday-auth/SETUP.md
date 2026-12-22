@@ -52,9 +52,7 @@ For **each** app (six in all, three per environment):
 
 - [ ] **Create app** → the name from the table for this environment.
 - [ ] **OAuth & Permissions → Scopes**: tick exactly the scopes in its row.
-- [ ] **OAuth & Permissions → Redirect URLs**: add only this environment's callback (until #379
-      is done, an existing app keeps its `svbc-monday-auth[-sandbox].svbc-account.workers.dev`
-      callback beside this one):
+- [ ] **OAuth & Permissions → Redirect URLs**: add only this environment's callback:
   - sandbox apps: `https://auth.workers.sandbox.bikesiliconvalley.org/oauth/callback`
   - production apps: `https://auth.workers.bikesiliconvalley.org/oauth/callback`
 - [ ] Turn on the **New OAuth Flow** (OAuth 2.1). It's set per version: create a **draft

@@ -3,14 +3,15 @@
 [Appendix A](../reference/sync-watchdog.md) lists this Worker's routes, crons, queues, storage and bindings.
 
 `sync-watchdog` deploys as `svbc-sync-watchdog` (production) and `svbc-sync-watchdog-sandbox`
-(sandbox). It has no routes; `workers.dev` and preview URLs are off. It has no Monday access: it
-reads only the Cloudflare API and the `FLAGS` KV namespace, and posts to Slack.
+(sandbox). It has no routes; `workers.dev` and preview URLs are off. It reads the
+Cloudflare API, the `FLAGS` KV namespace, `mailchimp-sync`'s usage numbers and one Monday form, and posts to Slack.
+Its Monday access is the `monday-auth` broker's `ReadOnlyToken` entrypoint.
 
 ## What it does
 
 Once an hour it checks that every production Worker is still running its crons, is on the write
 switch it should be, and is draining its queue, and that no Custom Domain or route on the zone has
-changed. It posts to the private staff Slack channel when
+changed. It also checks the staff "Enter a gift" form, `dtd-sync`'s weekly import and the Mailchimp plan's limits. It posts to the private staff Slack channel when
 one of those goes wrong. If it stops, a Worker that goes quiet without logging an error (a
 dropped cron, a forgotten `hold`, a stuck queue) goes unnoticed. The Monday heartbeat is how you
 notice the watchdog itself has stopped.
@@ -19,7 +20,7 @@ notice the watchdog itself has stopped.
 
 ### Cron: `40 * * * *` (hourly, production only)
 
-Each run checks four kinds of subject:
+Each run checks these subjects:
 
 | Subject | Healthy when | Source |
 |---|---|---|
@@ -27,6 +28,9 @@ Each run checks four kinds of subject:
 | `writes:<worker>` | `<worker>:writes` in production `FLAGS` equals `expectedWrites` | `FLAGS` KV, read only |
 | `queue:<queue>` | The oldest message is younger than `maxBacklogAgeHours` (6) | Cloudflare Queues REST API (metrics) |
 | `domains:<zone>` | Every Custom Domain and Workers route on the zone matches `domains` | Cloudflare REST API: Workers Domains list, then the zone's Workers routes |
+| `form:enter-a-gift` | The staff form requires a Monday login and shows only the expected questions | Monday, through `MONDAY_AUTH`; the form is found by `DONATION_FORM_TOKEN` |
+| `dtd-sync:weekly` | `dtd-sync` applied an export within `maxAgeHours` (192) | The `dtd-sync:weekly-done` key in `FLAGS` |
+| `mailchimp:contacts`, `mailchimp:jump`, `mailchimp:sends` | Contacts, contact growth and monthly sends are under the plan's limits | `mailchimp-sync`'s `UsageReport` entrypoint, through the `MAILCHIMP_USAGE` binding |
 
 Then, per subject:
 
@@ -55,7 +59,7 @@ subject's result and the run time, written after each run (both environments) fo
 
 ## Monday boards and columns
 
-None. It never calls Monday.
+It reads the "Enter a gift" form view on the Donations board and writes nothing.
 
 What it watches is `config/svbc.json` (production) and `config/sandbox.json`:
 
@@ -67,6 +71,9 @@ What it watches is `config/svbc.json` (production) and `config/sandbox.json`:
 | `notLive` | Workers with production crons that are not live yet, each with a reason |
 | `queues` | Production main queues and `maxBacklogAgeHours` |
 | `domains` | The zone, its expected `customDomains` (hostname → script, production and sandbox), `routes` (pattern → script; today only `tracker-list`'s two `/privacy/trackers` routes) and `pending` hostnames (declared, not deployed yet: fine absent or on their script). Production config only |
+| `heartbeats` | `FLAGS` keys a Worker writes on success, with `maxAgeHours` |
+| `mailchimp` | The Mailchimp plan's limits, warning levels and who to mention. Change it when the plan changes ([README](../../../sync-watchdog/README.md#mailchimp-usage)) |
+| `donationForm` | Turns the form check on |
 
 `config/coverage.test.ts` fails CI when any Worker's `cloudflare.config.ts` gains, loses or changes a
 production cron that this config does not match, so every cron is either watched or explained.
@@ -79,9 +86,11 @@ script that declares it.
 |---|---|---|---|
 | `CLOUDFLARE_API_TOKEN` | Reads cron invocations, queue metrics, Custom Domains and the zone's Workers routes. Permissions: Account Analytics Read, Queues Read, Workers Scripts Read (account); Workers Routes Read (zone `bikesiliconvalley.org`) | Cloudflare dashboard → Account API Tokens | Create a new token with the same permissions, `cf workers secrets update`, delete the old one |
 | `SLACK_WEBHOOK_URL` | The private staff channel's incoming webhook | Slack app incoming webhook | Issue a new URL, `cf workers secrets update` |
+| `SLACK_BILLING_WEBHOOK_URL` | Optional: the #staff-tech-help webhook the `mailchimp:` alerts go to. Without it they use `SLACK_WEBHOOK_URL` | Slack app incoming webhook | As above |
+| `DONATION_FORM_TOKEN` | The "Enter a gift" form's token, the last part of its share link. The token is the whole link, so never commit it | Monday, the form's share link | Update it when the form view is replaced |
 
 Bindings (not secrets): `FLAGS` (production namespace in production, `sandbox-FLAGS` in the
-sandbox) and `STATE`.
+sandbox), `STATE`, `MONDAY_AUTH` and `MAILCHIMP_USAGE`.
 
 ## Write switch
 
@@ -97,6 +106,9 @@ What its own messages mean:
 | `cron:<worker>:<cron>: no run since <time>` | That schedule has not fired within its gap | Check the Worker's Trigger Events in the dashboard. Usual causes: a deploy dropped the cron, or a cron changed in `cloudflare.config.ts` without updating this config |
 | `writes:<worker>: writes are <value>, expected <value>` | Write switch differs from `expectedWrites` | `node scripts/flags.mjs status`; set it back on if a hold is over. If the new value is intended, update `expectedWrites` and redeploy |
 | `queue:<queue>: N messages waiting, oldest H h` | A production queue is not draining | Check the consumer's Workers Issues and logs. Expected while that Worker is on `hold` |
+| `form:enter-a-gift: …` | The form lost its login requirement, or shows a question it shouldn't | Fix it in the form editor; run `node scripts/check-donation-form.mjs --form <token>` ([Operations](../07-operations.md#recurring-chores)) |
+| `dtd-sync:weekly: …` | No DTD export has been applied for 8 days | Ask staff for this week's file ([runbook](../../runbooks/dtd-weekly-sync.md)) |
+| `mailchimp:…` | The Mailchimp plan is near a limit, or contacts jumped | Check for an import; see the README, "Mailchimp usage" |
 | `… still failing: …` | Same problem 24 hours later (`mailchimp:contacts`: 7 days later) | As above |
 | `… recovered` | Cleared | Nothing |
 

@@ -1,7 +1,7 @@
 # Glossary
 
 **Access (Cloudflare Access).** Cloudflare's login gate in front of a hostname. It protects the
-staff-only Workers (`member-map`, `nearby-search`). The Worker also checks the Access JWT.
+staff-only Workers, such as `member-map` and `status-page`. The Worker also checks the Access JWT.
 
 **Affiliation.** A Monday item linking a person to an organization with a role: employer,
 sponsor contact, board member. Current and Former Affiliations are separate boards.
@@ -47,8 +47,8 @@ after a confirmed Monday write.
 **D1.** Cloudflare's serverless SQLite database. Each Worker has its own, one per environment.
 
 **DLQ (dead-letter queue).** Where a queue message goes after its retries run out. Most DLQs here
-have a consumer that records the failure in D1 and logs an error. `member-portal`'s two DLQs have
-none, so inspect them by hand (its chapter).
+have a consumer that records the failure in D1 and logs an error. `member-portal`'s two DLQs and
+`sponsor-outreach`'s have none, so inspect them by hand.
 
 **Dry run.** What a Worker does under the `off` write switch: it computes and logs, and writes
 nothing.

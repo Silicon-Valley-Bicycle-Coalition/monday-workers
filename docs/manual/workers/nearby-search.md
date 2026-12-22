@@ -2,7 +2,7 @@
 
 [Appendix A](../reference/nearby-search.md) lists this Worker's routes, crons, queues, storage and bindings.
 
-`nearby-search` is configured as the Cloudflare Worker `svbc-nearby-search` (sandbox: `svbc-nearby-search-sandbox`). `worker.workersDev` is off; the page is served on a custom domain behind a Cloudflare Access application. The sandbox's is `nearby.sandbox.bikesiliconvalley.org`, attached and behind the "SVBC Nearby Search (sandbox)" Access application; production has none yet. It reaches Monday through the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync app). It is built. Production isn't deployed, and `config/svbc.json` still holds `null` / `REPLACE_WITH_*` placeholders. The sandbox Worker is deployed, with the application's AUD tag in `config/sandbox.json`. See the root README's [Status at a glance](../../../README.md#status-at-a-glance).
+`nearby-search` runs as the Cloudflare Worker `svbc-nearby-search` (sandbox: `svbc-nearby-search-sandbox`). `worker.workersDev` is off; the page is served on a custom domain behind a Cloudflare Access application. Production is `nearby.bikesiliconvalley.org`; the sandbox is `nearby.sandbox.bikesiliconvalley.org`. It reaches Monday through the `monday-auth` broker's `SyncToken` entrypoint (the Staff sync app). CI deploys both environments on merge. See the root README's [Status at a glance](../../../README.md#status-at-a-glance).
 
 ## What it does
 
@@ -102,7 +102,7 @@ For a "Find nearby" link on each Events row, add a Formula column to the Events 
   pnpm exec cf d1 migrations apply bddef184-3e3d-4e0d-a959-4fc9a3cd17e6
   ```
 - Tests: `pnpm test`, `pnpm run typecheck`. Deploy: `pnpm run deploy`, `pnpm run deploy:sandbox`.
-- Before production, work through the README's sandbox checklist (connect column across three boards, Formula link, `create_labels_if_missing`, reclassification moves, SRI, SameSite, cache).
+- The README's sandbox checklist covers what to verify after a rebuild (connect column across three boards, Formula link, `create_labels_if_missing`, reclassification moves, SRI, SameSite, cache).
 
 ## Further reading
 

@@ -23,7 +23,7 @@ and how it fails.
 ## Adding a new Worker: checklist
 
 Copy the closest existing Worker as a starting point. Use `funraise-sync` for webhook ingestion,
-`dtd-sync` for a cron poller, `contact-roles` for a stateless recompute, and `report-digests` for
+`people-reclassification` for a cron poller, `contact-roles` for a stateless recompute, and `report-digests` for
 outbound email. Then go through this list. The right-hand column names what enforces each item,
 where something does.
 
@@ -37,19 +37,20 @@ where something does.
 | 6 | Monday access: bind **`MONDAY_AUTH`** to the right broker entrypoint (`SyncToken` to write, `ReadOnlyToken` to read) in both modes. Never add a `MONDAY_API_TOKEN` secret. | `monday-auth-bindings` check (add the Worker to `EXPECTED` in `scripts/check-monday-auth-bindings.mjs`) |
 | 7 | Copy **`src/monday/graphql.ts`** from `monday-backup` and add its path to the `monday-graphql-copies` roster in `checks.yml` | `monday-graphql-copies` |
 | 8 | If it consumes a queue that writes to Monday: copy **`src/monday/outage.ts`** from `funraise-sync`, add it to the `monday-outage-copies` roster, and add a DLQ with its own consumer | `monday-outage-copies` |
-| 9 | If it writes to Monday or sends email: copy **`src/flags.ts`** from `member-portal`, bind `FLAGS` (both namespace ids), add the Worker to `IN_SCOPE` in `scripts/check-worker-flags.mjs` | `worker-flags-copies` |
-| 10 | Public routes: a `REQUEST_RATE_LIMITER` rate-limit binding with a **unique `namespace`** per mode | `rate-limit-namespaces` |
-| 11 | Set `worker.limits.cpuMs` (100 unless measured otherwise) and `worker.observability: { enabled: true, issues: { enabled: true } }` in **every** mode | Review |
-| 12 | Never log an email address, token or request URL | `log-safety` and the pre-commit hook |
-| 13 | Any column it writes: add to `MARKED_COLUMNS` and run `scripts/mark-read-only-columns.mjs`. Find columns via `bareTitle()`. | Review |
-| 14 | New Donations column? Hide it on the "Enter a gift" form and run `check-donation-form.mjs` | The script |
-| 15 | Webhook secrets in the URL: fail closed while unset, accept `X-Webhook-Secret` too, document in its README | Review |
-| 16 | Add **`docs/manual/workers/<worker>.md`** with the nine template headings | `manual` check |
-| 17 | Add a staff test script in `docs/uat/<worker>.md` if staff can see what it does | Review |
-| 18 | Add a row to the root README's status table, and update `docs/systems-map.html` | Review |
-| 19 | Production crons: add it to `sync-watchdog/config/svbc.json` (`watched`, or `notLive` until it's live) | `sync-watchdog/config/coverage.test.ts` |
-| 20 | Go live: create D1 and queues, set secrets, set `writes off`, deploy, read dry-run logs, then `writes on`. Add the two Workers Issues automations. | [Chapter 6](06-ci-and-deploy.md), [chapter 7](07-operations.md#adding-a-worker-to-monitoring) |
-| 21 | A new custom domain for non-browser clients? Add it to the WAF Super Bot Fight Mode skip rule. | [Chapter 3](03-accounts-and-access.md#cloudflare) |
+| 9 | If it receives a Monday webhook: copy **`src/mondayJwt.ts`** from `donation-rollups`, add it to the `monday-jwt-copies` roster, set `MONDAY_SIGNING_SECRET` and `MONDAY_WEBHOOK_JWT_REQUIRED`, and create the webhook through the broker so Monday signs it | `monday-jwt-copies` |
+| 10 | If it writes to Monday or sends email: copy **`src/flags.ts`** from `member-portal`, bind `FLAGS` (both namespace ids), add the Worker to `IN_SCOPE` in `scripts/check-worker-flags.mjs` | `worker-flags-copies` |
+| 11 | Public routes: a `REQUEST_RATE_LIMITER` rate-limit binding with a **unique `namespace`** per mode | `rate-limit-namespaces` |
+| 12 | Set `worker.limits.cpuMs` (100 unless measured otherwise) and `worker.observability: { enabled: true, issues: { enabled: true } }` in **every** mode | Review |
+| 13 | Never log an email address, token or request URL | `log-safety` and the pre-commit hook |
+| 14 | Any column it writes: add to `MARKED_COLUMNS` and run `scripts/mark-read-only-columns.mjs`. Find columns via `bareTitle()`. | Review |
+| 15 | New Donations column? Hide it on the "Enter a gift" form and run `check-donation-form.mjs` | The script |
+| 16 | Webhook secrets in the URL: fail closed while unset, accept `X-Webhook-Secret` too, document in its README | Review |
+| 17 | Add **`docs/manual/workers/<worker>.md`** with the nine template headings | `manual` check |
+| 18 | Add a staff test script in `docs/uat/<worker>.md` if staff can see what it does | Review |
+| 19 | Add a row to the root README's status table, and update `docs/systems-map.html` | Review |
+| 20 | Production crons: add it to `sync-watchdog/config/svbc.json` (`watched`, or `notLive` until it's live) | `sync-watchdog/config/coverage.test.ts` |
+| 21 | Go live: create D1 and queues, set secrets, set `writes off`, deploy, read dry-run logs, then `writes on`. Add the two Workers Issues automations. | [Chapter 6](06-ci-and-deploy.md), [chapter 7](07-operations.md#adding-a-worker-to-monitoring) |
+| 22 | A new custom domain for non-browser clients? Add it to the WAF Super Bot Fight Mode skip rule. | [Chapter 3](03-accounts-and-access.md#cloudflare) |
 
 ## Adding a Monday column or board that a Worker uses
 
@@ -58,7 +59,7 @@ where something does.
 2. Put both ids in `config/sandbox.json` and `config/svbc.json`, and extend the config validator
    and its test. The split test keeps the ids distinct.
 3. If staff shouldn't edit it, mark it 🔒 (`MARKED_COLUMNS`).
-4. If it's on Donations, hide it on the staff form (item 14 above).
+4. If it's on Donations, hide it on the staff form (item 15 above).
 5. If the Worker needs a new status or dropdown label, create the label in Monday **before**
    deploying. Writing a label that doesn't exist is rejected and fills the dead-letter queue.
 6. A private board: subscribe the integration user (production) to it, and nobody else's

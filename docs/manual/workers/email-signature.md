@@ -2,7 +2,9 @@
 
 [Appendix A](../reference/email-signature.md) lists this Worker's routes, crons, queues, storage and bindings.
 
-Deployed as `svbc-email-signature` on the custom domain `signature.bikesiliconvalley.org`, with a
+**Not deployed yet**: its first deploys failed on the token (steps in
+[its README](../../../email-signature/README.md), "Deploy"). It is configured as `svbc-email-signature` on
+the custom domain `signature.bikesiliconvalley.org`, with a
 sandbox copy `svbc-email-signature-sandbox` on `signature.sandbox.bikesiliconvalley.org`, behind
 Cloudflare Access (staff only; admins for `/admin`). It is a Hono Worker in front of static assets
 with a D1 database and an R2 bucket, and no secrets and no Monday or Google access. It isn't part of

@@ -6,7 +6,7 @@ onto a results board in Monday, one row per contact, and adds the search's label
 person's **Nearby** column, which `mailchimp-sync` turns into a Mailchimp tag. Design:
 [`docs/superpowers/specs/2026-11-02-nearby-search-design.md`](../docs/superpowers/specs/2026-11-02-nearby-search-design.md).
 
-**Status: built; production not deployed. Sandbox provisioned 2026-11-23:** D1
+**Status: deployed in the sandbox and in production, by CI on merge. Sandbox provisioned 2026-11-23:** D1
 `svbc-nearby-search-sandbox` (migration `0001` applied), both sandbox queues (14-day retention), a
 Nearby dropdown column on both sandbox People boards, and the board and column ids in
 `config/sandbox.json` (sandbox v4 workspace 18210301). Organizations has no State column in either

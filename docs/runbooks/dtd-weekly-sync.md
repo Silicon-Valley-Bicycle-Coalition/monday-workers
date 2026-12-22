@@ -6,10 +6,10 @@ $5,000 a year, and SVBC is not renewing DTD after July 2028. Donors who give out
 emailed by SVBC's own system instead (the post-gift email, once it is switched on).
 
 What is left is one small job a week: bring DTD's answers (who works where, whose employer has a
-matching program) back into Monday. You download one file from DTD and drop it on a Monday item.
+matching program) back into Monday. You download one file from DTD and send it with a form on a Monday board.
 It takes about two minutes. The system does everything else.
 
-Part 1 is for the person who does the weekly routine (Felicia Ward). Part 2 is for whoever sets it
+Part 1 is for the person who does the weekly routine. Part 2 is for whoever sets it
 up or fixes it.
 
 ---
@@ -84,7 +84,7 @@ system.
 The form works any day. Each Monday the board also gets a `DTD sync` item with the date, assigned
 to you, as a reminder; Monday notifies you when it appears. A file sent with the form that ends
 **Done** marks that item Done too. If **no `DTD sync` item appeared on a Monday**, tell the
-development team. Once the system is fully set up, it
+development team. The system
 also posts a Slack alert when a week goes more than eight days without a file read and applied.
 
 ### If you missed a week
@@ -118,11 +118,13 @@ the operator's own step; never paste one into chat or a file in the repo.
   Done or Needs review.
 - The Worker, `svbc-dtd-sync` (production) and `svbc-dtd-sync-sandbox`, and its write switch,
   `dtd-sync:writes`.
-- The watchdog's `dtd-sync:weekly` check, once the Worker is live. Its heartbeat is written when a
+- The watchdog's `dtd-sync:weekly` check. Its heartbeat is written when a
   file is read and applied on any item but a backfill (a weekly item or one the form made): **Done**, or **Needs review** caused only by row
   problems (malformed rows, ownership mismatches). It is not written when nothing was applied.
 
 ### Setup, sandbox first
+
+Both environments are set up (production since 2026-12-21). These steps are for a rebuild or a fork.
 
 The exact commands, in order, are in the README's "Operator setup". In short:
 
@@ -132,7 +134,7 @@ The exact commands, in order, are in the README's "Operator setup". In short:
    `Done` and `Needs review`, and re-run. Paste the printed ids into
    `dtd-sync/config/sandbox.json`, and set `dtdSyncBoard.ownerUserId`.
 2. Add the staff who use the board to it. It must stay private.
-3. **Before merging this branch:** create the two sandbox queues. The sandbox deploy that runs on
+3. **Before the first merge:** create the two sandbox queues. The sandbox deploy that runs on
    merge has no migrations check and fails only if those queues are missing (`main` goes red). Also
    apply D1 migrations `0005` and `0006` (`pnpm exec cf d1 migrations apply f5d5fad2-fa10-43f7-8b1e-9bcd269a2a66 --mode sandbox`); not needed for the deploy to
    pass, but the Worker needs them before the UAT.
@@ -149,8 +151,7 @@ The exact commands, in order, are in the README's "Operator setup". In short:
 2. Create the two production queues and apply D1 migrations `0005` and `0006`. CI refuses a
    production deploy until they are applied.
 3. `cf workers secrets update MONDAY_SIGNING_SECRET --worker svbc-dtd-sync`. Then, in one change, add `"production": {}` to the
-   `dtd-sync` entry in `.github/workers.json` (it ships with `sandbox`
-   only, so main never deploys production by accident), together with the filled `config/svbc.json`.
+   `dtd-sync` entry in `.github/workers.json`, together with the filled `config/svbc.json`.
    Merge, let CI deploy, subscribe the webhook.
 4. `node scripts/flags.mjs dtd-sync writes on`.
 5. **One-time history load**, before the first weekly run. Create an item named `DTD backfill` on the
@@ -180,7 +181,7 @@ queue and is only logged; upload the file again.
 | No item on a Monday | Check the flag is not `hold`. Tail the Worker for `dtd-sync: weekly`. `boardId is not set` means the config still has `boardId` 0 |
 | Sent or dropped a file, nothing happens | The webhook is missing or points at the wrong URL (`setup-webhook.mjs` without `--apply` lists it), `MONDAY_SIGNING_SECRET` is wrong or unset (the log says the JWT was rejected), or the flag is `off` (the upload was dropped) |
 | `Needs review`: file not in From DTD | A file went onto another column or board. Drop it on From DTD |
-| Watchdog alert: weekly sync missed | The newest item is more than eight days old without Done. Ask Felicia; check the board and the Worker logs |
+| Watchdog alert: weekly sync missed | The newest item is more than eight days old without Done. Ask the person who does the weekly routine; check the board and the Worker logs |
 
 ### Sandbox rehearsals
 

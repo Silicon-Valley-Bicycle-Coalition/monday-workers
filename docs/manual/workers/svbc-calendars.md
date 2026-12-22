@@ -11,8 +11,9 @@ predates it. The `deploy-production` job deploys it, so **every merge to `main` 
 ## What it does
 
 It serves SVBC's public events widget, embedded in an iframe on the Squarespace site's events page,
-and nine subscribable calendar (ICS) feeds: SVBC's Eventbrite Public Events and Volunteer
-Opportunities, and seven local bicycle and pedestrian advisory committee meetings. A staff-facing
+and twelve subscribable calendar (ICS) feeds: SVBC's Eventbrite Public Events and Volunteer
+Opportunities, eight local bicycle and pedestrian advisory committees, and San José's Climate Advisory
+Commission and Transportation & Environment Committee. A staff-facing
 page lists every subscribe link. If it stops, the website's events widget goes blank and calendar
 subscriptions stop updating. No CRM data is involved.
 
@@ -20,8 +21,8 @@ subscriptions stop updating. No CRM data is involved.
 
 | Route | Host | Cache | What it does |
 |---|---|---|---|
-| `GET /widget` | events. | 15 min | Embeddable HTML widget; query params `max`, `images`, `descriptions`, `organizer` |
-| `GET /` and `GET /events` | events. | 15 min | Upcoming Eventbrite events as JSON; `organizer` must be in the allowlist |
+| `GET /widget` | events. | 15 min | Embeddable HTML widget; query params `max`, `images`, `descriptions`, `layout` (`grid` or `list`), `organizer` |
+| `GET /` and `GET /events` | events. | 15 min | Upcoming Eventbrite events as JSON; query params `organizer` (must be in the allowlist) and `page_size` |
 | `GET /calendars` | committees. | 24 h | Staff listing page of every subscribe link |
 | `GET /calendars/<id>.ics` | committees. | 24 h | One source's ICS feed |
 | `GET /status.json` | either | never | Per-source consecutive-failure count and last success time |
@@ -44,7 +45,11 @@ Flow for a request:
    | Santa Clara, BART, San Jose (BPAC, Climate Advisory Commission, T&E Committee), Cupertino | Legistar Web API | `santa-clara`, `bart`, `san-jose`, `san-jose-climate`, `san-jose-te`, `cupertino` |
    | Campbell, Saratoga | CivicPlus Agenda Center `iCalendar.aspx` | `campbell`, `saratoga` |
    | Caltrain BATAC | `caltrain.com` page, embedded calendar links | `caltrain-batac` |
+   | VTA BPAC | iQM2 | `vta-bpac` |
    | SVBC events | Eventbrite Organizer Events API | `eventbrite-public-events`, `eventbrite-volunteer-opportunities` |
+
+   Legistar answers only requests with the User-Agent `GovMeetingsLegistarAPI` (`src/util/userAgent.ts`). BART and Cupertino also have a
+   fallback page on the agency's own site, read when Legistar refuses.
 
 4. If a source's live fetch fails, the feed falls back to the last-known-good `.ics` in
    `CALENDAR_KV` instead of erroring. When a source's failure streak first reaches 3, a Slack alert
@@ -68,7 +73,10 @@ twelve sources) and `config/eventbriteOrganizers.json` (Eventbrite organizer ids
 | `EVENTBRITE_TOKEN` | Eventbrite private token for listing SVBC's public events | Eventbrite: Account Settings → Developer Links → API Keys → Private token | Create a new key, `pnpm exec cf workers secrets update EVENTBRITE_TOKEN --worker svbc-calendars` (`--worker svbc-calendars-sandbox` for sandbox), revoke the old key |
 | `SLACK_WEBHOOK_URL` | Slack incoming webhook for source-failure alerts. Optional in the sandbox; alerts no-op without it | Slack workspace admin (incoming webhook app) | Create a new webhook, `pnpm exec cf workers secrets update SLACK_WEBHOOK_URL --worker svbc-calendars`, delete the old one |
 
-This token is separate from `eventbrite-sync`'s `EVENTBRITE_PRIVATE_TOKEN`. Which Eventbrite login
+`LEGISTAR_TOKENS` is an optional third secret: JSON, Legistar client → token, for clients that require one. It goes in the
+request URL, so never log that URL ([README](../../../svbc-calendars/README.md), Setup step 5).
+
+`EVENTBRITE_TOKEN` is separate from `eventbrite-sync`'s `EVENTBRITE_PRIVATE_TOKEN`. Which Eventbrite login
 minted it, and which Slack channel the webhook posts to, are recorded in the private appendix.
 
 `CF_WEB_ANALYTICS_TOKEN` is a text binding, deliberately empty: Cloudflare's automatic Web Analytics injects
