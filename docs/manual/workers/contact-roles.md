@@ -6,11 +6,11 @@
 
 ## What it does
 
-Staff record who the contacts at an organization are by giving each person a role on their affiliation with that organization, for example "Sponsorship" or "Donation Matching". Every ten minutes this Worker copies those roles into a read-only `Contacts` column on each opportunity board, such as Sponsorships and Donations. If it stops, `Contacts` goes stale: new or changed roles don't show up on opportunities, and people who left an organization stay listed. Nothing else breaks.
+Staff record who the contacts at an organization are by giving each person a role on their affiliation with that organization, for example "Sponsorship" or "Donation Matching". Every hour this Worker copies those roles into a read-only `Contacts` column on each opportunity board, such as Sponsorships and Donations. If it stops, `Contacts` goes stale: new or changed roles don't show up on opportunities, and people who left an organization stay listed. Nothing else breaks.
 
 ## Trigger and data flow
 
-The production Worker has one cron, `*/10 * * * *`. The sandbox has no cron; run the handler by hand when testing. There is no D1, queue, or cursor. Each run recomputes everything from current Monday state, so a missed or failed run is fixed by the next one.
+The production Worker has one cron, `50 * * * *` (hourly, to save Monday API calls). The sandbox has no cron; run the handler by hand when testing. There is no D1, queue, or cursor. Each run recomputes everything from current Monday state, so a missed or failed run is fixed by the next one.
 
 1. Read the write switch once (`contact-roles:writes`). `hold` or `unknown` ends the run with no Monday call.
 2. Read the Affiliations board once. Keep rows whose `Status` is `Current` and build an index of (organization, role) → people from `SVBC Roles`.
@@ -59,7 +59,7 @@ There is no catch-up to worry about. The first `on` run after any `hold` or `off
 
 | Symptom | Cause | What to do |
 |---|---|---|
-| A board logs `skipped: "unknown-role"` every 10 minutes and its `Contacts` doesn't change | The board's role label was renamed or deleted in `SVBC Roles`. The Worker skips the board on purpose rather than blanking `Contacts`. | Restore the label in Monday, or change `role` / `typeRoles` in config to the new label and deploy. |
+| A board logs `skipped: "unknown-role"` every hour and its `Contacts` doesn't change | The board's role label was renamed or deleted in `SVBC Roles`. The Worker skips the board on purpose rather than blanking `Contacts`. | Restore the label in Monday, or change `role` / `typeRoles` in config to the new label and deploy. |
 | Every board logs `skipped: "no-confirmed-roles"` and nothing is written | No Current affiliation has a confirmed role. The `SVBC Roles` column may be cleared, renamed, or read back empty. This guard stops a mass removal. | Check that `SVBC Roles` exists on Affiliations under that title and holds labels. Expected before staff have confirmed any roles. |
 | `item-failed` lines, board `failed` count above 0 | A single item's write failed. The rest of the board still writes. | Read the error class in the log. The next run retries that item automatically. |
 | `board-failed` or `failed: true` for a board | A read of that board failed (column missing, Monday outage, auth). | Check the board's organization and `Contacts` columns still exist under the bare titles in config. For 401s, see the `monday-auth` chapter. |

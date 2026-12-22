@@ -4,7 +4,7 @@
   "watched": {
     "benevity-import": { "script": "svbc-benevity-import", "expectedWrites": "on", "crons": [{ "cron": "15 9 * * *", "maxGapHours": 48 }] },
     "bp-feedback-notify": { "script": "svbc-bp-feedback-notify", "expectedWrites": "on", "crons": [] },
-    "contact-roles": { "script": "svbc-contact-roles", "expectedWrites": "on", "crons": [{ "cron": "*/10 * * * *", "maxGapHours": 3 }] },
+    "contact-roles": { "script": "svbc-contact-roles", "expectedWrites": "on", "crons": [{ "cron": "50 * * * *", "maxGapHours": 3 }] },
     "donation-rollups": { "script": "svbc-donation-rollups", "expectedWrites": "on", "crons": [{ "cron": "0 9 * * *", "maxGapHours": 48 }] },
     "dtd-sync": {
       "script": "svbc-dtd-sync",
@@ -21,7 +21,7 @@
     "mailchimp-sync": {
       "script": "svbc-mailchimp-sync",
       "expectedWrites": "on",
-      "crons": [{ "cron": "0 15 * * *", "maxGapHours": 48 }, { "cron": "5 * * * *", "maxGapHours": 3 }, { "cron": "20 * * * *", "maxGapHours": 3 }]
+      "crons": [{ "cron": "0 15 * * *", "maxGapHours": 48 }, { "cron": "5 */6 * * *", "maxGapHours": 12 }, { "cron": "20 * * * *", "maxGapHours": 3 }]
     },
     "member-map": { "script": "svbc-member-map", "expectedWrites": null, "crons": [{ "cron": "0 13 * * 2", "maxGapHours": 192 }] },
     "member-portal": { "script": "svbc-member-portal", "expectedWrites": "on", "crons": [{ "cron": "0 9 * * *", "maxGapHours": 48 }] },

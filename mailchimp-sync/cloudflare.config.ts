@@ -18,7 +18,7 @@ export default defineConfig((ctx) => {
 					previewUrls: false,
 					// Workers Paid (this account's plan) defaults to 30s CPU/request; cap it far lower as a
 					// guardrail against a runaway invocation or a surprise bill. See the root README. 1000, not
-					// 100: the hourly consent sync parses the whole Mailchimp audience (~61k members) and ~25k
+					// 100: the six-hourly consent sync parses the whole Mailchimp audience (~61k members) and ~25k
 					// Monday items per run (decided 2026-11-16; contact-roles and people-reclassification use 1000).
 					limits: {
 						cpuMs: 1000,
@@ -37,15 +37,16 @@ export default defineConfig((ctx) => {
 					],
 					triggers: [
 						// Once daily, 15:00 UTC = 8am Pacific (PDT) / 7am Pacific (PST) — Campaigns-board
-						// reconciliation, see Task 10. Fire hour doesn't affect correctness. Hourly at :05 — the
-						// consent column sync and the Mailchimp Profile links (src/consent/run.ts CONSENT_CRON);
+						// reconciliation, see Task 10. Fire hour doesn't affect correctness. Every 6 hours at :05 — the
+						// consent column sync and the Mailchimp Profile links (src/consent/run.ts CONSENT_CRON),
+						// not hourly: each run costs about 74 of Monday's 10,000 API calls a day (2026-12-22);
 						// hourly at :20 — the Journey send log (src/journeyLog/run.ts JOURNEY_LOG_CRON). scheduled()
 						// dispatches on the string.
 						triggers.scheduled({
 							schedule: "0 15 * * *",
 						}),
 						triggers.scheduled({
-							schedule: "5 * * * *",
+							schedule: "5 */6 * * *",
 						}),
 						triggers.scheduled({
 							schedule: "20 * * * *",

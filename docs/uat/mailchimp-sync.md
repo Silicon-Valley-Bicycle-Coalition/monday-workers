@@ -42,7 +42,7 @@ in the SVBC Sandbox audience. Ask the migration team for one if you don't know w
 4a. **Member portal email preference.** Sign in to the sandbox member portal as a person whose
    Personal Email is in the SVBC Sandbox audience. On **Profile → Communication preferences**,
    set Email to **Opted out**: within a minute the contact is **unsubscribed** in Mailchimp, and
-   within the hour that person's **Personal Email Consent** reads Unsubscribed. Set it back to
+   within 6 hours that person's **Personal Email Consent** reads Unsubscribed. Set it back to
    **Subscribed**: Mailchimp emails that address a confirm link, and the contact shows
    **pending** until the link is clicked. Texts (SMS) and postal mail change the person's **SMS
    Opt-Out** and **Do Not Mail** checkboxes on People instead.
@@ -56,7 +56,7 @@ in the SVBC Sandbox audience. Ask the migration team for one if you don't know w
 7. **Consent columns.** In the SVBC Sandbox audience, unsubscribe a contact whose address is a
    person's Personal or Household Email on People (sandbox v4), or a Work Email on
    [Affiliations (sandbox v4)](https://bikesiliconvalley.monday.com/boards/18437342615). Within
-   the hour (the sync runs at five past), that item's matching **Email Consent** column should
+   6 hours, that item's matching **Email Consent** column should
    say **Unsubscribed**. Resubscribing them in Mailchimp turns it back to **Subscribed** the
    same way.
 
@@ -67,7 +67,7 @@ in the SVBC Sandbox audience. Ask the migration team for one if you don't know w
   is. (Their consent columns do still follow Mailchimp, step 7.)
 - A consent column on an item with no address is left as it is, and an address Mailchimp has
   archived or no longer holds keeps an Unsubscribed or Cleaned it already had. Both deliberate.
-- Editing a consent column by hand doesn't stick: the next hourly run puts Mailchimp's value back.
+- Editing a consent column by hand doesn't stick: the next run (within 6 hours) puts Mailchimp's value back.
 - If someone changes their email address *in Mailchimp*, the sync skips them until staff update
   Monday to match.
 - Only People and People (Historical) are watched, not Organizations.

@@ -9,7 +9,7 @@ below). `Contacts` fills in once staff confirm roles; the first confirmed role i
 production write, so check that item against the smoke tests below. The sandbox has no cron (off to
 save cost). A new deployment of this Worker ships **off**: an unset write switch means `off`. Design: [`docs/superpowers/specs/2026-11-11-organization-contact-roles-design.md`](../docs/superpowers/specs/2026-11-11-organization-contact-roles-design.md)
 (including "Calls made while writing this"); plan: [`docs/superpowers/plans/2026-11-11-organization-contact-roles.md`](../docs/superpowers/plans/2026-11-11-organization-contact-roles.md).
-**Stack:** TypeScript on Cloudflare Workers, a 10-minute cron, no HTTP surface, **no D1, no queue**.
+**Stack:** TypeScript on Cloudflare Workers, an hourly cron, no HTTP surface, **no D1, no queue**.
 
 ## The ask
 
@@ -21,7 +21,7 @@ a read-only `Contacts` column on each opportunity board, so nobody maintains the
 ## Data flow
 
 ```
-Cloudflare cron, */10 ──► read write mode (once): on → run · off → run as dry run · hold/unknown → skip
+Cloudflare cron, 50 * ──► read write mode (once): on → run · off → run as dry run · hold/unknown → skip
                               │
                               ▼
    read the Affiliations board once: keep Status = Current rows, read SVBC Roles
@@ -35,7 +35,11 @@ Cloudflare cron, */10 ──► read write mode (once): on → run · off → ru
 
 The pass is a pure recomputation from current Monday state, so there is no cursor and no catch-up:
 the next `on` run after a `hold` or `off` period recomputes everything. A failed run is simply
-redone ten minutes later.
+redone an hour later.
+
+The cron ran every 10 minutes until 2026-12-22. Once roles were confirmed each run made 6 Monday API
+calls, 864 a day of the 10,000 all Workers share, so it is now hourly (144 a day). A new role reaches
+`Contacts` within the hour.
 
 ## Columns
 
@@ -95,7 +99,7 @@ Organizations), Grants & Contracts (`Funder`) and Donations (`Matched By`) only.
 Behaviours worth knowing:
 
 * An enabled board whose role label is missing from `SVBC Roles` (a renamed or deleted label) is
-  **skipped with a warning every 10 minutes, on purpose**, and its `Contacts` is left untouched,
+  **skipped with a warning every hour, on purpose**, and its `Contacts` is left untouched,
   never blanked.
 * **Mass-removal guard:** if the Affiliations read holds no affiliation with a confirmed role at
   all (the roles column cleared, renamed or read back empty), the run writes nothing, logs one

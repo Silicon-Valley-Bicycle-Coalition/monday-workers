@@ -57,6 +57,7 @@ function intervalHours(cron: string): number {
   const [min, hour, , , dow] = cron.split(' ');
   if (min!.startsWith('*/')) return Number(min!.slice(2)) / 60;
   if (hour === '*') return 1;
+  if (hour!.startsWith('*/')) return Number(hour!.slice(2));
   if (dow !== '*') return 168;
   return 24;
 }

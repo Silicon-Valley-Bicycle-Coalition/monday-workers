@@ -2,15 +2,15 @@
 
 **Status 2026-11-24: deployed and switched on, in the sandbox and in production.** The sandbox
 doesn't run on a schedule (to save cost), so nothing there updates by itself: make your change,
-then ask for a run on IT Requests, naming the contact roles sandbox. Production runs every ten
-minutes, but has nothing to show until staff confirm the first role in **SVBC Roles**.
+then ask for a run on IT Requests, naming the contact roles sandbox. Production runs every
+hour, but has nothing to show until staff confirm the first role in **SVBC Roles**.
 
 ## What it does
 
 An opportunity (a sponsorship, a grant, a matched donation) belongs to an organization, and
 staff want to see which people there are its contacts. You say who by giving a person a **role**
 on their **affiliation** with the organization (for example "Sponsorship" for someone who is a
-sponsor contact at Acme). About every ten minutes in production, the **Contacts** column on each opportunity
+sponsor contact at Acme). Every hour in production, the **Contacts** column on each opportunity
 fills itself in with the people who hold the matching role at that opportunity's organization.
 You never edit **Contacts**; it is locked and gets overwritten.
 
@@ -46,7 +46,7 @@ Boards: [Affiliations](https://bikesiliconvalley.monday.com/boards/18437342615),
 ## Don't report these
 
 * **Contacts** not changing in the sandbox until someone starts a run. In production it takes up to
-  ten minutes (a little longer for a very large first run).
+  an hour (a little longer for a very large first run).
 * Typing in **Contacts** being undone on the next run, by design.
 * Boards other than Sponsorships, Grants & Contracts and Donations having no **Contacts** yet;
   they switch on when they gain an Organization link.

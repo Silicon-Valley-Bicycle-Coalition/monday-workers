@@ -1,5 +1,5 @@
 // The consent sync's reads and writes: every member's status from Mailchimp, the address and
-// consent columns from Monday, and the consent writes back. Shared by the hourly run (run.ts) and
+// consent columns from Monday, and the consent writes back. Shared by the scheduled run (run.ts) and
 // the operator script scripts/consent-plan.mjs, which loads this file through Node's type
 // stripping — so relative imports stay `import type` only.
 import type { ConsentBoard } from '../types';
@@ -67,7 +67,7 @@ async function readPass(opts: MailchimpListOptions, archived: boolean, into: Map
     };
     // Offset paging shifts when a member is archived or deleted mid-read, skipping one while the
     // final count can still match. A total that moves between pages is that shift: start over
-    // next hour rather than plan on a read with a member missing.
+    // next run rather than plan on a read with a member missing.
     if (total !== null && page.total_items !== total) {
       throw new ConsentShortReadError(`mailchimp list members${archived ? ' (archived)' : ''}: total changed from ${total} to ${page.total_items} while paging`);
     }
@@ -200,7 +200,7 @@ export function createConsentMonday(request: GraphQLRequest, options: ConsentMon
             return { written, failedItemIds };
           }
           // One bad item fails the whole aliased request; redo the chunk one item at a time so
-          // only that item is left for the next hour.
+          // only that item is left for the next run.
           for (let j = 0; j < chunk.length; j += 1) {
             if (pastDeadline()) {
               giveUpFrom(i + j);

@@ -1,6 +1,6 @@
 // Employer answers from Mailchimp profiles (GitHub #7): the optional Employer field a member fills
 // in on their Mailchimp profile (the preference center) is handed to impact-attribution's
-// EmployerAnswers RPC, which proposes a Draft affiliation for staff to confirm. Runs on the hourly
+// EmployerAnswers RPC, which proposes a Draft affiliation for staff to confirm. Runs on the
 // consent cron, from the same member read, so it needs no audience webhook.
 //
 // The D1 ledger (store.ts) keeps one row per answer handed over, keyed on a hash of the member and
@@ -16,7 +16,7 @@ import type { EmployerAnswerStore } from './store';
 export const ANSWER_SOURCE = 'mailchimp';
 export const ANSWER_CONTEXT = 'Mailchimp profile';
 
-// An address no single People item holds is looked up again a day later, not every hour.
+// An address no single People item holds is looked up again a day later, not every run.
 export const RECHECK_UNMATCHED_MS = 24 * 3600_000;
 
 // impact-attribution's EmployerAnswers RPC (impact-attribution/src/answers/entrypoint.ts), restated
@@ -159,7 +159,7 @@ export async function runEmployerAnswers(gate: BatchSkipContext, deps: EmployerA
       result = await sink.recordEmployerAnswer({ source: ANSWER_SOURCE, sourceId, personItemId, answer, answeredAt, context: ANSWER_CONTEXT });
     } catch (err) {
       // impact-attribution failed (D1, or not deployed with the entrypoint): every further call
-      // would fail the same way, so leave the rest for the next hour.
+      // would fail the same way, so leave the rest for the next run.
       summary.failed += 1;
       summary.deferred += work.length - i - 1;
       console.error(JSON.stringify({ worker: 'mailchimp-sync', event: 'employer-answer-failed', environment: gate.environment, sourceId, step: 'impact-attribution', error: errName(err) }));

@@ -61,7 +61,7 @@ const SALESFORCE = ['Salesforce ID', 'Salesforce Debug'];
 const PEOPLE = {
   locked: [...OWNER_ROLLUPS, ...MEMBERSHIP, 'Organizational Giving', 'Has Active Recurring Gift', 'Funraise Profile', 'Promoted On',
     'DTD Company ID', 'DTD Company', 'DTD match link',
-    // mailchimp-sync's hourly consent sync (2026-11-16) sets these from Mailchimp.
+    // mailchimp-sync's consent sync (2026-11-16) sets these from Mailchimp.
     'Personal Email Consent', 'Household Email Consent',
     // mailchimp-sync's Journey send log and Mailchimp Profile link (2026-11-18).
     'Last Journey Email', 'Mailchimp Profile',
@@ -176,8 +176,9 @@ const MEMBERSHIP_DESCRIPTIONS = {
   'Last Lapsed': `When the last earlier membership ended; blank when Lapse Count is 0. ${FROM_MEMBERSHIP} ` +
     'Edits are overwritten.',
 };
-const MAILCHIMP_CONSENT = 'Set hourly by the mailchimp-sync integration from Mailchimp. Change the subscription ' +
+const mailchimpConsent = (often) => `Set ${often} by the mailchimp-sync integration from Mailchimp. Change the subscription ` +
   'in Mailchimp, not here. Edits are overwritten.';
+const MAILCHIMP_CONSENT = mailchimpConsent('every 6 hours');
 const IMPORT_CONSENT = 'Mailchimp subscription state for that address, loaded from Mailchimp (the consent system of ' +
   'record), not Salesforce. Consent belongs to the address, so the two columns can differ.';
 // The People columns a Worker writes on People and nowhere else: People (Historical) only keeps the
@@ -192,6 +193,10 @@ const PEOPLE_ONLY = {
     'decides which one is due next.', 'mailchimp-sync'],
   'Last Phone Contact': ['Date of the latest answered Zoom Phone call or text between staff and this person.', 'zoom-phone-sync'],
 };
+const mailchimpProfile = (often) => `${PEOPLE_ONLY['Mailchimp Profile'][0]} Kept ${often} by the mailchimp-sync ` +
+  'integration from Mailchimp, and cleared when the address leaves the audience. Edits are overwritten.';
+const emailPreferences = (often) => `${PEOPLE_ONLY['Email Preferences'][0]} Kept ${often} by the mailchimp-sync ` +
+  'integration from Mailchimp. Edits are overwritten.';
 const PEOPLE_DESCRIPTIONS = {
   ...OWNER_ROLLUP_DESCRIPTIONS,
   ...MEMBERSHIP_DESCRIPTIONS,
@@ -216,10 +221,8 @@ const PEOPLE_DESCRIPTIONS = {
     'staff drop on the DTD Sync board. Edits are overwritten.',
   'Last Journey Email': `${PEOPLE_ONLY['Last Journey Email'][0]} Written hourly by the mailchimp-sync ` +
     "integration's Journey send log, when that is on. Edits are overwritten.",
-  'Mailchimp Profile': `${PEOPLE_ONLY['Mailchimp Profile'][0]} Kept hourly by the mailchimp-sync integration from ` +
-    'Mailchimp, and cleared when the address leaves the audience. Edits are overwritten.',
-  'Email Preferences': `${PEOPLE_ONLY['Email Preferences'][0]} Kept hourly by the mailchimp-sync integration from ` +
-    'Mailchimp. Edits are overwritten.',
+  'Mailchimp Profile': mailchimpProfile('every 6 hours'),
+  'Email Preferences': emailPreferences('every 6 hours'),
   'Stewardship Email': `${PEOPLE_ONLY['Stewardship Email'][0]} Set by the mailchimp-sync integration's daily run ` +
     "when it sends one, and cleared when the person renews. Don't edit it: a change can skip an email or send one " +
     'again. To stop these emails, tick Member Emails Off.',
@@ -232,8 +235,8 @@ const PEOPLE_HISTORICAL_DESCRIPTIONS = {
     `${lead} The ${worker} integration keeps it on People only; here it holds the value from when this person ` +
     "was last on People. Don't edit it."])),
 };
-const contactsDescription = (role, orgColumn) => `People with the ${role} role at the organization in ${orgColumn}: ` +
-  'written every 10 minutes by the contact-roles integration from Current affiliations on the Affiliations board. ' +
+const contactsDescription = (role, orgColumn, often = 'hourly') => `People with the ${role} role at the organization in ${orgColumn}: ` +
+  `written ${often} by the contact-roles integration from Current affiliations on the Affiliations board. ` +
   "To change who's listed, edit SVBC Roles on the person's affiliation. Edits are overwritten.";
 // contact-roles' rule for these boards is off (contact-roles/README.md, "Which boards are on"; Leads
 // left its config on 2026-12-10), so nothing writes their Contacts now; the column is held for it.
@@ -395,6 +398,13 @@ export const EARLIER_DESCRIPTIONS = new Set([
   'Active or Lapsed; blank for people who have never been members. Flips to Lapsed automatically when Member Until passes.',
   'Member, or Lifetime for lifetime members. Salesforce held no membership levels, so this launches flat.',
   IMPORT_CONSENT,
+  // From before the consent sync went to every 6 hours and contact-roles to hourly (2026-12-22).
+  `Mailchimp subscription state for Work Email. ${mailchimpConsent('hourly')}`,
+  `${IMPORT_CONSENT} ${mailchimpConsent('hourly')}`,
+  mailchimpProfile('hourly'),
+  emailPreferences('hourly'),
+  contactsDescription('Donation Matching', 'Matched By', 'every 10 minutes'),
+  contactsDescription('Sponsorship', 'Sponsor (Organization)', 'every 10 minutes'),
   "The donor's supporter record in Funraise.",
   'The transaction in Funraise. Blank for non-Funraise gifts.',
   'Set by the benevity-import integration so a Benevity report row is never entered twice. Blank on migrated history.',

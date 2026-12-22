@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Read-only rehearsal of the hourly consent sync (src/consent/run.ts): reads every Mailchimp
+// Read-only rehearsal of the scheduled consent sync (src/consent/run.ts): reads every Mailchimp
 // member's status and each configured board's address and consent columns, then prints what the
 // run would change, per board, column and transition, and what the cap would hold. Writes nothing,
 // and runs whether or not consent.enabled is set — it is how production is checked before the

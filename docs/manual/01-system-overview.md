@@ -42,7 +42,7 @@ of a dedicated integration user. No Worker holds a Monday token of its own.
 | [`mailchimp-sync`](workers/mailchimp-sync.md) | Ingest / serve | Webhooks, crons | Keeps Mailchimp's audience and Monday's People and consent columns in step |
 | [`donation-rollups`](workers/donation-rollups.md) | Keep current | Monday webhooks, crons | Lifetime and yearly giving, membership, tier and last gift on People and Organizations |
 | [`people-reclassification`](workers/people-reclassification.md) | Keep current | Daily cron, webhook | Moves people inactive for 7 years to People (Historical), and back |
-| [`contact-roles`](workers/contact-roles.md) | Keep current | 10-minute cron | Fills the read-only Contacts column on opportunity boards from affiliations |
+| [`contact-roles`](workers/contact-roles.md) | Keep current | Hourly cron | Fills the read-only Contacts column on opportunity boards from affiliations |
 | [`sponsor-outreach`](workers/sponsor-outreach.md) | Serve | Monday button webhook, queue | Fills a Sponsor Outreach item's companies and sponsor contacts for the yearly sponsor email. **Sandbox only so far** |
 | [`impact-attribution`](workers/impact-attribution.md) | Keep current | Nightly cron | Proposes draft employer affiliations from matching gifts and email domains |
 | [`member-portal`](workers/member-portal.md) | Serve | HTTP (donors), daily cron | Donors sign in by email link, see their giving and membership, request changes |
