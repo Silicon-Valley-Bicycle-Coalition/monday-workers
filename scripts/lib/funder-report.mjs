@@ -221,3 +221,49 @@ export function renderReport(report, { quotes }) {
     ...said('What they liked', s.quotes.liked), ...said('What difference it made', s.quotes.difference), ...said('What they wished were different', s.quotes.wish),
   ].join('\n');
 }
+
+// Monday adds at most 500 blocks to a doc in one call. A table is one block, plus two for each cell (the
+// cell and its text); any other line is one. Counted on real pages 2026-12-22. The margin is for a line
+// that Monday reads differently.
+const MAX_BLOCKS = 480;
+
+// The page in parts that each fit in one call, in order. A part ends between blocks. A table goes whole
+// into one part, unless it is too big for any: then it is cut between rows, with its heading row again.
+export function splitMarkdown(markdown, max = MAX_BLOCKS) {
+  const isRow = (line) => line.startsWith('|');
+  const cells = (line) => line.split('|').length - 2;
+  const pieces = [];
+  const lines = markdown.split('\n');
+  for (let i = 0; i < lines.length;) {
+    if (!isRow(lines[i])) {
+      pieces.push({ text: lines[i], blocks: lines[i].trim() === '' ? 0 : 1 });
+      i++;
+      continue;
+    }
+    const start = i;
+    while (i < lines.length && isRow(lines[i])) i++;
+    const [head, rule, ...rows] = lines.slice(start, i);
+    const perRow = cells(head) * 2;
+    const fit = Math.max(1, Math.floor((max - 1 - perRow) / perRow));
+    for (let at = 0; at === 0 || at < rows.length; at += fit) {
+      const some = rows.slice(at, at + fit);
+      // A blank line keeps two tables in a row apart.
+      if (at > 0) pieces.push({ text: '', blocks: 0 });
+      pieces.push({ text: [head, rule, ...some].join('\n'), blocks: 1 + perRow * (some.length + 1) });
+    }
+  }
+  const parts = [];
+  let part = [];
+  let size = 0;
+  for (const piece of pieces) {
+    if (size + piece.blocks > max) {
+      parts.push(part);
+      part = [];
+      size = 0;
+    }
+    part.push(piece.text);
+    size += piece.blocks;
+  }
+  parts.push(part);
+  return parts.map((texts) => texts.join('\n')).filter((text) => text.trim() !== '');
+}
