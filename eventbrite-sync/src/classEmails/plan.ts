@@ -147,11 +147,6 @@ export function planKind(kind: ClassEmailKind, facts: ClassFacts, fullRoster: Ro
   // A person who attended on any registration of an address is not told they were missed.
   const attendedAddresses = new Set(fullRoster.filter(checkedInRow).map((e) => normalize(e.email)));
   const claimedIds = new Set(rows.map((r) => r.registrationId));
-  // An update is for the people already told: an address with a sent reminder, on any of its
-  // registrations.
-  const remindedIds = new Set(ledger.filter((r) => r.kind === 'reminder' && r.status === 'sent').map((r) => r.registrationId));
-  const remindedAddresses = new Set(roster.filter((e) => remindedIds.has(e.registrationId)).map((e) => normalize(e.email)));
-
   const recipients: Recipient[] = [];
   for (const e of roster) {
     const address = normalize(e.email);
@@ -160,7 +155,8 @@ export function planKind(kind: ClassEmailKind, facts: ClassFacts, fullRoster: Ro
     if (!ELIGIBLE_ATTENDANCE[kind].includes(e.attendance)) continue;
     if (claimedIds.has(e.registrationId) || taken.has(address)) continue;
     if (kind === 'missed-you' && attendedAddresses.has(address)) continue;
-    if (kind === 'update' && !remindedAddresses.has(address)) continue;
+    // An update goes to everyone still Registered, reminded or not: a change can come before the
+    // reminder, or after someone signed up late. It doesn't use up their reminder.
     taken.add(address);
     recipients.push(toRecipient(e));
   }

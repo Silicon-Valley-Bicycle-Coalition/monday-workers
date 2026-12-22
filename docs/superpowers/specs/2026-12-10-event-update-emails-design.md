@@ -5,6 +5,11 @@
 `monday-migration` repo)
 **Builds on:** `2026-11-03-class-emails-from-monday-design.md`
 
+> **Changed 2026-12-22:** an update now goes to everyone still Registered, not only to people whose
+> reminder was sent. Staff changed a class time a month ahead, before any reminder, and the update had
+> nobody to go to. An update doesn't use up a person's reminder. The audience rules below are the
+> original ones; the current ones are in the `eventbrite-sync` README, "Who gets each email".
+
 ## Why
 
 After an event's reminder has gone out, the location or the weather plan sometimes changes, and

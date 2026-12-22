@@ -683,9 +683,9 @@ Monday client included. Responses carry names and addresses and are `Cache-Contr
   Reminder: Registered, refused once the event has started. Thank-you: Attended, refused until the
   event has ended or when no one in the audience with an Attendee Email is Attended (someone outside
   it, such as a volunteer at a class, or a blank-email row doesn't count).
-  Missed-you: Registered or No-show, same refusals. Event update: Registered, and only an address
-  whose reminder was sent (on any of its registrations); allowed after the start, refused once the
-  event has ended. Canceled never. Only an Eventbrite status of
+  Missed-you: Registered or No-show, same refusals. Event update: everyone Registered, whether or not a
+  reminder has gone out (only reminded people before 2026-12-22), and it doesn't use up anyone's
+  reminder; allowed after the start, refused once the event has ended. Canceled never. Only an Eventbrite status of
   `live`, `started`, `ended` or `completed` may send; anything else, including `draft`, `canceled`,
   `deleted` and no status, is refused for every kind. One email per address per kind, first
   registration wins; a missed-you skips an address that attended on another eligible registration.
@@ -701,13 +701,13 @@ Monday client included. Responses carry names and addresses and are `Cache-Contr
   once it has ended, a thank-you and a missed-you until it has ended, and "nobody checked in" counts
   only that Shift's rows; the refusal says "shift" rather than "event". A Shift without times uses the
   listing's. A missed-you still skips an address that attended on any registration of the event. An
-  update goes to the Shift's people whose reminder was sent. The Events-item update names the Shift.
+  update goes to everyone Registered in the Shift. The Events-item update names the Shift.
   A per-Shift send's `extras` get that Shift's `fields`; update numbers are the event's, not the
   Shift's, so each Shift can send update N while N is the latest; and ledger rows whose item was
   deleted belong to no Shift, so they show only without `shift` (All shifts).
 * **At most once.** A recipient is recorded (claimed) before the page may send to them, and a
   claimed recipient is never handed out again. Event updates are numbered (Update 1, Update 2, …
-  for a change of location or weather plan after the reminder): each reaches each person at most
+  for a change of time, location or weather plan): each reaches each person at most
   once, and a new one is started only by claiming the next number, so a reload can't resend. The
   ledger's key is (event, kind, round, registration), round 0 for every other kind (migration 0005). A crash leaves them `claimed`, shown as unconfirmed;
   only a person releases them, and not until 10 minutes after the claim (`RELEASE_MIN_CLAIM_AGE_MS`),

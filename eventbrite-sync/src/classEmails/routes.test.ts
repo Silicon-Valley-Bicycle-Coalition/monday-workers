@@ -1122,9 +1122,13 @@ describe('event updates', () => {
     expect(await claimIds(h, 1)).toEqual(['11']);
   });
 
-  it('goes only to people whose reminder was sent', async () => {
-    const h = harness({ ledger: [row('reminder', '10', 'sent'), row('reminder', '11', 'failed')] });
-    expect(await claimIds(h, 1)).toEqual(['10']);
+  it('goes to everyone Registered before any reminder, who can all still get the reminder', async () => {
+    const h = harness();
+    const before = (await (await get(h)).json()) as any;
+    expect(before.kinds.update.recipients.map((r: any) => r.registrationId)).toEqual(['10', '11']);
+    expect(await claimIds(h, 1)).toEqual(['10', '11']);
+    const after = (await (await get(h)).json()) as any;
+    expect(after.kinds.reminder.recipients.map((r: any) => r.registrationId)).toEqual(['10', '11']);
   });
 
   it('can be sent once the event has started, and is refused once it has ended', async () => {
@@ -1274,16 +1278,16 @@ describe('per-Shift volunteer emails', () => {
   });
 
   describe('event updates', () => {
-    // 10 and 12 were reminded; 11 (Valet) was not.
+    // 10 and 12 were reminded; 11 (Valet) was not, and still gets every update.
     const reminded = [row('reminder', '10', 'sent'), row('reminder', '12', 'sent')];
     const updRow = (registrationId: string, status: ClassEmailRow['status'], round: number): ClassEmailRow => ({ ...row('update', registrationId, status), round });
     const claimUpdate = async (h: { app: App }, shift: string, update: number, extra: Record<string, unknown> = {}) =>
       (await (await post(h, 'claim', { kind: 'update', update, shift, ...extra })).json()) as any;
 
-    it('a per-Shift update reaches only that Shift\'s reminded people', async () => {
+    it('a per-Shift update reaches only that Shift\'s people, reminded or not', async () => {
       const h = shiftHarness(standard(), { ledger: reminded });
-      expect(ids((await claimUpdate(h, 'Valet', 1)).recipients)).toEqual(['10']);
-      expect(h.store.rows.filter((r) => r.kind === 'update').map((r) => r.registrationId)).toEqual(['10']);
+      expect(ids((await claimUpdate(h, 'Valet', 1)).recipients)).toEqual(['10', '11']);
+      expect(h.store.rows.filter((r) => r.kind === 'update').map((r) => r.registrationId)).toEqual(['10', '11']);
     });
 
     it('Shift B can send update 1 after Shift A has sent it', async () => {
@@ -1299,8 +1303,8 @@ describe('per-Shift volunteer emails', () => {
       const h = shiftHarness(standard(), { ledger: [...reminded, updRow('10', 'sent', 1), updRow('12', 'failed', 1)] });
       const valet = (await (await getShift(h, 'Valet')).json()) as any;
       expect(valet.latestUpdate).toBe(1);
-      expect(valet.updates).toEqual([{ number: 1, sent: 1, unresolved: [], recipients: [] }]);
-      expect(ids(valet.kinds.update.recipients)).toEqual(['10']);
+      expect(valet.updates).toEqual([{ number: 1, sent: 1, unresolved: [], recipients: [expect.objectContaining({ registrationId: '11' })] }]);
+      expect(ids(valet.kinds.update.recipients)).toEqual(['10', '11']);
       const setup = (await (await getShift(h, 'Setup')).json()) as any;
       expect(setup.updates).toEqual([{ number: 1, sent: 0, unresolved: [expect.objectContaining({ registrationId: '12', status: 'failed' })], recipients: [] }]);
       const all = (await (await get(h)).json()) as any;
@@ -1312,7 +1316,7 @@ describe('per-Shift volunteer emails', () => {
       const h = shiftHarness(standard(), { ledger: reminded });
       const body = await claimUpdate(h, 'Valet', 1, { extras: [{ email: 'host@example.org', firstName: 'Hana' }] });
       expect(body.refusal).toBeNull();
-      expect(ids(body.recipients)).toEqual(['10']);
+      expect(ids(body.recipients)).toEqual(['10', '11']);
       expect(body.extras).toEqual([{ email: 'host@example.org', firstName: 'Hana' }]);
       const reminder = (await (await post(shiftHarness(standard()), 'claim', { kind: 'reminder', shift: 'Setup', extras: [{ email: 'host@example.org' }] })).json()) as any;
       expect(ids(reminder.recipients)).toEqual(['12']);
@@ -1323,7 +1327,7 @@ describe('per-Shift volunteer emails', () => {
       // Setup ends at 12:00 PM Pacific (20:00Z); Valet runs until 4:00 PM.
       const h = shiftHarness(standard(), { ledger: reminded, now: new Date('2026-11-12T21:00:00.000Z') });
       expect((await claimUpdate(h, 'Setup', 1)).refusal).toBe('This shift has ended, so an update can no longer be sent.');
-      expect(ids((await claimUpdate(h, 'Valet', 1)).recipients)).toEqual(['10']);
+      expect(ids((await claimUpdate(h, 'Valet', 1)).recipients)).toEqual(['10', '11']);
     });
   });
 
