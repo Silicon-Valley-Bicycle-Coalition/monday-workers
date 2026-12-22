@@ -67,11 +67,11 @@ describe('runCron', () => {
     expect(order).toEqual(['pairing']);
   });
 
-  it('production ships with the post-gift email off, so prompt never runs', async () => {
+  it('production ships with the post-gift email on, so the hourly cron runs prompt after pairing', async () => {
     const shipped = validateConfig(production);
-    expect(shipped.outreach).toBeNull();
+    expect(shipped.outreach).toMatchObject({ mode: 'email' });
     await runCron(HOURLY_CRON, clients([]), shipped, 'run', ctx('on'), NOW, jobs());
-    expect(order).not.toContain('prompt');
+    expect(order).toEqual(['pairing', 'prompt']);
   });
 
   it('dtd mode is the same as off', async () => {

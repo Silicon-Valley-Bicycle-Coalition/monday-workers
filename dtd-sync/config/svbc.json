@@ -33,7 +33,36 @@
     "owner": "multiple_person_mma89qm3",
     "ownerUserId": 68302743
   },
-  "outreach": null,
+  "outreach": {
+    "mode": "email",
+    "delayDays": 2,
+    "maxDelayDays": 30,
+    "donorCooldownDays": 90,
+    "maxAttempts": 3,
+    "excludeGiftTypes": ["Event Ticket"],
+    "minAmount": 10,
+    "maxAmount": 10000,
+    "employerFormUrl": "https://member.bikesiliconvalley.org/en/portal/info?field=employer",
+    "wordingApprovedOn": "2026-12-22",
+    "ein": "77-0338658",
+    "fromAddress": "membership@mail.bikesiliconvalley.org",
+    "fromName": "Silicon Valley Bicycle Coalition",
+    "replyTo": "membership@bikesiliconvalley.org",
+    "postalAddress": "PO Box 1927, San José, CA 95109",
+    "logoUrl": "https://member.bikesiliconvalley.org/email/logo.png",
+    "donations": { "matchPromptSent": "date_mma9jz55" },
+    "people": { "employerName": "text_mm8nny92", "doNotSolicit": "boolean_mm8nf0wq" },
+    "programSummary": { "prompted": "numeric_mma9p977", "promptedMatched": "numeric_mma9m7kx", "promptedMatchDollars": "numeric_mma9jpxg" },
+    "matchingEmployers": [
+      { "name": "Google", "aliases": ["Alphabet"], "platform": "Benevity", "requestUrl": null, "steps": "benevity-off-platform", "deadlineNote": null },
+      { "name": "Apple", "aliases": [], "platform": "Not confirmed", "requestUrl": null, "steps": "benevity-off-platform", "deadlineNote": null },
+      { "name": "NVIDIA", "aliases": [], "platform": "Benevity", "requestUrl": null, "steps": "benevity-off-platform", "deadlineNote": null },
+      { "name": "Netflix", "aliases": [], "platform": "Benevity", "requestUrl": null, "steps": "benevity-off-platform", "deadlineNote": null },
+      { "name": "Microsoft", "aliases": [], "platform": "Not confirmed", "requestUrl": null, "steps": "benevity-off-platform", "deadlineNote": null },
+      { "name": "Applied Materials", "aliases": ["Applied Materials Foundation"], "platform": "Not confirmed", "requestUrl": null, "steps": "benevity-off-platform", "deadlineNote": null },
+      { "name": "Expedia", "aliases": ["Expedia Group"], "platform": "Benevity", "requestUrl": null, "steps": "benevity-off-platform", "deadlineNote": null }
+    ]
+  },
   "exportColumns": {
     "identifier": "Identifier",
     "source": "Source",
