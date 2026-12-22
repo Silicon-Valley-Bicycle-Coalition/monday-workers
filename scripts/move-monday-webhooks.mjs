@@ -5,15 +5,18 @@
 //
 //   MONDAY_AUTH_URL=https://auth.workers.sandbox.bikesiliconvalley.org START_KEY=... WEBHOOK_SECRET=... \
 //     node scripts/move-monday-webhooks.mjs --worker donation-rollups --env sandbox [--host <url>] [--apply]
+//   MONDAY_AUTH_URL=https://auth.workers.sandbox.bikesiliconvalley.org START_KEY=... \
+//     node scripts/move-monday-webhooks.mjs --worker dtd-sync --env sandbox [--apply]
 //
-// --worker   donation-rollups, people-reclassification, mailchimp-sync or benevity-import
+// --worker   donation-rollups, people-reclassification, mailchimp-sync, benevity-import or dtd-sync
 // --env      sandbox or production: picks <worker>/config/<env>.json and the default host
 // --host     the new address; defaults to the Worker's Custom Domain in that environment
 // --apply    without it, only prints what it would create and delete
 //
 // WEBHOOK_SECRET is that Worker's Monday webhook secret, the one in its current URL's ?secret=:
 // MONDAY_WEBHOOK_SECRET (donation-rollups, mailchimp-sync), PROMOTE_WEBHOOK_SECRET
-// (people-reclassification) or BENEVITY_WEBHOOK_SECRET (benevity-import).
+// (people-reclassification) or BENEVITY_WEBHOOK_SECRET (benevity-import). dtd-sync takes no
+// secret: it checks only the signed JWT, so its URL has no ?secret= and WEBHOOK_SECRET is not used.
 //
 // Only through the monday-auth broker, so the Staff sync app owns the new webhooks and Monday
 // signs their deliveries: these Workers require the signed JWT. The broker's /oauth/webhooks must
@@ -26,7 +29,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brokerWebhooks } from './lib/broker-webhooks.mjs';
 import { applyRequested, planSummary, planWebhooks } from './lib/plan-first.mjs';
-import { WORKERS, moveOne, newUrl } from './lib/move-monday-webhooks.mjs';
+import { moveOne, newUrl } from './lib/move-monday-webhooks.mjs';
+import { SECRET_VARS, allWorkers } from './lib/create-app-webhooks.mjs';
 
 const NAME = 'move-monday-webhooks';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,13 +40,15 @@ const fail = (message) => {
   process.exit(1);
 };
 
+const WORKERS = allWorkers();
 const worker = argOf('--worker');
 const env = argOf('--env');
 if (!WORKERS[worker]) fail(`--worker must be one of ${Object.keys(WORKERS).join(', ')}`);
 if (env !== 'sandbox' && env !== 'production') fail('--env must be sandbox or production');
 const { MONDAY_AUTH_URL, START_KEY, WEBHOOK_SECRET } = process.env;
 if (!MONDAY_AUTH_URL || !START_KEY) fail('set MONDAY_AUTH_URL and START_KEY: the new webhooks must be owned by the Staff sync app');
-if (!WEBHOOK_SECRET) fail('set WEBHOOK_SECRET to the Worker\'s Monday webhook secret');
+const takesSecret = SECRET_VARS[worker] !== null;
+if (takesSecret && !WEBHOOK_SECRET) fail('set WEBHOOK_SECRET to the Worker\'s Monday webhook secret');
 const expectedBroker = env === 'sandbox' ? 'https://auth.workers.sandbox.bikesiliconvalley.org' : 'https://auth.workers.bikesiliconvalley.org';
 if (new URL(MONDAY_AUTH_URL).host.includes('sandbox') !== (env === 'sandbox')) fail(`MONDAY_AUTH_URL is for the other environment; use ${expectedBroker}`);
 
@@ -58,7 +64,9 @@ log(`${apply ? 'moving' : 'planning'} ${worker} (${env}) to ${host}, ${specs.len
 
 const results = [];
 for (const spec of specs) {
-  results.push(await moveOne(webhooks, spec, newUrl(host, spec.path ?? WORKERS[worker].path, WEBHOOK_SECRET), { apply, log }));
+  const path = spec.path ?? WORKERS[worker].path;
+  const url = takesSecret ? newUrl(host, path, WEBHOOK_SECRET) : `${host.replace(/\/$/, '')}${path}`;
+  results.push(await moveOne(webhooks, spec, url, { apply, log }));
 }
 
 const count = (status) => results.filter((r) => r.status === status).length;
