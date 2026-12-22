@@ -4,7 +4,7 @@
 
 Deployed as `svbc-benevity-import` (production) and `svbc-benevity-import-sandbox` (sandbox). It
 answers on `benevity.workers.bikesiliconvalley.org` (sandbox: `benevity.workers.sandbox.bikesiliconvalley.org`),
-where Monday and Box call it; the `workers.dev` address still answers until every caller has moved ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)). It gets Monday access from the
+where Monday and Box call it; the production `workers.dev` address is off ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)); the sandbox one still answers. It gets Monday access from the
 `monday-auth` broker's `SyncToken` entrypoint (the Staff sync OAuth app).
 
 ## What it does

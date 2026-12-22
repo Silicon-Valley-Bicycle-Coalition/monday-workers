@@ -13,9 +13,8 @@ export default defineConfig((ctx) => {
 					name: "svbc-benevity-import",
 					compatibilityDate: "2026-08-01",
 					entrypoint: "src/index.ts",
-					// workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
-					// set explicitly, not left to the default for a Worker with domains.
-					workersDev: true,
+					// Off: Box and Monday now call the Custom Domain in production (issue #379).
+					workersDev: false,
 					previewUrls: false,
 					// Workers Paid (this account's plan) defaults to 30s CPU/request; cap it far lower as a
 					// guardrail against a runaway invocation or a surprise bill. See the root README.
