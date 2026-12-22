@@ -520,23 +520,20 @@ attendee. The report runs from November 2026 forward; earlier data is already ca
 
 ### Heard About It
 
-**Off** while `attendeeSync.registrations.heardAboutColumn` is the placeholder (built 2026-12-22). Staff added "How did you
-find out about this class?" to class order forms that day; until this is on, the answers stay in Eventbrite only.
+On in both environments since the build with their column ids (production `dropdown_mma9y50r`, sandbox `dropdown_mma9zkpt`, both
+created 2026-12-22 with the twelve labels). Staff added "How did you find out about this class?" to class order forms that day.
+`heardAboutColumn` set to the placeholder turns it off.
 
 The answer to a question worded as one of `attendeeSync.heardAbout.questions` goes to **Heard About It**, a dropdown on
 Event Registrations, with the rest of the registration. Case, accents, punctuation and spacing don't matter; any other change
 to the wording does, and then nothing is written. Each ticked choice is written under its label in `heardAbout.choices`, which are the
-Post-Class Survey's twelve (and its Spanish wording under the English label), so the two can be compared. A choice that isn't
-listed is left out, with a warning that names the attendee id and never the text: add it to both configs. "Other" is a label
-only; anything typed beside it stays in Eventbrite. No answer leaves the column as it is.
+Post-Class Survey's twelve (and its Spanish wording under the English label), so the two can be compared. A choice staff
+add to the form later needs no change here: on a multiple-choice question it becomes a new label by itself. On any other question
+type an unlisted answer is left out, with a warning that names the attendee id and never the text, because a person may have typed
+it. "Other" is a label only; anything typed beside it stays in Eventbrite. No answer leaves the column as it is.
 
-To turn it on, sandbox first:
-
-1. Create the dropdown **Heard About It** on Event Registrations. The Worker adds a listed label the column lacks, so the labels
-   can start empty.
-2. Put its id in `heardAboutColumn`, deploy, then run `scripts/mark-read-only-columns.mjs` to lock it.
-3. Run `scripts/backfill-attendees.mjs --event-id <id>` for each class that already had the question. Eventbrite keeps the answers,
-   so nothing given earlier is lost.
+For a class that had the question before this was on, run `scripts/backfill-attendees.mjs --event-id <id>`. Eventbrite keeps the
+answers, so nothing given earlier is lost.
 
 The survey asks the same thing of the people who fill it in after class. Someone who answers both is in both boards, so never add the
 two counts together. The funder reports and the attendance page show neither.

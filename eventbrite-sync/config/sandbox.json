@@ -91,7 +91,7 @@
       "classLocationColumn": "text_mm909ah1",
       "homeZipColumn": "text_mm904ywn",
       "homeCountyColumn": "REPLACE_WITH_COLUMN_ID",
-      "heardAboutColumn": "REPLACE_WITH_COLUMN_ID",
+      "heardAboutColumn": "dropdown_mma9zkpt",
       "registrantsLinkColumn": "board_relation_mm90prfq"
     },
     "volunteers": {
