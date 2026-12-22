@@ -856,6 +856,27 @@ class that predates the webhook. Nothing is emailed automatically: a backfill on
 and mail goes out when a coordinator uses the send page, which hands out only people no one has been
 sent to for that kind.
 
+**Past classes for the funder reports.** `scripts/backfill-classes.mjs` finds the VTA and SMCTA classes
+from before Oct 23, 2025 by name and date, and lists them with their registration and check-in counts. Events with neither
+funder in the name are listed apart; add one with `--also <event id>`. It loads nothing without `--apply`:
+
+```sh
+# List only. Defaults: --from 2023-01-01 --to 2025-10-22.
+node ../scripts/keychain-env.mjs run --env production -- node scripts/backfill-classes.mjs
+# Load, oldest first, up to --max 500 deliveries. It ends with the --from date of the next run.
+node ../scripts/keychain-env.mjs run --env production -- node scripts/backfill-classes.mjs \
+  --apply --worker-url https://eventbrite.workers.bikesiliconvalley.org
+```
+
+* **People:** as for any class, a registrant who checked in and isn't on People becomes a contact there.
+  The list gives the number of check-ins, which is the most it can add. Nothing is emailed.
+* **Limits:** a new registration costs two Eventbrite reads and three to six Monday calls. `--pause-ms 5000` keeps under
+  Eventbrite's 2,000 reads an hour, and `--max 500` under about 3,000 of Monday's 10,000 calls a day, so load one run a day.
+* **Donations:** it only uses the attendee route. The warning about events that sold tickets before 2026 is
+  about `backfill-orders.mjs`; don't run that one on these classes.
+* **Afterward:** a class counts in the attendance report only once a tracker row links to it. Run
+  `attendance-report/scripts/backfill-tracker.mjs` for the same dates (`attendance-report/README.md`).
+
 ## Pledge to Ride
 
 Pledge to Ride is a free Eventbrite event for Bike to Wherever Days, with about 3,000 pledges a year.

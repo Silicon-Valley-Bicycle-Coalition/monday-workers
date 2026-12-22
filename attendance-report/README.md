@@ -35,7 +35,8 @@ household's only named person; a row with no link and no email is its own person
 
 ## Data coverage
 
-* The Events board has almost nothing before 2025-10-23; earlier events would have to be imported.
+* The Events board has almost nothing before 2025-10-23. `eventbrite-sync/scripts/backfill-classes.mjs`
+  lists and loads the VTA and SMCTA classes from before then (its README, "Backfill"); add their tracker rows after it.
 * The tracker starts 2026-09-28. `scripts/backfill-tracker.mjs` fills in tracker rows for older
   classes (below). A tracker row that isn't linked to its Event counts nothing.
 * A class where nobody took check-in has no attendees, only registrants.

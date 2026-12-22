@@ -17,7 +17,7 @@ grant reports, and the whole Bike Education program for the Impact Report.
 | Which events are classes? | ~95% Public, ~5% Private (e.g. SRP's, not on Eventbrite). Public also holds the Summit, Pledge to Ride and parties. | Program can't say what a class is. **A class is an Events item linked from an Education Tracker row**; its funder is that row's Funder. |
 | Does attended mean checked in? | Yes; unchecked classes count nobody. Registrants too if possible. | Show **unique attendees** (Attended) and **unique registrants** (Registered, Attended, No Show) side by side. |
 | Families under one email? | Two names under one email are two people. | A person is **household + name** (below). |
-| How far back? | 2025 forward; Deanna may want prior grant periods. | See "Data coverage". |
+| How far back? | 2025 forward; Deanna may want prior grant periods. | Back to 2023 for VTA and SMCTA classes (decided 2026-12-21). See "Data coverage". |
 | List or number? | Just the number. | No CSV, no names on the page. The events list (no people) stays. |
 | Breakdowns? | By funder, by overall program, and zip. | Funder and zip breakdowns. |
 
@@ -27,8 +27,11 @@ to be found out; the funder-report docs (`scripts/funder-report.mjs`) are a cand
 ## Data coverage (checked 2026-12-10)
 
 - Events board: 246 events dated 2025 or later, but only one before 2025-10-23. Jan–Oct 2025
-  isn't in Monday. Filling it means importing those Eventbrite events and registrations first: a
-  question for Deanna, not part of this build.
+  isn't in Monday. Filling it means importing those Eventbrite events and registrations first.
+  **Decided 2026-12-21 (dwk): import them.** Monday is the system of record, and the funder reports
+  need the old data: SMCTA classes from January 2025 and VTA classes from 2023. This no longer waits
+  on Deanna. `eventbrite-sync/scripts/backfill-classes.mjs` lists and loads them; then the tracker
+  backfill below, run for the same dates, adds their rows.
 - Education Tracker (board 18433254640): 41 rows, the earliest dated 2026-09-28. Funder labels
   VTA, SMC (shown as SMCTA), SRP, Lyft, Other; an empty Funder reads Other. Several recent rows
   aren't linked to their Event yet and count only once linked.
@@ -106,5 +109,5 @@ to be found out; the funder-report docs (`scripts/funder-report.mjs`) are a cand
 
 ## Not doing
 
-- Writing counts to Monday; Volunteers-board sign-ups; importing Jan–Oct 2025 (Deanna first);
+- Writing counts to Monday; Volunteers-board sign-ups; importing past events other than VTA and SMCTA classes;
   county (waits on `homeCountyColumn`).
