@@ -302,7 +302,7 @@
       "pipelineBoards": {}
     },
     "tiers": {
-      "season": { "startISO": "2026-08-01", "endISO": "2027-02-28" },
+      "season": { "startISO": "2026-08-13", "endISO": "2027-01-24" },
       "shiftBoardIds": ["18437342662"],
       "levels": [
         { "tier": 1, "shifts": 0, "requires": ["portalSignIn"] },
