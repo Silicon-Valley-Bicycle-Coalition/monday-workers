@@ -33,9 +33,9 @@ export default defineConfig((ctx) => {
 							pattern: "bikesiliconvalley.org/privacy/trackers.json",
 							zone: "bikesiliconvalley.org",
 						}),
-						// Mondays 14:00 UTC (06:00/07:00 Pacific).
+						// Mondays 14:00 UTC (06:00/07:00 Pacific); Cloudflare counts 1 = Sunday, so 2 = Monday.
 						triggers.scheduled({
-							schedule: "0 14 * * 1",
+							schedule: "0 14 * * 2",
 						}),
 					],
 					env: {

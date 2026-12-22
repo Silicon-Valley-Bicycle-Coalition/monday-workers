@@ -34,7 +34,7 @@
     "people-reclassification": { "script": "svbc-people-reclassification", "expectedWrites": "on", "crons": [{ "cron": "0 10 * * *", "maxGapHours": 48 }] },
     "report-digests": { "script": "svbc-report-digests", "expectedWrites": "on", "crons": [{ "cron": "0 * * * *", "maxGapHours": 3 }] },
     "svbc-calendars": { "script": "svbc-calendars", "expectedWrites": null, "crons": [{ "cron": "0 13 * * *", "maxGapHours": 48 }] },
-    "tracker-list": { "script": "svbc-tracker-list", "expectedWrites": null, "crons": [{ "cron": "0 14 * * 1", "maxGapHours": 192 }] }
+    "tracker-list": { "script": "svbc-tracker-list", "expectedWrites": null, "crons": [{ "cron": "0 14 * * 2", "maxGapHours": 192 }] }
   },
   "notLive": {
     "dashboard-feed": "built, not deployed (KV namespaces pending, see dashboard-feed/README.md Provisioning)",

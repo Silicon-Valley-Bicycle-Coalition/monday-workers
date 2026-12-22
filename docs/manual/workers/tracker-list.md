@@ -12,7 +12,7 @@ It serves a public list of the tracking tags and third-party services bikesilico
 
 | Trigger | What it does |
 |---|---|
-| Cron `0 14 * * 1` (Mondays 14:00 UTC, production only) | Fetches the pages in [`config/site.json`](../../../tracker-list/config/site.json), then sitemap pages, up to 40; writes KV `REPORTS` key `report:latest` |
+| Cron `0 14 * * 2` (Mondays 14:00 UTC, production only; Cloudflare counts 1 as Sunday) | Fetches the pages in [`config/site.json`](../../../tracker-list/config/site.json), then sitemap pages, up to 40; writes KV `REPORTS` key `report:latest` |
 | `GET` any path ending `.json` | The list as JSON, with tag IDs |
 | `GET` any other path | The list as HTML, inside the Squarespace shell page's `<div id="svbc-tracker-list">`, or a standalone page if that isn't there |
 
