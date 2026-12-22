@@ -152,6 +152,12 @@ describe('config split: board and column ids', () => {
     if (sb !== undefined && prod !== undefined) expect(sb).not.toBe(prod);
   });
 
+  it('production and sandbox share no question list once both are set', () => {
+    const sb = get(sandbox, 'attendeeSync.questionList.boardId');
+    const prod = get(production, 'attendeeSync.questionList.boardId');
+    if (sb !== undefined && prod !== undefined) expect(sb).not.toBe(prod);
+  });
+
   it('class emails: production never redirects to the sandbox inbox; sandbox always does', () => {
     expect(production.attendeeSync.classEmails.sandboxRecipient).toBeNull();
     expect(sandbox.attendeeSync.classEmails.sandboxRecipient).toBe('sandbox@bikesiliconvalley.org');

@@ -2,7 +2,7 @@ import type { EventbriteAttendee } from '../eventbrite/client';
 
 // "zip" or "zip code"/"zipcode" as a word, so "Do you use Zipcar?" is not a ZIP question, or Spanish
 // "código postal" (a Spanish-language class's form says nothing in English).
-const ZIP_QUESTION = /\bzip(\s?code)?\b|c[oó]digo\s+postal/i;
+export const ZIP_QUESTION = /\bzip(\s?code)?\b|c[oó]digo\s+postal/i;
 const ZIP = /^\d{5}(-\d{4})?$/;
 
 /**

@@ -20,6 +20,9 @@ export interface MondayClient {
   // by a key column first. Optional so fakes needn't have it.
   createSubitem?(parentItemId: string, itemName: string, columnValues: Record<string, unknown>): Promise<MondayItem>;
   changeColumnValues(boardId: number, itemId: string, columnValues: Record<string, unknown>, options?: WriteOptions): Promise<void>;
+  // The id of the board's dropdown with this title and description, created when there is none.
+  // Optional so fakes needn't have it.
+  ensureDropdownColumn?(boardId: number, title: string, description: string): Promise<string>;
   // Item names, state, and the `text` (blank -> '') and raw stored `value` (JSON string, or null when
   // the cell is empty) of the requested columns. Read a status column with statusText, never its
   // text: Monday shows label id 5's text for an EMPTY status cell. items(ids:) also
@@ -186,6 +189,28 @@ export class HttpMondayClient implements MondayClient {
       }`,
       { boardId, itemId, columnValues: JSON.stringify(columnValues) }
     );
+  }
+
+  // Looked up first: create_column isn't idempotent, and the caller may have lost the id of one it made.
+  // The description must match too, so a dropdown staff made under the same title is never taken over.
+  async ensureDropdownColumn(boardId: number, title: string, description: string): Promise<string> {
+    const { boards } = await this.transport.request<{ boards: { columns: { id: string; title: string; description: string | null }[] }[] }>(
+      `query ($boardId: ID!) { boards(ids: [$boardId]) { columns(types: [dropdown]) { id title description } } }`,
+      { boardId }
+    );
+    if (boards[0] === undefined) throw new Error(`Monday returned no board ${boardId}; no column made`);
+    const existing = boards[0].columns.find((column) => column.title === title && column.description === description);
+    if (existing !== undefined) return existing.id;
+    const data = await this.transport.request<{ create_column: { id: string } }>(
+      `mutation ($boardId: ID!, $title: String!, $description: String) {
+        create_column(board_id: $boardId, title: $title, column_type: dropdown, description: $description) {
+          id
+        }
+      }`,
+      { boardId, title, description },
+      { idempotent: false }
+    );
+    return data.create_column.id;
   }
 
   async getItems(_boardId: number, itemIds: string[], columnIds: string[]): Promise<MondayItemColumns[]> {

@@ -394,6 +394,20 @@ describe('validateConfig', () => {
       }
     });
 
+    it('takes questionList as null or complete, never half-on', () => {
+      const list = { boardId: 9, keyColumn: 'k', seenOnColumn: 's', saveColumn: 'v', columnIdColumn: 'c' };
+      const on = valid();
+      on.attendeeSync.questionList = list;
+      expect(() => validateConfig(on)).not.toThrow();
+      for (const [bad, message] of [
+        [undefined, 'questionList" must be'], [{ ...list, boardId: '9' }, 'questionList.boardId'], [{ ...list, saveColumn: PLACEHOLDER_COLUMN_ID }, 'questionList.saveColumn'],
+      ] as const) {
+        const cfg = valid();
+        cfg.attendeeSync.questionList = bad;
+        expect(() => validateConfig(cfg)).toThrow(message);
+      }
+    });
+
     it('requires heardAboutColumn and well-formed heardAbout', () => {
       const cfg = valid();
       delete cfg.attendeeSync.registrations.heardAboutColumn;

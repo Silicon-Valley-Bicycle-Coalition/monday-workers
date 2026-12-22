@@ -293,6 +293,9 @@ export interface EventbriteSyncConfig {
     zipCounty: { lists: Record<string, string[]>; overrides: Record<string, string> };
     // The order form's "How did you find out about this class?" (mapping/heardAbout.ts).
     heardAbout: HeardAboutConfig;
+    // The question list: multiple-choice questions seen on class forms, for staff to tick
+    // (consumer/classQuestions.ts). Null lists and writes nothing.
+    questionList: QuestionListConfig | null;
     // The Education Tracker's totals and Grant (src/tracker/sweep.ts); null turns the job off.
     tracker: TrackerConfig | null;
   };
@@ -310,6 +313,19 @@ export interface EventbriteSyncConfig {
 export interface HeardAboutConfig {
   questions: string[];
   choices: Record<string, string>;
+}
+
+// The board that lists class-form questions, one item per question, named by its wording.
+export interface QuestionListConfig {
+  boardId: number;
+  // Text: the wording without case, accents or punctuation, which finds the row again.
+  keyColumn: string;
+  // Text: the event whose form showed it first.
+  seenOnColumn: string;
+  // Checkbox, the only column staff fill: ticked means save the answers.
+  saveColumn: string;
+  // Text: the id of the question's dropdown on Event Registrations, once made.
+  columnIdColumn: string;
 }
 
 // The order-form question that asks for the newsletter, by its exact wording, and the answers that

@@ -538,6 +538,38 @@ answers, so nothing given earlier is lost.
 The survey asks the same thing of the people who fill it in after class. Someone who answers both is in both boards, so never add the
 two counts together. The funder reports and the attendance page show neither.
 
+### Question list
+
+**Off** while `attendeeSync.questionList` is `null` (built 2026-12-22, for "can new questions reach Monday by themselves?").
+
+Staff change the class forms, so new questions reach Monday without a code change, but only after a person says so. The list is a
+board with one item per question, named by its wording:
+
+| Column | Type | Filled by |
+| --- | --- | --- |
+| Question key (`keyColumn`) | text | the Worker: the wording without case, accents or punctuation, which finds the row again |
+| First seen on (`seenOnColumn`) | text | the Worker: the event whose form showed it first |
+| Save answers (`saveColumn`) | checkbox | **staff**: tick to save |
+| Column ID (`columnIdColumn`) | text | the Worker: the question's dropdown on Event Registrations, once made |
+
+`src/consumer/classQuestions.ts` runs after a registration is written, for the programs in `zipPrograms`:
+
+* A question is listed when the **first person answers it**, not when staff add it: the attendee is what Eventbrite sends.
+* Once ticked, the next answer makes a 🔒 dropdown for the question on Event Registrations, and answers go there. Earlier ones come
+  in with `scripts/backfill-attendees.mjs`. Unticking stops the writes and keeps the column.
+* Only `multiple_choice` questions count. Text a person typed is never read.
+* A question about health, emergency contacts, waivers or who a person is (age, gender, race, income) is **never listed**, by its
+  wording (`NEVER_LISTED`), so nobody can tick it. That rule reads the wording only: staff still check a question before ticking it.
+* Questions this Worker already reads (zip, employer, newsletter, Heard About It) aren't listed.
+* A changed wording is a new question, with its own row and column.
+* It has its own write and never fails a registration. If staff delete a question's column, clear its Column ID to make a new one.
+* Under this Worker's `off` it does nothing, not even a skip line.
+
+It costs one Monday read per listed question for each batch of attendees, and one more write for a registration with a ticked answer.
+
+To turn it on, sandbox first: create the board (private, with the integration as an owner), put its ids in
+`attendeeSync.questionList`, and deploy.
+
 ### Class totals on the tracker
 
 Live in production: deployed 2026-11-25 04:01 UTC (version `10629c82`, migration 0004). Its first run, at 05:00 on version `eeb21a8e`, wrote four

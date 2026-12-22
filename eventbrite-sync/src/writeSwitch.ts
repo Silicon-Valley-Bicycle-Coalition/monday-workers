@@ -183,6 +183,9 @@ export function dryRunNewsletter(sink: NewsletterSink | null | undefined, ctx: S
 export function dryRunConsumerDeps(deps: ProcessBatchDeps, ctx: SkipContext, kind: NonNullable<WriteQueueMessage['kind']> = 'order'): ProcessBatchDeps {
   return {
     ...deps,
+    // No question list in a dry run: a skip line would carry the answers under column ids that the
+    // redaction can't recognize.
+    config: { ...deps.config, attendeeSync: { ...deps.config.attendeeSync, questionList: null } },
     orderStore: dryRunOrderStore(deps.orderStore),
     eventStore: dryRunEventStore(deps.eventStore, { placeholderItem: kind === 'attendee' }),
     attendeeStore: dryRunAttendeeStore(deps.attendeeStore),
