@@ -101,6 +101,8 @@ export interface ProcessBatchDeps {
   employerAnswers: EmployerAnswerSink | null;
   // mailchimp-sync's PreferenceSync RPC; null or absent when the binding is (feature off).
   newsletter?: NewsletterSink | null;
+  // Question-list lookups kept for one batch (consumer/classQuestions.ts). Absent = no cache.
+  classQuestionColumns?: Map<string, Promise<string | null>>;
 }
 
 /**
@@ -111,7 +113,7 @@ export interface ProcessBatchDeps {
  */
 export async function consumeWriteBatch(messages: QueueMessageLike<WriteQueueMessage>[], realDeps: ProcessBatchDeps, gate: BatchSkipContext): Promise<void> {
   // An event is fetched from Eventbrite once per batch, however many of its attendees are in it (GL#96).
-  const deps = { ...realDeps, eventbriteClient: cacheEventReads(realDeps.eventbriteClient) };
+  const deps = { ...realDeps, eventbriteClient: cacheEventReads(realDeps.eventbriteClient), classQuestionColumns: new Map<string, Promise<string | null>>() };
   // One breaker for the whole batch (GL#101): after a Monday outage the rest is deferred unrun.
   const breaker = new OutageBreaker();
   for (const message of messages) {

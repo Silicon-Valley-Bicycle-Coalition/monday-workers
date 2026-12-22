@@ -70,6 +70,7 @@ export function testConfig(
       classEmails: { pageUrl: null, sandboxRecipient: null, timelineActivityId: null },
       peopleEmailColumn: 'people_email_col',
       tracker: null,
+      questionList: null,
       zipCounty: { lists: {}, overrides: {} },
       heardAbout: { questions: ['How did you find out about this class?'], choices: { Eventbrite: 'Eventbrite', 'VTA website': 'VTA website' } },
     },

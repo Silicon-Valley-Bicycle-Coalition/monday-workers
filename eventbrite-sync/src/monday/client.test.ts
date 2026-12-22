@@ -39,6 +39,21 @@ describe('HttpMondayClient', () => {
     expect(sent(3).query).not.toContain('create_labels_if_missing');
   });
 
+  it('makes a dropdown column once, and never takes over one staff made under the same title', async () => {
+    const reply = (data: unknown) => ({ ok: true, status: 200, json: async () => ({ data }) });
+    const columns = [{ id: 'staff', title: 'Bike', description: 'ours by hand' }];
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(reply({ boards: [{ columns }] }))
+      .mockResolvedValueOnce(reply({ create_column: { id: 'made' } }))
+      .mockResolvedValueOnce(reply({ boards: [{ columns: [...columns, { id: 'made', title: 'Bike', description: 'by the sync' }] }] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const client = newClient();
+    expect(await client.ensureDropdownColumn(7, 'Bike', 'by the sync')).toBe('made');
+    expect(JSON.parse(fetchMock.mock.calls[1]![1].body as string).variables).toEqual({ boardId: 7, title: 'Bike', description: 'by the sync' });
+    expect(await client.ensureDropdownColumn(7, 'Bike', 'by the sync')).toBe('made');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it('finds every item matching all the column values, with the requested columns, across pages', async () => {
     const raw = (id: string) => ({ id, name: 'Valet', state: 'active', column_values: [{ id: 'eb', text: id, value: `"${id}"` }] });
     const fetchMock = vi.fn()

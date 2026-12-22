@@ -24,6 +24,7 @@ const ATTENDEE_EVENT_COLUMN_KEYS = [
 const TRACKER_COLUMN_KEYS = [
   'crmEventColumn', 'registeredColumn', 'checkedInColumn', 'noShowColumn', 'dateColumn', 'statusColumn', 'funderColumn',
 ] as const;
+const QUESTION_LIST_COLUMN_KEYS = ['keyColumn', 'seenOnColumn', 'saveColumn', 'columnIdColumn'] as const;
 const ATTENDEE_REGISTRATION_COLUMN_KEYS = [
   'attendeeIdColumn', 'attendeeNameColumn', 'attendeeEmailColumn', 'attendeePhoneColumn', 'firstNameColumn', 'attendanceColumn',
   'sourceColumn', 'roleColumn', 'eventLinkColumn', 'attendeeLinkColumn', 'classDateColumn', 'classDayColumn',
@@ -239,6 +240,24 @@ function validateAttendeeSync(raw: unknown): void {
     throw new Error('config: "attendeeSync.zipCounty.overrides" must map 5-digit zips to county labels');
   }
   validateHeardAbout(a.heardAbout);
+  validateQuestionList(a.questionList);
+}
+
+function validateQuestionList(raw: unknown): void {
+  if (raw === null) return;
+  if (!isObject(raw)) {
+    throw new Error('config: "attendeeSync.questionList" must be an object, or null to turn the question list off');
+  }
+  if (!Number.isInteger(raw.boardId)) {
+    throw new Error('config: "attendeeSync.questionList.boardId" must be a Monday board id number');
+  }
+  requireColumns(raw, 'attendeeSync.questionList', QUESTION_LIST_COLUMN_KEYS);
+  // As for the tracker, there is no half-on.
+  for (const key of QUESTION_LIST_COLUMN_KEYS) {
+    if (raw[key] === PLACEHOLDER_COLUMN_ID) {
+      throw new Error(`config: "attendeeSync.questionList.${key}" must be a real Monday column id`);
+    }
+  }
 }
 
 function validateHeardAbout(raw: unknown): void {
