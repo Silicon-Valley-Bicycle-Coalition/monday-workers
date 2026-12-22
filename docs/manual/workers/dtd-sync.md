@@ -4,7 +4,7 @@
 
 Configured as `svbc-dtd-sync` (production) and `svbc-dtd-sync-sandbox` (sandbox). It has one HTTP
 route, `POST /webhooks/monday/dtd-export`, on `dtd.workers.bikesiliconvalley.org` in production
-(workers.dev off) and on its workers.dev hostname in the sandbox, plus three crons and an export queue. It gets Monday access from the `monday-auth`
+(workers.dev off) and on `dtd.workers.sandbox.bikesiliconvalley.org` in the sandbox (its workers.dev host stays on until the sandbox webhook is remade there, #379), plus three crons and an export queue. It gets Monday access from the `monday-auth`
 broker's `SyncToken` entrypoint (the Staff sync app). It is built but not yet deployed:
 `config/svbc.json` still holds `REPLACE_WITH_COLUMN_ID` placeholders, which config validation
 rejects, so a deployed build reads and writes nothing until they are filled. See the root README's

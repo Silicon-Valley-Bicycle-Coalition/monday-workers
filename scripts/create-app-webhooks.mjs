@@ -3,7 +3,7 @@
 // scripts/delete-app-webhooks.mjs saved in delete-app-webhooks.<env>.json before the broker moved
 // to another app (docs/runbooks/sandbox-integration-sso.md, step 7).
 //
-//   MONDAY_AUTH_URL=https://svbc-monday-auth-sandbox.svbc-account.workers.dev \
+//   MONDAY_AUTH_URL=https://auth.workers.sandbox.bikesiliconvalley.org \
 //     node scripts/keychain-env.mjs run --env sandbox -- \
 //     node scripts/create-app-webhooks.mjs --env sandbox [--record <file>] [--apply]
 //

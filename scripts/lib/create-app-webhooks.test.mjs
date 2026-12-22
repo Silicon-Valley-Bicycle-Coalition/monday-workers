@@ -71,10 +71,10 @@ test('URLs: secret in the query, benevity path per column, dtd-sync without a se
   assert.deepEqual(urls, [
     'https://benevity.workers.sandbox.bikesiliconvalley.org/webhooks/monday/benevity-retry?secret=b',
     'https://benevity.workers.sandbox.bikesiliconvalley.org/webhooks/monday/benevity-upload?secret=b',
+    'https://dtd.workers.sandbox.bikesiliconvalley.org/webhooks/monday/dtd-export',
     'https://email.sandbox.bikesiliconvalley.org/webhooks/monday/donors?secret=m',
     'https://reclassify.workers.sandbox.bikesiliconvalley.org/webhooks/monday/promote?secret=p',
     'https://rollups.workers.sandbox.bikesiliconvalley.org/webhooks/monday/donations?secret=r%20s',
-    'https://svbc-dtd-sync-sandbox.svbc-account.workers.dev/webhooks/monday/dtd-export',
   ]);
 });
 
