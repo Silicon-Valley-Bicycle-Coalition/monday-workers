@@ -1298,7 +1298,7 @@ the token in the operator keychain (`scripts/keychain-env.mjs`), not on the comm
 your shell history would keep it. From `member-portal/`:
 
 ```sh
-# once: add a line EVENTBRITE_CANCEL_TOKEN=<token> in the editor that opens, then save and quit
+# once: add a line EVENTBRITE_PRIVATE_TOKEN=<token> in the editor that opens, then save and quit
 node ../scripts/keychain-env.mjs edit --env eventbrite-cancel
 node ../scripts/keychain-env.mjs run --env eventbrite-cancel -- node scripts/eventbrite-refund-test.mjs --order-id <id>          # look only
 node ../scripts/keychain-env.mjs run --env eventbrite-cancel -- node scripts/eventbrite-refund-test.mjs --order-id <id> --apply  # refund it
