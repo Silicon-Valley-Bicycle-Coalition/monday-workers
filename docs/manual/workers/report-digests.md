@@ -6,7 +6,8 @@ Deployed as `svbc-report-digests` (production) and `svbc-report-digests-sandbox`
 operator route is on `https://digests.workers.bikesiliconvalley.org` (sandbox:
 `digests.workers.sandbox.bikesiliconvalley.org`). It reads Monday through the `monday-auth`
 broker's `ReadOnlyToken` entrypoint (the Read-only OAuth app) and sends email through a Cloudflare
-send-email binding, from `noreply@mail.bikesiliconvalley.org`.
+send-email binding, from `noreply@mail.bikesiliconvalley.org`. The production `workers.dev` address is off
+([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)); the sandbox one still answers.
 
 ## What it does
 
