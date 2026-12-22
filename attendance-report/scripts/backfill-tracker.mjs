@@ -59,12 +59,16 @@ export function propose(events, linked, { from, to, skipStatusLabels }) {
         event_id: e.id,
         date: e.date,
         funder: funder ?? '',
-        tracker_name: `${e.date} ${clean(e.name)}`,
+        tracker_name: datedName(clean(e.name), e.date),
         event_name: clean(e.name),
         note: funder ? '' : 'no funder in the name: check whether it is a class',
       };
     });
 }
+
+// eventbrite-sync names an Events item for its day ("2025-02-22 Winter Biking"); don't write the
+// date twice (same rule as its src/mapping/datedName.ts).
+const datedName = (name, date) => (name.startsWith(`${date} `) ? name : `${date} ${name}`);
 
 const clean = (s) => s.replace(/[\t\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
 
