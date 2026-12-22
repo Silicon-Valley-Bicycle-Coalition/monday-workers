@@ -193,7 +193,7 @@ then `MONDAY_WEBHOOK_JWT_REQUIRED`).
 
 Monday's JWT names the URL a webhook was registered at, so a webhook can't follow its Worker to a
 new host: it has to be created again there. `scripts/move-monday-webhooks.mjs` does that for
-donation-rollups, people-reclassification, mailchimp-sync and benevity-import, through this route:
+donation-rollups, people-reclassification, mailchimp-sync, benevity-import and dtd-sync, through this route:
 for each webhook the Worker already has, it creates one at the Worker's Custom Domain and then
 deletes the old one. It creates nothing that isn't there, and it stops on a board where more than
 one webhook matches. Turn the route on for one deploy (step 1 above), run it without `--apply` to

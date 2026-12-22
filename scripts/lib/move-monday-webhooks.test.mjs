@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ANY_COLUMN, WORKERS, columnOf, matching, moveOne, newUrl } from './move-monday-webhooks.mjs';
 import { CONFIG_FILE, bindingsOfType, loadConfig } from './cloudflare-config.mjs';
+import { allWorkers } from './create-app-webhooks.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const readConfig = (worker, file) => JSON.parse(readFileSync(join(ROOT, worker, 'config', file), 'utf8'));
@@ -132,8 +133,9 @@ test('WORKERS: every spec reads real ids from both configs', () => {
 const modeOf = (env) => (env === 'sandbox' ? 'sandbox' : 'production');
 const configOf = (worker, env) => loadConfig(join(ROOT, worker, CONFIG_FILE), modeOf(env));
 
+// allWorkers(): WORKERS and dtd-sync, every Worker scripts/move-monday-webhooks.mjs can move.
 test('WORKERS: each default host is a Custom Domain of that Worker\'s cloudflare.config.ts in its mode', async () => {
-  for (const [worker, def] of Object.entries(WORKERS)) {
+  for (const [worker, def] of Object.entries(allWorkers())) {
     for (const [env, host] of Object.entries(def.hosts)) {
       const domains = (await configOf(worker, env)).worker.domains ?? [];
       assert.ok(domains.includes(new URL(host).host), `${worker}: ${host} not in ${worker}/${CONFIG_FILE} --mode ${modeOf(env)} worker.domains`);
@@ -149,7 +151,7 @@ test('WORKERS: every default host is under the broker\'s WEBHOOK_URL_PREFIXES fo
   };
   for (const env of ['production', 'sandbox']) {
     const prefixes = await prefixesFor(env);
-    for (const [worker, def] of Object.entries(WORKERS)) {
+    for (const [worker, def] of Object.entries(allWorkers())) {
       const host = def.hosts[env];
       assert.ok(prefixes.some((p) => p.startsWith(`${host}/webhooks/monday/`)), `${worker}: ${host} not in ${env} WEBHOOK_URL_PREFIXES`);
     }
