@@ -84,6 +84,8 @@ export const en = {
   'portal.completedShiftsHeading': 'Completed shifts',
   'portal.shiftMeetingPoint': 'Meeting point: {{place}}',
   'portal.shiftWhatToBring': 'What to bring: {{items}}',
+  'portal.cancelShiftHelp': 'Need to cancel? Sign in to Eventbrite and cancel your order before the shift starts. If one order covers several people, contact SVBC staff instead.',
+  'portal.cancelShiftLink': 'Open my Eventbrite tickets',
   'portal.givingLinksHeading': 'Manage your giving',
   'portal.manageRecurringLink': 'Manage your recurring gift',
   'portal.renewMembershipLink': 'Renew your membership',

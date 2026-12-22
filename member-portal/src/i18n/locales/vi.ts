@@ -79,6 +79,8 @@ export const vi: Record<TranslationKey, string> = {
   'portal.completedShiftsHeading': 'Các ca đã hoàn thành',
   'portal.shiftMeetingPoint': 'Điểm hẹn: {{place}}',
   'portal.shiftWhatToBring': 'Cần mang theo: {{items}}',
+  'portal.cancelShiftHelp': 'Cần hủy? Hãy đăng nhập Eventbrite và hủy đơn hàng trước khi ca bắt đầu. Nếu một đơn hàng gồm nhiều người, hãy liên hệ nhân viên SVBC.',
+  'portal.cancelShiftLink': 'Mở vé Eventbrite của tôi',
   'portal.givingLinksHeading': 'Quản lý quyên góp của bạn',
   'portal.manageRecurringLink': 'Quản lý khoản quyên góp định kỳ',
   'portal.renewMembershipLink': 'Gia hạn tư cách thành viên',

@@ -79,6 +79,8 @@ export const fil: Record<TranslationKey, string> = {
   'portal.completedShiftsHeading': 'Mga natapos na shift',
   'portal.shiftMeetingPoint': 'Tagpuan: {{place}}',
   'portal.shiftWhatToBring': 'Dalhin: {{items}}',
+  'portal.cancelShiftHelp': 'Kailangang magkansela? Mag-sign in sa Eventbrite at kanselahin ang iyong order bago magsimula ang shift. Kung maraming tao ang nasa iisang order, makipag-ugnayan sa staff ng SVBC.',
+  'portal.cancelShiftLink': 'Buksan ang aking mga ticket sa Eventbrite',
   'portal.givingLinksHeading': 'Pamahalaan ang iyong pagbibigay',
   'portal.manageRecurringLink': 'Pamahalaan ang iyong regular na donasyon',
   'portal.renewMembershipLink': 'I-renew ang iyong membership',

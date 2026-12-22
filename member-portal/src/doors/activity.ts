@@ -14,6 +14,10 @@ import { emptyState, personGroup, tabPanel } from './layout';
 
 const VOLUNTEER_CTA_URL = 'https://bikesiliconvalley.org/get-involved/volunteer';
 const EVENTS_CTA_URL = 'https://bikesiliconvalley.org/events';
+// Eventbrite's own tickets page: it opens the signed-in person's orders, where a free order can be
+// cancelled before the event starts (Cancel Order cancels the whole order). Eventbrite's API refuses
+// refunds (403 NOT_AUTHORIZED, Dec 22 2026, even with refund permission), so the portal links here.
+const EVENTBRITE_TICKETS_URL = 'https://www.eventbrite.com/mytickets/';
 
 // The people the tabs group by, from the header's read: a person whose read failed is left out.
 export interface TabPerson {
@@ -70,7 +74,8 @@ function upcomingShiftItem(shift: DonorVolunteerHistory['shifts'][number], local
 function upcomingSection(history: DonorVolunteerHistory, locale: Locale): string {
   const upcoming = history.upcoming ?? [];
   if (upcoming.length === 0) return '';
-  return `<h4>${escapeHtml(t(locale, 'portal.upcomingShiftsHeading'))}</h4><ul class="my-shifts">${upcoming.map((s) => upcomingShiftItem(s, locale)).join('')}</ul>`;
+  const cancel = `<p class="shift-cancel">${escapeHtml(t(locale, 'portal.cancelShiftHelp'))} <a href="${EVENTBRITE_TICKETS_URL}" target="_blank" rel="noopener noreferrer">${escapeHtml(t(locale, 'portal.cancelShiftLink'))}</a></p>`;
+  return `<h4>${escapeHtml(t(locale, 'portal.upcomingShiftsHeading'))}</h4><ul class="my-shifts">${upcoming.map((s) => upcomingShiftItem(s, locale)).join('')}</ul>${cancel}`;
 }
 
 function volunteerPanel(history: DonorVolunteerHistory, locale: Locale, pending: boolean): string {

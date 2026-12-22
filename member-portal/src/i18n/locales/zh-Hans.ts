@@ -79,6 +79,8 @@ export const zhHans: Record<TranslationKey, string> = {
   'portal.completedShiftsHeading': '已完成的值班',
   'portal.shiftMeetingPoint': '集合地点：{{place}}',
   'portal.shiftWhatToBring': '需携带：{{items}}',
+  'portal.cancelShiftHelp': '需要取消？请在班次开始前登录 Eventbrite 取消您的订单。如果一个订单包含多人，请联系 SVBC 工作人员。',
+  'portal.cancelShiftLink': '打开我的 Eventbrite 门票',
   'portal.givingLinksHeading': '管理您的捐赠',
   'portal.manageRecurringLink': '管理您的定期捐赠',
   'portal.renewMembershipLink': '续订会员资格',

@@ -79,6 +79,8 @@ export const ko: Record<TranslationKey, string> = {
   'portal.completedShiftsHeading': '마친 근무',
   'portal.shiftMeetingPoint': '모이는 곳: {{place}}',
   'portal.shiftWhatToBring': '준비물: {{items}}',
+  'portal.cancelShiftHelp': '취소가 필요하신가요? Eventbrite에 로그인해 근무 시작 전에 주문을 취소하세요. 한 주문에 여러 사람이 포함되어 있다면 SVBC 직원에게 연락하세요.',
+  'portal.cancelShiftLink': '내 Eventbrite 티켓 열기',
   'portal.givingLinksHeading': '후원 관리',
   'portal.manageRecurringLink': '정기 후원 관리',
   'portal.renewMembershipLink': '회원 자격 갱신',
