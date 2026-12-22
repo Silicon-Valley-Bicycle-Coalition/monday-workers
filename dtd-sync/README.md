@@ -213,7 +213,7 @@ Values seen in the all-time export (537 records, which reach back only to 2026-0
 |---|---|---|
 | DTD | None. No API calls, no DTD secret and nothing sent: staff carry one export file from DTD's web app to the DTD Sync board by hand each week. | DTD's 2026-12-01 answer: the API needs a paid upgrade, which SVBC is not buying. |
 | Monday | The `monday-auth` broker's Staff sync app, bound as `MONDAY_AUTH` (`SyncToken` entrypoint). | Same arrangement as the other Workers; no Monday token here. |
-| Monday webhook | `POST /webhooks/monday/dtd-export` on `https://dtd.workers.bikesiliconvalley.org` in production (a Custom Domain; workers.dev off) and on `https://dtd.workers.sandbox.bikesiliconvalley.org` in the sandbox (its workers.dev host stays on until the sandbox webhook is remade there with `scripts/move-monday-webhooks.mjs --worker dtd-sync --env sandbox`, #379). Monday's JWT is required: secret `MONDAY_SIGNING_SECRET` (the Staff sync app's), var `MONDAY_WEBHOOK_JWT_REQUIRED` `"true"`, account id from `config.monday.accountId`. | Subscribed by `scripts/setup-webhook.mjs`. The route ignores any event that isn't the From DTD column of the DTD Sync board, so a placeholder `boardId` of 0 ignores everything. |
+| Monday webhook | `POST /webhooks/monday/dtd-export` on `https://dtd.workers.bikesiliconvalley.org` in production (a Custom Domain; workers.dev off) and on `https://dtd.workers.sandbox.bikesiliconvalley.org` in the sandbox (a Custom Domain; workers.dev off, #379). Monday's JWT is required: secret `MONDAY_SIGNING_SECRET` (the Staff sync app's), var `MONDAY_WEBHOOK_JWT_REQUIRED` `"true"`, account id from `config.monday.accountId`. | Subscribed by `scripts/setup-webhook.mjs`. The route ignores any event that isn't the From DTD column of the DTD Sync board, so a placeholder `boardId` of 0 ignores everything. |
 | Queues | `dtd-sync-exports` and its `-dlq` (`-sandbox` suffix in the sandbox). | The consumer retries with the fleet's outage policy (about four days); the DLQ consumer only logs. |
 | D1 | `DB`: `dtd_records` (rows not yet resolved to a gift), `pushes` (the export ledger), `uploads` (one row per accepted file), `sync_state` (pairing review sweep), `prompts` (post-gift email). | Migrations `0001` to `0006`; `0005_manual_ledger.sql` and `0006_uploads.sql` are the weekly sync's. |
 
@@ -357,7 +357,7 @@ subscribe again. Each refused delivery logs `signing secret fingerprint <8 hex>`
 (`src/secretFingerprint.ts`); the fingerprint shows nothing usable about the secret.
 
 1. *(dtd-sync/)* `pnpm exec cf observability tail --worker svbc-dtd-sync-sandbox`, and in another terminal
-   `curl -s -X POST -H 'Content-Type: application/json' -d '{}' https://svbc-dtd-sync-sandbox.<subdomain>.workers.dev/webhooks/monday/dtd-export`.
+   `curl -s -X POST -H 'Content-Type: application/json' -d '{}' https://dtd.workers.sandbox.bikesiliconvalley.org/webhooks/monday/dtd-export`.
    The curl has no JWT, so the tail shows `JWT missing (signing secret fingerprint …)`.
 2. Copy the app's Signing Secret (Developer Center → the sandbox Staff Sync app → Basic Information; that app must be one you can open, see [`docs/runbooks/sandbox-integration-sso.md`](../docs/runbooks/sandbox-integration-sso.md))
    and run
