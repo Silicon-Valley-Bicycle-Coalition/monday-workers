@@ -5,11 +5,11 @@
 // attendance-report/scripts/backfill-tracker.mjs, which runs after this and must agree on which
 // events are classes. Copied because Workers share no code across packages.
 export const FUNDER_PATTERNS = [
-  { pattern: /\(VTA\)/i, funder: 'VTA' },
+  { pattern: /\(VTA\s*\)|\bVTA (and|&) SVBC\b/i, funder: 'VTA' },
   { pattern: /commute\.org|c\/cag|\(SMC(TA)?\)/i, funder: 'SMC' },
 ];
 export const FUNDERS = FUNDER_PATTERNS.map((p) => p.funder);
-const NOT_A_CLASS = /^volunteer\b|volunteer:/i;
+const NOT_A_CLASS = /^volunteer\b|volunteer:|\btest event\b/i;
 
 export function funderFromName(name) {
   if (NOT_A_CLASS.test(name)) return null;

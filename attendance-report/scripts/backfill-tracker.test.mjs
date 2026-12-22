@@ -4,6 +4,10 @@ import { funderFromName, parseReview, propose, toTsv, HEADER } from './backfill-
 
 test('funder from the event name', () => {
   assert.equal(funderFromName('Winter Biking Class (VTA)'), 'VTA');
+  assert.equal(funderFromName('2023-01-10 VTA and SVBC Winter Biking'), 'VTA');
+  assert.equal(funderFromName('2023-07-29 Biking Basics (VTA & SVBC)'), 'VTA');
+  assert.equal(funderFromName('2024-04-16 Biking Basics - Classroom (VTA )'), 'VTA');
+  assert.equal(funderFromName('VTA and SVBC Hybrid Class Test Event'), null);
   assert.equal(funderFromName('E-Bike Basics (Commute.org TA C/CAG)'), 'SMC');
   assert.equal(funderFromName('Adults and  Teens (14+) Learn to Ride Class (Commute.org + TA + C/CAG)'), 'SMC');
   assert.equal(funderFromName('LyftBike Bikeshare Basics'), 'Lyft');

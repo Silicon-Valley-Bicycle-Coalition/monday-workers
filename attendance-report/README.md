@@ -45,7 +45,7 @@ household's only named person; a row with no link and no email is its own person
 
 ```sh
 # Dry run: proposes one row per past Public/Private event with no tracker row, funder from the
-# name ("(VTA)", "(Commute.org TA C/CAG)" → SMC, "(SRP)", "Lyft…"). Writes nothing to Monday.
+# name ("(VTA)", "VTA and SVBC", "(Commute.org TA C/CAG)" → SMC, "(SRP)", "Lyft…"). Writes nothing to Monday.
 node ../scripts/keychain-env.mjs run --env production -- node scripts/backfill-tracker.mjs --config config/svbc.json --from 2025-01-01 --to 2026-09-27 --out review.tsv
 # Staff review review.tsv: `create` rows are created; change to `skip` (or `skip` to `create`
 # with a funder) as needed. Then:
