@@ -31,9 +31,10 @@ Each run checks four kinds of subject:
 Then, per subject:
 
 1. Load the subject's previous state from the `STATE` KV namespace.
-2. Post when it goes bad, again once a day while it stays bad (`… still failing`), and once when
-   it recovers. `domains:` also posts again as soon as its list of differences changes, so a
-   second change while it is already bad isn't hidden. Save the new state.
+2. Post when it goes bad, again once a day while it stays bad (`… still failing`; once a week for
+   `mailchimp:contacts`), and once when it recovers. `domains:` also posts again as soon as its
+   list of differences changes, so a second change while it is already bad isn't hidden. Save the
+   new state.
 3. If a check itself fails (Cloudflare API error), log it with `console.error` and leave that
    subject's state unchanged. No Slack post.
 
@@ -96,7 +97,7 @@ What its own messages mean:
 | `cron:<worker>:<cron>: no run since <time>` | That schedule has not fired within its gap | Check the Worker's Trigger Events in the dashboard. Usual causes: a deploy dropped the cron, or a cron changed in `cloudflare.config.ts` without updating this config |
 | `writes:<worker>: writes are <value>, expected <value>` | Write switch differs from `expectedWrites` | `node scripts/flags.mjs status`; set it back on if a hold is over. If the new value is intended, update `expectedWrites` and redeploy |
 | `queue:<queue>: N messages waiting, oldest H h` | A production queue is not draining | Check the consumer's Workers Issues and logs. Expected while that Worker is on `hold` |
-| `… still failing: …` | Same problem 24 hours later | As above |
+| `… still failing: …` | Same problem 24 hours later (`mailchimp:contacts`: 7 days later) | As above |
 | `… recovered` | Cleared | Nothing |
 
 Problems with the watchdog itself:

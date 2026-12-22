@@ -20,7 +20,7 @@ Sandbox Workers never alert. Design:
 | `sync-watchdog: mailchimp:contacts: N contacts, P% of the L on <plan> …` | The Mailchimp count is near the plan's limit. On Legacy Monthly the next tier costs more; on the current plans, contacts over the limit are billed as overage. | Archive contacts who never engage (the IT Requests ticket "re-engage, then archive"), or move to the next plan size before the limit. If the plan changed, update `mailchimp` in `sync-watchdog/config/svbc.json`. |
 | `sync-watchdog: mailchimp:jump: … rose by N in an hour …` | Contacts jumped between two hourly runs. | Find the import, integration or bulk change in Mailchimp (Audience → Contacts → recent activity, and the account's import history). Undo it if those people didn't opt in. It clears itself on the next run. |
 | `sync-watchdog: mailchimp:sends: N campaign emails sent this month …` | This month's sends are near the plan's monthly limit. | Hold non-urgent sends until the 1st, or segment them. |
-| `… still failing: …` | The same problem, 24 hours later. | As above. |
+| `… still failing: …` | The same problem, 24 hours later (`mailchimp:contacts`: 7 days later). | As above. |
 | `… recovered` | The problem cleared. | Nothing. |
 | `sync-watchdog: running, N of M subjects healthy` | Monday 16:40 UTC heartbeat. | If it **stops arriving**, the watchdog itself is down: check `svbc-sync-watchdog` in the dashboard. |
 | A Workers Issues message | A Worker logged an error, threw, or returned a 5xx. Dead-lettered messages show up this way too. | Open the issue, fix the cause, and resolve the issue. Re-drive dead letters with the Worker's `scripts/redrive-failed.mjs` where it has one. |

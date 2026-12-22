@@ -61,6 +61,7 @@
     "basis": "contacts",
     "limit": 25000,
     "warnPercent": 90,
+    "contactsRemindEveryDays": 7,
     "jumpPerRun": 1000,
     "monthlySendLimit": 300000,
     "sendWarnPercent": 80,

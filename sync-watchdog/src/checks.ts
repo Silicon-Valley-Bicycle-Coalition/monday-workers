@@ -10,6 +10,7 @@ export interface SubjectResult {
   subject: string;
   health: Health | 'check-failed';
   error?: string;
+  remindEveryDays?: number; // days between reminders while bad (src/state.ts); default 1
 }
 
 const HOUR_MS = 3_600_000;
