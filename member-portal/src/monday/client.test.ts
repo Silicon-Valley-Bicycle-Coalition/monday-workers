@@ -1120,6 +1120,7 @@ describe('HttpMondayClient.getDonorContactInfo', () => {
       preferredLanguage: '',
       employer: '',
       emailOptOut: false,
+      emailConsentLabel: 'Subscribed',
       smsOptOut: false,
       doNotMail: false,
     });
@@ -1185,6 +1186,7 @@ describe('HttpMondayClient.getDonorContactInfo', () => {
       preferredLanguage: 'Spanish',
       employer: '',
       emailOptOut: false,
+      emailConsentLabel: 'Subscribed',
       smsOptOut: false,
       doNotMail: false,
     });
@@ -1213,6 +1215,7 @@ describe('HttpMondayClient.getDonorContactInfo', () => {
     const info = await client.getDonorContactInfo('donor-1');
 
     expect(info.emailOptOut).toBe(true);
+    expect(info.emailConsentLabel).toBe('Unsubscribed');
     expect(info.smsOptOut).toBe(false);
     expect(info.doNotMail).toBe(true);
   });
@@ -1315,6 +1318,7 @@ describe('HttpMondayClient.getDonorContactInfo', () => {
       preferredLanguage: '',
       employer: '',
       emailOptOut: false,
+      emailConsentLabel: 'Subscribed',
       smsOptOut: false,
       doNotMail: false,
     });

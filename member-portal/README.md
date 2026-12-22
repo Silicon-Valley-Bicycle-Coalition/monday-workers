@@ -1247,8 +1247,9 @@ the portal asks them to sign in with the same address, by emailed code or link.
   The row is claimed before the send, so a person with any row is never emailed again by the run,
   whatever their status does later. A lapsed member who signs up again is Pending too, and gets
   the email once if they never had it.
-- **Skipped for good:** no usable email address, or the person opted out of email (Email Consent).
-  Those rows are `skipped`. A failed send removes the claim, so the next run tries again.
+- **Skipped for good:** no usable email address, or Personal Email Consent is Unsubscribed or
+  Cleaned (bounced). Blank and "Not in Mailchimp" still get it: that column is the newsletter
+  status, and most new volunteers aren't on the newsletter. Those rows are `skipped`. A failed send removes the claim, so the next run tries again.
 - **Language:** the person's Preferred Language, else English. Nine of the ten locales are drafts
   that need a native speaker's check before production.
 - **Gates:** config `portalReadyEmail: { "maxPerRun": 50 }` (set in `config/sandbox.json` and
