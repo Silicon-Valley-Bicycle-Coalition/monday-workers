@@ -3,9 +3,11 @@
 // does Eventbrite's "Refund Order" call (POST /orders/{order_id}/refunds/, "Fully refund an
 // order", marked "orphan" in the API reference) cancel a free, one-person order and free its spot?
 //
-// Usage (from member-portal/), with the token of the dedicated cancel account:
-//   EVENTBRITE_CANCEL_TOKEN=... node scripts/eventbrite-refund-test.mjs --order-id <id>          # look only
-//   EVENTBRITE_CANCEL_TOKEN=... node scripts/eventbrite-refund-test.mjs --order-id <id> --apply  # refund it
+// Usage (from member-portal/), with the token of the dedicated cancel account kept in the operator
+// keychain (never typed on the command line, where shell history keeps it):
+//   node ../scripts/keychain-env.mjs edit --env eventbrite-cancel     # once: EVENTBRITE_CANCEL_TOKEN=<token>
+//   node ../scripts/keychain-env.mjs run --env eventbrite-cancel -- node scripts/eventbrite-refund-test.mjs --order-id <id>
+//   ... same, with --apply after <id>, to refund it
 //
 // Use a test order on a free test event. The script refuses a paid order and an order with more
 // than one attendee, prints ids, statuses and counts only (no names or addresses), and never

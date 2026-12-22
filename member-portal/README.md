@@ -1293,11 +1293,15 @@ email for a group) get "ask staff" instead.
 The token comes from a dedicated Eventbrite login (integration+cancel@) with the least role that
 can refund orders, and lives in member-portal-writer only.
 
-Before building it, check the call on a free test event (one-person order) with that token:
+Before building it, check the call on a free test event (one-person order) with that token. Keep
+the token in the operator keychain (`scripts/keychain-env.mjs`), not on the command line, where
+your shell history would keep it. From `member-portal/`:
 
 ```sh
-EVENTBRITE_CANCEL_TOKEN=... node scripts/eventbrite-refund-test.mjs --order-id <id>          # look only
-EVENTBRITE_CANCEL_TOKEN=... node scripts/eventbrite-refund-test.mjs --order-id <id> --apply  # refund it
+# once: add a line EVENTBRITE_CANCEL_TOKEN=<token> in the editor that opens, then save and quit
+node ../scripts/keychain-env.mjs edit --env eventbrite-cancel
+node ../scripts/keychain-env.mjs run --env eventbrite-cancel -- node scripts/eventbrite-refund-test.mjs --order-id <id>          # look only
+node ../scripts/keychain-env.mjs run --env eventbrite-cancel -- node scripts/eventbrite-refund-test.mjs --order-id <id> --apply  # refund it
 ```
 
 It refuses a paid order and an order with more than one attendee, and prints ids, statuses and
