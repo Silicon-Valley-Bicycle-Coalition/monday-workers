@@ -669,8 +669,18 @@ describe('validateConfig — donationRollups.tiers (execution plan PR 9)', () =>
     expect(() => validateConfig(withTiers({ ...tiers, levels: [{ tier: 1, shifts: -1, requires: [] }] }))).toThrow(/levels\[0\]\.shifts/);
     expect(() => validateConfig(withTiers({ ...tiers, levels: [{ tier: 1, shifts: 0, requires: ['donor'] }] }))).toThrow(/levels\[0\]\.requires/);
   });
+  it('validates the optional output block', () => {
+    const output = { writes: false, peopleBoardId: 2, tierColumn: 'tc', labels: { 1: 'Tier 1', 2: 'Tier 2' },
+      rewards: { boardId: 5, columns: { person: 'p', tier: 't', season: 's', reward: 'r' }, items: { 2: 'Badge' } } };
+    expect(validateConfig(withTiers({ ...tiers, output })).donationRollups.tiers?.output).toEqual(output);
+    expect(() => validateConfig(withTiers({ ...tiers, output: { ...output, writes: 'yes' } }))).toThrow(/output\.writes/);
+    expect(() => validateConfig(withTiers({ ...tiers, output: { ...output, labels: { 1: 'Tier 1' } } }))).toThrow(/output\.labels/);
+    expect(() => validateConfig(withTiers({ ...tiers, output: { ...output, rewards: { ...output.rewards, items: { 9: 'x' } } } }))).toThrow(/rewards\.items/);
+    expect(() => validateConfig(withTiers({ ...tiers, output: { ...output, rewards: { ...output.rewards, columns: { person: 'p' } } } }))).toThrow(/rewards\.columns\.tier/);
+  });
   it('the sandbox config carries the draft tiers and production has none yet', () => {
     expect(validateConfig(rawSandboxConfig).donationRollups.tiers?.levels.map((l) => l.tier)).toEqual([1, 2, 3, 4, 5]);
+    expect(validateConfig(rawSandboxConfig).donationRollups.tiers?.output?.writes).toBe(false);
     expect(validateConfig(rawConfig).donationRollups.tiers).toBeNull();
   });
 });

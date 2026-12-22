@@ -37,7 +37,7 @@ export interface VolunteerActivityStore {
   ownersWithActivity(afterOwnerId: string, limit: number): Promise<{ ownerItemId: string; ownerBoardId: string | null }[]>;
   // Qualifying rows per owner on the given boards, dated inside [startISO, endISO] — the tiers
   // duty's season shift count. Unlinked rows and rows with no date never count.
-  seasonShiftCounts(boardIds: string[], startISO: string, endISO: string): Promise<{ ownerItemId: string; shifts: number }[]>;
+  seasonShiftCounts(boardIds: string[], startISO: string, endISO: string): Promise<{ ownerItemId: string; ownerBoardId: string | null; shifts: number }[]>;
 }
 
 interface D1Row {
@@ -134,13 +134,13 @@ export class D1VolunteerActivityStore implements VolunteerActivityStore {
     const marks = boardIds.map((_, i) => `?${i + 3}`).join(', ');
     // activity_date may be a date or a timestamp; compare its date part.
     const res = await this.db
-      .prepare(`SELECT owner_item_id, COUNT(*) AS shifts FROM volunteer_activity
+      .prepare(`SELECT owner_item_id, MIN(owner_board_id) AS owner_board_id, COUNT(*) AS shifts FROM volunteer_activity
                 WHERE qualifies = 1 AND owner_item_id IS NOT NULL AND activity_date IS NOT NULL
                   AND substr(activity_date, 1, 10) BETWEEN ?1 AND ?2 AND board_id IN (${marks})
                 GROUP BY owner_item_id ORDER BY owner_item_id`)
       .bind(startISO, endISO, ...boardIds)
-      .all<{ owner_item_id: string; shifts: number }>();
-    return res.results.map((r) => ({ ownerItemId: r.owner_item_id, shifts: r.shifts }));
+      .all<{ owner_item_id: string; owner_board_id: string | null; shifts: number }>();
+    return res.results.map((r) => ({ ownerItemId: r.owner_item_id, ownerBoardId: r.owner_board_id, shifts: r.shifts }));
   }
 
   async ownersWithActivity(afterOwnerId: string, limit: number) {

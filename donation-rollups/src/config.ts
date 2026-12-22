@@ -1,4 +1,4 @@
-import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, TermChange, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, GrantGiftsConfig, MembershipTermsConfig, PersonContactColumns, RollCallConfig, SponsorshipsConfig, RecognitionLists, TiersConfig } from './types';
+import type { DonationRollupsConfig, DonationBoardConfig, OwnerColumns, CustodianConfig, MembershipConfig, OwnerMembershipColumns, TermChange, VolunteerBoardConfig, HistoricalVolunteerBoardConfig, AffiliationsConfig, EmployerSyncConfig, FiscalYearConfig, ClassificationColumns, DonorLevelConfig, RecurringGiftsConfig, GrantGiftsConfig, MembershipTermsConfig, PersonContactColumns, RollCallConfig, SponsorshipsConfig, RecognitionLists, TiersConfig, TiersOutputConfig } from './types';
 import { TIER_FACTS } from './types';
 import { FUNDING_STREAMS } from './rollups/classify';
 
@@ -387,7 +387,48 @@ function validateTiers(raw: unknown, shiftBoardIds: string[]): TiersConfig | nul
     }
     return { tier: l.tier, shifts: l.shifts, requires: req as TiersConfig['levels'][number]['requires'] };
   });
-  return { season: { startISO: season.startISO, endISO: season.endISO }, shiftBoardIds: boards as string[], levels: out };
+  const output = validateTiersOutput(t.output, out.map((l) => l.tier));
+  return { season: { startISO: season.startISO, endISO: season.endISO }, shiftBoardIds: boards as string[], levels: out,
+    ...(output !== null ? { output } : {}) };
+}
+
+function validateTiersOutput(raw: unknown, tiers: number[]): TiersOutputConfig | null {
+  if (raw === undefined || raw === null) return null;
+  const o = obj(raw);
+  const path = 'donationRollups.tiers.output';
+  const str = (v: unknown, key: string) => {
+    if (typeof v !== 'string' || v === '') throw new Error(`config: "${path}.${key}" must be a non-empty string`);
+    return v;
+  };
+  const id = (v: unknown, key: string) => {
+    if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0) throw new Error(`config: "${path}.${key}" must be a board id`);
+    return v;
+  };
+  if (typeof o.writes !== 'boolean') throw new Error(`config: "${path}.writes" must be true or false`);
+  const tierMap = (v: unknown, key: string, all: boolean) => {
+    const m = obj(v);
+    if (typeof v !== 'object' || v === null || Array.isArray(v)
+      || Object.entries(m).some(([k, x]) => !tiers.includes(Number(k)) || typeof x !== 'string' || x === '')
+      || (all && tiers.some((t) => typeof m[String(t)] !== 'string'))) {
+      throw new Error(`config: "${path}.${key}" must map ${all ? 'every' : 'some'} tier number in levels to a non-empty string`);
+    }
+    return m as Record<string, string>;
+  };
+  const out: TiersOutputConfig = {
+    writes: o.writes, peopleBoardId: id(o.peopleBoardId, 'peopleBoardId'), tierColumn: str(o.tierColumn, 'tierColumn'),
+    labels: tierMap(o.labels, 'labels', true),
+  };
+  if (o.rewards !== undefined && o.rewards !== null) {
+    const r = obj(o.rewards);
+    const c = obj(r.columns);
+    out.rewards = {
+      boardId: id(r.boardId, 'rewards.boardId'),
+      columns: { person: str(c.person, 'rewards.columns.person'), tier: str(c.tier, 'rewards.columns.tier'),
+        season: str(c.season, 'rewards.columns.season'), reward: str(c.reward, 'rewards.columns.reward') },
+      items: tierMap(r.items, 'rewards.items', false),
+    };
+  }
+  return out;
 }
 
 function validateSponsorships(raw: unknown, ownerBoardIds: string[]): SponsorshipsConfig | null {

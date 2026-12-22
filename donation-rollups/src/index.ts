@@ -11,6 +11,7 @@ import { D1VolunteerActivityStore } from './db/volunteerActivity';
 import { D1MembershipRunsStore } from './db/membershipRuns';
 import { D1OwnerRecomputesStore } from './db/ownerRecomputes';
 import { D1RollCallCreditsStore } from './db/rollCallCredits';
+import { D1VolunteerTiersStore } from './db/volunteerTiers';
 import { D1AffiliationsStore } from './db/affiliations';
 import { HttpMondayClient } from './monday/client';
 import { tokenProviderFor } from './monday/graphql';
@@ -60,6 +61,7 @@ function custodianDeps(env: Env): CustodianDeps {
     volunteers: new D1VolunteerActivityStore(env.DB),
     recomputes: new D1OwnerRecomputesStore(env.DB),
     rollCallCredits: new D1RollCallCreditsStore(env.DB),
+    tiers: new D1VolunteerTiersStore(env.DB),
     mondayClient: new HttpMondayClient(config.monday.apiUrl, tokenProviderFor(env)),
     queue: {
       sendBatch: (messages: RecomputeQueueMessage[], opts?: { delaySeconds: number }) =>

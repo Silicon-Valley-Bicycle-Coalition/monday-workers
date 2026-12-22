@@ -310,7 +310,24 @@
         { "tier": 3, "shifts": 3, "requires": [] },
         { "tier": 4, "shifts": 6, "requires": ["ambassadorSignUp"] },
         { "tier": 5, "shifts": 6, "requires": ["ambassadorTraining", "localTeamOrRide"] }
-      ]
+      ],
+      "output": {
+        "writes": false,
+        "peopleBoardId": 18437342592,
+        "tierColumn": "color_mma9kqat",
+        "labels": { "1": "Tier 1", "2": "Tier 2", "3": "Tier 3", "4": "Tier 4", "5": "Tier 5" },
+        "rewards": {
+          "boardId": 18445285671,
+          "columns": { "person": "board_relation_mma921p4", "tier": "color_mma9mmxq", "season": "text_mma9srh2", "reward": "long_text_mma9ktk3" },
+          "items": {
+            "1": "Pending membership, personal shift calendar, welcome email from a program manager, bike parking training module",
+            "2": "SVBC membership for 12 months, digital badge, thank-you message from staff",
+            "3": "SVBC jersey or beanie, sticker pack, invitation to volunteer gatherings",
+            "4": "Early access to high-demand gigs (49ers, concerts), bike light, SVBC vest",
+            "5": "SVBC hoodie, exclusive group ride with staff, raffle entry for partner swag"
+          }
+        }
+      }
     }
   },
   "custodian": {
