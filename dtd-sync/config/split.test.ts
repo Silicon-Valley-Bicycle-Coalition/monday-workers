@@ -56,9 +56,8 @@ describe('config split', () => {
     expect(sandbox.dtdSyncBoard.ownerUserId).not.toBe(production.dtdSyncBoard.ownerUserId);
   });
 
-  // The sandbox rehearses the post-gift email first; production turns it on in its own change.
-  it('production ships with the post-gift email off, and the sandbox emails only its allow-list', () => {
-    expect(production.outreach).toBeNull();
+  it('both environments send the post-gift email, and the sandbox emails only its allow-list', () => {
+    expect(production.outreach).toMatchObject({ mode: 'email' });
     expect(sandbox.outreach).toMatchObject({ mode: 'email' });
     expect(sandbox.push.allowEmails).toEqual([SINK]);
   });

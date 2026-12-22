@@ -89,6 +89,10 @@ export default defineConfig((ctx) => {
 							worker: "svbc-monday-auth",
 							exportName: "SyncToken",
 						}),
+						// The post-gift matching email (src/jobs/prompt.ts), on since config/svbc.json's outreach was
+						// set (2026-12-22). It can write to any address, so it comes out again whenever outreach goes
+						// back to null; config/split.test.ts holds the two together.
+						EMAIL: bindings.sendEmail({}),
 						// Blanket per-IP limit, checked before any routing (src/rateLimit.ts). The namespace must be
 						// unique across every Worker's config (scripts/check-rate-limit-namespaces.mjs).
 						REQUEST_RATE_LIMITER: bindings.rateLimit({
@@ -102,11 +106,6 @@ export default defineConfig((ctx) => {
 				},
 			};
 		}
-		// No send_email binding in production: the post-gift matching email (src/jobs/prompt.ts) is off
-		// (config/svbc.json outreach is null), and an unused binding that could write to any address is
-		// a capability with no job (2026-11-25 security review). Turning outreach on means adding
-		// `EMAIL: bindings.sendEmail({})` back here in the same change; config/split.test.ts holds
-		// the two together. Without it the prompt logs "no EMAIL binding" and skips.
 		// ── Sandbox environment ───────────────────────────────────────────────────────────────────
 		// `cf deploy --mode sandbox` deploys svbc-dtd-sync-sandbox against the CRM Sandbox boards
 		// (config/sandbox.json, selected by the ENVIRONMENT text binding). Each mode lists its own
