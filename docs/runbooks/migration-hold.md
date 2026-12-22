@@ -26,8 +26,9 @@ The in-scope Workers (`IN_SCOPE` in `scripts/check-worker-flags.mjs`), in groups
   A nightly cron with no queue: under `hold`/`unknown` it skips the night, and
   under `off` it refreshes its D1 match history and logs what it would propose. Nothing needs catching
   up: the next `on` run reads the board again and proposes from the full history.
-- **`nearby-search`**: deployed to production. Check its switch with `flags.mjs status` before a hold, and hold it
-  only if it reads `on`.
+- **`nearby-search`**: `on` in production, so it is held and released with the writing-normally group.
+  Under `hold`/`unknown` its hourly coordinates cron skips and its queue waits; the next `on` run
+  finds every address that still has no coordinates, so nothing needs catching up.
 - **Stays `off`, never part of a bulk flip:** `quickbooks-sync` (postponed indefinitely, decided
   2026-10-28), and `sponsor-outreach` and `zoom-phone-sync` (not in production yet; a missing key reads
   `off`).
