@@ -18,6 +18,7 @@ import { checkPledgeCounts, logPledgeCounts } from './pledgeCounts/check';
 import { logSendLinkSummary, sweepSendLinks } from './sendLinks/sweep';
 import { logTrackerSummary, sweepTracker } from './tracker/sweep';
 import { errorMessage } from './util/errorMessage';
+import { sweepFormQuestions } from './consumer/questionList';
 import { processDeadLetters } from './consumer/processDeadLetters';
 import { checkRequestRateLimit, isVerifiedWebhook } from './rateLimit';
 import { readLogLevel, readWriteMode, runDisposition } from './flags';
@@ -133,8 +134,8 @@ export default {
   },
 
   // Hourly (cloudflare.config.ts triggers): the ended-event status sweep (src/endedEvents/sweep.ts), cheap
-  // when idle at one D1 read, the Education Tracker's totals and Grant (src/tracker/sweep.ts), and once a day the missed-order check (src/missedOrders/check.ts) and
-  // the send-link sweep (src/sendLinks/sweep.ts).
+  // when idle at one D1 read, the Education Tracker's totals and Grant (src/tracker/sweep.ts), and once a day the missed-order check (src/missedOrders/check.ts),
+  // the send-link sweep (src/sendLinks/sweep.ts) and the look at upcoming events' forms (src/consumer/questionList.ts).
   scheduled(controller: ScheduledController, env: Env): Promise<void> {
     return runScheduled(controller, env);
   },
@@ -148,7 +149,8 @@ export async function runScheduled(
   sweep: typeof sweepEndedEvents = sweepEndedEvents,
   pledgeCounts: typeof checkPledgeCounts = checkPledgeCounts,
   sendLinks: typeof sweepSendLinks = sweepSendLinks,
-  tracker: typeof sweepTracker = sweepTracker
+  tracker: typeof sweepTracker = sweepTracker,
+  formQuestions: typeof sweepFormQuestions = sweepFormQuestions
 ): Promise<void> {
   const config = configFor(env);
   const now = new Date(controller.scheduledTime);
@@ -226,6 +228,20 @@ export async function runScheduled(
         .then(logMissedOrders)
         .catch((err) => console.error(`eventbrite-sync missed orders: check failed: ${errorMessage(err)}`))
     );
+
+    // Under `off` the list is off too (writeSwitch.ts dryRunConsumerDeps).
+    if (config.attendeeSync.questionList !== null && disposition === 'run') {
+      jobs.push(
+        formQuestions(now, {
+          config,
+          eventStore: new D1EventStore(env.DB),
+          eventbriteClient: new HttpEventbriteClient(config.eventbrite.apiUrl, eventbriteToken),
+          mondayClient: new HttpMondayClient(config.monday.apiUrl, tokenProviderFor(env)),
+        })
+          .then(({ events, added, failed }) => console.log(`eventbrite-sync question list: read ${events} form(s), listed ${added} new question(s), failed ${failed.length}`))
+          .catch((err) => console.error(`eventbrite-sync question list: daily look failed: ${errorMessage(err)}`))
+      );
+    }
 
     const pledgeEventIds = Object.keys(config.pledge?.events ?? {});
     if (pledgeEventIds.length > 0) {

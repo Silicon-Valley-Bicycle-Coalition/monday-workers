@@ -543,33 +543,50 @@ two counts together. The funder reports and the attendance page show neither.
 **On in the sandbox** (board "Class Questions (sandbox)", 18445280272, created 2026-12-22), **off in production**, where
 `attendeeSync.questionList` is `null`. Built for "can new questions reach Monday by themselves?".
 
-Staff change the class forms, so new questions reach Monday without a code change, but only after a person says so. The list is a
-board with one item per question, named by its wording:
+Staff change the order forms of classes, rides and volunteer shifts, so new questions reach Monday without a code change, but only
+after a person says so. The list is a board with one item per question and kind of event, named by the question's wording:
 
 | Column | Type | Filled by |
 | --- | --- | --- |
-| Question key (`keyColumn`) | text | the Worker: the wording without case, accents or punctuation, which finds the row again |
+| Question key (`keyColumn`) | text | the Worker: the wording without case, accents or punctuation, which finds the row again. A volunteer question's starts with `volunteering: ` |
 | First seen on (`seenOnColumn`) | text | the Worker: the event whose form showed it first |
+| Asked on (`askedOnColumn`, optional) | status | the Worker: `Classes and rides` or `Volunteering` |
 | Save answers (`saveColumn`) | checkbox | **staff**: tick to save |
-| Column ID (`columnIdColumn`) | text | the Worker: the question's dropdown on Event Registrations, once made |
+| Same as (`sameAsColumn`, optional) | text | **staff**: for a reworded question, the old wording |
+| Column ID (`columnIdColumn`) | text | the Worker: the question's dropdown, once made |
 
-`src/consumer/classQuestions.ts` runs after a registration is written, for the programs in `zipPrograms`:
+The two optional columns are left out of config until they exist on the board; without them everything else works.
 
-* A question is listed when the **first person answers it**, not when staff add it: the attendee is what Eventbrite sends.
-* Once ticked, the next answer makes a 🔒 dropdown for the question on Event Registrations, and answers go there. Earlier ones come
+**How a question gets on the list** (`src/consumer/questionList.ts`):
+
+* From the **form**, before anyone signs up: when Eventbrite sends an event update (`listFormQuestions`), and once a day for every
+  upcoming event (`sweepFormQuestions`, at the check hour), because nothing we found says Eventbrite sends an update when only the order
+  form changes. The sandbox has no cron, so there only the event update does this. To list the forms of chosen events, run
+  `scripts/backfill-attendees.mjs --event-only --event-id <id>,<id>`. It rewrites their Events items and delivers no attendee.
+* From the first **answer**, as a fallback.
+
+**Where the answers go.** Classes and rides (the programs in `zipPrograms`): a dropdown on Event Registrations. Volunteer sign-ups
+(`volunteerPrograms`): a dropdown on Volunteers. The same wording on both kinds of form is two rows, each ticked on its own. Bike parking,
+private and Pledge to Ride events are never read.
+
+* Once ticked, the next answer makes a 🔒 dropdown for the question, and answers go there. Earlier ones come
   in with `scripts/backfill-attendees.mjs`. Unticking stops the writes and keeps the column.
-* Only `multiple_choice` questions count. Text a person typed is never read.
-* A question about health, emergency contacts, waivers or who a person is (age, gender, race, income) is **never listed**, by its
+* **A changed wording is a new question.** To keep its answers in the old column, staff write the old question in **Same as** on the new row.
+  Case, accents and punctuation don't matter. It needs no tick of its own: it follows the old question's. The next answer fills the row's
+  Column ID with the old question's; if that stays blank, the wording in Same as matched nothing, and the answers are not saved (the log says so
+  with the item id). A chain of rewordings works. On a class or ride, Same as can also name the Heard About It question, which is not on the list.
+* Only multiple-choice questions count. Text a person typed is never read.
+* A question about health, emergency contacts, waivers, background checks or who a person is (age, gender, race, income) is **never listed**, by its
   wording (`NEVER_LISTED`), so nobody can tick it. That rule reads the wording only: staff still check a question before ticking it.
-* Questions this Worker already reads (zip, employer, newsletter, Heard About It) aren't listed.
-* A changed wording is a new question, with its own row and column.
-* It has its own write and never fails a registration. If staff delete a question's column, clear its Column ID to make a new one.
+* Questions this Worker already reads (zip, employer, newsletter, and Heard About It on classes and rides) aren't listed.
+* It has its own write and never fails a sign-up. If staff delete a question's column, clear its Column ID to make a new one.
 * Under this Worker's `off` it does nothing, not even a skip line.
 
-It costs one Monday read per listed question for each batch of attendees, and one more write for a registration with a ticked answer.
+It costs one Monday read of the whole list for each batch that has a listable question, one more write for a sign-up with a saved answer, and
+one Eventbrite read for each event update.
 
 The sandbox Worker gets every real registrant (see "Newsletter opt-in"), so its list fills by itself with real questions; tick one
-there to see its column made on the sandbox Event Registrations.
+there to see its column made on the sandbox Event Registrations or Volunteers.
 
 To turn it on in production: create the board (private, with the integration as an owner), put its ids in
 `attendeeSync.questionList`, and deploy.

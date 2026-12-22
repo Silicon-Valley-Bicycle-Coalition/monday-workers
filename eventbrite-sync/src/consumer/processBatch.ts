@@ -4,7 +4,7 @@ import type { AttendeeStore } from '../db/attendees';
 import type { QueueLike } from '../webhook/route';
 import type { BatchSender } from '../util/sendBatch';
 import type { EventbriteClient } from '../eventbrite/client';
-import type { MondayClient } from '../monday/client';
+import type { MondayClient, MondayItemColumns } from '../monday/client';
 import type { EventbriteSyncConfig } from '../types';
 import type { EmployerAnswerSink } from './employerAnswer';
 import type { NewsletterSink } from './newsletterOptIn';
@@ -101,8 +101,8 @@ export interface ProcessBatchDeps {
   employerAnswers: EmployerAnswerSink | null;
   // mailchimp-sync's PreferenceSync RPC; null or absent when the binding is (feature off).
   newsletter?: NewsletterSink | null;
-  // Question-list lookups kept for one batch (consumer/classQuestions.ts). Absent = no cache.
-  classQuestionColumns?: Map<string, Promise<string | null>>;
+  // The question list's rows, read once for a batch (consumer/questionList.ts). Absent = read each time.
+  questionRows?: { rows?: Promise<MondayItemColumns[]> };
 }
 
 /**
@@ -113,7 +113,7 @@ export interface ProcessBatchDeps {
  */
 export async function consumeWriteBatch(messages: QueueMessageLike<WriteQueueMessage>[], realDeps: ProcessBatchDeps, gate: BatchSkipContext): Promise<void> {
   // An event is fetched from Eventbrite once per batch, however many of its attendees are in it (GL#96).
-  const deps = { ...realDeps, eventbriteClient: cacheEventReads(realDeps.eventbriteClient), classQuestionColumns: new Map<string, Promise<string | null>>() };
+  const deps = { ...realDeps, eventbriteClient: cacheEventReads(realDeps.eventbriteClient), questionRows: {} };
   // One breaker for the whole batch (GL#101): after a Monday outage the rest is deferred unrun.
   const breaker = new OutageBreaker();
   for (const message of messages) {
@@ -136,6 +136,7 @@ function cacheEventReads(client: EventbriteClient): EventbriteClient {
     getOrder: (orderId) => client.getOrder(orderId),
     getAttendee: (eventId, attendeeId) => client.getAttendee(eventId, attendeeId),
     ...(client.getTicketClasses ? { getTicketClasses: (eventId: string) => client.getTicketClasses!(eventId) } : {}),
+    ...(client.getQuestions ? { getQuestions: (eventId: string) => client.getQuestions!(eventId) } : {}),
     getEvent: (eventId) => {
       let read = events.get(eventId);
       if (read === undefined) {

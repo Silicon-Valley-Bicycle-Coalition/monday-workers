@@ -103,6 +103,9 @@ Design: [per-shift volunteer emails](../../../docs/superpowers/specs/2026-12-10-
 - **Missed-order check:** lists orders Eventbrite changed in the last 26 hours and logs a
   `console.error` (raised by Workers Issues) for any the ledger doesn't have. This catches a
   deleted or disabled webhook.
+- **Question list look:** where `attendeeSync.questionList` is set (sandbox only today, and the sandbox has no cron), reads the
+  order form of each upcoming class, ride and volunteer event and lists new multiple-choice questions for staff to tick
+  (its README "Question list").
 - **Pledge count check:** compares Eventbrite's attendee totals with the ledger for configured
   pledge events.
 
@@ -213,7 +216,7 @@ sandbox `--worker-url` (the script refuses a mismatch).
 | Script | When | Command |
 |---|---|---|
 | `backfill-orders.mjs` | Re-drive orders after a dead-letter, a webhook gap or a fix. **Never for an event that sold tickets before 2026** (those migrated without order ids and would duplicate) | `EVENTBRITE_PRIVATE_TOKEN=… EVENTBRITE_WEBHOOK_SECRET=… node scripts/backfill-orders.mjs --event-id <id> --worker-url https://eventbrite.workers.bikesiliconvalley.org [--changed-since <iso>]` |
-| `backfill-attendees.mjs` | Seed an event that predates the webhook; re-drive attendees; fill new columns such as Attendee Phone or Home Zip | `EVENTBRITE_PRIVATE_TOKEN=… EVENTBRITE_WEBHOOK_SECRET=… node scripts/backfill-attendees.mjs --event-id <id> --worker-url <url> [--pause-ms 2000]` |
+| `backfill-attendees.mjs` | Seed an event that predates the webhook; re-drive attendees; fill new columns such as Attendee Phone or Home Zip | `EVENTBRITE_PRIVATE_TOKEN=… EVENTBRITE_WEBHOOK_SECRET=… node scripts/backfill-attendees.mjs --event-id <id> --worker-url <url> [--pause-ms 2000]`. `--event-only --event-id <id>,<id>` delivers only the events, which lists the questions on their forms |
 | `backfill-send-links.mjs` | Write the Send event email link on events the Worker won't process again | `MONDAY_API_TOKEN=… node scripts/backfill-send-links.mjs --dry-run` |
 | `backfill-registrants-link.mjs` | Fill the Registrants link on older registrations | `MONDAY_API_TOKEN=… node scripts/backfill-registrants-link.mjs --dry-run` |
 | `backfill-volunteers.mjs` | Move Role = Volunteer registrations to the Volunteers board (dry run by default) | `MONDAY_API_TOKEN=… node scripts/backfill-volunteers.mjs [--apply] [--env sandbox]` |

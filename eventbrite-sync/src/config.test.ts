@@ -399,8 +399,11 @@ describe('validateConfig', () => {
       const on = valid();
       on.attendeeSync.questionList = list;
       expect(() => validateConfig(on)).not.toThrow();
+      on.attendeeSync.questionList = { ...list, askedOnColumn: 'a', sameAsColumn: 'b' };
+      expect(() => validateConfig(on)).not.toThrow();
       for (const [bad, message] of [
         [undefined, 'questionList" must be'], [{ ...list, boardId: '9' }, 'questionList.boardId'], [{ ...list, saveColumn: PLACEHOLDER_COLUMN_ID }, 'questionList.saveColumn'],
+        [{ ...list, sameAsColumn: PLACEHOLDER_COLUMN_ID }, 'questionList.sameAsColumn'], [{ ...list, askedOnColumn: '' }, 'questionList.askedOnColumn'],
       ] as const) {
         const cfg = valid();
         cfg.attendeeSync.questionList = bad;

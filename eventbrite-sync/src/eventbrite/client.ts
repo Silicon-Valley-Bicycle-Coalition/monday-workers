@@ -100,6 +100,14 @@ export interface EventbriteTicketClass {
   donation?: boolean | null;
 }
 
+// Question (object), `GET /events/{event_id}/questions/`: one custom question on an event's order form,
+// with no answers. `type` is radio, dropdown, checkbox, text or another the form offers.
+export interface EventbriteQuestion {
+  id?: string | null;
+  type?: string | null;
+  question?: { text?: string | null } | null;
+}
+
 export interface EventbriteClient {
   // null when Eventbrite answers 404 (deleted order, or a Test delivery pointing nowhere).
   getOrder(orderId: string): Promise<EventbriteOrder | null>;
@@ -107,6 +115,8 @@ export interface EventbriteClient {
   getAttendee(eventId: string, attendeeId: string): Promise<EventbriteAttendee | null>;
   // Every ticket type of an event, all pages (shift subitems). Optional so fakes needn't have it.
   getTicketClasses?(eventId: string): Promise<EventbriteTicketClass[]>;
+  // The custom questions on an event's order form, all pages (question list). Optional for the same reason.
+  getQuestions?(eventId: string): Promise<EventbriteQuestion[]>;
 }
 
 // The daily missed-order check's reads (src/missedOrders/check.ts), kept off EventbriteClient so
@@ -155,22 +165,32 @@ export class HttpEventbriteClient implements EventbriteClient, EventbriteOrderLi
   }
 
   async getTicketClasses(eventId: string): Promise<EventbriteTicketClass[]> {
+    const list = await this.listForEvent(eventId, 'ticket classes', 'ticket_classes');
+    return (list as EventbriteTicketClass[]).filter((t) => typeof t?.id === 'string');
+  }
+
+  async getQuestions(eventId: string): Promise<EventbriteQuestion[]> {
+    return (await this.listForEvent(eventId, 'questions', 'questions')) as EventbriteQuestion[];
+  }
+
+  // Every page of one of an event's lists: `GET /events/{event_id}/{key}/`, whose body holds the list under the same key.
+  private async listForEvent(eventId: string, what: string, key: string): Promise<unknown[]> {
     if (!/^\d+$/.test(eventId)) {
-      throw new Error(`eventbrite api: refusing to list ticket classes for non-numeric event id "${eventId}"`);
+      throw new Error(`eventbrite api: refusing to list ${what} for non-numeric event id "${eventId}"`);
     }
-    const out: EventbriteTicketClass[] = [];
+    const out: unknown[] = [];
     let continuation: string | null = null;
     for (let page = 1; ; page++) {
-      const url = new URL(`${this.baseUrl}/events/${eventId}/ticket_classes/`);
+      const url = new URL(`${this.baseUrl}/events/${eventId}/${key}/`);
       if (continuation !== null) url.searchParams.set('continuation', continuation);
-      const body = await this.getJson(`list ticket classes for event ${eventId}`, url.toString());
-      const list = (body as { ticket_classes?: unknown }).ticket_classes;
-      if (!Array.isArray(list)) throw new Error(`eventbrite api: list ticket classes for event ${eventId} returned no "ticket_classes" array`);
-      out.push(...(list as EventbriteTicketClass[]).filter((t) => typeof t?.id === 'string'));
+      const body = await this.getJson(`list ${what} for event ${eventId}`, url.toString());
+      const list = (body as Record<string, unknown>)[key];
+      if (!Array.isArray(list)) throw new Error(`eventbrite api: list ${what} for event ${eventId} returned no "${key}" array`);
+      out.push(...list);
       const pagination = ((body as { pagination?: { has_more_items?: unknown; continuation?: unknown } }).pagination ?? {});
       const more = pagination.has_more_items === true && typeof pagination.continuation === 'string' && pagination.continuation !== '';
       if (!more) return out;
-      if (page >= MAX_ORDER_PAGES) throw new Error(`eventbrite api: list ticket classes for event ${eventId} has more than ${MAX_ORDER_PAGES} pages`);
+      if (page >= MAX_ORDER_PAGES) throw new Error(`eventbrite api: list ${what} for event ${eventId} has more than ${MAX_ORDER_PAGES} pages`);
       continuation = pagination.continuation as string;
     }
   }

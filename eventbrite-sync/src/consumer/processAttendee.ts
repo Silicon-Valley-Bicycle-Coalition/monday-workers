@@ -11,7 +11,7 @@ import { EVENT_NOT_FOUND_ERROR } from './processEvent';
 import { stampOf } from './messages';
 import { processPledge } from './processPledge';
 import { processVolunteer } from './processVolunteer';
-import { recordClassQuestions } from './classQuestions';
+import { destinationOf, recordQuestionAnswers } from './questionList';
 import { recordEmployerAnswer } from './employerAnswer';
 import { recordNewsletterOptIn } from './newsletterOptIn';
 import { errorMessage } from '../util/errorMessage';
@@ -175,6 +175,9 @@ export async function processAttendee(message: AttendeeQueueMessage, deps: Proce
   const person = personItemId === null ? {} : { matchedPersonItemId: personItemId };
   // The employer answer's staff-comment context: the event's name, from the read already made.
   const context = event.name?.text ?? '';
+  // A volunteer sign-up is only here while the Volunteers board isn't set up, and the list's volunteer
+  // columns are on that board.
+  const destination = destinationOf(program, config) === 'registrations' ? 'registrations' : null;
   if (mondayItemId !== null) {
     try {
       // `name` is the item name: keeps it in step with the attendee's name in Eventbrite — only a
@@ -190,7 +193,7 @@ export async function processAttendee(message: AttendeeQueueMessage, deps: Proce
     await recordNewsletterOptIn(attendee, row, deps);
     await attendeeStore.updateStatus(attendeeId, 'written', { ...person, mondayItemId, writtenAt });
     await addRegistrantsLink(mondayItemId);
-    await recordClassQuestions(attendee, { itemId: mondayItemId, program, eventName: context }, deps);
+    await recordQuestionAnswers(attendee, { itemId: mondayItemId, destination, eventName: context }, deps);
     return;
   }
 
@@ -199,7 +202,7 @@ export async function processAttendee(message: AttendeeQueueMessage, deps: Proce
   await recordNewsletterOptIn(attendee, row, deps);
   await attendeeStore.updateStatus(attendeeId, 'written', { ...person, mondayItemId: item.id, writtenAt });
   await addRegistrantsLink(item.id);
-  await recordClassQuestions(attendee, { itemId: item.id, program, eventName: context }, deps);
+  await recordQuestionAnswers(attendee, { itemId: item.id, destination, eventName: context }, deps);
 }
 
 // The two-way link that lists a registration on its event's card. Its own write, after the

@@ -23,6 +23,8 @@ export interface MondayClient {
   // The id of the board's dropdown with this title and description, created when there is none.
   // Optional so fakes needn't have it.
   ensureDropdownColumn?(boardId: number, title: string, description: string): Promise<string>;
+  // Every active item on a board with the requested columns. Optional so fakes needn't have it.
+  listBoardItems?(boardId: number, columnIds: string[]): Promise<MondayItemColumns[]>;
   // Item names, state, and the `text` (blank -> '') and raw stored `value` (JSON string, or null when
   // the cell is empty) of the requested columns. Read a status column with statusText, never its
   // text: Monday shows label id 5's text for an EMPTY status cell. items(ids:) also
@@ -226,8 +228,8 @@ export class HttpMondayClient implements MondayClient {
     return result;
   }
 
-  // Every active item on a board with the requested columns, paged 500 at a time. Neither this nor
-  // listItemsLinkedTo is on the MondayClient interface: only the cron sweeps read whole boards.
+  // Every active item on a board with the requested columns, paged 500 at a time. The
+  // consumer reads only the short question list this way; the other whole boards are the cron sweeps'.
   listBoardItems(boardId: number, columnIds: string[]): Promise<MondayItemColumns[]> {
     return this.listItems(boardId, columnIds, null);
   }

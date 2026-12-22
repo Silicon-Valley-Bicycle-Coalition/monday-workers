@@ -4,6 +4,7 @@ import worker, { isDeadLetterBatch, runScheduled } from './index';
 import type { Env } from './types';
 import type { checkMissedOrders } from './missedOrders/check';
 import type { sweepEndedEvents } from './endedEvents/sweep';
+import type { sweepFormQuestions } from './consumer/questionList';
 import type { sweepSendLinks } from './sendLinks/sweep';
 import type { sweepTracker } from './tracker/sweep';
 import productionConfig from '../config/svbc.json';
@@ -183,6 +184,21 @@ describe('scheduled (daily missed-order check)', () => {
     const counts = vi.fn().mockResolvedValue([]);
     await runScheduled(checkController, flags(async () => 'hold'), quietCheck(), idleSweep(), counts, idleLinks());
     expect(counts).not.toHaveBeenCalled();
+  });
+
+  it('looks at the upcoming forms once a day where the question list is on, and only under `on`', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const forms = vi.fn<typeof sweepFormQuestions>().mockResolvedValue({ events: 0, added: 0, failed: [] });
+    const run = (controller: ScheduledController, mode: string, extra: Record<string, unknown> = {}) =>
+      runScheduled(controller, { ...flags(async () => mode), ENVIRONMENT: 'sandbox', ...extra } as unknown as Env, quietCheck(), idleSweep(), vi.fn().mockResolvedValue([]), idleLinks(), vi.fn<typeof sweepTracker>().mockRejectedValue(new Error('not this test')), forms);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await run(offHour, 'on');
+    await run(checkController, 'off');
+    await run(checkController, 'on', { ENVIRONMENT: undefined }); // production: questionList is null
+    expect(forms).not.toHaveBeenCalled();
+    await run(checkController, 'on');
+    expect(forms).toHaveBeenCalledTimes(1);
   });
 
   it('runs the ended-event sweep every hour', async () => {

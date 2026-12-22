@@ -11,6 +11,12 @@ export const normalizedText = (text: string): string =>
 // A multiple-choice answer's ticked options, as Eventbrite spells them.
 export const choicesOf = (answer: string): string[] => answer.split(CHOICE_SEPARATOR).map((text) => text.replace(/\s+/g, ' ').trim()).filter((text) => text !== '');
 
+/** One choice's Heard About It label: the one config gives it, else the choice as the form words it. */
+export function heardAboutLabel(choice: string, heardAbout: HeardAboutConfig): string {
+  const wanted = normalizedText(choice);
+  return Object.entries(heardAbout.choices).find(([listed]) => normalizedText(listed) === wanted)?.[1] ?? choice;
+}
+
 /**
  * The Heard About It labels for the attendee's answer to "How did you find out about this class?",
  * or [] for none: the ones in `choices` in config order, then any new ones. A choice nobody listed is

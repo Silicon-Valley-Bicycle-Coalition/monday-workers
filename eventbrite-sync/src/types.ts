@@ -293,8 +293,8 @@ export interface EventbriteSyncConfig {
     zipCounty: { lists: Record<string, string[]>; overrides: Record<string, string> };
     // The order form's "How did you find out about this class?" (mapping/heardAbout.ts).
     heardAbout: HeardAboutConfig;
-    // The question list: multiple-choice questions seen on class forms, for staff to tick
-    // (consumer/classQuestions.ts). Null lists and writes nothing.
+    // The question list: multiple-choice questions on class, ride and volunteer forms, for staff to
+    // tick (consumer/questionList.ts). Null lists and writes nothing.
     questionList: QuestionListConfig | null;
     // The Education Tracker's totals and Grant (src/tracker/sweep.ts); null turns the job off.
     tracker: TrackerConfig | null;
@@ -315,17 +315,22 @@ export interface HeardAboutConfig {
   choices: Record<string, string>;
 }
 
-// The board that lists class-form questions, one item per question, named by its wording.
+// The board that lists the forms' questions, one item per question and kind of event, named by its wording.
 export interface QuestionListConfig {
   boardId: number;
   // Text: the wording without case, accents or punctuation, which finds the row again.
   keyColumn: string;
   // Text: the event whose form showed it first.
   seenOnColumn: string;
-  // Checkbox, the only column staff fill: ticked means save the answers.
+  // Checkbox staff fill: ticked means save the answers.
   saveColumn: string;
-  // Text: the id of the question's dropdown on Event Registrations, once made.
+  // Text: the id of the question's dropdown on Event Registrations or Volunteers, once made.
   columnIdColumn: string;
+  // Status: "Classes and rides" or "Volunteering". Left out until the column exists.
+  askedOnColumn?: string;
+  // Text staff fill for a reworded question: the old wording, whose column it then shares. Left out
+  // until the column exists.
+  sameAsColumn?: string;
 }
 
 // The order-form question that asks for the newsletter, by its exact wording, and the answers that
