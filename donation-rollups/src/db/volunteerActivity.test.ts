@@ -86,7 +86,7 @@ describe('D1VolunteerActivityStore', () => {
       row({ registrationItemId: 'ss-8', boardId: 'vol', ownerItemId: 'ss-c', activityDateISO: null }),
     ], NOW);
     expect(await store.seasonShiftCounts(['vol'], '2026-08-01', '2027-02-28'))
-      .toEqual([{ ownerItemId: 'ss-a', shifts: 2 }, { ownerItemId: 'ss-b', shifts: 1 }]);
+      .toEqual([{ ownerItemId: 'ss-a', ownerBoardId: 'people', shifts: 2 }, { ownerItemId: 'ss-b', ownerBoardId: 'people', shifts: 1 }]);
     expect(await store.seasonShiftCounts([], '2026-08-01', '2027-02-28')).toEqual([]);
   });
 });

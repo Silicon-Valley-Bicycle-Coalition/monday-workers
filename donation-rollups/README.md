@@ -662,32 +662,47 @@ Pending**, so the member portal and staff can see the membership that their firs
 * **Readers.** `mailchimp-sync` gives Pending no membership tag (not the lapsed one), and the
   member portal treats a Pending person with no tier like someone who has never been a member.
 
-## Volunteer tiers, report only (Volunteer's Journey spec, automation 7; plan PR 9; Dec 2026)
+## Volunteer tiers (Volunteer's Journey spec, automation 7; plan PR 9; Dec 2026)
 
 The custodian duty `tiers` counts each person's Completed shifts in the season and works out the
-tier they would hold. It runs nightly while `donationRollups.tiers` is configured (also
-`POST /custodian/run/tiers`). **It writes nothing to Monday.** Its report says how many people sit
-at each tier, so staff can see the effect of the thresholds before they sign them off.
+tier they hold. It runs nightly while `donationRollups.tiers` is configured (also
+`POST /custodian/run/tiers`). Its report says how many people sit at each tier.
 
 **Rules** (`src/tiers/compute.ts`). A tier needs a count of Completed shifts in the season and, for
 some tiers, facts SVBC does not record yet: `portalSignIn`, `ambassadorSignUp`,
 `ambassadorTraining`, `localTeamOrRide`. A fact with no source reads as false, so nobody reaches a
 tier that needs one; the report counts those people as `heldByMissingFacts`. Shifts are the
 qualifying rows in `volunteer_activity` from the boards in `shiftBoardIds` (the Volunteers board),
-dated inside the season, both ends inclusive. Sign-ups never count. `keptTier` holds the rule that a
-tier is never taken away inside a season; it is used once the duty writes.
+dated inside the season, both ends inclusive. Sign-ups never count.
+
+**Writes** (`tiers.output`, only when `writes` is `true`). For each person on `peopleBoardId`:
+- the tier column gets the tier's label; the tier is never lowered inside a season (`keptTier`,
+  kept in D1 table `volunteer_tiers`, migration `0018_volunteer_tiers.sql`);
+- the Rewards board gets one item per tier reached, lower tiers included, with Person, Tier,
+  Season and the tier's text from `rewards.items` (`tier_rewards` makes sure a re-run adds none);
+- every write draws on the run's write budget, and what it refuses waits for the next run;
+- a create that may have committed without an id is recorded as `ambiguous`, never retried, and
+  the duty alerts so a human can check the Rewards board.
+Staff fill Size and move Status (To do, Ordered, Ready, Given, Not needed) on the Rewards board.
 
 **Config.** `donationRollups.tiers`: `season` (`startISO`, `endISO`), `shiftBoardIds` (ids from
-`historicalVolunteerBoards`) and `levels` (`tier`, `shifts`, `requires`). The sandbox carries
-Zachary Kearsley's draft tiers of Dec 16, 2026 and the 2026 NFL season at Levi's Stadium as the
-49ers publish it: the first home game (preseason, Aug 13, 2026) to the NFC Championship weekend
-(Jan 31, 2027), so a home playoff game counts. Each season's dates go in config from the 49ers'
-published schedule.
-Production has no block, so the duty is off there.
+`historicalVolunteerBoards`), `levels` (`tier`, `shifts`, `requires`) and `output`. The sandbox
+carries Zachary Kearsley's tiers and rewards of Dec 16, 2026 (labels Tier 1 to Tier 5 until names
+are chosen), the 2026 NFL season at Levi's Stadium from the 49ers' published schedule (first home
+game Aug 13, 2026, to the conference championships, Jan 31, 2027, so a home playoff game counts), People (sandbox v4) column `🔒 Volunteer Tier` and the private board
+`Volunteer Rewards (sandbox v4)`, with `writes: false`. Production has no block, so the duty is off
+there.
 
-**Still open before it writes:** staff sign-off of tier names, thresholds and rewards; whether
-non-NFL shifts inside the season count (Zachary); a Tier column on People and a private Rewards
-board (dwk's yes); a source for each fact above.
+**Turning writes on (sandbox).**
+1. Apply `0018_volunteer_tiers.sql` to the sandbox D1 (`pnpm exec cf d1 migrations apply <database
+   id>`, the sandbox `DB` binding's `id` in `cloudflare.config.ts`). The report-only path never
+   reads these tables, so deploying first is safe.
+2. Wait until Monday API usage allows it (the rename queue and bulk limit): the first run writes
+   about one tier per volunteer plus their reward items, a few hundred writes.
+3. A PR sets `tiers.output.writes` to `true` in `config/sandbox.json`.
+
+**Still open:** tier names; whether non-NFL shifts inside the season count (asked of Zachary,
+Dec 22); a source for each fact above; production boards and config.
 
 ## Membership periods and the Membership Terms board (plan "Membership on any date", Dec 2026)
 

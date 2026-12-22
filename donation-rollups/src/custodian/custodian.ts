@@ -3,6 +3,7 @@ import type { PendingStore } from '../db/pending';
 import type { VolunteerActivityStore } from '../db/volunteerActivity';
 import type { OwnerRecomputesStore } from '../db/ownerRecomputes';
 import type { RollCallCreditsStore } from '../db/rollCallCredits';
+import type { VolunteerTiersStore } from '../db/volunteerTiers';
 import type { RegistrationRecord, HistoricalShiftRecord, RecurringGiftRecord, DonationCreditRecord, GrantRecord, ItemColumns } from '../monday/client';
 import type { DonationRollupsConfig, FiscalYearConfig, RecomputeQueueMessage, VolunteerBoardConfig,
   HistoricalVolunteerBoardConfig, RecurringGiftsConfig, GrantGiftsConfig, RollCallConfig, SponsorshipsConfig } from '../types';
@@ -73,6 +74,8 @@ export interface CustodianDeps {
   volunteers: VolunteerActivityStore;
   recomputes: OwnerRecomputesStore;
   rollCallCredits: RollCallCreditsStore;
+  // The tiers duty's memory (migration 0018). Absent = the duty reports only.
+  tiers?: VolunteerTiersStore;
   mondayClient: CustodianMondayClient;
   queue: { sendBatch(messages: RecomputeQueueMessage[], opts?: { delaySeconds: number }): Promise<void> };
   config: DonationRollupsConfig;

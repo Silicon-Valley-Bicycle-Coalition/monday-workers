@@ -18,6 +18,7 @@ import type { AffiliationsStore } from './db/affiliations';
 import type { VolunteerActivityStore } from './db/volunteerActivity';
 import type { RollCallCreditsStore } from './db/rollCallCredits';
 import type { MembershipRunsStore } from './db/membershipRuns';
+import type { VolunteerTiersStore } from './db/volunteerTiers';
 
 // Everything a skip line needs except the delivery, which is per message (or per cron run).
 export type BatchSkipContext = Omit<SkipContext, 'deliveryId'>;
@@ -33,6 +34,7 @@ const RECOMPUTES_MUTATORS = ['record', 'acquireLease', 'releaseLease'] as const 
 const AFFILIATIONS_MUTATORS = ['upsert', 'bulkUpsert'] as const satisfies readonly (keyof AffiliationsStore)[];
 const ROLLCALL_MUTATORS = ['upsert', 'remove', 'markArchived'] as const satisfies readonly (keyof RollCallCreditsStore)[];
 const VOLUNTEER_MUTATORS = ['upsert', 'upsertMany', 'markRemoved'] as const satisfies readonly (keyof VolunteerActivityStore)[];
+const TIERS_MUTATORS = ['setHeld', 'markWritten', 'recordReward'] as const satisfies readonly (keyof VolunteerTiersStore)[];
 const RUNS_MUTATORS = ['replaceForOwner', 'markMirrored', 'forget'] as const satisfies readonly (keyof MembershipRunsStore)[];
 
 // readOnlyProxy drops a write to `undefined`; a mutator whose caller reads its result gets a
@@ -144,6 +146,7 @@ export function custodianDepsFor(disposition: 'run' | 'dry-run', deps: Custodian
     volunteers: dryRunVolunteerStore(deps.volunteers),
     recomputes: dryRunStore(deps.recomputes, RECOMPUTES_MUTATORS),
     rollCallCredits: dryRunStore(deps.rollCallCredits, ROLLCALL_MUTATORS, { upsert: async () => 0 }),
+    ...(deps.tiers !== undefined ? { tiers: dryRunStore(deps.tiers, TIERS_MUTATORS) } : {}),
     mondayClient: recordingProxy(deps.mondayClient, MONDAY_SINK, {
       archiveItem: undefined,
       createItem: function (): string {

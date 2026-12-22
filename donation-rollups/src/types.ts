@@ -146,6 +146,23 @@ export interface TiersConfig {
   // Volunteers boards (historicalVolunteerBoards ids) whose Completed rows count as shifts.
   shiftBoardIds: string[];
   levels: { tier: number; shifts: number; requires: TierFact[] }[];
+  // Where the duty writes (absent = report only). Nothing is written unless `writes` is true.
+  output?: TiersOutputConfig;
+}
+
+export interface TiersOutputConfig {
+  writes: boolean;
+  // People board and its status column; labels maps a tier number to the column's label.
+  peopleBoardId: number;
+  tierColumn: string;
+  labels: Record<string, string>;
+  // The private Rewards board: one item per person, season and tier. Tiers with no entry in
+  // `items` get no Rewards item. Absent = no Rewards items at all.
+  rewards?: {
+    boardId: number;
+    columns: { person: string; tier: string; season: string; reward: string };
+    items: Record<string, string>;
+  };
 }
 
 // The Recurring Gifts board the nightly `recurring` duty reads to keep People's Has Active
