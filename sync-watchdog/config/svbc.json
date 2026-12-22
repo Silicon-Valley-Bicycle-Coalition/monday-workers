@@ -83,6 +83,7 @@
       "digests.workers.bikesiliconvalley.org": "svbc-report-digests",
       "digests.workers.sandbox.bikesiliconvalley.org": "svbc-report-digests-sandbox",
       "dtd.workers.bikesiliconvalley.org": "svbc-dtd-sync",
+      "dtd.workers.sandbox.bikesiliconvalley.org": "svbc-dtd-sync-sandbox",
       "email.bikesiliconvalley.org": "svbc-mailchimp-sync",
       "email.sandbox.bikesiliconvalley.org": "svbc-mailchimp-sync-sandbox",
       "eventbrite.workers.bikesiliconvalley.org": "svbc-eventbrite-sync",
