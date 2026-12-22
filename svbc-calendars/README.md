@@ -45,8 +45,8 @@ manually checking a handful of different city, transit-agency, and Eventbrite pa
 
 ### When Legistar refuses: the agency's own page
 
-Since 2026-12-06, Legistar's Web API answers `403` to requests from cloud networks, Cloudflare
-Workers included, with or without a token (GH#310). A Legistar source can name a `fallback`: a
+From 2026-12-08, Legistar's Web API answered `403` to this Worker, whatever we sent (GH#310).
+Granicus now requires a set `User-Agent` (see Setup step 5). A Legistar source can name a `fallback`: a
 page on the agency's own site that lists the same meetings. The Worker reads it only when the
 Legistar fetch fails, and logs a warning when it does. If the page fails too, the source fails
 with both reasons and the usual KV copy and alert apply.
@@ -136,10 +136,12 @@ pnpm exec cf workers secrets update LEGISTAR_TOKENS --worker svbc-calendars   # 
 
 A client missing from the object is fetched without a token, so tokens can be added one client at a
 time. If the secret isn't valid JSON of that shape, every Legistar source fails (and alerts) rather
-than quietly fetching without its token. Every Legistar request also sends a short `User-Agent`
-naming this Worker (`SOURCE_USER_AGENT` in `src/util/userAgent.ts`), as does every iQM2 request. Keep
-any web address out of it: since about 2026-12-08 Legistar's edge answers `403 Access Denied` to a
-`User-Agent` that holds one (GitHub #310).
+than quietly fetching without its token.
+
+Every Legistar request sends the `User-Agent` `GovMeetingsLegistarAPI` (`LEGISTAR_API_USER_AGENT` in
+`src/util/userAgent.ts`). Other API users report that Granicus requires that exact name since the
+December 2026 outage and answers `403 Access Denied` without it (GitHub #310). Every other scraped
+page gets `SOURCE_USER_AGENT`, a short name for this Worker with no web address in it.
 
 ## Deploy
 

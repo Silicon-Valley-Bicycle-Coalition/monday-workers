@@ -2,7 +2,7 @@ import type { LegistarSourceConfig, NormalizedEvent } from '../types';
 import { zonedTimeToUtc } from '../util/zonedTime';
 import { toValidUrl } from '../util/toValidUrl';
 import { SOURCE_FETCH_TIMEOUT_MS } from '../util/fetchTimeout';
-import { SOURCE_USER_AGENT } from '../util/userAgent';
+import { LEGISTAR_API_USER_AGENT } from '../util/userAgent';
 
 interface LegistarEventRecord {
   EventId: number;
@@ -53,7 +53,7 @@ export async function fetchLegistarEvents(source: LegistarSourceConfig, now: Dat
   }
 
   const response = await fetch(url, {
-    headers: { 'User-Agent': SOURCE_USER_AGENT, Accept: 'application/json' },
+    headers: { 'User-Agent': LEGISTAR_API_USER_AGENT, Accept: 'application/json' },
     signal: AbortSignal.timeout(SOURCE_FETCH_TIMEOUT_MS),
   });
   if (!response.ok) {
