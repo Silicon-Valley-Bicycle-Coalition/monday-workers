@@ -153,6 +153,7 @@ describe('dutiesForDate', () => {
   it('reconciles daily, checks capacity Mondays, sweeps July 1, archives July 15', () => {
     // requeue (fix 5) rides every night with reconcile.
     expect(dutiesForDate(new Date('2026-08-05T09:00:00Z'), FY)).toEqual(['reconcile', 'requeue', 'classify', 'membership', 'recurring', 'rollcall', 'grants']); // a Wednesday
+    expect(dutiesForDate(new Date('2026-08-05T09:00:00Z'), FY, [], null, true)).toEqual(['reconcile', 'requeue', 'classify', 'membership', 'recurring', 'rollcall', 'grants', 'tiers']);
     expect(dutiesForDate(new Date('2026-08-03T09:00:00Z'), FY)).toEqual(['reconcile', 'requeue', 'classify', 'membership', 'recurring', 'rollcall', 'grants', 'capacity']); // a Monday
     expect(dutiesForDate(new Date('2026-07-01T09:00:00Z'), FY)).toEqual(['reconcile', 'requeue', 'classify', 'membership', 'recurring', 'rollcall', 'grants', 'sweep']);
     expect(dutiesForDate(new Date('2026-07-15T09:00:00Z'), FY)).toEqual(['reconcile', 'requeue', 'classify', 'membership', 'recurring', 'rollcall', 'grants', 'archive']);

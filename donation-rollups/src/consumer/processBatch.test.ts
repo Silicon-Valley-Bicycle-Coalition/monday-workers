@@ -69,7 +69,7 @@ const membershipEnabled: DonationRollupsConfig = {
 
 function fakeVolunteerStore(rows: VolunteerActivityRow[] = [], hasPending = false): VolunteerActivityStore {
   return { upsert: vi.fn().mockResolvedValue({ previousOwner: null }), upsertMany: vi.fn().mockResolvedValue(undefined), forOwner: vi.fn().mockResolvedValue(rows), forBoard: vi.fn().mockResolvedValue([]),
-    markRemoved: vi.fn().mockResolvedValue(null), ownersWithActivity: vi.fn().mockResolvedValue([]), hasPendingSignUp: vi.fn().mockResolvedValue(hasPending) };
+    markRemoved: vi.fn().mockResolvedValue(null), ownersWithActivity: vi.fn().mockResolvedValue([]), hasPendingSignUp: vi.fn().mockResolvedValue(hasPending), seasonShiftCounts: vi.fn().mockResolvedValue([]) };
 }
 
 // A getDonationsByIds that reads these gifts, all of them dated.

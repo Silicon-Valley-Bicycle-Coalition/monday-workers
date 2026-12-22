@@ -300,6 +300,17 @@
       "yearBasis": "calendar",
       "windowYears": 7,
       "pipelineBoards": {}
+    },
+    "tiers": {
+      "season": { "startISO": "2026-08-01", "endISO": "2027-02-28" },
+      "shiftBoardIds": ["18437342662"],
+      "levels": [
+        { "tier": 1, "shifts": 0, "requires": ["portalSignIn"] },
+        { "tier": 2, "shifts": 1, "requires": [] },
+        { "tier": 3, "shifts": 3, "requires": [] },
+        { "tier": 4, "shifts": 6, "requires": ["ambassadorSignUp"] },
+        { "tier": 5, "shifts": 6, "requires": ["ambassadorTraining", "localTeamOrRide"] }
+      ]
     }
   },
   "custodian": {

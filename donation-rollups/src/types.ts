@@ -128,7 +128,24 @@ export interface DonationRollupsConfig {
     membershipTerms: MembershipTermsConfig | null;
     rollCall: RollCallConfig | null;
     sponsorships: SponsorshipsConfig | null;
+    // Volunteer tiers (execution plan PR 9). Absent or null = the `tiers` duty is off.
+    tiers?: TiersConfig | null;
   };
+}
+
+// Facts a tier can require besides a shift count. None has a source yet: each reads as false
+// until one is wired in (portal sign-in from member-portal, trainings from PR 10, Local Team).
+export type TierFact = 'portalSignIn' | 'ambassadorSignUp' | 'ambassadorTraining' | 'localTeamOrRide';
+export const TIER_FACTS: readonly TierFact[] = ['portalSignIn', 'ambassadorSignUp', 'ambassadorTraining', 'localTeamOrRide'];
+
+// Volunteer tiers. Names, thresholds and rewards wait on staff sign-off; the levels in config are
+// Zachary Kearsley's draft of Dec 16, 2026. Report only for now: the duty writes nothing.
+export interface TiersConfig {
+  // The season whose Completed shifts count, both ends inclusive (YYYY-MM-DD). Zachary sets it.
+  season: { startISO: string; endISO: string };
+  // Volunteers boards (historicalVolunteerBoards ids) whose Completed rows count as shifts.
+  shiftBoardIds: string[];
+  levels: { tier: number; shifts: number; requires: TierFact[] }[];
 }
 
 // The Recurring Gifts board the nightly `recurring` duty reads to keep People's Has Active

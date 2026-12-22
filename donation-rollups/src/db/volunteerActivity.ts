@@ -35,6 +35,9 @@ export interface VolunteerActivityStore {
   // Distinct owners with at least one qualifying or pending row, cursored by owner id — the
   // membership duty's "people with check-ins (or sign-ups) but no gift" source.
   ownersWithActivity(afterOwnerId: string, limit: number): Promise<{ ownerItemId: string; ownerBoardId: string | null }[]>;
+  // Qualifying rows per owner on the given boards, dated inside [startISO, endISO] — the tiers
+  // duty's season shift count. Unlinked rows and rows with no date never count.
+  seasonShiftCounts(boardIds: string[], startISO: string, endISO: string): Promise<{ ownerItemId: string; shifts: number }[]>;
 }
 
 interface D1Row {
@@ -124,6 +127,20 @@ export class D1VolunteerActivityStore implements VolunteerActivityStore {
       .bind(registrationItemId, now)
       .run();
     return r.owner_item_id === null ? null : { ownerItemId: r.owner_item_id, ownerBoardId: r.owner_board_id ?? '' };
+  }
+
+  async seasonShiftCounts(boardIds: string[], startISO: string, endISO: string) {
+    if (boardIds.length === 0) return [];
+    const marks = boardIds.map((_, i) => `?${i + 3}`).join(', ');
+    // activity_date may be a date or a timestamp; compare its date part.
+    const res = await this.db
+      .prepare(`SELECT owner_item_id, COUNT(*) AS shifts FROM volunteer_activity
+                WHERE qualifies = 1 AND owner_item_id IS NOT NULL AND activity_date IS NOT NULL
+                  AND substr(activity_date, 1, 10) BETWEEN ?1 AND ?2 AND board_id IN (${marks})
+                GROUP BY owner_item_id ORDER BY owner_item_id`)
+      .bind(startISO, endISO, ...boardIds)
+      .all<{ owner_item_id: string; shifts: number }>();
+    return res.results.map((r) => ({ ownerItemId: r.owner_item_id, shifts: r.shifts }));
   }
 
   async ownersWithActivity(afterOwnerId: string, limit: number) {
