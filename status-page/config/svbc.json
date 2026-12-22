@@ -106,6 +106,14 @@
       ]
     },
     {
+      "label": "Nearby search",
+      "description": "Staff can find people and organizations near a place, and new addresses get map coordinates.",
+      "worker": "nearby-search",
+      "queues": [
+        "nearby-search-writes"
+      ]
+    },
+    {
       "label": "Bike Parking feedback emails",
       "description": "Bike Parking organizers get their feedback form link once staff mark an event ready.",
       "worker": "bp-feedback-notify",

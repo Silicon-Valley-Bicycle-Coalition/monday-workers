@@ -31,6 +31,7 @@
       "expectedWrites": "on",
       "crons": [{ "cron": "0 9 * * *", "maxGapHours": 48 }, { "cron": "30 * * * *", "maxGapHours": 3 }]
     },
+    "nearby-search": { "script": "svbc-nearby-search", "expectedWrites": "on", "crons": [{ "cron": "17 * * * *", "maxGapHours": 3 }] },
     "people-reclassification": { "script": "svbc-people-reclassification", "expectedWrites": "on", "crons": [{ "cron": "0 10 * * *", "maxGapHours": 48 }] },
     "report-digests": { "script": "svbc-report-digests", "expectedWrites": "on", "crons": [{ "cron": "0 * * * *", "maxGapHours": 3 }] },
     "svbc-calendars": { "script": "svbc-calendars", "expectedWrites": null, "crons": [{ "cron": "0 13 * * *", "maxGapHours": 48 }] },
@@ -38,7 +39,6 @@
   },
   "notLive": {
     "dashboard-feed": "built, not deployed (KV namespaces pending, see dashboard-feed/README.md Provisioning)",
-    "nearby-search": "not deployed to production (sandbox only so far)",
     "quickbooks-sync": "sandbox only, postponed indefinitely",
     "sponsor-outreach": "built, not deployed (sandbox first, then production after the Build list test)",
     "zoom-phone-sync": "not deployed (D1, queues and consumer pending, #54/#55)"
@@ -54,7 +54,8 @@
     { "name": "mailchimp-sync-inbound", "maxBacklogAgeHours": 6 },
     { "name": "svbc-member-map-refresh", "maxBacklogAgeHours": 6 },
     { "name": "member-portal-change-requests", "maxBacklogAgeHours": 6 },
-    { "name": "member-portal-letter-emails", "maxBacklogAgeHours": 6 }
+    { "name": "member-portal-letter-emails", "maxBacklogAgeHours": 6 },
+    { "name": "nearby-search-writes", "maxBacklogAgeHours": 6 }
   ],
   "mailchimp": {
     "plan": "Standard 25,000",
