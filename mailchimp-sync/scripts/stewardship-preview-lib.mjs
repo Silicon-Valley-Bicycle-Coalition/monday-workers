@@ -21,6 +21,7 @@ export function toPerson(item, columns) {
     hasActiveRecurringGift: (item[c.hasActiveRecurringGift] ?? '') !== '',
     doNotSolicit: (item[c.doNotSolicit] ?? '') !== '',
     lastGiftAmount: item[c.lastGiftAmount] ?? '',
+    lastGiftDate: item[c.lastGiftDate] ?? '',
     emailConsent: item[c.emailConsent] ?? '',
   };
 }
@@ -73,6 +74,7 @@ export function preview(items, settings, { today, from }) {
     newMemberTypeValue: plan.newMemberTypeValue,
     catchUpDays: plan.catchUpDays,
     renewalMonthsEarly: plan.renewalMonthsEarly,
+    termChange: plan.termChange ?? null,
     renewalMinGapDays: plan.renewalMinGapDays,
     welcomeMaxDaysLate: plan.welcomeMaxDaysLate,
     lapsedStatusValue: plan.lapsedStatusValue,

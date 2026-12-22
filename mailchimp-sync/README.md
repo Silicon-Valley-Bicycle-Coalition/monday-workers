@@ -472,10 +472,23 @@ People and plans one stage per person (`plan.ts` decides who and when; the label
 | `Renewal: day of` | on the reminder date | same |
 | `Lapsed: 1 week after` | `plan.lapsedDaysAfter` (7) days after Member Until, up to `plan.lapsedMaxDaysAfter` (60), whatever the window, and only if Member Until is on or after `plan.catchUpFrom` | Membership Status `plan.lapsedStatusValue` (Lapsed), label not already `Lapsed: 1 week after` |
 
-The reminder date is Member Until less `plan.renewalMonthsEarly` months (1). Member Until is 13
-months after the last gift or volunteer shift, and Salesforce counted 12; Felicia asked on 2026-11-23
-to keep Salesforce's timing. Someone still carrying a migrated 12-month Member Until is reminded a
-month early. The emails themselves print Member Until. A late 3-week or 1-week reminder is held when
+The reminder date is 12 months after the last gift or volunteer shift, which is Salesforce's timing;
+Felicia asked on 2026-11-23 to keep it. How far that is from Member Until depends on the person's term:
+
+| Gift or shift | Term | Reminder date | Example |
+|---|---|---|---|
+| before 2027-01-01 | 13 months | a month before Member Until (`plan.renewalMonthsEarly`, 1) | gift 2026-12-10, Member Until 2028-01-10, reminder date 2027-12-10 |
+| on or after 2027-01-01 | 12 months | Member Until itself | gift 2027-01-01, Member Until 2028-01-01, reminder date 2028-01-01 |
+
+`plan.termChange` (`fromISO`, `termMonths`, `previousTermMonths`) holds the change, and must match
+donation-rollups' `membership.termChange` (`config/split.test.ts` checks). `src/membershipTerm.ts` works
+out the term from Member Until: before January 2028 it is a 13-month one, after January 2028 a 12-month
+one. A January 2028 date can be either, so there it is a 12-month term only if **Last Gift Date**
+(`columns.lastGiftDate`) plus 12 months is exactly Member Until. For someone with both kinds of
+activity, the one that set Member Until counts. One case can't be told apart: a January 2028 date set by
+a volunteer shift after the person's last gift counts as 13 months, so if the shift was in January 2027
+the reminders go a month early. Someone still carrying a migrated 12-month Member Until before 2028 is
+also reminded a month early. The emails themselves print Member Until. A late 3-week or 1-week reminder is held when
 the next is due within `plan.renewalMinGapDays` (3) days, so nobody gets two a day or two apart; day-of
 is never held.
 
@@ -590,7 +603,7 @@ so use it only before the first send; every key below is required except `sandbo
 - `send` (boolean: `false` stops the daily run and keeps the unsubscribe page), `boardId`, `columns` (`email`, `label`, `membershipStatus`, `membershipTier`, `memberType`,
   `memberSince`, `memberUntil`, `hasActiveRecurringGift`, `doNotSolicit`, `lastGiftAmount`,
   `firstName`, `memberEmailsOff`, `emailConsent`), `plan` (`labels`, `activeStatusValue`, `lifetimeTierValue`,
-  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`, `renewalMinGapDays`, `welcomeMaxDaysLate`, `catchUpFrom`,
+  `newMemberTypeValue`, `catchUpDays`, `renewalMonthsEarly`, `termChange` (optional; needs `columns.lastGiftDate`), `renewalMinGapDays`, `welcomeMaxDaysLate`, `catchUpFrom`,
   `undeliverableConsentValue`, `lapsedStatusValue`, `lapsedDaysAfter`, `lapsedMaxDaysAfter`; `labels` has one per
   email, `lapsed` included).
 - `email.from`, `email.fromName`, `email.replyTo`, `email.unsubscribeBaseUrl`, and
@@ -906,7 +919,7 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
   renewal Journey on `MEMBUNTIL`, never on "joins a group".
 * **The `renewal-due` tag** (`mailchimp.renewalDue`, `src/renewalDue/`): the daily cron
   (`0 15 * * *`) tags every member tagged `active-member` whose Member Until is today or within
-  `daysBefore` days (59 in production, 28 in the sandbox), in Pacific time, and untags everyone else who has it: renewed (the date
+  `daysBefore` days (59; 28 for a 12-month term), in Pacific time, and untags everyone else who has it: renewed (the date
   moved out), lapsed or past. It reads the whole audience a page at a time and tries a page up to
   three times after a timeout, 429 or 5xx; a read that still fails writes nothing that day and the
   next day's run catches up. Mailchimp's own date trigger can't do this: it repeats every year on
@@ -916,12 +929,15 @@ local D1): 6,122 outbound rows, 1 inbound row and 3 campaign items cleared, the 
   renewal-due**, and check the tag is still there before the 2-week and day-of emails, so a member
   who renews mid-way stops getting them. A member first seen inside the window (a late import) is
   tagged that day and gets the 4-week email late. Follows the write switch; counts-only logs.
-  Why 59 days in production: Member Until is 13 months after the last gift or shift, and
+  Why 59 days: for activity before 2027, Member Until is 13 months after the last gift or shift, and
   Salesforce's membership ended at 12. Felicia chose on 2026-11-23 to keep Salesforce's timing,
   so the tag goes on 28 days before the Salesforce end date (about 11 months after the last
-  gift), which is 59 days before Member Until. No email uses the tag now: the Mailchimp Journeys
+  gift), which is 59 days before Member Until. From 2027-01-01 a term is 12 months
+  (`stewardship.plan.termChange`), so the tag goes on 31 days later, 28 days before Member Until.
+  Mailchimp holds no last gift date, so a January 2028 Member Until, which fits both terms, always
+  gets the 59 days. No email uses the tag now: the Mailchimp Journeys
   were dropped, and the renewal reminders are the [stewardship emails](#stewardship-emails),
-  which keep the same timing through `plan.renewalMonthsEarly`.
+  which keep the same timing through `plan.renewalMonthsEarly` and `plan.termChange`.
 * Build the welcome-drip and renewal-reminder Customer Journeys, each gated on its corresponding
   Interest, triggered off `MEMBSINCE`/`MEMBUNTIL` respectively. Renewal cadence: 28 and 14 days
   before `MEMBUNTIL` and on the day itself, which is what Salesforce's `Scheduled_Membership_Emails`

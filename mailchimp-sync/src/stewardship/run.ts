@@ -473,7 +473,7 @@ export async function runStewardship(gate: BatchSkipContext, deps: StewardshipDe
   const p = settings.plan;
   const { writes: plannedWrites, skippedNoGift, skippedOptOut, skippedUndeliverable, skippedBadAddress } = planStewardship(people, {
     today, labels: p.labels, activeStatusValue: p.activeStatusValue, lifetimeTierValue: p.lifetimeTierValue,
-    newMemberTypeValue: p.newMemberTypeValue, catchUpDays, renewalMonthsEarly: p.renewalMonthsEarly,
+    newMemberTypeValue: p.newMemberTypeValue, catchUpDays, renewalMonthsEarly: p.renewalMonthsEarly, termChange: p.termChange ?? null,
     renewalMinGapDays: p.renewalMinGapDays,
     from, welcomeMaxDaysLate: p.welcomeMaxDaysLate, lateWelcomes, undeliverableConsentValue: p.undeliverableConsentValue,
     lapsedStatusValue: p.lapsedStatusValue, lapsedDaysAfter: p.lapsedDaysAfter, lapsedMaxDaysAfter: p.lapsedMaxDaysAfter,
@@ -718,7 +718,7 @@ export function createStewardshipMonday(request: StewardshipRequest): Stewardshi
   return {
     async readPeople(settings) {
       const c = settings.columns;
-      const columnIds = [c.email, c.label, c.membershipStatus, c.membershipTier, c.memberType, c.memberSince, c.memberUntil, c.hasActiveRecurringGift, c.doNotSolicit, c.lastGiftAmount, c.firstName, c.memberEmailsOff, c.emailConsent];
+      const columnIds = [c.email, c.label, c.membershipStatus, c.membershipTier, c.memberType, c.memberSince, c.memberUntil, c.hasActiveRecurringGift, c.doNotSolicit, c.lastGiftAmount, c.firstName, c.memberEmailsOff, c.emailConsent, ...(c.lastGiftDate ? [c.lastGiftDate] : [])];
       const first = await request<{ boards: { items_page: ItemsPage }[] }>(
         `query ($boardId: ID!, $columnIds: [String!]) { boards(ids: [$boardId]) { items_page(limit: ${PAGE}) { ${ITEM_FIELDS} } } }`,
         { boardId: settings.boardId, columnIds },
@@ -747,6 +747,7 @@ export function createStewardshipMonday(request: StewardshipRequest): Stewardshi
             hasActiveRecurringGift: text(c.hasActiveRecurringGift) !== '',
             doNotSolicit: text(c.doNotSolicit) !== '',
             lastGiftAmount: text(c.lastGiftAmount),
+            lastGiftDate: c.lastGiftDate ? text(c.lastGiftDate) : '',
             emailConsent: text(c.emailConsent),
           });
         }

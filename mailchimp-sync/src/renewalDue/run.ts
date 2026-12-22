@@ -121,6 +121,7 @@ export async function runRenewalDue(gate: BatchSkipContext, deps: RenewalDueDeps
     dueTag: settings.tag,
     untilField: config.mailchimp.mergeFields.memberUntil,
     daysBefore: settings.daysBefore,
+    termChange: config.stewardship?.plan.termChange ?? null,
     today,
   });
   summary.members = members.length;

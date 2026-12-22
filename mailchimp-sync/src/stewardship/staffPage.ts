@@ -35,7 +35,11 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
 // When each email goes, in words. Days count in SVBC's time zone.
 export function whenSent(copy: Pick<StewardshipCopy, 'key'>, settings: StewardshipConfig): string {
   const months = settings.plan.renewalMonthsEarly;
-  const reminderDate = months === 0 ? 'Member Until' : `${plural(months, 'month')} before Member Until`;
+  const before = (n: number): string => (n === 0 ? 'Member Until' : `${plural(n, 'month')} before Member Until`);
+  const change = settings.plan.termChange;
+  const reminderDate = change
+    ? `${before(months)}, or ${before(Math.max(0, months - (change.previousTermMonths - change.termMonths)))} for a ${change.termMonths}-month membership, which a gift or shift on or after ${change.fromISO} gives`
+    : before(months);
   switch (copy.key) {
     case 'welcomeDayAfter': return `${plural(WELCOME_DAYS[0], 'day')} after Member Since, to people whose Member Type is ${settings.plan.newMemberTypeValue}. If late, it can still go up to ${plural(settings.plan.welcomeMaxDaysLate, 'day')} after Member Since.`;
     case 'welcome3Weeks': return `${plural(WELCOME_DAYS[1], 'day')} after Member Since, only to people who got the first welcome email on time, and never more than ${plural(settings.plan.catchUpDays, 'day')} late.`;

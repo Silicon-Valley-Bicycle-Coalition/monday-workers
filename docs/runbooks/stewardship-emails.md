@@ -488,7 +488,8 @@ Kept briefly for why things are the way they are.
 - Donor Perks are discounts at retailers with a $0 value (David, 2026-11-24), so the renewal emails
   wait on no deductibility answer. Receipts for event tickets are a separate question.
 - The emails are fundraising, not receipts: they carry no gift date or goods-or-services statement.
-- The reminders go out a month before Member Until (`renewalMonthsEarly`), so they say support is
+- The reminders go out a month before a 13-month Member Until (`renewalMonthsEarly`), and up to Member
+  Until itself for a 12-month one (`termChange`, activity from 2027-01-01), so they say support is
   "due for renewal" and that their support "stays active through" the date.
 - Mailchimp Journeys for these emails were dropped. The renewal-due tag and the Welcome Drip and Renewal
   Reminders interests keep being maintained. The 🔒 Email Preferences link column (`profileLinks`) is

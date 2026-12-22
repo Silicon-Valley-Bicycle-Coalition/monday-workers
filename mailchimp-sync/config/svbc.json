@@ -151,6 +151,7 @@
       "hasActiveRecurringGift": "boolean_mm8nmjs9",
       "doNotSolicit": "boolean_mm8nf0wq",
       "lastGiftAmount": "numeric_mm8pd89h",
+      "lastGiftDate": "date_mm8pp1dh",
       "firstName": "text_mm8scaqj",
       "memberEmailsOff": "boolean_mm9ky1vc",
       "emailConsent": "color_mm8ntb35"
@@ -169,6 +170,7 @@
       "newMemberTypeValue": "New",
       "catchUpDays": 2,
       "renewalMonthsEarly": 1,
+      "termChange": { "fromISO": "2027-01-01", "termMonths": 12, "previousTermMonths": 13 },
       "renewalMinGapDays": 3,
       "welcomeMaxDaysLate": 60,
       "catchUpFrom": "2026-11-01",

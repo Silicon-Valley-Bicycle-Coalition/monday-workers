@@ -42,6 +42,7 @@ const person = (over: Partial<StewardshipPerson> = {}): StewardshipPerson => ({
   hasActiveRecurringGift: false,
   doNotSolicit: false,
   lastGiftAmount: '50',
+  lastGiftDate: '2025-12-22',
   emailConsent: 'Subscribed',
   ...over,
 });
@@ -133,6 +134,59 @@ describe('renewalMonthsEarly', () => {
   it('leaves the welcome emails alone', () => {
     const fresh = person({ memberType: 'New', memberSince: '2026-11-30', memberUntil: '2027-12-30' });
     expect(plan([fresh], early).writes[0]?.label).toBe(LABELS.welcomeDayAfter);
+  });
+});
+
+describe('termChange: 13-month terms before 2027-01-01, 12-month terms from then on', () => {
+  const o = { renewalMonthsEarly: 1, termChange: { fromISO: '2027-01-01', termMonths: 12, previousTermMonths: 13 } };
+  // The day each reminder goes for one person, run daily with each label written back, as the Worker does.
+  const sentOn = (over: Partial<StewardshipPerson>, from: string, to: string): [string | null, string][] => {
+    const out: [string | null, string][] = [];
+    let p = person(over);
+    for (let today = from; today <= to; today = addDays(today, 1)) {
+      const w = plan([p], { ...o, today }).writes[0];
+      if (w === undefined) continue;
+      out.push([w.stage, today]);
+      p = { ...p, label: w.label };
+    }
+    return out;
+  };
+
+  it('13-month term: a gift on 2026-12-10 is reminded up to 12 months after it, a month before Member Until', () => {
+    expect(sentOn({ lastGiftDate: '2026-12-10', memberUntil: '2028-01-10' }, '2027-09-01', '2028-01-31')).toEqual([
+      ['renewal3Weeks', '2027-11-19'], ['renewal1Week', '2027-12-03'], ['renewalDayOf', '2027-12-10'],
+    ]);
+  });
+
+  it('12-month term: a gift on 2027-01-01 is reminded up to Member Until itself', () => {
+    expect(sentOn({ lastGiftDate: '2027-01-01', memberUntil: '2028-01-01' }, '2027-09-01', '2028-01-31')).toEqual([
+      ['renewal3Weeks', '2027-12-11'], ['renewal1Week', '2027-12-25'], ['renewalDayOf', '2028-01-01'],
+    ]);
+  });
+
+  it('a 12-month Member Until past the overlap needs no gift date (a volunteer shift set it)', () => {
+    expect(sentOn({ lastGiftDate: '2026-05-01', memberUntil: '2028-03-15' }, '2027-09-01', '2028-03-31')).toEqual([
+      ['renewal3Weeks', '2028-02-23'], ['renewal1Week', '2028-03-08'], ['renewalDayOf', '2028-03-15'],
+    ]);
+  });
+
+  it('both terms in one membership: the one that set Member Until counts', () => {
+    // 2026-12-31 + 13 months outlasts 2027-01-02 + 12 months, so this is a 13-month term.
+    expect(sentOn({ lastGiftDate: '2027-01-02', memberUntil: '2028-01-31' }, '2027-09-01', '2028-01-31').at(-1)).toEqual(['renewalDayOf', '2027-12-31']);
+    // 2026-12-10, then 2027-01-20 (12 months, later): a 12-month term.
+    expect(sentOn({ lastGiftDate: '2027-01-20', memberUntil: '2028-01-20' }, '2027-09-01', '2028-01-31').at(-1)).toEqual(['renewalDayOf', '2028-01-20']);
+  });
+
+  it('with no termChange every term is reminded renewalMonthsEarly ahead', () => {
+    const p = person({ lastGiftDate: '2027-01-01', memberUntil: '2028-01-01', label: LABELS.renewal1Week });
+    for (const termChange of [null, undefined]) {
+      expect(plan([p], { ...o, termChange, today: '2027-12-01' }).writes[0]?.stage).toBe('renewalDayOf');
+    }
+  });
+
+  it('never counts past Member Until when renewalMonthsEarly is already 0', () => {
+    const p = person({ memberUntil: '2028-03-15', label: LABELS.renewal1Week });
+    expect(plan([p], { ...o, renewalMonthsEarly: 0, today: '2028-03-15' }).writes[0]).toMatchObject({ stage: 'renewalDayOf', due: '2028-03-15' });
   });
 });
 

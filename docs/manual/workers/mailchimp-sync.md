@@ -53,7 +53,7 @@ the Worker's own writes come back as events.
 |---|---|
 | `5 * * * *` (hourly) | **Consent sync:** sets Personal, Household and Work Email Consent to Mailchimp's status (Subscribed, Unsubscribed, Cleaned, Not in Mailchimp). Then the **Mailchimp Profile and Email Preferences links** (on in production), and the **Employer field** on Mailchimp profiles handed to impact-attribution as proposed employers (on since 2026-11-20) |
 | `20 * * * *` (hourly) | **Journey send log:** logs Customer Journey sends as timeline entries on People. Off in production (`journeyLog: null`) |
-| `0 15 * * *` (daily) | `renewal-due` tag (Member Until within 28 days, Pacific time), Campaigns board reconcile (skips itself with no board), and the stewardship emails when configured |
+| `0 15 * * *` (daily) | `renewal-due` tag (Member Until within 59 days, or 28 for a 12-month term, Pacific time), Campaigns board reconcile (skips itself with no board), and the stewardship emails when configured |
 
 Consent sync rules: archived, pending, transactional and absent addresses never become sendable.
 Changes to Unsubscribed or Cleaned are always written. Changes toward Subscribed or Not in

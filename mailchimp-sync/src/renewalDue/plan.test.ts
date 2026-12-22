@@ -46,4 +46,15 @@ describe('planRenewalDue', () => {
   it('never tags a lifetime or lapsed member, whatever the date', () => {
     expect(planRenewalDue([m('life@x.org', '2026-11-20', ['lifetime-member']), m('l@x.org', '2026-11-20', ['lapsed-member'])], opts).add).toEqual([]);
   });
+
+  it('gives a 12-month term a window a month shorter than a 13-month one', () => {
+    const change = { ...opts, daysBefore: 59, termChange: { fromISO: '2027-01-01', termMonths: 12, previousTermMonths: 13 } };
+    const added = (until: string, today: string) => planRenewalDue([m('a@x.org', until, ['active-member'])], { ...change, today }).add.length;
+    // 13-month term (a gift on 2026-11-15): from 59 days before.
+    expect([added('2027-12-15', '2027-10-16'), added('2027-12-15', '2027-10-17')]).toEqual([0, 1]);
+    // 12-month term (a gift on 2027-03-15): from 28 days before.
+    expect([added('2028-03-15', '2028-02-15'), added('2028-03-15', '2028-02-16'), added('2028-03-15', '2028-03-15')]).toEqual([0, 1, 1]);
+    // January 2028 fits both terms and Mailchimp has no gift date: the longer window.
+    expect(added('2028-01-15', '2027-11-17')).toBe(1);
+  });
 });
