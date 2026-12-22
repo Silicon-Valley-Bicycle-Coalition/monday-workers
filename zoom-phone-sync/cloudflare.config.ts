@@ -16,9 +16,8 @@ export default defineConfig((ctx) => {
 					// Zoom posts to /webhooks/zoom. It moves from the workers.dev host to this Custom Domain (issue
 					// #379), which is in the bikesiliconvalley.org zone, so the zone's Super Bot Fight Mode skip rule
 					// must list /webhooks/zoom before Zoom's endpoint changes.
-					// workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
-					// with domains set, it would otherwise be turned off.
-					workersDev: true,
+					// Off: production is not live yet, so its first deploy uses only the Custom Domain (issue #379).
+					workersDev: false,
 					previewUrls: false,
 					// Raised from 100 for the nightly cron, which normalizes ~8,400 People phones and builds the
 					// index batch in one invocation. Still a cap on a runaway request on the public host.

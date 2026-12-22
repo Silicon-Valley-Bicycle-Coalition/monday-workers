@@ -13,9 +13,8 @@ export default defineConfig((ctx) => {
 					name: "svbc-report-digests",
 					compatibilityDate: "2026-08-01",
 					entrypoint: "src/index.ts",
-					// workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
-					// with domains set, it would otherwise be turned off.
-					workersDev: true,
+					// Off: the operator route is used only on the Custom Domain (issue #379).
+					workersDev: false,
 					previewUrls: false,
 					// The largest digest (the fiscal year by gift size) pages one fiscal year of Donations, a few
 					// thousand items, through JSON.parse. Still far under Workers Paid's 30 s default.
