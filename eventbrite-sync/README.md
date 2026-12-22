@@ -540,7 +540,8 @@ two counts together. The funder reports and the attendance page show neither.
 
 ### Question list
 
-**Off** while `attendeeSync.questionList` is `null` (built 2026-12-22, for "can new questions reach Monday by themselves?").
+**On in the sandbox** (board "Class Questions (sandbox)", 18445280272, created 2026-12-22), **off in production**, where
+`attendeeSync.questionList` is `null`. Built for "can new questions reach Monday by themselves?".
 
 Staff change the class forms, so new questions reach Monday without a code change, but only after a person says so. The list is a
 board with one item per question, named by its wording:
@@ -567,7 +568,10 @@ board with one item per question, named by its wording:
 
 It costs one Monday read per listed question for each batch of attendees, and one more write for a registration with a ticked answer.
 
-To turn it on, sandbox first: create the board (private, with the integration as an owner), put its ids in
+The sandbox Worker gets every real registrant (see "Newsletter opt-in"), so its list fills by itself with real questions; tick one
+there to see its column made on the sandbox Event Registrations.
+
+To turn it on in production: create the board (private, with the integration as an owner), put its ids in
 `attendeeSync.questionList`, and deploy.
 
 ### Class totals on the tracker
