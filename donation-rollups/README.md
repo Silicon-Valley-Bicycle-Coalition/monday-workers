@@ -679,11 +679,14 @@ tier is never taken away inside a season; it is used once the duty writes.
 
 **Config.** `donationRollups.tiers`: `season` (`startISO`, `endISO`), `shiftBoardIds` (ids from
 `historicalVolunteerBoards`) and `levels` (`tier`, `shifts`, `requires`). The sandbox carries
-Zachary Kearsley's draft tiers of Dec 16, 2026 and a guessed 2026 season (Aug 1 to Feb 28).
+Zachary Kearsley's draft tiers of Dec 16, 2026 and the 2026 NFL season at Levi's Stadium as the
+49ers publish it: the first home game (preseason, Aug 13, 2026) to the NFC Championship weekend
+(Jan 31, 2027), so a home playoff game counts. Each season's dates go in config from the 49ers'
+published schedule.
 Production has no block, so the duty is off there.
 
-**Still open before it writes:** staff sign-off of tier names, thresholds and rewards; the season
-dates and whether non-NFL shifts count (Zachary); a Tier column on People and a private Rewards
+**Still open before it writes:** staff sign-off of tier names, thresholds and rewards; whether
+non-NFL shifts inside the season count (Zachary); a Tier column on People and a private Rewards
 board (dwk's yes); a source for each fact above.
 
 ## Membership periods and the Membership Terms board (plan "Membership on any date", Dec 2026)
