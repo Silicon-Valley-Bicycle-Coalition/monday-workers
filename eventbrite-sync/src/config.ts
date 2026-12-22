@@ -27,7 +27,7 @@ const TRACKER_COLUMN_KEYS = [
 const ATTENDEE_REGISTRATION_COLUMN_KEYS = [
   'attendeeIdColumn', 'attendeeNameColumn', 'attendeeEmailColumn', 'attendeePhoneColumn', 'firstNameColumn', 'attendanceColumn',
   'sourceColumn', 'roleColumn', 'eventLinkColumn', 'attendeeLinkColumn', 'classDateColumn', 'classDayColumn',
-  'classLocationColumn', 'homeZipColumn', 'homeCountyColumn', 'registrantsLinkColumn',
+  'classLocationColumn', 'homeZipColumn', 'homeCountyColumn', 'heardAboutColumn', 'registrantsLinkColumn',
 ] as const;
 
 const VOLUNTEER_COLUMN_KEYS = [
@@ -237,6 +237,16 @@ function validateAttendeeSync(raw: unknown): void {
   const { overrides } = a.zipCounty;
   if (!isObject(overrides) || Object.entries(overrides).some(([zip, label]) => !/^\d{5}$/.test(zip) || !isNonEmptyString(label))) {
     throw new Error('config: "attendeeSync.zipCounty.overrides" must map 5-digit zips to county labels');
+  }
+  validateHeardAbout(a.heardAbout);
+}
+
+function validateHeardAbout(raw: unknown): void {
+  if (!isObject(raw) || !Array.isArray(raw.questions) || raw.questions.some((q) => !isNonEmptyString(q))) {
+    throw new Error('config: "attendeeSync.heardAbout.questions" must be an array of question wordings');
+  }
+  if (!isObject(raw.choices) || Object.values(raw.choices).some((label) => !isNonEmptyString(label))) {
+    throw new Error('config: "attendeeSync.heardAbout.choices" must map an order form\'s choices to non-empty labels');
   }
 }
 

@@ -53,7 +53,7 @@ export function testConfig(
         attendanceColumn: 'att_attendance_col', sourceColumn: 'att_source_col', roleColumn: 'att_role_col', eventLinkColumn: 'att_event_col',
         attendeeLinkColumn: 'att_person_col', classDateColumn: 'att_class_date_col', classDayColumn: 'att_class_day_col',
         classLocationColumn: 'att_class_loc_col', registrantsLinkColumn: 'att_registrants_col',
-        homeZipColumn: 'att_zip_col', homeCountyColumn: 'att_county_col',
+        homeZipColumn: 'att_zip_col', homeCountyColumn: 'att_county_col', heardAboutColumn: 'att_heard_col',
       },
       volunteers: {
         attendeeIdColumn: 'vol_att_col', attendeeNameColumn: 'vol_name_col', attendeeEmailColumn: 'vol_email_col', jobColumn: 'vol_job_col',
@@ -71,6 +71,7 @@ export function testConfig(
       peopleEmailColumn: 'people_email_col',
       tracker: null,
       zipCounty: { lists: {}, overrides: {} },
+      heardAbout: { questions: ['How did you find out about this class?'], choices: { Eventbrite: 'Eventbrite', 'VTA website': 'VTA website' } },
     },
     employerAnswers: { enabled: true },
     newsletterOptIn: { enabled: false, questions: [], yesAnswers: [] },

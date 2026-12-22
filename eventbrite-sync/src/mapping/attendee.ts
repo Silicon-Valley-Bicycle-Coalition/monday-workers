@@ -3,6 +3,7 @@ import type { EventbriteAttendee } from '../eventbrite/client';
 import { realEmail, realName } from '../eventbrite/placeholder';
 import type { EventbriteSyncConfig } from '../types';
 import { fallbackItemName } from './fallbackName';
+import { heardAboutFromAnswers } from './heardAbout';
 import { homeCounty } from './homeCounty';
 import { homeZipFromAnswers } from './homeZip';
 
@@ -94,6 +95,11 @@ export function mapAttendee(
       // Blanked for a ZIP on no list, so it never shows an earlier ZIP's county.
       if (cols.homeCountyColumn !== PLACEHOLDER_COLUMN_ID) columnValues[cols.homeCountyColumn] = homeCounty(zip, config) ?? '';
     }
+  }
+  // No listed choice leaves the key out, so an earlier answer stays.
+  if (cols.heardAboutColumn !== PLACEHOLDER_COLUMN_ID) {
+    const labels = heardAboutFromAnswers(a, config.attendeeSync.heardAbout);
+    if (labels.length > 0) columnValues[cols.heardAboutColumn] = { labels };
   }
 
   return { itemName: name ?? fallbackItemName(a.id), columnValues };

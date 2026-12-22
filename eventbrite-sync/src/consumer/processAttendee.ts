@@ -4,7 +4,7 @@ import { attendanceFromEventbrite, mapAttendee, mergeAttendance } from '../mappi
 import { mapEvent } from '../mapping/event';
 import { nameParts } from '../matching/names';
 import { matchPerson, peopleNameColumns } from '../matching/people';
-import { isActive, statusText } from '../monday/client';
+import { isActive, statusText, type WriteOptions } from '../monday/client';
 import { isItemGone } from '../monday/itemGone';
 import { TERMINAL_PREFIX, type AttendeeQueueMessage, type ProcessBatchDeps } from './processBatch';
 import { EVENT_NOT_FOUND_ERROR } from './processEvent';
@@ -161,6 +161,10 @@ export async function processAttendee(message: AttendeeQueueMessage, deps: Proce
     columnValues[cols.attendeeLinkColumn] = { item_ids: [linkedItemId(personItemId)] };
   }
 
+  // Monday refuses a whole write that names a dropdown label the column lacks, and a missing label must
+  // never cost the registration. Only labels from config can be created (mapping/heardAbout.ts).
+  const options: [WriteOptions?] = cols.heardAboutColumn in columnValues ? [{ createLabelsIfMissing: true }] : [];
+
   const addRegistrantsLink = async (itemId: string) => {
     if (registrantsLinkSet || config.attendeeSync.registrantsLinkExcludedEventIds.includes(eventId)) return;
     await linkRegistrant(deps, boardId, itemId, eventRow.mondayItemId!, attendeeId);
@@ -175,7 +179,7 @@ export async function processAttendee(message: AttendeeQueueMessage, deps: Proce
       // `name` is the item name: keeps it in step with the attendee's name in Eventbrite — only a
       // real one, never the "Eventbrite attendee <id>" fallback over a name staff typed in.
       const rename = cols.attendeeNameColumn in mapping.columnValues ? { name: mapping.itemName } : {};
-      await mondayClient.changeColumnValues(boardId, mondayItemId, { ...columnValues, ...rename });
+      await mondayClient.changeColumnValues(boardId, mondayItemId, { ...columnValues, ...rename }, ...options);
     } catch (err) {
       if (!isItemGone(err)) throw err;
       await markGone(mondayItemId);
@@ -188,7 +192,7 @@ export async function processAttendee(message: AttendeeQueueMessage, deps: Proce
     return;
   }
 
-  const item = await mondayClient.createItem(boardId, mapping.itemName, columnValues);
+  const item = await mondayClient.createItem(boardId, mapping.itemName, columnValues, ...options);
   await recordEmployerAnswer(attendee, null, context, deps);
   await recordNewsletterOptIn(attendee, row, deps);
   await attendeeStore.updateStatus(attendeeId, 'written', { ...person, mondayItemId: item.id, writtenAt });

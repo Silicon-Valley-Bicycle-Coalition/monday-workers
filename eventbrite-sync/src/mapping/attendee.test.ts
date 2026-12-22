@@ -160,6 +160,22 @@ describe('mapAttendee', () => {
     expect(m.columnValues.att_role_col).toBe('Participant');
   });
 
+  describe('Heard About It', () => {
+    const answers = (answer: string) => [{ question: 'How did you find out about this class?', question_id: '12', type: 'multiple_choice', answer }];
+
+    it('writes the ticked choices as dropdown labels', () => {
+      const m = mapAttendee(attendee({ answers: answers('VTA website | Eventbrite') }), facts, config, 'Registered');
+      expect(m.columnValues.att_heard_col).toEqual({ labels: ['Eventbrite', 'VTA website'] });
+    });
+
+    it('leaves the column out with no answer, or while it is the placeholder', () => {
+      expect(mapAttendee(attendee({ answers: answers('') }), facts, config, 'Registered').columnValues).not.toHaveProperty('att_heard_col');
+      const unset = testConfig();
+      unset.attendeeSync.registrations.heardAboutColumn = PLACEHOLDER_COLUMN_ID;
+      expect(mapAttendee(attendee({ answers: answers('Eventbrite') }), facts, unset, 'Registered').columnValues).not.toHaveProperty(PLACEHOLDER_COLUMN_ID);
+    });
+  });
+
   describe('Home Zip', () => {
     const answers = (answer: unknown) => [{ question: 'Home ZIP code', question_id: '9', type: 'text', answer: answer as string | null }];
 

@@ -235,6 +235,8 @@ export interface EventbriteSyncConfig {
       homeZipColumn: string;
       // Text, written with Home Zip. The placeholder writes no county.
       homeCountyColumn: string;
+      // Dropdown: how the attendee found out about the class (attendeeSync.heardAbout). The placeholder writes nothing.
+      heardAboutColumn: string;
       // Second link to the event, two-way, so its registrants show on the event's card.
       registrantsLinkColumn: string;
     };
@@ -289,6 +291,8 @@ export interface EventbriteSyncConfig {
     // Home ZIP to county, on top of pledge.zipCounty (mapping/homeCounty.ts). Overrides win: a ZIP
     // to the label it's counted under. Lists are like pledge.zipCounty's.
     zipCounty: { lists: Record<string, string[]>; overrides: Record<string, string> };
+    // The order form's "How did you find out about this class?" (mapping/heardAbout.ts).
+    heardAbout: HeardAboutConfig;
     // The Education Tracker's totals and Grant (src/tracker/sweep.ts); null turns the job off.
     tracker: TrackerConfig | null;
   };
@@ -299,6 +303,13 @@ export interface EventbriteSyncConfig {
   // Newsletter opt-ins handed to mailchimp-sync's PreferenceSync RPC. Off unless `enabled` and the
   // NEWSLETTER binding is present.
   newsletterOptIn: NewsletterOptInConfig;
+}
+
+// The order-form question asking how someone found out about a class, by its wording (an id belongs to
+// one event), and each choice's text to its label on Event Registrations' Heard About It.
+export interface HeardAboutConfig {
+  questions: string[];
+  choices: Record<string, string>;
 }
 
 // The order-form question that asks for the newsletter, by its exact wording, and the answers that

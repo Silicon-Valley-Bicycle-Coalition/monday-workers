@@ -134,7 +134,7 @@ export const MARKED_COLUMNS = {
   },
   'Events': { locked: ['Eventbrite ID', 'Send event email', 'Registrants', 'Grant'], history: [...SALESFORCE, 'Funraise Event ID', 'Tickets Sold'] },
   'Event Registrations': {
-    locked: ['Eventbrite Attendee ID', 'Attendee Phone', 'First Name', 'Class Date', 'Class Day', 'Class Location', 'Registrants link', 'Home Zip', 'Home County'],
+    locked: ['Eventbrite Attendee ID', 'Attendee Phone', 'First Name', 'Class Date', 'Class Day', 'Class Location', 'Registrants link', 'Home Zip', 'Home County', 'Heard About It'],
     history: [...SALESFORCE, 'Ticket Type', 'Ticket Amount', 'Deductible Amount', 'Payment'],
   },
   // Type, Start and End stay editable: whoever runs an appeal fills them in on its new item (GL#82).
@@ -365,6 +365,7 @@ export const COLUMN_DESCRIPTIONS = {
     'Home Zip': `The 5-digit zip the attendee gave on Eventbrite, for funder reports. ${FROM_EVENTBRITE}`,
     'Home County': 'The county of Home Zip, for funder reports. Written with Home Zip by the eventbrite-sync ' +
       'integration once its county lists are set up. Edits are overwritten.',
+    'Heard About It': `What the attendee picked for "How did you find out about this class?" on Eventbrite. ${FROM_EVENTBRITE}`,
   },
   'Volunteers': {
     'Eventbrite Listing': `The Events item of the Eventbrite listing this sign-up came from. ${FROM_EVENTBRITE}`,
