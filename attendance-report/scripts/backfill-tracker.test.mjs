@@ -33,6 +33,12 @@ test('propose: Public/Private in range, not cancelled, not already linked; skip 
   assert.equal(rows[0].tracker_name, '2025-12-13 Biking Basics On-Bike (VTA)');
 });
 
+test('propose: an Events item already named for its day gets the date once', () => {
+  const rows = propose([ev('8', '2025-02-22', '2025-02-22 Winter Biking Class (Commute.org + TA + C/CAG)')], new Set(), { from: '2025-01-01', to: '2025-10-22', skipStatusLabels: [] });
+  assert.equal(rows[0].tracker_name, '2025-02-22 Winter Biking Class (Commute.org + TA + C/CAG)');
+  assert.equal(rows[0].funder, 'SMC');
+});
+
 test('review round trip: only create rows, checked', () => {
   const rows = propose([ev('1', '2026-02-12', 'Winter\tBiking (VTA)'), ev('2', '2026-03-05', 'Party')], new Set(), { from: '2026-01-01', to: '2026-12-31', skipStatusLabels: [] });
   const tsv = toTsv(rows);
