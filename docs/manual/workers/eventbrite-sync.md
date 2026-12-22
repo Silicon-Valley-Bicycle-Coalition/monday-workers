@@ -127,7 +127,7 @@ Labels and types that must be right:
 - **Attendee Email** must be an Email column, not text.
 - Volunteers Status: RSVP, Completed, Canceled (staff-set No-show, Prospect and Confirmed are kept).
 
-`attendeeSync.questionList` is `null` in both, so the question list is off (README, "Question list").
+`attendeeSync.questionList` is `null` in production, so the question list is on only in the sandbox (README, "Question list").
 
 Config placeholders that switch features off: `homeCountyColumn` (`REPLACE_WITH_COLUMN_ID` in
 both, so Home County isn't written), and in the sandbox `orderIdColumn` and
