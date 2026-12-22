@@ -7,7 +7,8 @@ import { upsertRecord } from '../db/records';
 import { rawOutreach } from '../../test/outreach';
 import sandbox from '../../config/sandbox.json';
 
-const config = validateConfig(sandbox);
+// The sandbox config has the post-gift email on; these tests start from it switched off.
+const config: DtdSyncConfig = { ...validateConfig(sandbox), outreach: null };
 const D = config.donations;
 const NOW = new Date('2026-11-03T12:00:00Z');
 

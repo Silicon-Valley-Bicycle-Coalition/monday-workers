@@ -1,10 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { HttpDtdMondayClient, personName, splitName } from './client';
-import { validateConfig, type OutreachConfig } from '../config';
+import { validateConfig, type DtdSyncConfig, type OutreachConfig } from '../config';
 import { rawOutreach } from '../../test/outreach';
 import sandbox from '../../config/sandbox.json';
 
-const config = validateConfig(sandbox);
+// The sandbox config has the post-gift email on; these tests start from it switched off.
+const config: DtdSyncConfig = { ...validateConfig(sandbox), outreach: null };
 const D = config.donations;
 const P = config.people;
 const S = config.programSummary;
