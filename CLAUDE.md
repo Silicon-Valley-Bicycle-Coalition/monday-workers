@@ -99,7 +99,7 @@ time. Never try to unlock that keychain, and never read the user's `.env.*` file
   are described in [manual chapter 6](docs/manual/06-ci-and-deploy.md).
 - **A merge to `main` can deploy to production.** `.github/workers.json` is the roster: a Worker with a
   `production` entry deploys on merge, unless its D1 has unapplied migrations. Apply an additive migration
-  before you merge the code that needs it.
+  before you merge the code that needs it. Any changed file in the Worker's directory counts, its README too.
 - The checks fail on, among others: a `console.*()` call that could log an email address, a Worker directory
   missing from the roster, a Worker with no manual chapter (nine headings), a reused rate-limit `namespace`,
   `workers.dev` or preview URLs left on, and a drifted copy of a shared module.
