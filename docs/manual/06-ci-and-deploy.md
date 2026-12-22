@@ -176,7 +176,11 @@ change to who can deploy, so record it here.
 - **Adding a Worker to the roster:** the token can't create a Worker or cover one that doesn't
   exist yet. Deploy the new sandbox Worker by hand once, then add it to the token's Workers policy.
 - **Verified:** 15 Workers, `monday-backup` and its Workflow included, deployed with this token on
-  2026-11-24. `nearby-search` was added to it later and deployed on 2026-11-26.
+  2026-11-24. `nearby-search` was added to it later and deployed on 2026-11-26. `dtd-sync` was
+  added on 2026-12-16, after its first two `deploy-sandbox` runs failed. A Worker missing from the
+  policy fails with Wrangler's "No access to the specified service" on
+  `/workers/services/svbc-<worker>-sandbox`; add the Worker to the policy, then merge a change
+  to it (a re-run uses the old run's commit).
 - **Renewing:** it expires a year after creation (November 2027). Create or roll it in Manage
   account → Account API tokens, then `gh secret set CLOUDFLARE_API_TOKEN --env sandbox`, which
   prompts for the value.
