@@ -71,17 +71,15 @@ describe('fetchLegistarEvents', () => {
     ]);
   });
 
-  it('identifies itself with a User-Agent and asks for JSON', async () => {
+  it('sends the User-Agent that Granicus requires and asks for JSON', async () => {
     const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => new Response('[]', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
     await fetchLegistarEvents(SOURCE, new Date('2026-01-01T00:00:00.000Z'));
 
     const headers = new Headers(fetchMock.mock.calls[0]![1]?.headers);
-    const userAgent = headers.get('User-Agent');
-    expect(userAgent).toMatch(/^svbc-calendars\/\S+$/);
-    // Legistar's edge answers 403 to a User-Agent that holds a web address (GitHub #310).
-    expect(userAgent).not.toMatch(/https?:|www\.|\.(com|org|net)\b/i);
+    // Legistar's edge answers 403 to other names (GitHub #310), so this is the literal on purpose.
+    expect(headers.get('User-Agent')).toBe('GovMeetingsLegistarAPI');
     expect(headers.get('Accept')).toBe('application/json');
   });
 
