@@ -17,7 +17,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { MondayGraphQL } from '../monday-backup/src/monday/graphql.ts';
-import { buildReport, countyOf, parsePeriod, renderReport } from './lib/funder-report.mjs';
+import { buildReport, countyOf, parsePeriod, renderReport, splitMarkdown } from './lib/funder-report.mjs';
 
 const here = (path) => JSON.parse(readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'));
 
@@ -89,7 +89,7 @@ async function readEverything(monday, config) {
   };
 }
 
-async function writePage(monday, { boardId, doc }, name, markdown) {
+export async function writePage(monday, { boardId, doc }, name, markdown) {
   const found = await monday.request('query ($boardId: ID!, $doc: [String!]) { boards(ids: [$boardId]) { items_page(limit: 500) { items { id name column_values(ids: $doc) { ... on DocValue { file { doc { id } } } } } } } }', { boardId, doc: [doc] });
   const item = found.boards[0].items_page.items.find((i) => i.name === name);
   const itemId = item?.id ?? (await monday.request('mutation ($boardId: ID!, $name: String!) { create_item(board_id: $boardId, item_name: $name) { id } }', { boardId, name }, { idempotent: false })).create_item.id;
@@ -98,10 +98,13 @@ async function writePage(monday, { boardId, doc }, name, markdown) {
 
   // New content first, then the old is removed: a failure half way leaves both, never an empty page.
   const old = await docBlocks(monday, docId);
-  const added = await monday.request('mutation ($docId: ID!, $markdown: String!) { add_content_to_doc_from_markdown(docId: $docId, markdown: $markdown) { success error } }', { docId, markdown }, { idempotent: false });
-  if (!added.add_content_to_doc_from_markdown.success) throw new Error(`writing the doc for ${name} failed`);
+  for (const part of splitMarkdown(markdown)) {
+    const added = await monday.request('mutation ($docId: ID!, $markdown: String!) { add_content_to_doc_from_markdown(docId: $docId, markdown: $markdown) { success error } }', { docId, markdown: part }, { idempotent: false });
+    if (!added.add_content_to_doc_from_markdown.success) throw new Error(`writing the doc for ${name} failed; run it again to replace what was written`);
+  }
   await monday.request('mutation ($docId: ID!, $name: String!) { update_doc_name(docId: $docId, name: $name) }', { docId, name: `${name} report numbers` });
-  if (old.length > 0) await monday.request('mutation ($ids: [ID!]!) { delete_doc_blocks(block_ids: $ids) { id } }', { ids: old });
+  // Monday deletes at most 100 blocks in one call.
+  for (let i = 0; i < old.length; i += 100) await monday.request('mutation ($ids: [ID!]!) { delete_doc_blocks(block_ids: $ids) { id } }', { ids: old.slice(i, i + 100) });
   return itemId;
 }
 
