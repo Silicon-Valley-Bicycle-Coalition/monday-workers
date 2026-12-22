@@ -43,6 +43,14 @@
       ]
     },
     {
+      "label": "Double the Donation → Monday",
+      "description": "The weekly Double the Donation export dropped on the DTD Sync board updates matching-gift status on Donations and People.",
+      "worker": "dtd-sync",
+      "queues": [
+        "dtd-sync-exports"
+      ]
+    },
+    {
       "label": "Giving totals on People",
       "description": "Lifetime giving and tier on each person update after a gift.",
       "worker": "donation-rollups",

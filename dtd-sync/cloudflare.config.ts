@@ -44,7 +44,7 @@ export default defineConfig((ctx) => {
 							schedule: "0 10 * * *",
 						}),
 						triggers.scheduled({
-							schedule: "0 15 * * 1",
+							schedule: "0 15 * * 2",
 						}),
 						triggers.queue({
 							deadLetterQueue: "dtd-sync-exports-dlq",

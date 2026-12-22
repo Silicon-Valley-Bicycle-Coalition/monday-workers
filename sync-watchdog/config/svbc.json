@@ -6,6 +6,11 @@
     "bp-feedback-notify": { "script": "svbc-bp-feedback-notify", "expectedWrites": "on", "crons": [] },
     "contact-roles": { "script": "svbc-contact-roles", "expectedWrites": "on", "crons": [{ "cron": "*/10 * * * *", "maxGapHours": 3 }] },
     "donation-rollups": { "script": "svbc-donation-rollups", "expectedWrites": "on", "crons": [{ "cron": "0 9 * * *", "maxGapHours": 48 }] },
+    "dtd-sync": {
+      "script": "svbc-dtd-sync",
+      "expectedWrites": "on",
+      "crons": [{ "cron": "15 * * * *", "maxGapHours": 3 }, { "cron": "0 10 * * *", "maxGapHours": 48 }, { "cron": "0 15 * * 2", "maxGapHours": 192 }]
+    },
     "eventbrite-sync": { "script": "svbc-eventbrite-sync", "expectedWrites": "on", "crons": [{ "cron": "0 * * * *", "maxGapHours": 3 }] },
     "funraise-sync": {
       "script": "svbc-funraise-sync",
@@ -33,16 +38,16 @@
   },
   "notLive": {
     "dashboard-feed": "built, not deployed (KV namespaces pending, see dashboard-feed/README.md Provisioning)",
-    "dtd-sync": "not deployed to production",
     "nearby-search": "not deployed to production (sandbox only so far)",
     "quickbooks-sync": "sandbox only, postponed indefinitely",
     "sponsor-outreach": "built, not deployed (sandbox first, then production after the Build list test)",
     "zoom-phone-sync": "not deployed (D1, queues and consumer pending, #54/#55)"
   },
-  "heartbeats": [],
+  "heartbeats": [{ "subject": "dtd-sync:weekly", "key": "dtd-sync:weekly-done", "maxAgeHours": 192 }],
   "queues": [
     { "name": "benevity-import-writes", "maxBacklogAgeHours": 6 },
     { "name": "donation-rollups-recompute", "maxBacklogAgeHours": 6 },
+    { "name": "dtd-sync-exports", "maxBacklogAgeHours": 6 },
     { "name": "eventbrite-sync-writes", "maxBacklogAgeHours": 6 },
     { "name": "funraise-sync-writes", "maxBacklogAgeHours": 6 },
     { "name": "mailchimp-sync-outbound", "maxBacklogAgeHours": 6 },
@@ -76,6 +81,7 @@
       "committees.bikesiliconvalley.org": "svbc-calendars",
       "digests.workers.bikesiliconvalley.org": "svbc-report-digests",
       "digests.workers.sandbox.bikesiliconvalley.org": "svbc-report-digests-sandbox",
+      "dtd.workers.bikesiliconvalley.org": "svbc-dtd-sync",
       "email.bikesiliconvalley.org": "svbc-mailchimp-sync",
       "email.sandbox.bikesiliconvalley.org": "svbc-mailchimp-sync-sandbox",
       "eventbrite.workers.bikesiliconvalley.org": "svbc-eventbrite-sync",
@@ -127,10 +133,6 @@
       "signature.sandbox.bikesiliconvalley.org": {
         "script": "svbc-email-signature-sandbox",
         "reason": "email-signature (#317) sandbox deploys on merge; move to customDomains after the first deploy"
-      },
-      "dtd.workers.bikesiliconvalley.org": {
-        "script": "svbc-dtd-sync",
-        "reason": "dtd-sync production is not deployed yet (issue 48); move to customDomains after the first deploy"
       },
       "zoom-phone.workers.bikesiliconvalley.org": {
         "script": "svbc-zoom-phone-sync",

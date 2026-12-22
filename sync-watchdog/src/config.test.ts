@@ -24,9 +24,10 @@ describe('validateConfig', () => {
   it('rejects a heartbeat for a notLive worker', () => {
     const c = base();
     c.heartbeats = [{ subject: 'dtd-sync:weekly', key: 'dtd-sync:weekly-done', maxAgeHours: 192 }];
-    expect(() => validateConfig(c)).toThrow(/dtd-sync is in notLive/);
-    delete c.notLive['dtd-sync'];
     expect(() => validateConfig(c)).not.toThrow();
+    delete c.watched['dtd-sync'];
+    c.notLive['dtd-sync'] = 'not deployed to production';
+    expect(() => validateConfig(c)).toThrow(/dtd-sync is in notLive/);
   });
 
   it('rejects a missing accountId', () => {

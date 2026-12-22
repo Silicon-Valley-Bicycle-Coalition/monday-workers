@@ -53,7 +53,7 @@ The weekly steps for staff are in [`docs/runbooks/dtd-weekly-sync.md`](../docs/r
 ## The weekly routine
 
 ```
-Cron 0 15 * * 1  (Mondays 15:00 UTC, 7 or 8 am Pacific)
+Cron 0 15 * * 2  (Mondays 15:00 UTC, 7 or 8 am Pacific; Cloudflare counts 1 = Sunday)
   └─ weekly   create the "DTD sync <YYYY-MM-DD>" item on the DTD Sync board (jobs/weekly.ts)
                  · Owner = dtdSyncBoard.ownerUserId (Felicia Ward in production; a staff test user in the sandbox), so Monday notifies her
                  · Status `Waiting for export` and one update: drop DTD's Donations CSV (Donations,
@@ -342,7 +342,7 @@ handler, so even an accidental production deploy reads and writes nothing.
    The broker needs `WEBHOOKS_ENABLED` and the Worker's URL in `WEBHOOK_URL_PREFIXES`.
 7. `node scripts/flags.mjs dtd-sync writes on --env sandbox`.
 8. Run [`docs/uat/dtd-sync.md`](../docs/uat/dtd-sync.md). It needs the weekly step to run once: in your
-   working copy only, add `triggers.scheduled({ schedule: "0 15 * * 1" })` to the sandbox mode's
+   working copy only, add `triggers.scheduled({ schedule: "0 15 * * 2" })` to the sandbox mode's
    `triggers` in `cloudflare.config.ts` (the weekly job runs only for exactly that cron string),
    `pnpm run deploy:sandbox`, and wait for a Monday 15:00 UTC, or create the item by hand to test the
    upload half. Remove it afterwards and deploy again; don't commit the cron (`config/split.test.ts` fails on it).
@@ -382,7 +382,7 @@ Only after the sandbox UAT passes.
 3. `pnpm exec cf workers secrets update MONDAY_SIGNING_SECRET --worker svbc-dtd-sync` (production Staff sync app).
 4. Add `"production": {}` to the `dtd-sync` entry in `.github/workers.json` in the same change as the
    `config/svbc.json` ids, and merge; CI deploys production once the migrations are applied. The flag
-   is unset, so `off`. Subscribe the webhook as in the sandbox, with the production config and `--worker-url https://dtd.workers.bikesiliconvalley.org`; the production broker already allows that address.
+   is unset, so `off`. Subscribe the webhook as in the sandbox, with the production config and `--worker-url https://dtd.workers.bikesiliconvalley.org`; the production broker already allows that address. Before subscribing, make sure the zone's "Skip SBFM" WAF custom rule (`bikesiliconvalley.org` → Security → WAF → Custom rules) also matches `POST /webhooks/monday/dtd-export` on `dtd.workers.bikesiliconvalley.org`; without it, Super Bot Fight Mode challenges Monday's POSTs ([chapter 3](../docs/manual/03-accounts-and-access.md#cloudflare)). Added 2026-12-21.
 5. `node scripts/flags.mjs dtd-sync writes on`. An unset flag is `off`, which drops an upload, so
    turn it on before step 6.
 6. **Load the history once**, before the first weekly run: in DTD, Donations, set the date range from
