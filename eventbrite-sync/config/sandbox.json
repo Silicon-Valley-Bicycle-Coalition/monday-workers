@@ -91,6 +91,7 @@
       "classLocationColumn": "text_mm909ah1",
       "homeZipColumn": "text_mm904ywn",
       "homeCountyColumn": "REPLACE_WITH_COLUMN_ID",
+      "heardAboutColumn": "REPLACE_WITH_COLUMN_ID",
       "registrantsLinkColumn": "board_relation_mm90prfq"
     },
     "volunteers": {
@@ -130,6 +131,34 @@
       "timelineActivityId": "79eba48d-2a58-4f88-8fa3-758fd19eb7c2"
     },
     "peopleEmailColumn": "email_mm8h4kkb",
+    "heardAbout": {
+      "questions": ["How did you find out about this class?", "¿Cómo te enteraste sobre esta clase?"],
+      "choices": {
+        "Search engine (e.g. Google)": "Search engine (e.g. Google)",
+        "Eventbrite": "Eventbrite",
+        "Meta ad": "Meta ad",
+        "Word of mouth (family or friend)": "Word of mouth (family or friend)",
+        "SVBC website": "SVBC website",
+        "SVBC e-newsletter": "SVBC e-newsletter",
+        "SVBC social media": "SVBC social media",
+        "VTA website": "VTA website",
+        "VTA social media": "VTA social media",
+        "Commute.org website": "Commute.org website",
+        "Commute.org social media": "Commute.org social media",
+        "Other": "Other",
+        "Busque en el internet (Google)": "Search engine (e.g. Google)",
+        "Anucio de Meta": "Meta ad",
+        "Anuncio de Meta": "Meta ad",
+        "Familia o amigo": "Word of mouth (family or friend)",
+        "Sitio de SVBC": "SVBC website",
+        "Redes sociales de SVBC": "SVBC social media",
+        "Sitio de VTA": "VTA website",
+        "Redes sociales de VTA": "VTA social media",
+        "Sitio de Commute.org": "Commute.org website",
+        "Redes sociales de Commute.org": "Commute.org social media",
+        "Otro": "Other"
+      }
+    },
     "zipCounty": {
       "lists": {},
       "overrides": {

@@ -394,6 +394,20 @@ describe('validateConfig', () => {
       }
     });
 
+    it('requires heardAboutColumn and well-formed heardAbout', () => {
+      const cfg = valid();
+      delete cfg.attendeeSync.registrations.heardAboutColumn;
+      expect(() => validateConfig(cfg)).toThrow('attendeeSync.registrations.heardAboutColumn');
+      for (const [bad, message] of [
+        [undefined, 'heardAbout.questions'], [{ questions: [''], choices: {} }, 'heardAbout.questions'],
+        [{ questions: [], choices: { Eventbrite: '' } }, 'heardAbout.choices'],
+      ] as const) {
+        const c = valid();
+        c.attendeeSync.heardAbout = bad;
+        expect(() => validateConfig(c)).toThrow(`attendeeSync.${message}`);
+      }
+    });
+
     it('requires well-formed actions, string-to-string programByOrganizer and string volunteerPrograms', () => {
       const cfg = valid();
       cfg.attendeeSync.actions = [];

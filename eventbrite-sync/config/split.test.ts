@@ -62,6 +62,7 @@ const COLUMN_KEYS = [
   'attendeeSync.registrations.classLocationColumn',
   'attendeeSync.registrations.homeZipColumn',
   'attendeeSync.registrations.homeCountyColumn',
+  'attendeeSync.registrations.heardAboutColumn',
   'attendeeSync.registrations.registrantsLinkColumn',
   'attendeeSync.peopleEmailColumn',
   ...PLEDGE_COLUMN_KEYS,
@@ -116,6 +117,10 @@ describe('config split: board and column ids', () => {
     expect(production.attendeeSync.zipCounty).toEqual(sandbox.attendeeSync.zipCounty);
   });
 
+  it('both configs read the same Heard About It question and choices', () => {
+    expect(production.attendeeSync.heardAbout).toEqual(sandbox.attendeeSync.heardAbout);
+  });
+
   it('both shipped configs validate', () => {
     expect(() => validateConfig(sandbox)).not.toThrow();
     expect(() => validateConfig(production)).not.toThrow();
@@ -130,7 +135,7 @@ describe('config split: board and column ids', () => {
     expect(production.monday.boards['events']).toBe(18437909790);
     expect(production.monday.boards['event-registrations']).toBe(18437909792);
     // Home Zip, Home County and Grant are columns staff create after this ships; each stays the placeholder until then.
-    for (const path of COLUMN_KEYS.filter((k) => k.startsWith('attendeeSync.') && !/(homeZip|homeCounty|grant)Column$/.test(k))) {
+    for (const path of COLUMN_KEYS.filter((k) => k.startsWith('attendeeSync.') && !/(homeZip|homeCounty|heardAbout|grant)Column$/.test(k))) {
       expect(get(production, path), path).toMatch(/^[a-z_]+_mm[0-9a-z]+$/);
     }
   });

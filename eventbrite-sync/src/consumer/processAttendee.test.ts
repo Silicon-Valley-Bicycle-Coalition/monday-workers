@@ -614,6 +614,27 @@ describe('attendee messages under the write switch', () => {
   });
 });
 
+describe('Heard About It through the consumer', () => {
+  const answers = [{ question_id: '50', question: 'How did you find out about this class?', type: 'multiple_choice', answer: 'Eventbrite' }];
+  const heard = expect.objectContaining({ att_heard_col: { labels: ['Eventbrite'] } });
+
+  it('lets Monday add a missing label, on a new registration and on a known one', async () => {
+    const created = setup({ att: attendee({ answers }) });
+    await processAttendee(message, created.deps);
+    expect(created.mondayClient.createItem).toHaveBeenCalledWith(333, 'Pat Rider', heard, { createLabelsIfMissing: true });
+
+    const known = setup({ ...existing, current: 'Registered', att: attendee({ answers }) });
+    await processAttendee(message, known.deps);
+    expect(known.mondayClient.changeColumnValues).toHaveBeenCalledWith(333, 'reg-9', heard, { createLabelsIfMissing: true });
+  });
+
+  it('never allows new labels on a registration without the answer', async () => {
+    const { deps, mondayClient } = setup();
+    await processAttendee(message, deps);
+    expect((mondayClient.createItem as Mock).mock.calls[0]).toHaveLength(3);
+  });
+});
+
 // Spec 2026-11-04: of everything a form asks, only a valid zip goes anywhere.
 describe('Home Zip through the consumer', () => {
   const SENSITIVE = ['Jordan Contact', '408-555-0188', 'asthma, carries inhaler', '12 Hidden Street', 'please call me first'];
