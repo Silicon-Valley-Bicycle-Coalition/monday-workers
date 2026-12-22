@@ -135,7 +135,9 @@ The exact commands, in order, are in the README's "Operator setup". In short:
    `dtd-sync/config/sandbox.json`, and set `dtdSyncBoard.ownerUserId`.
 2. Add the staff who use the board to it. It must stay private.
 3. **Before the first merge:** create the two sandbox queues. The sandbox deploy that runs on
-   merge has no migrations check and fails only if those queues are missing (`main` goes red). Also
+   merge has no migrations check. It fails (`main` goes red) if those queues are missing, or if
+   `svbc-dtd-sync-sandbox` is not in the sandbox deploy token's Workers policy
+   ([manual, chapter 6](../manual/06-ci-and-deploy.md#the-sandbox-deploy-token)). Also
    apply D1 migrations `0005` and `0006` (`pnpm exec cf d1 migrations apply f5d5fad2-fa10-43f7-8b1e-9bcd269a2a66 --mode sandbox`); not needed for the deploy to
    pass, but the Worker needs them before the UAT.
 4. `cf workers secrets update MONDAY_SIGNING_SECRET --worker svbc-dtd-sync-sandbox` (the sandbox Staff sync app's signing secret).
