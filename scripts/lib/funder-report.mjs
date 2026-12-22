@@ -1,5 +1,6 @@
-// The numbers in a VTA or SMCTA quarterly report, worked out from the Education Tracker, Event
-// Registrations and the Post-Class Survey. Pure: scripts/funder-report.mjs reads and writes Monday.
+// The numbers in a VTA or SMCTA report for a quarter, a year or any dates, worked out from the Education
+// Tracker, Event Registrations and the Post-Class Survey. Pure: scripts/funder-report.mjs reads and writes
+// Monday.
 //
 // A wrong number costs more than a blank one, so anything missing or doubtful is left out of the totals
 // and listed under "Check before using".
@@ -12,6 +13,24 @@ export function parseQuarter(text) {
   const lastDay = new Date(Date.UTC(Number(year), first + 2, 0)).getUTCDate();
   const month = (n) => String(n).padStart(2, '0');
   return { label: `${year} Q${q}`, from: `${year}-${month(first)}-01`, to: `${year}-${month(first + 2)}-${lastDay}` };
+}
+
+const isDate = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text ?? '') && !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text);
+
+// The days a report covers: a quarter, a calendar year, a fiscal year (July to June, named for the year
+// it ends in, as on Donations) or any two dates, both included. The label names the item, so the same
+// choice always refreshes the same page.
+export function parsePeriod({ quarter = null, year = null, fiscalYear = null, from = null, to = null }) {
+  const chosen = [quarter, year, fiscalYear, from ?? to].filter((choice) => choice !== null);
+  if (chosen.length !== 1) throw new Error('give one of --quarter 2026-Q4, --year 2026, --fiscal-year 2027, or --from 2026-07-01 --to 2026-12-31');
+  if (quarter !== null) return parseQuarter(quarter);
+  for (const text of [year, fiscalYear]) if (text !== null && !/^\d{4}$/.test(text)) throw new Error(`"${text}" is not a year such as 2026`);
+  if (year !== null) return { label: year, from: `${year}-01-01`, to: `${year}-12-31` };
+  if (fiscalYear !== null) return { label: `FY${fiscalYear}`, from: `${Number(fiscalYear) - 1}-07-01`, to: `${fiscalYear}-06-30` };
+  if (from === null || to === null) throw new Error('--from and --to go together');
+  for (const text of [from, to]) if (!isDate(text)) throw new Error(`"${text}" is not a date such as 2026-07-01`);
+  if (from > to) throw new Error('--from must be on or before --to');
+  return { label: `${from} to ${to}`, from, to };
 }
 
 // Overrides win, then the lists; a zip on none is another county. Null for no zip.
@@ -34,12 +53,12 @@ const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 // Survey and class text goes into a Markdown page: one line, and no table or heading marks.
 const plain = (text) => text.replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
 
-export function buildReport({ funder, quarter, today, rows, registrations, survey, spanishDates, county, options }) {
+export function buildReport({ funder, period, today, rows, registrations, survey, spanishDates, county, options }) {
   const gaps = [];
-  const inQuarter = (date) => date !== '' && date >= quarter.from && date <= quarter.to;
+  const inPeriod = (date) => date !== '' && date >= period.from && date <= period.to;
   const skipped = (row) => options.skipStatuses.includes(row.status);
 
-  const mine = rows.filter((row) => row.funder === funder.tracker && inQuarter(row.date)).sort((a, b) => a.date.localeCompare(b.date));
+  const mine = rows.filter((row) => row.funder === funder.tracker && inPeriod(row.date)).sort((a, b) => a.date.localeCompare(b.date));
   const isClinic = (row) => options.clinicEvents.includes(row.event);
   const isClass = (row) => row.eventType.startsWith('Class') && !isClinic(row);
   // A class today may not be over.
@@ -51,6 +70,9 @@ export function buildReport({ funder, quarter, today, rows, registrations, surve
     const named = /^\d{4}-\d{2}-\d{2}/.exec(row.name)?.[0];
     if (named !== undefined && named !== row.date) gaps.push(`${plain(row.name)}: its Date is ${row.date}. Counted by Date.`);
   }
+  // Without this, a class with no Event Type is only a line under "Other events" and the totals look whole.
+  const untyped = held.filter((row) => row.eventType === '' && !isClinic(row));
+  if (untyped.length > 0) gaps.push(`${count(untyped.length, 'event')} from ${untyped[0].date} to ${untyped.at(-1).date} with no Event Type on the Tracker, so listed under "Other events" and not counted as classes.`);
   const complete = classes.filter((row) => [row.registered, row.checkedIn, row.noShows].every((n) => n !== null));
   for (const row of classes) if (!complete.includes(row)) gaps.push(`${row.date} ${plain(row.name)}: a number is missing on the Tracker, so it isn't in the attendance totals.`);
   for (const row of clinicRows) if (row.checkedIn === null) gaps.push(`${row.date} ${plain(row.name)}: no visitor count on the Tracker.`);
@@ -67,11 +89,11 @@ export function buildReport({ funder, quarter, today, rows, registrations, surve
   const clinics = { held: clinicRows.length, visitors: sum(clinicRows, (r) => r.checkedIn), studentHours: hours(clinicRows) };
 
   return {
-    funder: funder.label, quarter: quarter.label, today, attendance, clinics,
+    funder: funder.label, period, today, attendance, clinics,
     classes: classes.map(({ date, name, registered: r, checkedIn: c, noShows: n, studentHours: h }) => ({ date, name, registered: r, checkedIn: c, noShows: n, studentHours: h })),
     otherEvents: held.filter((row) => !isClass(row) && !isClinic(row)),
     counties: countyCounts(classes, registrations, county, options, gaps),
-    survey: surveyCounts({ funder, inQuarter, rows, skipped, survey, spanishDates, checkedIn, countedDates: new Set(complete.map((r) => r.date)), gaps }),
+    survey: surveyCounts({ funder, inPeriod, rows, skipped, survey, spanishDates, checkedIn, countedDates: new Set(complete.map((r) => r.date)), gaps }),
     gaps,
   };
 }
@@ -98,9 +120,9 @@ function countyCounts(classes, registrations, county, options, gaps) {
   return { rows, noZip };
 }
 
-function surveyCounts({ funder, inQuarter, rows, skipped, survey, spanishDates, checkedIn, countedDates, gaps }) {
+function surveyCounts({ funder, inPeriod, rows, skipped, survey, spanishDates, checkedIn, countedDates, gaps }) {
   const fundersOn = (date) => [...new Set(rows.filter((r) => r.date === date && r.funder !== '' && !skipped(r)).map((r) => r.funder))];
-  const inRange = survey.filter((s) => inQuarter(s.date));
+  const inRange = survey.filter((s) => inPeriod(s.date));
 
   // A blank Funder is placed by its class date, when only one funder had a class that day.
   const blank = inRange.filter((s) => s.funder === '');
@@ -117,8 +139,8 @@ function surveyCounts({ funder, inQuarter, rows, skipped, survey, spanishDates, 
       gaps.push(`${count(n, 'survey response')} for ${date} marked ${funder.survey}, but the Tracker's class that day is ${others.join(', ')}. Counted here; check the Funder.`);
     }
   }
-  const spanish = spanishDates.filter(inQuarter).length;
-  if (spanish > 0) gaps.push(`${count(spanish, 'response')} on the Spanish survey board this quarter. They count here only if copied to the main survey board.`);
+  const spanish = spanishDates.filter(inPeriod).length;
+  if (spanish > 0) gaps.push(`${count(spanish, 'response')} on the Spanish survey board for these dates. They count here only if copied to the main survey board.`);
 
   const mine = [...named, ...placedByDate];
   // The rate compares like with like, or isn't given.
@@ -174,8 +196,8 @@ export function renderReport(report, { quotes }) {
   const said = (title, list) => (quotes && list.length > 0 ? [`**${title}**`, '', ...list.map((text) => `- “${text}”`), ''] : []);
 
   return [
-    `# ${report.funder} ${report.quarter} report numbers`, '',
-    `Classes held before ${report.today}. Written by a script; edits here are overwritten.`, '',
+    `# ${report.funder} ${report.period.label} report numbers`, '',
+    `Classes from ${report.period.from} to ${report.period.to}, held before ${report.today}. Written by a script; edits here are overwritten.`, '',
     '## Check before using', '',
     ...(report.gaps.length === 0 ? ['Nothing found.'] : report.gaps.map((g) => `- ${g}`)), '',
     '## Attendance',

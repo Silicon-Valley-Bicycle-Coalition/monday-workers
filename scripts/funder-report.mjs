@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-// Writes a funder's quarterly report numbers to a Monday doc on the Funder Reports board, one item per
-// funder and quarter, from the Education Tracker, Event Registrations and the Post-Class Survey. What
-// counts as what is in scripts/lib/funder-report.mjs. Run it again to refresh the page.
+// Writes a funder's report numbers to a Monday doc on the Funder Reports board, one item per funder and
+// period (a quarter, a year or any dates), from the Education Tracker, Event Registrations and the
+// Post-Class Survey. What counts as what is in scripts/lib/funder-report.mjs. Run it again to refresh the page.
 //
 //   MONDAY_API_TOKEN=... node scripts/funder-report.mjs --quarter 2026-Q4             # dry run: prints the numbers
 //   MONDAY_API_TOKEN=... node scripts/funder-report.mjs --quarter 2026-Q4 --apply     # writes both funders' pages
 //   ... --funder VTA                                                                  # only one
+//   ... --year 2026                                                                   # January to December
+//   ... --fiscal-year 2027                                                            # July 2026 to June 2027
+//   ... --from 2026-10-01 --to 2026-11-15                                             # any dates, both included
 //
 // The console never gets a comment someone typed. No email is read, and an item's name only from the
 // tracker: on Event Registrations and the survey it can be a person's.
@@ -14,20 +17,21 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { MondayGraphQL } from '../monday-backup/src/monday/graphql.ts';
-import { buildReport, countyOf, parseQuarter, renderReport } from './lib/funder-report.mjs';
+import { buildReport, countyOf, parsePeriod, renderReport } from './lib/funder-report.mjs';
 
 const here = (path) => JSON.parse(readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'));
 
 function parseArgs(argv) {
-  const args = { quarter: null, funder: null, apply: false };
+  const args = { funder: null, apply: false };
+  const period = {};
+  const periodFlags = { '--quarter': 'quarter', '--year': 'year', '--fiscal-year': 'fiscalYear', '--from': 'from', '--to': 'to' };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--apply') args.apply = true;
-    else if (argv[i] === '--quarter') args.quarter = parseQuarter(argv[++i]);
+    else if (Object.hasOwn(periodFlags, argv[i])) period[periodFlags[argv[i]]] = argv[++i] ?? '';
     else if (argv[i] === '--funder') args.funder = argv[++i];
     else throw new Error(`unknown argument "${argv[i]}"`);
   }
-  if (args.quarter === null) throw new Error('--quarter 2026-Q4 is required');
-  return args;
+  return { ...args, period: parsePeriod(period) };
 }
 
 const CELLS = 'id text value ... on BoardRelationValue { linked_item_ids } ... on FormulaValue { display_value }';
@@ -127,8 +131,8 @@ async function main() {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date());
 
   for (const funder of funders) {
-    const report = buildReport({ funder, quarter: args.quarter, today, ...data, county: (zip) => countyOf(zip, tables), options: config.options });
-    const name = `${funder.label} ${args.quarter.label}`;
+    const report = buildReport({ funder, period: args.period, today, ...data, county: (zip) => countyOf(zip, tables), options: config.options });
+    const name = `${funder.label} ${args.period.label}`;
     if (args.apply) console.log(`${name}: wrote item ${await writePage(monday, config.report, name, renderReport(report, { quotes: true }))}`);
     else console.log(`${renderReport(report, { quotes: false })}\n`);
   }
