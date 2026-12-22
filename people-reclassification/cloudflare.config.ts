@@ -91,9 +91,8 @@ export default defineConfig((ctx) => {
 					name: "svbc-people-reclassification-sandbox",
 					compatibilityDate: "2026-08-01",
 					entrypoint: "src/index.ts",
-					// workers.dev stays on until every caller has moved to the Custom Domain (issue #379):
-					// with a domain set, the default would otherwise turn it off.
-					workersDev: true,
+					// Off: no caller uses the sandbox workers.dev address any more (issue #379).
+					workersDev: false,
 					previewUrls: false,
 					limits: {
 						cpuMs: 1000,

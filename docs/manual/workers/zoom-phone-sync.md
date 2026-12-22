@@ -4,7 +4,7 @@
 
 Configured as `svbc-zoom-phone-sync` (production) and `svbc-zoom-phone-sync-sandbox` (sandbox), on
 the Custom Domains `zoom-phone.workers.bikesiliconvalley.org` and
-`zoom-phone.workers.sandbox.bikesiliconvalley.org` (production `workers.dev` off, sandbox still on, #379). **Built, not
+`zoom-phone.workers.sandbox.bikesiliconvalley.org` (`workers.dev` off, #379). **Built, not
 live:** the webhook ingest (GitHub #52), the nightly phone index (#53) and the queue consumer (#54)
 are in. The sandbox Worker, its D1 and its queues exist, and so does the sandbox Zoom app, but the
 Worker has no webhook secret yet and the app sends only to a temporary capture Worker. Production D1

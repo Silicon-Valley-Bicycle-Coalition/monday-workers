@@ -4,7 +4,7 @@
 
 `funraise-sync` deploys as `svbc-funraise-sync` (production) and `svbc-funraise-sync-sandbox`
 (sandbox), on the Custom Domains `funraise.workers.bikesiliconvalley.org` and
-`funraise.workers.sandbox.bikesiliconvalley.org`; the production `workers.dev` address is off ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)); the sandbox one still answers.
+`funraise.workers.sandbox.bikesiliconvalley.org`; the `workers.dev` addresses are off ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)).
 It gets Monday access from the `monday-auth` broker through the `SyncToken` entrypoint.
 
 ## What it does

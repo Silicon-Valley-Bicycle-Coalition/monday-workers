@@ -4,7 +4,7 @@
 
 `mailchimp-sync` deploys as `svbc-mailchimp-sync` (production) and `svbc-mailchimp-sync-sandbox`
 (sandbox), on the Custom Domains `email.bikesiliconvalley.org` and `email.sandbox.bikesiliconvalley.org`;
-the production `workers.dev` address is off ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)); the sandbox one still answers. It gets Monday
+the `workers.dev` addresses are off ([#379](https://github.com/Silicon-Valley-Bicycle-Coalition/monday-workers/issues/379)). It gets Monday
 access from the `monday-auth` broker through the `SyncToken` entrypoint. The production Worker
 talks to SVBC's main Mailchimp audience; the sandbox talks only to a separate sandbox audience.
 
