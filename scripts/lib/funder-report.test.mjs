@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, countyOf, parsePeriod, parseQuarter, renderReport } from './funder-report.mjs';
+import { buildReport, countyOf, parsePeriod, parseQuarter, renderReport, splitMarkdown } from './funder-report.mjs';
 
 const QUARTER = parseQuarter('2026-Q4');
 const TODAY = '2026-11-24';
@@ -256,5 +256,47 @@ describe('renderReport', () => {
 
   it('says n/a instead of a made-up rate', () => {
     assert.ok(renderReport(build({ rows: [] }), { quotes: true }).includes('n/a'));
+  });
+});
+
+describe('splitMarkdown', () => {
+  // As Monday counts: a table is 1 and each cell 2, any other line 1.
+  const blocks = (text) => {
+    const lines = text.split('\n');
+    return lines.reduce((n, line, i) => {
+      if (!line.startsWith('|')) return n + (line.trim() === '' ? 0 : 1);
+      if (line.startsWith('|---')) return n;
+      return n + (line.split('|').length - 2) * 2 + (i === 0 || !lines[i - 1].startsWith('|') ? 1 : 0);
+    }, 0);
+  };
+
+  it('leaves a page that fits as it is', () => {
+    const text = renderReport(build({ survey: [answer()] }), { quotes: true });
+    assert.deepEqual(splitMarkdown(text), [text]);
+  });
+
+  it('splits a two-year page into parts that fit, and loses nothing', () => {
+    const days = Array.from({ length: 90 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i * 7)).toISOString().slice(0, 10));
+    const text = renderReport(build({
+      period: parsePeriod({ from: '2025-01-01', to: '2026-12-31' }), rows: days.map((date, i) => row({ id: `r${i}`, date, name: `Class ${i}` })),
+      survey: days.map((date, i) => answer({ date, liked: `Comment ${i}` })),
+    }), { quotes: true });
+    assert.ok(blocks(text) > 1000);
+    const parts = splitMarkdown(text);
+    assert.ok(parts.length > 2);
+    for (const part of parts) assert.ok(blocks(part) <= 480, String(blocks(part)));
+    // Every line is there, in order; only the class table's heading comes back.
+    const head = (line) => line.startsWith('| Date |') || line.startsWith('|---');
+    const lines = (page) => page.split('\n').filter((line) => line.trim() !== '' && !head(line));
+    assert.deepEqual(parts.flatMap(lines), lines(text));
+    for (const part of parts) {
+      const first = part.split('\n').findIndex((line) => line.startsWith('| 20'));
+      if (first !== -1) assert.ok(part.split('\n').slice(0, first).some((line) => line.startsWith('| Date |')));
+    }
+  });
+
+  it('keeps a table whole when it fits in a part of its own', () => {
+    const table = ['| A | B |', '|---|---|', '| 1 | 2 |', '| 3 | 4 |'].join('\n');
+    assert.deepEqual(splitMarkdown(`one\ntwo\n${table}\nthree`, 13), ['one\ntwo', table, 'three']);
   });
 });
