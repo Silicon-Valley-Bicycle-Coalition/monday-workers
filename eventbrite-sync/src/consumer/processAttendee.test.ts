@@ -614,7 +614,6 @@ describe('attendee messages under the write switch', () => {
   });
 });
 
-// Spec 2026-11-04: of everything a form asks, only a valid zip goes anywhere.
 describe('Heard About It through the consumer', () => {
   const answers = [{ question_id: '50', question: 'How did you find out about this class?', type: 'multiple_choice', answer: 'Eventbrite' }];
   const heard = expect.objectContaining({ att_heard_col: { labels: ['Eventbrite'] } });
@@ -636,6 +635,7 @@ describe('Heard About It through the consumer', () => {
   });
 });
 
+// Spec 2026-11-04: of everything a form asks, only a valid zip goes anywhere.
 describe('Home Zip through the consumer', () => {
   const SENSITIVE = ['Jordan Contact', '408-555-0188', 'asthma, carries inhaler', '12 Hidden Street', 'please call me first'];
   const answers = (zip: string) => [
