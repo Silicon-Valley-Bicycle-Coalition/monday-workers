@@ -1,5 +1,5 @@
 // Cron events run at most once. Cloudflare occasionally delivers the same scheduled event a second
-// time about 15 minutes after its scheduled time (seen on the long hourly run), and each run reads
+// time about 15 minutes after its scheduled time (seen on the long consent run), and each run reads
 // the whole Mailchimp audience and three Monday boards. The first invocation claims the event's
 // (cron, scheduledTime) here; a later one finds the claim taken and skips. D1 is strongly
 // consistent, so the INSERT is the lock; KV, which can be up to a minute stale, would not be.

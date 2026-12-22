@@ -1,6 +1,6 @@
 // The Mailchimp Profile link on People (spec 2026-11-18-mailchimp-journey-send-log-design.md): a 🔒
 // link column opening each person's contact in Mailchimp, where newsletter sends, opens and clicks
-// live. Runs on the hourly consent cron, from the same member read (each member's web_id).
+// live. Runs on the consent cron, from the same member read (each member's web_id).
 // Optionally a second 🔒 Email Preferences link: the person's page on Mailchimp's hosted preferences
 // form (each member's unique_email_id). The retired Monday stewardship Sequences linked to it so an
 // opt-out landed in Mailchimp; no email links to it now (docs/runbooks/stewardship-emails.md).

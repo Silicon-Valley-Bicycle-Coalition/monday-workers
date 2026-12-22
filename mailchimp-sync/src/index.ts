@@ -230,14 +230,14 @@ export default {
   async scheduled(event: ScheduledEvent, env: Env): Promise<void> {
     if (!(await firstDelivery(event, env))) return;
     const config = configFor(env);
-    // Three crons (cloudflare.config.ts): the hourly consent sync (with the Mailchimp Profile links and
+    // Three crons (cloudflare.config.ts): the six-hourly consent sync (with the Mailchimp Profile links and
     // the employer-answer hand-over),
     // the hourly Journey send log, and the daily one that keeps the renewal-due tag and runs the
     // Campaigns reconcile. Any other cron string, or none, runs the daily work, as the one cron
     // did before.
     if (event.cron === CONSENT_CRON) {
       const started = Date.now();
-      // Same tuning as HttpMondayClient's: a few in-process retries; the next hour does the rest.
+      // Same tuning as HttpMondayClient's: a few in-process retries; the next run does the rest.
       const transport = new MondayGraphQL(config.monday.apiUrl, tokenProviderFor(env), { maxAttempts: 3, requestTimeoutMs: 20_000 });
       const request = <T>(query: string, variables: Record<string, unknown>) => transport.request<T>(query, variables);
       // One member read for every step: consent statuses, each member's web_id and unique_email_id
@@ -281,7 +281,7 @@ export default {
       } catch (err) {
         console.error(`mailchimp-sync profile-links: run failed: ${(err as Error).name}: ${redactEmails((err as Error).message)}`);
       }
-      // Last, with what is left; answers it doesn't reach wait for the next hour.
+      // Last, with what is left; answers it doesn't reach wait for the next run.
       try {
         await runEmployerAnswers(await skipContext(env), {
           settings: employerSettings,

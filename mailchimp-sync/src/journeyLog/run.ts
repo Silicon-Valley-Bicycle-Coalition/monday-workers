@@ -83,7 +83,7 @@ export function entryFor(row: PendingJourneySend, email: JourneyEmail | undefine
   const delivered = row.delivery === 'sent';
   const lead = delivered
     ? `Sent by the Mailchimp Customer Journey ${email === undefined ? '' : `“${email.journeyName}” `}(email ${email?.position ?? '?'} of ${email?.of ?? '?'}).`
-    : `Not delivered: a ${row.delivery} bounce. mailchimp-sync's hourly consent sync updates the address's consent column.`;
+    : `Not delivered: a ${row.delivery} bounce. mailchimp-sync's consent sync updates the address's consent column.`;
   const content = `<p>${escapeHtml(lead)}</p>`
     + (email?.archiveUrl ? `<p><a href="${escapeHtml(email.archiveUrl)}">View the email as sent</a></p>` : '');
   return {

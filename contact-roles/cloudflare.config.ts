@@ -27,8 +27,10 @@ export default defineConfig((ctx) => {
 						},
 					},
 					triggers: [
+						// Hourly, not every 10 minutes: each run costs 6 of Monday's 10,000 API calls a day
+						// (2026-12-22, two boards on), whether or not anything changed.
 						triggers.scheduled({
-							schedule: "*/10 * * * *",
+							schedule: "50 * * * *",
 						}),
 					],
 					env: {

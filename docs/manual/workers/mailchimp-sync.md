@@ -51,7 +51,7 @@ the Worker's own writes come back as events.
 
 | Schedule | Job |
 |---|---|
-| `5 * * * *` (hourly) | **Consent sync:** sets Personal, Household and Work Email Consent to Mailchimp's status (Subscribed, Unsubscribed, Cleaned, Not in Mailchimp). Then the **Mailchimp Profile and Email Preferences links** (on in production), and the **Employer field** on Mailchimp profiles handed to impact-attribution as proposed employers (on since 2026-11-20) |
+| `5 */6 * * *` (every 6 hours) | **Consent sync:** sets Personal, Household and Work Email Consent to Mailchimp's status (Subscribed, Unsubscribed, Cleaned, Not in Mailchimp). Then the **Mailchimp Profile and Email Preferences links** (on in production), and the **Employer field** on Mailchimp profiles handed to impact-attribution as proposed employers (on since 2026-11-20) |
 | `20 * * * *` (hourly) | **Journey send log:** logs Customer Journey sends as timeline entries on People. Off in production (`journeyLog: null`) |
 | `0 15 * * *` (daily) | `renewal-due` tag (Member Until within 59 days, or 28 for a 12-month term, Pacific time), Campaigns board reconcile (skips itself with no board), and the stewardship emails when configured |
 
@@ -59,7 +59,9 @@ Consent sync rules: archived, pending, transactional and absent addresses never 
 Changes to Unsubscribed or Cleaned are always written. Changes toward Subscribed or Not in
 Mailchimp are capped at `consent.maxChangesPerRun` (500); over the cap, those are held and an
 alert fires. A short or changing Mailchimp read writes nothing. Writes stop 12 minutes into the
-run so Cloudflare's 15-minute limit never cancels it silently; the next hour continues.
+run so Cloudflare's 15-minute limit never cancels it silently; the next run continues.
+The sync runs every 6 hours, not hourly, to save Monday API calls (about 74 a run), so a consent value in
+Monday can be up to 6 hours old.
 
 ### Stewardship emails
 
@@ -155,8 +157,8 @@ DLQ consumers and Slack alert run in every mode. See [Operations](../07-operatio
 | Address change did not move the contact | Another CRM item still holds the old address, or the new address is already a contact | Move it by hand in Mailchimp |
 | Address edited in Mailchimp; later syncs skip | `upemail` events do not rewrite Monday's Email column | Update the Email column on Monday |
 | Consent alert "cap tripped"; sendable changes held | More than 500 changes toward a sendable value in one run | Run `consent-plan.mjs` to see why. If real, raise `consent.maxChangesPerRun` deliberately |
-| Consent alert on a short read or failed board | Mailchimp 5xx, members archived mid-read, or a wrong column id in config | Next hour retries. Fix config if a board keeps failing |
-| Consent run reports `timedOut: true` | Large catch-up | Normal; the next hour continues |
+| Consent alert on a short read or failed board | Mailchimp 5xx, members archived mid-read, or a wrong column id in config | The next run retries. Fix config if a board keeps failing |
+| Consent run reports `timedOut: true` | Large catch-up | Normal; the next run continues |
 | A staff edit to a consent column reverts | Worker owns those columns (marked read-only) | Expected. Change the status in Mailchimp |
 | Merge field never fills | Merge tag typed over 10 characters, or missing from the audience | Fix the tag in Mailchimp to match `mailchimp.mergeFields` |
 | ADDRESS missing | Incomplete address, or a non-US ZIP | Fix the address on Monday |

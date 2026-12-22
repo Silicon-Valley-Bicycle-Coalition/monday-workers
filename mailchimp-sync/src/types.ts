@@ -64,13 +64,13 @@ export interface HistoricalBoardConfig {
   columns: DonorColumnsConfig;
 }
 
-// The Email Consent columns the hourly consent sync keeps current (docs/superpowers/specs/
+// The Email Consent columns the six-hourly consent sync keeps current (docs/superpowers/specs/
 // 2026-11-16-mailchimp-consent-columns-design.md): each address column and the status column that
 // holds its Mailchimp consent, per board.
 export interface ConsentPair { emailColumn: string; consentColumn: string }
 export interface ConsentBoard { name: string; boardId: number; pairs: ConsentPair[] }
 export interface ConsentConfig {
-  // false: the hourly run logs one line and does nothing (production until David's go-ahead).
+  // false: each run logs one line and does nothing (production until David's go-ahead).
   enabled: boolean;
   // Cap on changes toward a sendable value per run; changes to Unsubscribed/Cleaned are uncapped.
   maxChangesPerRun: number;
@@ -134,16 +134,16 @@ export interface Config {
   consent: ConsentConfig;
   // The hourly Journey send log (src/journeyLog): null turns it off.
   journeyLog: JourneyLogConfig | null;
-  // The hourly Mailchimp Profile link on People (src/profileLinks): null turns it off.
+  // The Mailchimp Profile link on People, kept on the consent cron (src/profileLinks): null turns it off.
   profileLinks: ProfileLinksConfig | null;
   // The daily stewardship labels (src/stewardship): null turns them off.
   stewardship: StewardshipConfig | null;
-  // The hourly employer-answer hand-over (src/employerAnswers): null turns it off.
+  // The employer-answer hand-over, on the consent cron (src/employerAnswers): null turns it off.
   employerAnswers: EmployerAnswersConfig | null;
 }
 
 // The optional Employer field on members' Mailchimp profiles, handed to impact-attribution as a
-// proposed employer for staff to confirm (GitHub #7). Runs on the hourly consent cron.
+// proposed employer for staff to confirm (GitHub #7). Runs on the consent cron.
 export interface EmployerAnswersConfig {
   // The text merge field holding the answer (e.g. EMPLOYER), shown on the update-profile form.
   mergeField: string;
@@ -151,7 +151,7 @@ export interface EmployerAnswersConfig {
   // item must hold it.
   boardId: number;
   emailColumns: string[];
-  // Answers handed over per run at most; the rest wait for the next hour.
+  // Answers handed over per run at most; the rest wait for the next run.
   maxAnswersPerRun: number;
 }
 

@@ -1,7 +1,7 @@
-// The hourly consent sync (spec docs/superpowers/specs/2026-11-16-mailchimp-consent-columns-
+// The six-hourly consent sync (spec docs/superpowers/specs/2026-11-16-mailchimp-consent-columns-
 // design.md): read every Mailchimp member's status, read each configured board's address and
 // consent columns, and write only the consent values that differ. Stateless: a failed run, board
-// or item is simply redone the next hour, so there is no cursor.
+// or item is simply redone by the next run, so there is no cursor.
 //
 // Logs carry board names, column and item ids and counts only; never an address or a name.
 import { runDisposition, type WriteMode } from '../flags';
@@ -11,11 +11,14 @@ import { applyGuard, planBoard, summarize, toWrites, type ConsentChange } from '
 import { ConsentShortReadError, type ConsentMonday } from './sources';
 import { redactEmails } from '../logSafe';
 
-export const CONSENT_CRON = '5 * * * *';
+// Every 6 hours (00:05, 06:05, 12:05, 18:05 UTC). It was hourly until 2026-12-22: a run reads about
+// 25,000 items whether or not anything changed, about 74 Monday calls, so 24 a day was the biggest
+// single use of the account's daily API limit.
+export const CONSENT_CRON = '5 */6 * * *';
 
 // The platform cancels a cron invocation at 15 minutes of wall time, before its log line or
 // alert. Writes stop at 12 minutes from the start of the run (Monday paces them at roughly 2 items
-// a second, so ~1,500 items fit after the reads) and the rest wait for the next hour.
+// a second, so ~1,500 items fit after the reads) and the rest wait for the next run.
 export const CONSENT_WRITE_BUDGET_MS = 12 * 60_000;
 
 export interface ConsentRunDeps {
@@ -68,7 +71,7 @@ export async function runConsentSync(gate: BatchSkipContext, deps: ConsentRunDep
   } catch (err) {
     // A member missing from the read would plan as "Not in Mailchimp"; write nothing at all. Any
     // other failure (a 5xx page, a rotated key) also alerts: the sponsor send trusts these
-    // columns, so a sync failing every hour must not be silent.
+    // columns, so a sync failing every run must not be silent.
     const shortRead = err instanceof ConsentShortReadError;
     const reason = shortRead ? `the Mailchimp read came back short (${err.message})` : `the Mailchimp read failed (${errName(err)}: ${redactEmails(errText(err))})`;
     const text = `${prefix} ${reason}; nothing written this run`;
@@ -116,7 +119,7 @@ export async function runConsentSync(gate: BatchSkipContext, deps: ConsentRunDep
       ...(summary.timedOut ? [`the run reached its write budget (${CONSENT_WRITE_BUDGET_MS / 60_000} minutes) with ${summary.failed} items unwritten`]
         : summary.failed > 0 ? [`${summary.failed} item writes failed`] : []),
     ];
-    await deps.alert(`${prefix} ${parts.join('; ')}; the next hourly run retries (see the consent-run log line)`);
+    await deps.alert(`${prefix} ${parts.join('; ')}; the next run, within 6 hours, retries (see the consent-run log line)`);
   }
 
   console.log(JSON.stringify({ worker: 'mailchimp-sync', event: 'consent-run', environment: gate.environment, ...summary }));

@@ -12,7 +12,7 @@ The in-scope Workers (`IN_SCOPE` in `scripts/check-worker-flags.mjs`), in groups
 - **Writing normally** (`on` outside the hold): `benevity-import`, `bp-feedback-notify`,
   `dtd-sync` (live since 2026-12-21), `eventbrite-sync`, `funraise-sync`, `impact-attribution`, `mailchimp-sync`,
   `member-portal`, `monday-backup`, `people-reclassification`, `report-digests`.
-  `mailchimp-sync`'s hourly consent column cron (2026-11-16) is stateless: `hold`/`unknown`
+  `mailchimp-sync`'s six-hourly consent column cron (2026-11-16) is stateless: `hold`/`unknown`
   skip it, `off` dry-runs it, and the next `on` run writes whatever still differs.
 - **`donation-rollups`**: `on` only once its Monday webhooks are subscribed
   (`donation-rollups/scripts/setup-webhooks.mjs`); `off` during the load.
@@ -154,7 +154,7 @@ node scripts/flags.mjs status --env production
   unstamped and answers 200, and the consumer holds it on the queue until the flip, so nothing is
   re-saved. A hold longer than about four days dead-letters it with no Review item; save those
   CSVs into the Box folder again after the flip.
-- `contact-roles` skips its 10-minute run under `hold`/`unknown` and has nothing to catch up:
+- `contact-roles` skips its hourly run under `hold`/`unknown` and has nothing to catch up:
   after the flip, the next run recomputes every `Contacts` column.
 - `dtd-sync` skips its crons under `hold`; an uploaded file is kept and applied after the flip. If the hold covers a
   Monday, no weekly item is made that week, so ask staff to send the file with the form.

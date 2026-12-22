@@ -133,7 +133,7 @@ export function reconcileDepsFor(disposition: 'run' | 'dry-run', deps: Reconcile
   };
 }
 
-// The hourly consent run's Monday writes under `off`: one skip line per writeConsent call (its
+// The consent run's Monday writes under `off`: one skip line per writeConsent call (its
 // argument is item ids and labels, never an address), and nothing written.
 export function dryRunConsentMonday(monday: ConsentMonday, ctx: SkipContext): ConsentMonday {
   return recordingProxy(monday, MONDAY_SINK, {

@@ -77,15 +77,15 @@ Four independent flows — see the design doc for full sequence diagrams:
    the batch's interests, and an interest the catalog doesn't know triggers one reconcile for the
    whole batch, run after every member in it was read.
 
-4. **Consent columns (hourly):** a cron at :05 sets the Personal, Household and Work Email Consent
+4. **Consent columns (every 6 hours):** a cron at :05 sets the Personal, Household and Work Email Consent
    columns to each address's current Mailchimp status — see [Consent columns](#consent-columns).
    Mailchimp → Monday only, by polling, so it needs no audience webhook.
 
-5. **Journey send log (hourly, :20)** and **Mailchimp Profile link (hourly, with consent):** every
+5. **Journey send log (hourly, :20)** and **Mailchimp Profile link (with consent):** every
    Customer Journey email sent becomes a timeline entry on the recipient's People item, and each
    People item links to its Mailchimp contact — see [Journey send log](#journey-send-log).
 
-6. **Employer answers (hourly, with consent):** the Employer field on a member's Mailchimp profile is
+6. **Employer answers (with consent):** the Employer field on a member's Mailchimp profile is
    handed to `impact-attribution` as a proposed employer for staff to confirm — see
    [Employer answers from Mailchimp profiles](#employer-answers-from-mailchimp-profiles).
 
@@ -266,7 +266,7 @@ here. The member portal README's "Communication preferences" has the whole flow.
 * **Personal Email only**, chosen by the writer; the Household Email may be shared.
 * **Write switch:** `on` writes; `off` dry-runs (a skip line, `portal-preference:<request id>`);
   `hold`/`unknown` throws, and the writer's queue retries.
-* **Nothing is written to Monday here.** The hourly consent run carries the new status to the
+* **Nothing is written to Monday here.** The next consent run (within 6 hours) carries the new status to the
   Personal Email Consent column, which the portal reads. A pending address stays Unsubscribed
   there (or Not in Mailchimp) until it's confirmed.
 
@@ -347,15 +347,22 @@ Cleaned / Not in Mailchimp:
 | People, People (Historical) | Household Email | Household Email Consent |
 | Affiliations | Work Email | Work Email Consent |
 
-`salesforce-import` filled them once at cutover. Since 2026-11-16 an hourly cron (`5 * * * *`,
-`src/consent/`) keeps them at Mailchimp's current status, so the Sponsor Outreach send (which
+`salesforce-import` filled them once at cutover. Since 2026-11-16 a cron (`5 */6 * * *`,
+`src/consent/`; hourly until 2026-12-22, see "Schedule" below) keeps them at Mailchimp's current status, so the Sponsor Outreach send (which
 skips Work Email Consent = Unsubscribed or Cleaned) and staff reading any consent column see the
 real state. Design: `../docs/superpowers/specs/2026-11-16-mailchimp-consent-columns-design.md`.
 
 **Each run** reads every member of the audience (two passes: Mailchimp leaves archived members
 out of its list unless asked), reads the address and consent columns on the boards in
 `consent.boards`, and writes only the values that differ, 25 items per mutation. Nothing is
-written to Mailchimp. Stateless: a failed run, board or item is redone the next hour.
+written to Mailchimp. Stateless: a failed run, board or item is redone by the next run.
+
+**Schedule.** 00:05, 06:05, 12:05 and 18:05 UTC, so a status in Monday can be up to 6 hours old. The
+run reads about 25,000 items whether or not anything changed: about 74 Monday API calls, 10,680 in the
+six days from 2026-12-09, 47% of everything the account used. Every 6 hours is about 300 calls a day,
+not 1,780, out of the 10,000 all Workers share. Mailchimp stops its own mail at once whatever this
+schedule is. Before a hand-started sponsor send, check that the last run is recent enough. To change the
+schedule, change `CONSENT_CRON`, `cloudflare.config.ts` and `sync-watchdog/config/svbc.json` together.
 
 | Mailchimp status for the address | Consent written |
 |---|---|
@@ -383,16 +390,16 @@ Monday is lifted only by Mailchimp saying subscribed.
   config deliberately if a large change is real.
 * **Alerts** go to `SLACK_WEBHOOK_URL` when set (the dead-letter alert's secret), counts only,
   on a tripped cap, a short or failed Mailchimp read (a 5xx, a rotated key), a board that
-  couldn't be read, or any failed item write — every hour it keeps happening, since the sponsor
+  couldn't be read, or any failed item write — every run it keeps happening, since the sponsor
   send trusts these columns.
 * **Monday outage.** A 429/5xx/timeout/spent budget (the outage breaker's `isMondayOutage`) stops
-  the run's writes; the rest count as failed and the next hour redoes them. Items carrying an
+  the run's writes; the rest count as failed and the next run redoes them. Items carrying an
   opt-out are written first, so a run cut short has already written the changes that stop mail.
 * **Write budget.** Writes stop 12 minutes after the run starts (`CONSENT_WRITE_BUDGET_MS`):
   Cloudflare cancels a cron invocation at 15 minutes of wall time, before its log line or alert.
   Monday paces the writes at about 2 items a second, so a run writes roughly 1,500 items; the
-  rest count as failed (`timedOut: true`), alert, and the next hour carries on. Steady state is a
-  handful of changes an hour.
+  rest count as failed (`timedOut: true`), alert, and the next run carries on. Steady state is a
+  handful of changes a run.
 * A board whose read fails (a mistyped column id in config, say) is logged and skipped; the
   others still run.
 * **Repeat cron deliveries.** Cloudflare occasionally delivers the same scheduled event twice, the
@@ -404,7 +411,7 @@ Monday is lifted only by Mailchimp saying subscribed.
   twice. Claims older than a week are pruned as new ones are made.
 
 **Switches.** `consent.enabled` in `config/*.json`: `true` in both the sandbox and production;
-when it's `false`, each hourly run logs one line and does nothing else. Under the write switch: `on` writes,
+when it's `false`, each run logs one line and does nothing else. Under the write switch: `on` writes,
 `off` reads and plans and logs a `"writeSwitch":"skipped"` line per write chunk, `hold` / `unknown`
 skip the run (nothing to catch up — the next `on` run writes whatever still differs).
 
@@ -426,7 +433,7 @@ Unsubscribed or Cleaned became sendable, and the cap (500) wasn't close.
 
 **Writes to People fire its webhooks.** This Worker's own Donors webhook skips them (consent
 columns aren't in `donorColumnIds`). The consent columns are 🔒 in `MARKED_COLUMNS`
-(`../scripts/mark-read-only-columns.mjs`): a staff edit is overwritten within the hour.
+(`../scripts/mark-read-only-columns.mjs`): a staff edit is overwritten by the next run, within 6 hours.
 
 **CPU.** `limits.cpu_ms` is 1000 (was 100) for the ~61,000 Mailchimp members and ~25,000 Monday
 items each run parses. The cap is per Worker, so the webhook routes share it. Measured in the
@@ -783,7 +790,7 @@ Per run, up to `maxAnswersPerRun` unsent answers: match exactly one People item 
 `source: 'mailchimp'`; logged as `employer-answer-invalid`), which stop the run and leave every
 answer for a later one. No People item, or
 several: recorded `unmatched` / `ambiguous` and looked up again a day later. A failed RPC or a
-Monday outage leaves the rest for the next hour; a failed member read plans nothing. Follows the
+Monday outage leaves the rest for the next run; a failed member read plans nothing. Follows the
 write switch: `hold` skips, `off` dry-runs (one `Employer answers` skip line per answer, ids only;
 nothing sent or recorded). Logs carry hashed ids and counts only, never an address or an answer.
 
