@@ -841,8 +841,11 @@ hand over HTTP reads for itself and keeps only its own cap.
   sandbox membership backfill queued 11,830 owners and spent about 40,000 calls in an afternoon,
   four times the 10,000/day limit that every Worker, sandbox and production, shares. From 2027
   Monday may fail calls over the limit. A failed read lets bulk work run (fail open); Monday's own
-  daily-limit error still defers the batch. Each wait is a queue retry: a backfill that takes
-  three weeks spends about 40 of a message's 100 retries.
+  daily-limit error still defers the batch. Both `config/svbc.json` and `config/sandbox.json` set
+  0.3, because they read the same account total: live traffic alone spends about 3,200-4,200 calls
+  a day (35-40%), so at the 0.6 default the 2026-12-16 membership rename backfill took the account
+  to 10,800-19,900 calls a day from Dec 17 to Dec 22. Each wait is a queue retry: a backfill that
+  takes three weeks spends about 40 of a message's 100 retries.
 * **Midnight deferrals are spread over six hours.** Every hold to midnight UTC (this gate,
   Monday's daily-limit error, D1's daily quota) now aims at midnight plus a random offset of up
   to 6 hours (`MIDNIGHT_SPREAD_SECONDS`, `src/consumer/quota.ts`), so held work returns between
