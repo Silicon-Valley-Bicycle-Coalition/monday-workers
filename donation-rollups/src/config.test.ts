@@ -680,7 +680,7 @@ describe('validateConfig — donationRollups.tiers (execution plan PR 9)', () =>
   });
   it('the sandbox config carries the draft tiers and production has none yet', () => {
     expect(validateConfig(rawSandboxConfig).donationRollups.tiers?.levels.map((l) => l.tier)).toEqual([1, 2, 3, 4, 5]);
-    expect(validateConfig(rawSandboxConfig).donationRollups.tiers?.output?.writes).toBe(false);
+    expect(validateConfig(rawSandboxConfig).donationRollups.tiers?.output?.writes).toBe(true);
     expect(validateConfig(rawConfig).donationRollups.tiers).toBeNull();
   });
 });

@@ -312,7 +312,7 @@
         { "tier": 5, "shifts": 6, "requires": ["ambassadorTraining", "localTeamOrRide"] }
       ],
       "output": {
-        "writes": false,
+        "writes": true,
         "peopleBoardId": 18437342592,
         "tierColumn": "color_mma9kqat",
         "labels": { "1": "Tier 1", "2": "Tier 2", "3": "Tier 3", "4": "Tier 4", "5": "Tier 5" },

@@ -690,10 +690,11 @@ Staff fill Size and move Status (To do, Ordered, Ready, Given, Not needed) on th
 carries Zachary Kearsley's tiers and rewards of Dec 16, 2026 (labels Tier 1 to Tier 5 until names
 are chosen), the 2026 NFL season at Levi's Stadium from the 49ers' published schedule (first home
 game Aug 13, 2026, to the conference championships, Jan 31, 2027, so a home playoff game counts), People (sandbox v4) column `🔒 Volunteer Tier` and the private board
-`Volunteer Rewards (sandbox v4)`, with `writes: false`. Production has no block, so the duty is off
-there.
+`Volunteer Rewards (sandbox v4)`. Writes are on in the sandbox since Dec 26, 2026, after table
+0018 was applied (Dec 22) and the rename queue emptied (Dec 26). Production has no block, so the
+duty is off there.
 
-**Turning writes on (sandbox).**
+**Turning writes on (done for the sandbox, Dec 26, 2026; the same steps apply to production).**
 1. Apply `0018_volunteer_tiers.sql` to the sandbox D1 (`pnpm exec cf d1 migrations apply <database
    id>`, the sandbox `DB` binding's `id` in `cloudflare.config.ts`). The report-only path never
    reads these tables, so deploying first is safe.
