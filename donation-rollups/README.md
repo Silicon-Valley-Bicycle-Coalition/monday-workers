@@ -688,10 +688,17 @@ Staff fill Size and move Status (To do, Ordered, Ready, Given, Not needed) on th
 **Config.** `donationRollups.tiers`: `season` (`startISO`, `endISO`), `shiftBoardIds` (ids from
 `historicalVolunteerBoards`), `levels` (`tier`, `shifts`, `requires`) and `output`. The sandbox
 carries Zachary Kearsley's tiers and rewards of Dec 16, 2026 (labels Tier 1 to Tier 5 until names
-are chosen), the 2026 NFL season at Levi's Stadium from the 49ers' published schedule (first home
-game Aug 13, 2026, to the conference championships, Jan 31, 2027, so a home playoff game counts), People (sandbox v4) column `🔒 Volunteer Tier` and the private board
-`Volunteer Rewards (sandbox v4)`. Writes are on in the sandbox since Dec 26, 2026, after table
-0018 was applied (Dec 22) and the rename queue emptied (Dec 26). Production has no block, so the
+are chosen), a tier year of Feb 1, 2026 to Jan 31, 2027, People (sandbox v4) column
+`🔒 Volunteer Tier` and the private board `Volunteer Rewards (sandbox v4)`. Every bike parking shift
+in the tier year counts, NFL game or not (Zachary, Dec 22: any bike parking shift throughout the
+year counts). The year ends with the 49ers' conference championship weekend, Jan 31, 2027, so a
+home playoff game counts, and the next year starts the day after. `season.startISO` is also the key
+for `volunteer_tiers` and `tier_rewards`, so change the window only before the first write of a
+year: a later change starts a new key and adds every reward item again.
+
+Writes are on in the sandbox since Dec 26, 2026, after table 0018 was applied (Dec 22) and the
+rename queue emptied (Dec 26). The sandbox Worker has no cron, so the duty writes only when someone
+runs it (`POST /custodian/run/tiers` with the custodian secret). Production has no block, so the
 duty is off there.
 
 **Turning writes on (done for the sandbox, Dec 26, 2026; the same steps apply to production).**
@@ -702,8 +709,7 @@ duty is off there.
    about one tier per volunteer plus their reward items, a few hundred writes.
 3. A PR sets `tiers.output.writes` to `true` in `config/sandbox.json`.
 
-**Still open:** tier names; whether non-NFL shifts inside the season count (asked of Zachary,
-Dec 22); a source for each fact above; production boards and config.
+**Still open:** tier names; a source for each fact above; production boards and config.
 
 ## Membership periods and the Membership Terms board (plan "Membership on any date", Dec 2026)
 
