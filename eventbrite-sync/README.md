@@ -540,8 +540,8 @@ two counts together. The funder reports and the attendance page show neither.
 
 ### Question list
 
-**On in the sandbox** (board "Class Questions (sandbox)", 18445280272, created 2026-12-22), **off in production**, where
-`attendeeSync.questionList` is `null`. Built for "can new questions reach Monday by themselves?".
+**On in production** (board "Eventbrite Questions", 18445568703, created 2026-12-26) and in the sandbox (board "Class Questions (sandbox)", 18445280272,
+tried on real order forms on 2026-12-22). Built for "can new questions reach Monday by themselves?".
 
 Staff change the order forms of classes, rides and volunteer shifts, so new questions reach Monday without a code change, but only
 after a person says so. The list is a board with one item per question and kind of event, named by the question's wording:
@@ -555,7 +555,7 @@ after a person says so. The list is a board with one item per question and kind 
 | Same as (`sameAsColumn`, optional) | text | **staff**: for a reworded question, the old wording |
 | Column ID (`columnIdColumn`) | text | the Worker: the question's dropdown, once made |
 
-The two optional columns can be left out of config; without them everything else works. The sandbox board has both (added 2026-12-22).
+The two optional columns can be left out of config; without them everything else works. Both boards have them.
 
 **How a question gets on the list** (`src/consumer/questionList.ts`):
 
@@ -588,8 +588,8 @@ one Eventbrite read for each event update.
 The sandbox Worker gets every real registrant (see "Newsletter opt-in"), so its list fills by itself with real questions; tick one
 there to see its column made on the sandbox Event Registrations or Volunteers.
 
-To turn it on in production: create the board (private, with the integration as an owner), put its ids in
-`attendeeSync.questionList`, and deploy.
+To turn it off, set `attendeeSync.questionList` to `null` and deploy: the board and the columns it made stay. To move it to another
+board, create that one (private, with the integration as an owner), put its ids in `attendeeSync.questionList`, and deploy.
 
 ### Class totals on the tracker
 
