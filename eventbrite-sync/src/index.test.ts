@@ -195,10 +195,18 @@ describe('scheduled (daily missed-order check)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await run(offHour, 'on');
     await run(checkController, 'off');
-    await run(checkController, 'on', { ENVIRONMENT: undefined }); // production: questionList is null
+    const { attendeeSync } = productionConfig as unknown as { attendeeSync: { questionList: unknown } };
+    const live = attendeeSync.questionList;
+    attendeeSync.questionList = null;
+    try {
+      await run(checkController, 'on', { ENVIRONMENT: undefined });
+    } finally {
+      attendeeSync.questionList = live;
+    }
     expect(forms).not.toHaveBeenCalled();
+    await run(checkController, 'on', { ENVIRONMENT: undefined });
     await run(checkController, 'on');
-    expect(forms).toHaveBeenCalledTimes(1);
+    expect(forms).toHaveBeenCalledTimes(2);
   });
 
   it('runs the ended-event sweep every hour', async () => {

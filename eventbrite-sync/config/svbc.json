@@ -159,7 +159,15 @@
         "94303": "SMC or SCC"
       }
     },
-    "questionList": null,
+    "questionList": {
+      "boardId": 18445568703,
+      "keyColumn": "text_mmad592d",
+      "seenOnColumn": "text_mmad5d5e",
+      "saveColumn": "boolean_mmad57as",
+      "columnIdColumn": "text_mmadh7s",
+      "askedOnColumn": "color_mmadxam1",
+      "sameAsColumn": "text_mmadappa"
+    },
     "tracker": {
       "boardId": 18433254640,
       "crmEventColumn": "board_relation_mm8r7g27",

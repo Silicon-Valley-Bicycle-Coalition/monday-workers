@@ -103,7 +103,7 @@ Design: [per-shift volunteer emails](../../../docs/superpowers/specs/2026-12-10-
 - **Missed-order check:** lists orders Eventbrite changed in the last 26 hours and logs a
   `console.error` (raised by Workers Issues) for any the ledger doesn't have. This catches a
   deleted or disabled webhook.
-- **Question list look:** where `attendeeSync.questionList` is set (sandbox only today, and the sandbox has no cron), reads the
+- **Question list look:** where `attendeeSync.questionList` is set (production; the sandbox sets it but has no cron), reads the
   order form of each upcoming class, ride and volunteer event and lists new multiple-choice questions for staff to tick
   (its README "Question list").
 - **Pledge count check:** compares Eventbrite's attendee totals with the ledger for configured
@@ -121,6 +121,7 @@ Ids live in `config/svbc.json` (production) and `config/sandbox.json`.
 | Event Registrations | Eventbrite Attendee ID, Attendee Name, Attendee Email, Attendee Phone, First Name, Attendance, Source, Role, Event, Attendee (People link), Class Date, Class Day, Class Location, Home Zip, Home County, Heard About It, Registrants link (`attendeeSync.registrations`) | Write |
 | Volunteers | Event, Eventbrite Listing, Eventbrite Attendee ID, Attendee Name, Attendee Email, Shift, Phone Number, Shift Time, Start Time and End Time (staff set; copied to new sign-ups when the Shift agrees), Hours (once, when blank), Job, Date, Status, Historical, Volunteer | Write |
 | Bike Education Lifecycle Tracker | CRM Event, Date, Status, Funder; Registered, Checked in Attendees, No-shows (`attendeeSync.tracker`) | Read; write a blank CRM Event and the last three |
+| Eventbrite Questions | Question key, First seen on, Asked on, Column ID; Save answers and Same as are staff's (`attendeeSync.questionList`). Each saved question gets its own dropdown on Event Registrations or Volunteers | Read; create; write the first four |
 | Pledge to Ride | The columns in `pledge.columns`: attendee id, year, status, date, email, Details, zip, County, consent, Other Answers and the pledge's own answers | Write (creates missing labels) |
 
 Labels and types that must be right:
@@ -130,7 +131,7 @@ Labels and types that must be right:
 - **Attendee Email** must be an Email column, not text.
 - Volunteers Status: RSVP, Completed, Canceled (staff-set No-show, Prospect and Confirmed are kept).
 
-`attendeeSync.questionList` is `null` in production, so the question list is on only in the sandbox (README, "Question list").
+`attendeeSync.questionList` holds the question list board's ids; `null` turns the list off (README, "Question list").
 
 Config placeholders that switch features off: `homeCountyColumn` (`REPLACE_WITH_COLUMN_ID` in
 both, so Home County isn't written), and in the sandbox `orderIdColumn` and
