@@ -308,6 +308,7 @@
   },
   "custodian": {
     "activeFiscalYears": 2,
+    "bulkDailyShare": 0.3,
     "workspaceId": 18201685,
     "capacityAlertPct": 80,
     "alertItemId": 13460707947,
