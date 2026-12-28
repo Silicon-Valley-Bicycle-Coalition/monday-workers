@@ -1380,6 +1380,10 @@ describe('policyCommittee', () => {
     expect(() => validateConfig(withCommittee(block))).toThrow(message);
   });
 
+  it.each([['svbc', svbcConfig], ['sandbox', sandboxConfig]])('%s reads its board', (_n, cfg) => {
+    expect(policyCommitteeBoard(validateConfig(cfg))).not.toBeNull();
+  });
+
   // The repository is public: only ids belong in the shipped configs, never a link, number or PIN.
   it.each([['svbc', svbcConfig], ['sandbox', sandboxConfig]])('%s holds only the board, item name and column ids', (_n, cfg) => {
     expect(Object.keys(cfg.policyCommittee).sort()).toEqual(['boardId', 'columns', 'itemName']);

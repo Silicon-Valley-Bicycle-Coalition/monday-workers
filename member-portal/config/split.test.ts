@@ -70,7 +70,12 @@ describe('config split: board and column ids', () => {
   it('never shares a Policy Advisory Committee board', () => {
     const sb = get(sandbox, 'policyCommittee.boardId');
     const prod = get(production, 'policyCommittee.boardId');
-    expect(sb === null || sb !== prod).toBe(true);
+    expect(sb).toEqual(expect.any(Number));
+    expect(prod).toEqual(expect.any(Number));
+    expect(sb).not.toBe(prod);
+    const sbColumns = Object.values(get(sandbox, 'policyCommittee.columns') as Record<string, string>);
+    const prodColumns = Object.values(get(production, 'policyCommittee.columns') as Record<string, string>);
+    expect(sbColumns.filter((id) => prodColumns.includes(id))).toEqual([]);
   });
 
   it('no real sandbox column id appears in production', () => {
