@@ -13,15 +13,15 @@
   },
   "dependencies": {
     "ical.js": "^2.2.1",
-    "ics": "^3.13.3"
+    "ics": "^3.14.0"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.13.0",
-    "@cloudflare/workers-types": "^5.20261217.1",
-    "cf": "^1.2.0",
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "cf": "^1.4.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.177.0"
   },
   "packageManager": "pnpm@12.25.1"
 }
