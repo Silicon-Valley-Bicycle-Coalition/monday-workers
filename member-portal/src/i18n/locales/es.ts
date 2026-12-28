@@ -95,6 +95,17 @@ export const es: Record<TranslationKey, string> = {
   'portal.getInvolvedVolunteerLink': 'Buscar un turno de voluntariado',
   'portal.addToCalendar': 'Añadir al calendario',
   'portal.discountsHeading': 'Descuentos en tiendas de bicicletas',
+  'pac.heading': 'Comité Asesor de Políticas',
+  'pac.intro': 'Este comité asesora a SVBC sobre políticas para la bicicleta. Los miembros actuales pueden asistir a sus reuniones.',
+  'pac.nextMeeting': 'Próxima reunión: {{when}}',
+  'pac.joinLink': 'Unirse a la reunión en línea',
+  'pac.dialIn': 'Unirse por teléfono: {{number}}',
+  'pac.pin': 'PIN: {{pin}}',
+  'pac.notPosted': 'La próxima reunión aún no está publicada.',
+  'pac.noLink': 'El enlace de esta reunión aún no está publicado.',
+  'pac.contact': 'Para pedir los detalles, escribe a {{email}}.',
+  'pac.loadFailed': 'No pudimos cargar los detalles de la reunión en este momento. Inténtalo de nuevo en unos minutos.',
+  'pac.membersOnly': 'Las reuniones de este comité están abiertas a los miembros actuales. Mientras tu membresía esté activa, los detalles de la reunión aparecen aquí.',
   'portal.logout': 'Cerrar sesión',
 
   // Letters

@@ -16,7 +16,7 @@ import { processChangeQueueBatch } from './changeRequests/processBatch';
 import { processLetterSendBatch } from './letters/processLetterSendBatch';
 import { D1LetterSendStore } from './db/letterSends';
 import { D1OrgStatementSendStore } from './db/orgStatementSends';
-import type { ChangeQueueMessage, LetterSendQueueMessage } from './types';
+import type { ChangeQueueMessage, CommitteeMeeting, LetterSendQueueMessage } from './types';
 import { MEMBER_PORTAL_PII_KEYS, WORKER, type BatchSkipContext } from './writeSwitch';
 
 // Local-preview-only entrypoint — see README's "Local preview with dummy data" section.
@@ -58,6 +58,14 @@ const localMemberEmails: MemberEmailsBinding = {
   },
 };
 
+// A made-up meeting two weeks out (RFC 2606 host, 555 number).
+const localCommitteeMeeting = async (): Promise<CommitteeMeeting> => ({
+  startsAt: `${new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10)}T02:00:00Z`,
+  link: 'https://meet.example.com/sample',
+  dialIn: '408-555-0100',
+  pin: '000 000#',
+});
+
 function buildApp(env: LocalEnv) {
   const config = validateConfig(rawConfig);
   return createApp({
@@ -81,6 +89,7 @@ function buildApp(env: LocalEnv) {
     cardTokenStore: new D1CardTokenStore(env.DB),
     writeGate: async () => LOCAL_GATE,
     memberEmails: localMemberEmails,
+    committeeMeeting: localCommitteeMeeting,
   });
 }
 

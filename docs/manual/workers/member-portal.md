@@ -13,7 +13,8 @@ through `SyncToken`.
 ## What it does
 
 It is SVBC's only donor-facing site. A donor signs in with an emailed link and sees their giving
-history, membership and digital membership card, bike shop discounts, year-end tax letters,
+history, membership and digital membership card, bike shop discounts, the Policy Advisory
+Committee's next meeting (current members only), year-end tax letters,
 volunteer history, events and pledges, and can ask staff to change their contact details or
 preferences. If it stops, donors cannot sign in, shop clerks cannot verify membership cards, and
 letter-ready emails do not go out.
@@ -93,11 +94,15 @@ the feature rather than failing.
 | Organizations | Discount Offered, Discount Active; names and Also known as (employer match) | Nothing |
 | Change Requests | | Donor link, Field, Old Value, New Value, Submitted |
 | Letter Settings | Auto-send, Auto-send start date, Email body template (and per-locale templates) | Nothing |
+| Policy Advisory Committee (private; not created yet) | Next meeting, Meeting link, Dial-in number, PIN | Nothing |
 | Affiliations | Person, Organization, Status, Primary | Status, Primary, new affiliations |
 | Volunteers, Event Registrations, Events, Pledges | Shift, registration and pledge columns | Nothing |
 
 Rules that matter:
 
+- The Policy Advisory Committee details show only to a session with a current member (Membership
+  Status `Active`, Member Until not past). They stay on the board: never in config, a log or the
+  repository.
 - Only Donations with Status `Received` or `Received (Historical)` count
   (`donations.countableStatuses`).
 - Donation history shows gifts from `donations.historyStartISO` (2026-01-01) and appears only

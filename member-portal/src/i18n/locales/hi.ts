@@ -95,6 +95,17 @@ export const hi: Record<TranslationKey, string> = {
   'portal.getInvolvedVolunteerLink': 'स्वयंसेवा शिफ़्ट खोजें',
   'portal.addToCalendar': 'कैलेंडर में जोड़ें',
   'portal.discountsHeading': 'बाइक शॉप छूट',
+  'pac.heading': 'नीति सलाहकार समिति',
+  'pac.intro': 'यह समिति साइकिल नीति पर SVBC को सलाह देती है। मौजूदा सदस्य इसकी बैठकों में आ सकते हैं।',
+  'pac.nextMeeting': 'अगली बैठक: {{when}}',
+  'pac.joinLink': 'बैठक में ऑनलाइन शामिल हों',
+  'pac.dialIn': 'फ़ोन से शामिल हों: {{number}}',
+  'pac.pin': 'पिन: {{pin}}',
+  'pac.notPosted': 'अगली बैठक की जानकारी अभी पोस्ट नहीं हुई है।',
+  'pac.noLink': 'इस बैठक का लिंक अभी पोस्ट नहीं हुआ है।',
+  'pac.contact': 'जानकारी माँगने के लिए {{email}} पर लिखें।',
+  'pac.loadFailed': 'बैठक की जानकारी अभी लोड नहीं हो सकी। कृपया कुछ मिनट बाद फिर से प्रयास करें।',
+  'pac.membersOnly': 'इस समिति की बैठकें मौजूदा सदस्यों के लिए खुली हैं। जब तक आपकी सदस्यता सक्रिय है, बैठक की जानकारी यहाँ दिखती है।',
   'portal.logout': 'लॉग आउट करें',
 
   // Letters

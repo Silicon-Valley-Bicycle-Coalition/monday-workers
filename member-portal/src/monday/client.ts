@@ -1,5 +1,6 @@
 import type {
   ChangeRequestColumns,
+  CommitteeMeeting,
   Config,
   DiscountOrganization,
   DonationRecord,
@@ -8,17 +9,18 @@ import type {
   DonorEmails,
   DonorMatch,
   EmployerAnswerConfig,
-  MemberPortalData,
-  OrganizationsConfig,
   EventRegistrationColumns,
   EventRegistrationRecord,
   LetterCronColumns,
   LetterSettings,
+  MemberPortalData,
   MondayColumns,
+  OrganizationsConfig,
   PledgeColumns,
   PledgeRecord,
-  VolunteerShift,
+  PolicyCommitteeColumns,
   ShiftDetail,
+  VolunteerShift,
 } from '../types';
 import type { AffiliationRecord } from '../changeRequests/employer';
 import type { OrganizationCandidate } from '../changeRequests/employerName';
@@ -104,6 +106,34 @@ function columnLinkUrl(item: MondayItem, columnId: string): string | null {
     const url = (JSON.parse(raw) as { url?: unknown } | null)?.url;
     if (typeof url !== 'string') return null;
     return new URL(url).protocol === 'https:' ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+// A date column as 'YYYY-MM-DD', or 'YYYY-MM-DDTHH:MM:SSZ' when it holds a time: `value` keeps both
+// in UTC, while `text` is in the API user's own time zone (developer.monday.com, Date column).
+function columnDateTime(item: MondayItem, columnId: string): string {
+  const raw = (item.column_values ?? []).find((c) => c.id === columnId)?.value;
+  if (!raw) return '';
+  try {
+    const { date, time } = (JSON.parse(raw) ?? {}) as { date?: unknown; time?: unknown };
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+    return typeof time === 'string' && /^\d{2}:\d{2}:\d{2}$/.test(time) ? `${date}T${time}Z` : date;
+  } catch {
+    return '';
+  }
+}
+
+// A meeting address staff typed. "meet.example.com/abc" without a scheme can be stored as http, so
+// that is upgraded; anything that isn't a web address reads as blank.
+function columnMeetingUrl(item: MondayItem, columnId: string): string | null {
+  const raw = (item.column_values ?? []).find((c) => c.id === columnId)?.value;
+  if (!raw) return null;
+  try {
+    const url = new URL(String((JSON.parse(raw) as { url?: unknown } | null)?.url ?? '').trim());
+    if (url.protocol === 'http:') url.protocol = 'https:';
+    return url.protocol === 'https:' ? url.href : null;
   } catch {
     return null;
   }
@@ -1169,6 +1199,38 @@ export class HttpMondayClient implements MondayClient {
       startDate: columnText(item, params.columns.startDate),
       bodyTemplate: columnText(item, params.columns.bodyTemplate),
       bodyTemplatesByLocale,
+    };
+  }
+
+  // The Policy Advisory Committee's next meeting (src/policyCommittee/), from the one item staff
+  // edit. Not on the MondayClient interface: only the fetch entrypoint reads it, through
+  // AppDeps.committeeMeeting. The item is matched exactly, as in getLetterSettings. No value or item
+  // name goes in an error: the board holds the link and PIN.
+  async getCommitteeMeeting(params: { boardId: number; itemName: string; columns: PolicyCommitteeColumns }): Promise<CommitteeMeeting | null> {
+    const { nextMeeting, meetingLink, dialIn, pin } = params.columns;
+    const query = `
+      query ($boardId: ID!) {
+        boards(ids: [$boardId]) {
+          items_page(limit: 25) {
+            items { id name column_values(ids: ${JSON.stringify([nextMeeting, meetingLink, dialIn, pin])}) { id text value } }
+          }
+        }
+      }
+    `;
+    const data = await this.request<{ boards: { items_page: { items: MondayItem[] } }[] }>(query, { boardId: params.boardId });
+    const board = data.boards[0];
+    if (board === undefined) {
+      throw new Error(`monday: policy committee board ${params.boardId} not found, or the integration user can't read it`);
+    }
+    const item = board.items_page.items.find((i) => i.name.trim() === params.itemName);
+    if (item === undefined) {
+      throw new Error(`monday: policy committee board ${params.boardId} has no item named as config policyCommittee.itemName (${board.items_page.items.length} items read)`);
+    }
+    return {
+      startsAt: columnDateTime(item, nextMeeting),
+      link: columnMeetingUrl(item, meetingLink),
+      dialIn: columnText(item, dialIn).trim(),
+      pin: columnText(item, pin).trim(),
     };
   }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { membershipEnded, pageState, personState, type HomeConfig, type HomePerson, type PersonState } from './homeState';
+import { isCurrentMember, membershipEnded, pageState, personState, type HomeConfig, type HomePerson, type PersonState } from './homeState';
 
 const cfg: HomeConfig = { newMemberDays: 60, renewalWarningDays: 30, taxLetterUntil: '04-15' };
 const TODAY = '2027-01-10';
@@ -115,5 +115,22 @@ describe('pageState', () => {
   });
   it('passes a single person through', () => {
     expect(pageState([entry('A', { kind: 'default' })])).toEqual({ kind: 'default', personIds: ['A'] });
+  });
+});
+
+describe('isCurrentMember', () => {
+  it.each([
+    ['Active', {}, true],
+    ['Active on its last day', { until: TODAY }, true],
+    ['Active Lifetime, no end date', { tier: 'Lifetime', until: '' }, true],
+    ['Active but Member Until has passed (Monday lags)', { until: '2027-01-09' }, false],
+    ['Lapsed', { status: 'Lapsed', until: '2026-10-31' }, false],
+    ['Pending', { status: 'Pending', tier: '', until: '' }, false],
+    ['Pending after an earlier membership', { status: 'Pending', until: '2028-01-01' }, false],
+    ['never a member', { status: '', tier: '', until: '' }, false],
+    ['a status nobody has told the portal about', { status: 'On hold' }, false],
+    ['Lifetime tier without an Active status', { status: '', tier: 'Lifetime', until: '' }, false],
+  ])('%s: %#', (_name, over, expected) => {
+    expect(isCurrentMember(person(over), TODAY)).toBe(expected);
   });
 });

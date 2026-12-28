@@ -95,6 +95,17 @@ export const zhHant: Record<TranslationKey, string> = {
   'portal.getInvolvedVolunteerLink': '尋找志工班次',
   'portal.addToCalendar': '加入行事曆',
   'portal.discountsHeading': '單車店優惠',
+  'pac.heading': '政策諮詢委員會',
+  'pac.intro': '該委員會就單車政策為 SVBC 提供建議。歡迎現任會員參加會議。',
+  'pac.nextMeeting': '下次會議：{{when}}',
+  'pac.joinLink': '線上參加會議',
+  'pac.dialIn': '電話參加：{{number}}',
+  'pac.pin': 'PIN 碼：{{pin}}',
+  'pac.notPosted': '下次會議的資訊尚未公布。',
+  'pac.noLink': '本次會議的連結尚未公布。',
+  'pac.contact': '如需了解詳情，請寄電子郵件至 {{email}}。',
+  'pac.loadFailed': '暫時無法載入會議詳情，請於幾分鐘後再試。',
+  'pac.membersOnly': '該委員會的會議開放給現任會員參加。在您的會員資格有效期間，會議詳情會顯示在此處。',
   'portal.logout': '登出',
 
   // Letters

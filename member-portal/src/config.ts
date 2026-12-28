@@ -1,5 +1,5 @@
 import { giftTypeIn } from './letters/giftTypes';
-import type { Config, EmployerAnswerConfig, FunraiseLinkUrls, MondayColumns, PrefField } from './types';
+import type { Config, EmployerAnswerConfig, FunraiseLinkUrls, MondayColumns, PolicyCommitteeColumns, PrefField } from './types';
 import { isLocale } from './i18n/locales';
 import { todayInLosAngeles } from './dates';
 
@@ -157,6 +157,7 @@ const FUNRAISE_URL_PLACEHOLDER = 'REPLACE_WITH_FUNRAISE_URL';
 const GET_INVOLVED_CATEGORIES = ['transit', 'civic', 'events', 'volunteer'] as const;
 const REQUIRED_PLEDGES_KEYS = ['boardId', 'columns'] as const;
 const REQUIRED_PLEDGE_COLUMNS = ['donorLink', 'pledgedAmount', 'fulfilledAmount', 'status', 'dueDate'] as const;
+const POLICY_COMMITTEE_COLUMNS = ['nextMeeting', 'meetingLink', 'dialIn', 'pin'] as const;
 const REQUIRED_MATCHING_GIFTS_KEYS = ['doubleTheDonationPublicKey'] as const;
 
 function requireObject(cfg: Record<string, unknown>, key: string, errorKey: string = key): Record<string, unknown> {
@@ -501,6 +502,22 @@ export function validateConfig(raw: unknown): Config {
     }
   }
 
+  if (cfg.policyCommittee !== undefined) {
+    const committee = requireObject(cfg, 'policyCommittee');
+    if (committee.boardId !== null && (!Number.isSafeInteger(committee.boardId) || (committee.boardId as number) <= 0)) {
+      throw new Error('config: "policyCommittee.boardId" must be a positive board id or null');
+    }
+    if (typeof committee.itemName !== 'string' || committee.itemName.trim() === '') {
+      throw new Error('config: "policyCommittee.itemName" must be a non-empty string');
+    }
+    const committeeColumns = requireObject(committee, 'columns', 'policyCommittee.columns');
+    for (const key of POLICY_COMMITTEE_COLUMNS) {
+      if (typeof committeeColumns[key] !== 'string' || committeeColumns[key] === '') {
+        throw new Error(`config: "policyCommittee.columns.${key}" must be a Monday column id string (placeholders allowed)`);
+      }
+    }
+  }
+
   return cfg as unknown as Config;
 }
 
@@ -653,6 +670,14 @@ export function eventsEnabled(config: Config): boolean {
   if (er.boardId === null) return false;
   const ids = [er.columns.attendeeLink, er.columns.eventLink, er.columns.attended, er.eventDateColumnId];
   return ids.every((c) => c !== PLACEHOLDER_COLUMN_VALUE);
+}
+
+// The committee board's id and columns once all are real, else null (nothing to read yet).
+export function policyCommitteeBoard(config: Config): { boardId: number; itemName: string; columns: PolicyCommitteeColumns } | null {
+  const committee = config.policyCommittee;
+  if (committee === undefined || committee.boardId === null) return null;
+  if (POLICY_COMMITTEE_COLUMNS.some((key) => committee.columns[key] === PLACEHOLDER_COLUMN_VALUE)) return null;
+  return { boardId: committee.boardId, itemName: committee.itemName, columns: committee.columns };
 }
 
 // Each Funraise deep link is gated independently — SVBC may have the donor-account URL before

@@ -13,6 +13,7 @@ import { escapeHtml, logoImg } from '../views';
 import { tabPanel } from './layout';
 import type { HomeData } from '../home/loadHomeData';
 import { orgSection } from '../home/homeView';
+import type { CommitteeSection } from '../policyCommittee/committeeSection';
 
 export interface MemberCardOptions {
   // A lapsed membership: the card greys out and reads "Ended MM/YYYY" (ended is '' when unknown).
@@ -91,7 +92,9 @@ export function cardCodeSection(data: HomeData, locale: Locale): string {
 
 // The Benefits tab: the shop discount list, then the organizations the session manages. Everything
 // comes from the header's read.
-export function benefitsTabView(data: HomeData, locale: Locale): string {
+// The committee's meeting goes first, where a member sent here for it sees it; the line telling
+// everyone else who can attend goes after the discounts.
+export function benefitsTabView(data: HomeData, locale: Locale, committee: CommitteeSection | null = null): string {
   const discounts = data.portal.discounts;
   const discountSection =
     discounts === null
@@ -102,5 +105,5 @@ export function benefitsTabView(data: HomeData, locale: Locale): string {
         ${discounts.map(discountRow).join('')}
       </ul>
     </section>`;
-  return tabPanel(t(locale, 'tabs.benefits'), `${discountSection}${orgSection(data.orgs, locale)}`);
+  return tabPanel(t(locale, 'tabs.benefits'), `${committee?.audience === 'members' ? committee.html : ''}${discountSection}${committee?.audience === 'others' ? committee.html : ''}${orgSection(data.orgs, locale)}`);
 }

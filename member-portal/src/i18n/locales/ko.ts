@@ -95,6 +95,17 @@ export const ko: Record<TranslationKey, string> = {
   'portal.getInvolvedVolunteerLink': '자원봉사 일정 찾기',
   'portal.addToCalendar': '캘린더에 추가',
   'portal.discountsHeading': '자전거 매장 할인',
+  'pac.heading': '정책 자문 위원회',
+  'pac.intro': '이 위원회는 자전거 정책에 관해 SVBC에 자문합니다. 현재 회원은 회의에 참석할 수 있습니다.',
+  'pac.nextMeeting': '다음 회의: {{when}}',
+  'pac.joinLink': '온라인으로 회의 참여',
+  'pac.dialIn': '전화로 참여: {{number}}',
+  'pac.pin': 'PIN: {{pin}}',
+  'pac.notPosted': '다음 회의가 아직 게시되지 않았습니다.',
+  'pac.noLink': '이 회의의 링크가 아직 게시되지 않았습니다.',
+  'pac.contact': '자세한 내용은 {{email}}(으)로 문의해 주세요.',
+  'pac.loadFailed': '회의 정보를 지금 불러올 수 없습니다. 몇 분 후에 다시 시도해 주세요.',
+  'pac.membersOnly': '이 위원회의 회의는 현재 회원에게 열려 있습니다. 회원 자격이 유효한 동안 회의 정보가 여기에 표시됩니다.',
   'portal.logout': '로그아웃',
 
   // Letters

@@ -18,6 +18,7 @@ import {
   orgAccessEnabled,
   workEmailSignInEnabled,
   orgAcknowledgmentEnabled,
+  policyCommitteeBoard,
 } from './config';
 
 import svbcConfig from '../config/svbc.json';
@@ -1356,5 +1357,33 @@ describe('shipped configs organizations block', () => {
     expect(v.organizations.volunteerFloor).toBe(3);
     expect(orgAccessEnabled(v)).toBe(enabled);
     expect(v.organizations.addressColumns).toHaveLength(3);
+  });
+});
+
+describe('policyCommittee', () => {
+  const columns = { nextMeeting: 'date_1', meetingLink: 'link_1', dialIn: 'text_1', pin: 'text_2' };
+  const withCommittee = (policyCommittee: unknown) => ({ ...structuredClone(validConfig), policyCommittee });
+
+  it('is optional, and reads nothing until the board and every column are real', () => {
+    expect(policyCommitteeBoard(validateConfig(structuredClone(validConfig)))).toBeNull();
+    expect(policyCommitteeBoard(validateConfig(withCommittee({ boardId: null, itemName: 'PAC', columns })))).toBeNull();
+    expect(policyCommitteeBoard(validateConfig(withCommittee({ boardId: 7, itemName: 'PAC', columns: { ...columns, pin: 'REPLACE_WITH_COLUMN_ID' } })))).toBeNull();
+    expect(policyCommitteeBoard(validateConfig(withCommittee({ boardId: 7, itemName: 'PAC', columns })))).toEqual({ boardId: 7, itemName: 'PAC', columns });
+  });
+
+  it.each([
+    [{ boardId: '7', itemName: 'PAC', columns }, 'policyCommittee.boardId'],
+    [{ boardId: 0, itemName: 'PAC', columns }, 'policyCommittee.boardId'],
+    [{ boardId: 7, itemName: ' ', columns }, 'policyCommittee.itemName'],
+    [{ boardId: 7, itemName: 'PAC', columns: { ...columns, meetingLink: undefined } }, 'policyCommittee.columns.meetingLink'],
+  ])('rejects a malformed block: %#', (block, message) => {
+    expect(() => validateConfig(withCommittee(block))).toThrow(message);
+  });
+
+  // The repository is public: only ids belong in the shipped configs, never a link, number or PIN.
+  it.each([['svbc', svbcConfig], ['sandbox', sandboxConfig]])('%s holds only the board, item name and column ids', (_n, cfg) => {
+    expect(Object.keys(cfg.policyCommittee).sort()).toEqual(['boardId', 'columns', 'itemName']);
+    expect(Object.keys(cfg.policyCommittee.columns).sort()).toEqual(['dialIn', 'meetingLink', 'nextMeeting', 'pin']);
+    for (const id of Object.values(cfg.policyCommittee.columns)) expect(id).toMatch(/^(REPLACE_WITH_COLUMN_ID|(date|link|text)_[a-z0-9]+)$/);
   });
 });

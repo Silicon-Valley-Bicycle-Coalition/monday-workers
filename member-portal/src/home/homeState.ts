@@ -74,6 +74,16 @@ export function membershipEnded(p: Pick<HomePerson, 'status' | 'tier' | 'until'>
   return daysLeft !== null && daysLeft < 0;
 }
 
+// donation-rollups' Membership Status label for a membership in force.
+export const ACTIVE_STATUS = 'Active';
+
+// Whether member-only information (the Policy Advisory Committee's meeting details) may be shown.
+// An allowlist: only Active, and not past Member Until. Pending, Lapsed, blank and any label added
+// later are not current.
+export function isCurrentMember(p: Pick<HomePerson, 'status' | 'tier' | 'until'>, today: string): boolean {
+  return p.status === ACTIVE_STATUS && !membershipEnded(p, today);
+}
+
 export function personState(p: HomePerson, today: string, cfg: HomeConfig): PersonState {
   if (p.letter !== null && today.slice(5) <= cfg.taxLetterUntil) {
     return { kind: 'taxLetter', letter: p.letter };

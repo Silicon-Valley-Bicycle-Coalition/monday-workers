@@ -1,7 +1,7 @@
 import { environmentOf, queueBaseName } from './environment';
 import { configFor } from './configFor';
 import { sandboxEmailBinding } from './email/sandboxBinding';
-import { pledgesEnabled } from './config';
+import { pledgesEnabled, policyCommitteeBoard } from './config';
 import { createApp } from './routes';
 import { D1MagicLinkTokenStore } from './db/tokens';
 import { D1SessionStore } from './db/sessions';
@@ -12,7 +12,7 @@ import { D1ChangeRequestStore } from './db/changeRequests';
 import { D1CardTokenStore } from './db/cardTokens';
 import { HttpMondayClient, orgReadConfig } from './monday/client';
 import { tokenProviderFor } from './monday/graphql';
-import { discountOrganizationsCache, withCachedDiscounts } from './monday/discountCache';
+import { committeeMeetingCache, discountOrganizationsCache, withCachedDiscounts } from './monday/discountCache';
 import { CloudflareEmailSender } from './email/cloudflareEmail';
 import { purgeExpiredChangeRequests } from './changeRequests/purgeExpired';
 import { D1LetterSendStore } from './db/letterSends';
@@ -110,27 +110,25 @@ export default {
       // Sandbox only: test-account addresses sign in at once and read dummy personas
       // (src/testAccounts/). Keyed on the environment, not config, so production can't turn it on.
       const testAccounts = environmentOf(env) === 'sandbox';
-      const realMonday = withCachedDiscounts(
-        new HttpMondayClient(
-          config.monday.apiUrl,
-          tokenProviderFor(env),
-          config.monday.columns,
-          donorsBoardId,
-          donationsBoardId,
-          organizationsBoardId,
-          config.donations,
-          // pledgesEnabled guarantees boardId is non-null and every column id is real, so the
-          // non-null assertion below can't fire on a placeholder config.
-          pledgesEnabled(config) ? { boardId: config.pledges.boardId!, columns: config.pledges.columns } : null,
-          // Stays null while unset — getVolunteerShiftsForDonor throws its own config error on a
-          // null board id rather than querying a sentinel.
-          config.monday.volunteersBoardId,
-          undefined,
-          orgReadConfig(config)
-        ),
-        discountOrganizationsCache,
-        `${config.monday.apiUrl}#${organizationsBoardId}`
+      const httpMonday = new HttpMondayClient(
+        config.monday.apiUrl,
+        tokenProviderFor(env),
+        config.monday.columns,
+        donorsBoardId,
+        donationsBoardId,
+        organizationsBoardId,
+        config.donations,
+        // pledgesEnabled guarantees boardId is non-null and every column id is real, so the
+        // non-null assertion below can't fire on a placeholder config.
+        pledgesEnabled(config) ? { boardId: config.pledges.boardId!, columns: config.pledges.columns } : null,
+        // Stays null while unset — getVolunteerShiftsForDonor throws its own config error on a
+        // null board id rather than querying a sentinel.
+        config.monday.volunteersBoardId,
+        undefined,
+        orgReadConfig(config)
       );
+      const realMonday = withCachedDiscounts(httpMonday, discountOrganizationsCache, `${config.monday.apiUrl}#${organizationsBoardId}`);
+      const committeeBoard = policyCommitteeBoard(config);
       const now = () => new Date();
 
       const app = createApp({
@@ -150,6 +148,10 @@ export default {
         ),
         ipLimiter: { limit: (key: string) => env.LOGIN_RATE_LIMITER.limit({ key }) },
         memberEmails: env.MEMBER_EMAILS,
+        committeeMeeting:
+          committeeBoard === null
+            ? undefined
+            : () => committeeMeetingCache.get(`${config.monday.apiUrl}#${committeeBoard.boardId}`, () => httpMonday.getCommitteeMeeting(committeeBoard)),
         config,
         now,
         changeStore: new D1ChangeRequestStore(env.DB),

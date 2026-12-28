@@ -95,6 +95,17 @@ export const vi: Record<TranslationKey, string> = {
   'portal.getInvolvedVolunteerLink': 'Tìm ca tình nguyện',
   'portal.addToCalendar': 'Thêm vào lịch',
   'portal.discountsHeading': 'Ưu đãi tại cửa hàng xe đạp',
+  'pac.heading': 'Ủy ban Tư vấn Chính sách',
+  'pac.intro': 'Ủy ban này tư vấn cho SVBC về chính sách xe đạp. Hội viên hiện tại có thể tham dự các cuộc họp.',
+  'pac.nextMeeting': 'Cuộc họp tiếp theo: {{when}}',
+  'pac.joinLink': 'Tham gia cuộc họp trực tuyến',
+  'pac.dialIn': 'Tham gia qua điện thoại: {{number}}',
+  'pac.pin': 'Mã PIN: {{pin}}',
+  'pac.notPosted': 'Cuộc họp tiếp theo chưa được đăng.',
+  'pac.noLink': 'Liên kết cho cuộc họp này chưa được đăng.',
+  'pac.contact': 'Để hỏi thông tin chi tiết, hãy viết thư đến {{email}}.',
+  'pac.loadFailed': 'Hiện không thể tải thông tin cuộc họp. Vui lòng thử lại sau vài phút.',
+  'pac.membersOnly': 'Các cuộc họp của ủy ban này dành cho hội viên hiện tại. Khi tư cách hội viên của bạn còn hiệu lực, thông tin cuộc họp sẽ hiển thị tại đây.',
   'portal.logout': 'Đăng xuất',
 
   // Letters
