@@ -4543,6 +4543,47 @@ describe('sandbox test accounts', () => {
     expect(res.headers.get('Set-Cookie') ?? '').not.toContain('__Host-session=');
   });
 
+  // The committee's link and PIN are for current members only, decided here on the server from the
+  // membership read for this page.
+  describe('Policy Advisory Committee details', () => {
+    const DETAILS = ['meet.example.com', '408-555-0100', '123 456#'];
+    function committeeDeps() {
+      const committeeMeeting = vi.fn().mockResolvedValue({ startsAt: '2026-08-26T01:00:00Z', link: 'https://meet.example.com/abc', dialIn: '408-555-0100', pin: '123 456#' });
+      const placeholder = 'REPLACE_WITH_COLUMN_ID';
+      const policyCommittee = { boardId: 7, itemName: 'PAC', columns: { nextMeeting: placeholder, meetingLink: placeholder, dialIn: placeholder, pin: placeholder } };
+      return { committeeMeeting, deps: testDeps({ committeeMeeting, config: { ...config, policyCommittee } }) };
+    }
+
+    it.each(['test-active', 'test-renewing', 'test-lifetime', 'test-household'])('shows them to a current member: %s', async (account) => {
+      const { deps } = committeeDeps();
+      const html = await homeOf(createApp(deps), `${account}@example.org`);
+      for (const detail of DETAILS) expect(html).toContain(detail);
+      expect(html).toContain('August 25, 2026');
+      expect(html.indexOf('id="policy-committee"')).toBeLessThan(html.indexOf('id="discounts"'));
+    });
+
+    it.each(['test-lapsed', 'test-donor', 'test-pending'])('never reads or shows them to anyone else signed in: %s', async (account) => {
+      const { deps, committeeMeeting } = committeeDeps();
+      const app = createApp(deps);
+      const cookie = await signInAs(app, `${account}@example.org`);
+      for (const path of ['', '/giving', '/events', '/volunteering', '/info']) {
+        const html = await (await app.request(`/en/portal${path}`, { headers: { Cookie: cookie } })).text();
+        for (const detail of DETAILS) expect(html).not.toContain(detail);
+      }
+      expect(await homeOf(app, `${account}@example.org`)).toContain('open to current members');
+      expect(committeeMeeting).not.toHaveBeenCalled();
+    });
+
+    it('sends a signed-out visitor to sign in, and tells the browser not to keep the page', async () => {
+      const { deps, committeeMeeting } = committeeDeps();
+      const app = createApp(deps);
+      expect((await app.request('/en/portal')).status).toBe(302);
+      expect(committeeMeeting).not.toHaveBeenCalled();
+      const cookie = await signInAs(app, 'test-active@example.org');
+      expect((await app.request('/en/portal', { headers: { Cookie: cookie } })).headers.get('Cache-Control')).toContain('no-store');
+    });
+  });
+
   it('accepts a test account’s change request without storing or queueing it', async () => {
     const changeStore = fakeChangeStore({ createRequest: vi.fn().mockResolvedValue(1) });
     const changeQueue = { send: vi.fn().mockResolvedValue(undefined) };

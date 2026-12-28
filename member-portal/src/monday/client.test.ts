@@ -2960,3 +2960,63 @@ describe('HttpMondayClient.findPeopleIdsByMembershipStatus', () => {
     await expect(client.findPeopleIdsByMembershipStatus('Pending')).rejects.toThrow('no "Pending" label');
   });
 });
+
+describe('HttpMondayClient.getCommitteeMeeting', () => {
+  const params = { boardId: 77, itemName: 'Policy Advisory Committee', columns: { nextMeeting: 'date_1', meetingLink: 'link_1', dialIn: 'text_1', pin: 'text_2' } };
+  const board = (values: Record<string, { text?: string | null; value?: unknown }>, name = 'Policy Advisory Committee') => ({
+    data: {
+      boards: [
+        {
+          items_page: {
+            items: [
+              { id: '1', name: 'Task 1', column_values: [{ id: 'text_2', text: 'not this one', value: null }] },
+              {
+                id: '2',
+                name,
+                column_values: Object.entries(values).map(([id, v]) => ({ id, text: v.text ?? null, value: v.value === undefined ? null : JSON.stringify(v.value) })),
+              },
+            ],
+          },
+        },
+      ],
+    },
+  });
+
+  it('reads the named item: the UTC time from value, the link, dial-in and PIN', async () => {
+    const client = makeClient(
+      board({
+        // Monday's text is in the API user's time zone; value is UTC.
+        date_1: { text: '2027-01-26 18:00', value: { date: '2027-01-27', time: '02:00:00' } },
+        link_1: { text: 'Join - https://meet.example.com/abc', value: { url: 'https://meet.example.com/abc', text: 'Join' } },
+        text_1: { text: ' 408-555-0100 ' },
+        text_2: { text: '123 456#' },
+      })
+    );
+    expect(await client.getCommitteeMeeting(params)).toEqual({
+      startsAt: '2027-01-27T02:00:00Z',
+      link: 'https://meet.example.com/abc',
+      dialIn: '408-555-0100',
+      pin: '123 456#',
+    });
+  });
+
+  it('keeps a date with no time as a date, and blanks as blanks', async () => {
+    expect(await makeClient(board({ date_1: { value: { date: '2027-01-26', time: null } } })).getCommitteeMeeting(params)).toEqual({ startsAt: '2027-01-26', link: null, dialIn: '', pin: '' });
+    expect(await makeClient(board({})).getCommitteeMeeting(params)).toEqual({ startsAt: '', link: null, dialIn: '', pin: '' });
+  });
+
+  it.each([
+    ['http://meet.example.com/abc', 'https://meet.example.com/abc'],
+    ['javascript:alert(1)', null],
+    ['not a link', null],
+  ])('reads the address %s as %s', async (url, expected) => {
+    expect((await makeClient(board({ link_1: { value: { url } } })).getCommitteeMeeting(params))!.link).toBe(expected);
+  });
+
+  it('throws on a missing board or a renamed item, without quoting what the board holds', async () => {
+    await expect(makeClient({ data: { boards: [] } }).getCommitteeMeeting(params)).rejects.toThrow('board 77 not found');
+    const renamed = makeClient(board({ text_2: { text: '123 456#' } }, 'PAC, PIN 123 456#')).getCommitteeMeeting(params);
+    await expect(renamed).rejects.toThrow('has no item named');
+    await expect(renamed).rejects.not.toThrow('123 456#');
+  });
+});

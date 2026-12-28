@@ -1,5 +1,5 @@
 import type { MondayClient } from './client';
-import type { DiscountOrganization } from '../types';
+import type { CommitteeMeeting, DiscountOrganization } from '../types';
 
 // Small keyed in-memory cache with a TTL. Stores only settled plain values, never a pending
 // Promise: a module-level cache outlives the request that filled it, and in Workers awaiting a
@@ -34,6 +34,11 @@ export class TtlCache<T> {
 // - 10 minutes bounds how long a staff edit to a discount takes to show up.
 export const DISCOUNT_CACHE_TTL_MS = 10 * 60_000;
 export const discountOrganizationsCache = new TtlCache<DiscountOrganization[]>(DISCOUNT_CACHE_TTL_MS);
+
+// The Policy Advisory Committee's next meeting: the same for every current member, so cached the
+// same way. Five minutes bounds how long a corrected link or a new date takes to show.
+export const COMMITTEE_CACHE_TTL_MS = 5 * 60_000;
+export const committeeMeetingCache = new TtlCache<CommitteeMeeting | null>(COMMITTEE_CACHE_TTL_MS);
 
 // A MondayClient whose getDiscountOrganizations goes through `cache`; every other method is the
 // underlying client's own (prototype delegation, so `this` still resolves the client's state).

@@ -7,7 +7,7 @@ Volunteers ids from the Donors & Contacts workspace, 18201685), and the Change R
 letter boards (`changeRequests`, `letterCron`) are filled too. `svbc-member-portal` and
 `svbc-member-portal-writer` are deployed in production (checked 2026-11-19). Still placeholders in
 `config/svbc.json`, each a feature gate rather than a deploy blocker: `preferredLanguage`,
-`eventRegistrations`, `pledges`, `taxLetter.benefitStatement` and
+`eventRegistrations`, `pledges`, `policyCommittee`, `taxLetter.benefitStatement` and
 `funraise.renewMembershipUrl`. Code-complete through v8 (the
 sections below); the first production deploy follows [DEPLOY.md](DEPLOY.md) and the root
 [production deploy checklist](../docs/production-deploy-checklist.md). The sandbox environment is
@@ -156,7 +156,7 @@ or a past one in it, Volunteering for any upcoming sign-up or a completed shift 
 
 | Tab | Path | Shows | Shown when | Old paths that land here |
 |---|---|---|---|---|
-| Benefits | `/:locale/portal` | discount list, organizations the session manages | always | `/portal/card`, `/portal/card/:id` |
+| Benefits | `/:locale/portal` | Policy Advisory Committee meeting (current members, see below), discount list, organizations the session manages | always | `/portal/card`, `/portal/card/:id` |
 | Your giving | `/:locale/portal/giving` | history and total (behind `historyVisibleFromISO`; until then a note gives that date), impact, tax letters (`#tax-letters`, while letters are enabled), Funraise links, pledges, matching gifts | always | `/portal/letters` |
 | Events | `/:locale/portal/events` | registrations (upcoming, past), Get involved meeting and event links | events configured, or a non-volunteer Get involved link | `/portal/activity` |
 | Volunteering | `/:locale/portal/volunteering` | completed shifts, volunteer Get involved links | volunteer history configured, or a volunteer link | |
@@ -169,6 +169,27 @@ The change-request and preferences POSTs keep their paths; their result pages li
 Profile. A failed Monday read costs that person or that section, with the "some records could not
 be loaded" note in the frame, never the page; only when no one loads does a tab show its error
 page.
+
+**Policy Advisory Committee meeting on Benefits** (`src/policyCommittee/committeeSection.ts`, Dec 27,
+2026). The committee's meetings are open to current members, and the public website sends them here
+for the details.
+
+* **Who sees the details.** A session with at least one current member: Membership Status is exactly
+  `Active` and Member Until has not passed (`isCurrentMember` in `src/home/homeState.ts`). The Worker
+  decides from the membership it just read, and reads the meeting only after that. Everyone else
+  signed in (Lapsed, Pending, donors, any other status) gets one line that says the meetings are open
+  to current members. If a person in the session didn't load and nobody else is current, the section
+  is left out.
+* **Where the details live.** One item on a private Monday board, `policyCommittee` in config: Next
+  meeting (date, with a time), Meeting link (link), Dial-in number (text) and PIN (text). Staff edit
+  the item; a change shows within five minutes (cached per isolate). **Never put the link, number or
+  PIN in this repository, an issue or a pull request.** Errors name the board id only.
+* **When they show.** From the time a date is set through the end of that day, Pacific. With no date,
+  or a past one, the page says the next meeting is not posted and gives `email.replyTo` to write to.
+  It says the same until `policyCommittee.boardId` and all four column ids are real.
+* **Setup.** Make the board private, subscribe the SVBC Integration user (the portal reads as that
+  user), add only the staff who run the committee, and name the item exactly as
+  `policyCommittee.itemName`. Board members and Monday account admins can see the PIN.
 
 **Email addresses on Profile** (`src/doors/emailLabels.ts`). Each shown address carries a text
 label: **Bounced** when its consent column (Personal Email Consent / Household Email Consent) says

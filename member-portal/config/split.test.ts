@@ -67,6 +67,12 @@ describe('config split: board and column ids', () => {
     expect(get(sandbox, path)).not.toBe(get(production, path));
   });
 
+  it('never shares a Policy Advisory Committee board', () => {
+    const sb = get(sandbox, 'policyCommittee.boardId');
+    const prod = get(production, 'policyCommittee.boardId');
+    expect(sb === null || sb !== prod).toBe(true);
+  });
+
   it('no real sandbox column id appears in production', () => {
     const sbColumns = get(sandbox, 'monday.columns') as Record<string, string>;
     const prodColumns = get(production, 'monday.columns') as Record<string, string>;

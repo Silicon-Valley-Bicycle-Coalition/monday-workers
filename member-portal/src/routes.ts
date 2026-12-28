@@ -10,7 +10,7 @@ import type { SessionInfo, SessionStore } from './db/sessions';
 import type { LoginAttemptStore } from './db/loginAttempts';
 import type { EmailSender } from './email/types';
 import type { IpRateLimiter } from './ratelimit';
-import type { Config } from './types';
+import type { CommitteeMeeting, Config } from './types';
 import type { ChangeRequestStore } from './db/changeRequests';
 import type { ChangeQueueMessage } from './changeRequests/submitChangeRequest';
 import type { LetterSendStore } from './db/letterSends';
@@ -32,6 +32,7 @@ import { CONFIRM_LOGIN_SCRIPT, ORG_DONATE_URL, checkEmailView, confirmLoginView,
 import { loadHomeData, type HomeData, type TabKey } from './home/loadHomeData';
 import { TAB_TITLES, portalView } from './home/homeView';
 import { benefitsTabView, cardCodeSection } from './doors/card';
+import { loadCommitteeSection } from './policyCommittee/committeeSection';
 import { givingTabData, givingTabView } from './doors/giving';
 import { eventsTabView, volunteeringTabView } from './doors/activity';
 import { infoDoorView, loadInfoDoor } from './doors/info';
@@ -112,6 +113,9 @@ export interface AppDeps {
   // and the check of an email link's token (src/emailSettings/). Absent, /email-settings is a 404
   // and the member-emails switch isn't shown.
   memberEmails?: MemberEmailsBinding;
+  // Reads the Policy Advisory Committee's next meeting (src/policyCommittee/). Absent until its
+  // board is configured. Call it only for a session with a current member in it.
+  committeeMeeting?: () => Promise<CommitteeMeeting | null>;
 }
 
 // __Host- makes the browser reject any copy that isn't Secure, Path=/ and Domain-less, so a sibling
@@ -661,7 +665,12 @@ export function createApp(deps: AppDeps) {
     return c.html(page(title + ' — ' + t(locale, 'site.title'), portalView(home, active, panel, locale, renewUrl), locale, { authenticated: true }), status ?? 200);
   };
 
-  app.get('/:locale/portal', (c) => portalTab(c, 'benefits', (_session, locale) => async (home) => ({ panel: benefitsTabView(home, locale) })));
+  // The committee section waits for the header's read: only a current member's page may read it.
+  app.get('/:locale/portal', (c) =>
+    portalTab(c, 'benefits', (_session, locale) => async (home) => ({
+      panel: benefitsTabView(home, locale, await loadCommitteeSection(home, deps, locale)),
+    }))
+  );
 
   app.get('/:locale/portal/giving', (c) =>
     portalTab(c, 'giving', (session, locale) => {

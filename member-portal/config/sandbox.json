@@ -227,6 +227,16 @@
     "pendingState": true,
     "recentActivityDays": 90
   },
+  "policyCommittee": {
+    "boardId": null,
+    "itemName": "Policy Advisory Committee",
+    "columns": {
+      "nextMeeting": "REPLACE_WITH_COLUMN_ID",
+      "meetingLink": "REPLACE_WITH_COLUMN_ID",
+      "dialIn": "REPLACE_WITH_COLUMN_ID",
+      "pin": "REPLACE_WITH_COLUMN_ID"
+    }
+  },
   "organizations": {
     "portalAccessColumn": "boolean_mm986pxt",
     "workEmailColumn": "email_mm8h6cxh",

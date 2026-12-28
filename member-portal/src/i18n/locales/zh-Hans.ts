@@ -95,6 +95,17 @@ export const zhHans: Record<TranslationKey, string> = {
   'portal.getInvolvedVolunteerLink': '寻找志愿者班次',
   'portal.addToCalendar': '添加到日历',
   'portal.discountsHeading': '自行车店折扣',
+  'pac.heading': '政策咨询委员会',
+  'pac.intro': '该委员会就自行车政策为 SVBC 提供建议。欢迎现任会员参加会议。',
+  'pac.nextMeeting': '下次会议：{{when}}',
+  'pac.joinLink': '在线参加会议',
+  'pac.dialIn': '电话参加：{{number}}',
+  'pac.pin': 'PIN 码：{{pin}}',
+  'pac.notPosted': '下次会议的信息尚未公布。',
+  'pac.noLink': '本次会议的链接尚未公布。',
+  'pac.contact': '如需了解详情，请发送邮件至 {{email}}。',
+  'pac.loadFailed': '暂时无法加载会议详情，请几分钟后重试。',
+  'pac.membersOnly': '该委员会的会议向现任会员开放。在您的会员资格有效期间，会议详情会显示在此处。',
   'portal.logout': '退出登录',
 
   // Letters

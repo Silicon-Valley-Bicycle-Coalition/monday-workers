@@ -95,6 +95,17 @@ export const ja: Record<TranslationKey, string> = {
   'portal.getInvolvedVolunteerLink': 'ボランティアのシフトを探す',
   'portal.addToCalendar': 'カレンダーに追加',
   'portal.discountsHeading': '自転車店の割引',
+  'pac.heading': '政策諮問委員会',
+  'pac.intro': 'この委員会は、自転車政策についてSVBCに助言します。現在の会員は会議に参加できます。',
+  'pac.nextMeeting': '次回の会議：{{when}}',
+  'pac.joinLink': 'オンラインで会議に参加',
+  'pac.dialIn': '電話で参加：{{number}}',
+  'pac.pin': 'PIN：{{pin}}',
+  'pac.notPosted': '次回の会議はまだ掲載されていません。',
+  'pac.noLink': 'この会議のリンクはまだ掲載されていません。',
+  'pac.contact': '詳細のお問い合わせは {{email}} までお願いします。',
+  'pac.loadFailed': '会議の詳細を現在読み込めませんでした。数分後にもう一度お試しください。',
+  'pac.membersOnly': 'この委員会の会議には、現在の会員が参加できます。会員資格が有効な間、会議の詳細がここに表示されます。',
   'portal.logout': 'ログアウト',
 
   // Letters

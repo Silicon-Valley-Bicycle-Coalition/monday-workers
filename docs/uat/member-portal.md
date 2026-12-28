@@ -168,6 +168,14 @@ opening a door's link should take you to sign in, then straight back to that doo
   [Organizations (sandbox v4)](https://bikesiliconvalley.monday.com/boards/18437342579), set
   **Discount Offered** and tick **Discount Active** on a bike shop, then log in as a current
   member and confirm the discount shows.
+- **Look for the Policy Advisory Committee meeting** on the first page after sign-in. These meetings
+  are for current members only:
+  - As `test-active@example.org`, `test-lifetime@example.org` or `test-household@example.org`, you
+    should see the committee's section above the discounts. It shows the next meeting's date, link,
+    phone number and PIN, or says the next meeting is not posted yet and who to write to.
+  - As `test-lapsed@example.org`, `test-donor@example.org` or `test-pending@example.org`, you should
+    see only one line, below the discounts, that says the meetings are open to current members. If
+    you see a link, a phone number or a PIN there, stop and report it.
 - **Open a giving/tax letter** — it's expected to say **"SANDBOX TEST"** prominently on it. That's
   correct, not a bug — it's proof the safety check is working. If a letter does *not* say that,
   stop and report it right away (see below).

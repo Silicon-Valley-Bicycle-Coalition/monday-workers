@@ -95,6 +95,17 @@ export const fil: Record<TranslationKey, string> = {
   'portal.getInvolvedVolunteerLink': 'Maghanap ng volunteer shift',
   'portal.addToCalendar': 'Idagdag sa kalendaryo',
   'portal.discountsHeading': 'Mga diskwento sa bike shop',
+  'pac.heading': 'Policy Advisory Committee',
+  'pac.intro': 'Pinapayuhan ng komiteng ito ang SVBC tungkol sa mga patakaran sa bisikleta. Puwedeng dumalo sa mga pulong nito ang mga kasalukuyang miyembro.',
+  'pac.nextMeeting': 'Susunod na pulong: {{when}}',
+  'pac.joinLink': 'Sumali sa pulong online',
+  'pac.dialIn': 'Sumali sa telepono: {{number}}',
+  'pac.pin': 'PIN: {{pin}}',
+  'pac.notPosted': 'Hindi pa naka-post ang susunod na pulong.',
+  'pac.noLink': 'Hindi pa naka-post ang link para sa pulong na ito.',
+  'pac.contact': 'Para hingin ang mga detalye, sumulat sa {{email}}.',
+  'pac.loadFailed': 'Hindi namin ma-load ngayon ang mga detalye ng pulong. Pakisubukang muli pagkalipas ng ilang minuto.',
+  'pac.membersOnly': 'Bukas sa mga kasalukuyang miyembro ang mga pulong ng komiteng ito. Habang aktibo ang iyong membership, makikita rito ang mga detalye ng pulong.',
   'portal.logout': 'Mag-log out',
 
   // Letters

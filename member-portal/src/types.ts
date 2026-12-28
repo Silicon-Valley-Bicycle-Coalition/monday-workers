@@ -353,6 +353,34 @@ export interface Config {
   // "Your Portal is ready" email to each Pending person, once (src/volunteers/runPortalReadyEmails.ts).
   // Absent: the daily run sends nothing.
   portalReadyEmail?: PortalReadyEmailConfig;
+  // Policy Advisory Committee meeting details for current members. Absent: no section at all.
+  policyCommittee?: PolicyCommitteeConfig;
+}
+
+// The Policy Advisory Committee section (src/policyCommittee/committeeSection.ts). Only ids live
+// here: the meeting link, dial-in number and PIN stay on the board.
+export interface PolicyCommitteeConfig {
+  // null until the board exists: members then read that the next meeting isn't posted yet.
+  boardId: number | null;
+  // The one item staff edit, matched exactly.
+  itemName: string;
+  columns: PolicyCommitteeColumns;
+}
+
+export interface PolicyCommitteeColumns {
+  nextMeeting: string; // date, with a time
+  meetingLink: string; // link
+  dialIn: string; // text
+  pin: string; // text
+}
+
+// What staff entered, '' or null for a blank column.
+export interface CommitteeMeeting {
+  // 'YYYY-MM-DD' with no time set, else a UTC timestamp ('YYYY-MM-DDTHH:MM:SSZ').
+  startsAt: string;
+  link: string | null; // https only
+  dialIn: string;
+  pin: string;
 }
 
 export interface PortalReadyEmailConfig {
