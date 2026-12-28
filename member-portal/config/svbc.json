@@ -215,13 +215,13 @@
     "taxLetterUntil": "04-15"
   },
   "policyCommittee": {
-    "boardId": null,
+    "boardId": 18445705407,
     "itemName": "Policy Advisory Committee",
     "columns": {
-      "nextMeeting": "REPLACE_WITH_COLUMN_ID",
-      "meetingLink": "REPLACE_WITH_COLUMN_ID",
-      "dialIn": "REPLACE_WITH_COLUMN_ID",
-      "pin": "REPLACE_WITH_COLUMN_ID"
+      "nextMeeting": "date_mmafgmtb",
+      "meetingLink": "link_mmafzse0",
+      "dialIn": "text_mmafnx36",
+      "pin": "text_mmafm1pc"
     }
   },
   "organizations": {

@@ -7,7 +7,7 @@ Volunteers ids from the Donors & Contacts workspace, 18201685), and the Change R
 letter boards (`changeRequests`, `letterCron`) are filled too. `svbc-member-portal` and
 `svbc-member-portal-writer` are deployed in production (checked 2026-11-19). Still placeholders in
 `config/svbc.json`, each a feature gate rather than a deploy blocker: `preferredLanguage`,
-`eventRegistrations`, `pledges`, `policyCommittee`, `taxLetter.benefitStatement` and
+`eventRegistrations`, `pledges`, `taxLetter.benefitStatement` and
 `funraise.renewMembershipUrl`. Code-complete through v8 (the
 sections below); the first production deploy follows [DEPLOY.md](DEPLOY.md) and the root
 [production deploy checklist](../docs/production-deploy-checklist.md). The sandbox environment is
@@ -187,7 +187,9 @@ for the details.
 * **When they show.** From the time a date is set through the end of that day, Pacific. With no date,
   or a past one, the page says the next meeting is not posted and gives `email.replyTo` to write to.
   It says the same until `policyCommittee.boardId` and all four column ids are real.
-* **Setup.** Make the board private, subscribe the SVBC Integration user (the portal reads as that
+* **Boards.** Made Dec 28, 2026: *Policy Advisory Committee Meeting* in Donors & Contacts, and a
+  sandbox copy in the CRM Sandbox whose values are made up.
+* **Setup for a fork.** Make the board private, subscribe the SVBC Integration user (the portal reads as that
   user), add only the staff who run the committee, and name the item exactly as
   `policyCommittee.itemName`. Board members and Monday account admins can see the PIN.
 

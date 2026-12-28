@@ -94,7 +94,7 @@ the feature rather than failing.
 | Organizations | Discount Offered, Discount Active; names and Also known as (employer match) | Nothing |
 | Change Requests | | Donor link, Field, Old Value, New Value, Submitted |
 | Letter Settings | Auto-send, Auto-send start date, Email body template (and per-locale templates) | Nothing |
-| Policy Advisory Committee (private; not created yet) | Next meeting, Meeting link, Dial-in number, PIN | Nothing |
+| Policy Advisory Committee Meeting (private) | Next meeting, Meeting link, Dial-in number, PIN | Nothing |
 | Affiliations | Person, Organization, Status, Primary | Status, Primary, new affiliations |
 | Volunteers, Event Registrations, Events, Pledges | Shift, registration and pledge columns | Nothing |
 

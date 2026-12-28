@@ -228,13 +228,13 @@
     "recentActivityDays": 90
   },
   "policyCommittee": {
-    "boardId": null,
+    "boardId": 18445705380,
     "itemName": "Policy Advisory Committee",
     "columns": {
-      "nextMeeting": "REPLACE_WITH_COLUMN_ID",
-      "meetingLink": "REPLACE_WITH_COLUMN_ID",
-      "dialIn": "REPLACE_WITH_COLUMN_ID",
-      "pin": "REPLACE_WITH_COLUMN_ID"
+      "nextMeeting": "date_mmafze96",
+      "meetingLink": "link_mmafs5jw",
+      "dialIn": "text_mmafxq3x",
+      "pin": "text_mmafhxka"
     }
   },
   "organizations": {
