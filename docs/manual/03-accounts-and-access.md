@@ -74,6 +74,9 @@ Things to know:
   Deploy step 7). `dashboard-feed`'s CSV route needs it before the Google Sheet can pull
   ([its chapter](workers/dashboard-feed.md#trigger-and-data-flow)). The rule also covers the
   `*.workers.bikesiliconvalley.org` hosts that receive webhooks.
+- **Tracker scan skip rule** (needed since December 2026): lets `tracker-list`'s weekly scan read the main site. It
+  must be first in the list and must match the Worker's `SCAN_TOKEN` secret
+  ([`tracker-list/README.md`](../../tracker-list/README.md#the-bot-rules)).
 - **Other WAF custom rules on the zone:** one blocks requests Cloudflare's WAF scores as attacks
   (since 2026-09-25); one, added 2026-12-08, challenges requests to the main site
   (`bikesiliconvalley.org`, `www.`) from hosting and cloud networks (a list of ASNs), to keep bot

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import site from '../config/site.json';
 import vendorsJson from '../config/vendors.json';
 import { classify } from './classify';
-import { pagesToScan, scanSite, trimTrailingSlashes, type FetchFn } from './scan';
+import { getText, pagesToScan, SCAN_HEADER, scanSite, trimTrailingSlashes, withScanToken, type FetchFn } from './scan';
 import type { SiteConfig, Vendor } from './types';
 
 const vendors = vendorsJson.vendors as Vendor[];
@@ -55,6 +55,56 @@ describe('scanSite + classify', () => {
     const report = await scanSite(config, vendors, fakeFetch({ '/': HEAD }), new Date());
     expect(report.pages).toEqual(['/']);
     expect(report.failedPages).toEqual(['/events']);
+  });
+});
+
+describe('getText', () => {
+  it('says when the zone challenged the request', async () => {
+    const why: string[] = [];
+    const challenged: FetchFn = async () =>
+      new Response('Just a moment...', { status: 403, headers: { server: 'cloudflare', 'cf-mitigated': 'challenge' } });
+    expect(await getText(challenged, 'https://bikesiliconvalley.org/', 1000, (w) => why.push(w))).toBeNull();
+    expect(why).toEqual(['status 403 from cloudflare, challenge']);
+  });
+});
+
+describe('withScanToken', () => {
+  const ORIGIN = 'https://bikesiliconvalley.org';
+  function recorder(redirects: Record<string, string>) {
+    const seen: { url: string; token: string | null; agent: string | null }[] = [];
+    const fetchFn: FetchFn = async (input, init) => {
+      const headers = new Headers(init?.headers);
+      seen.push({ url: input, token: headers.get(SCAN_HEADER), agent: headers.get('User-Agent') });
+      const to = redirects[input];
+      return to ? new Response(null, { status: 301, headers: { location: to } }) : new Response('ok');
+    };
+    return { seen, fetchFn };
+  }
+
+  it('sends the token to the site and keeps it through a redirect on the site', async () => {
+    const { seen, fetchFn } = recorder({ [`${ORIGIN}/donate`]: '/join-and-support' });
+    const res = await withScanToken(fetchFn, ORIGIN, 'tok')(`${ORIGIN}/donate`, { headers: { 'User-Agent': 'x' } });
+    expect(await res.text()).toBe('ok');
+    expect(seen).toEqual([
+      { url: `${ORIGIN}/donate`, token: 'tok', agent: 'x' },
+      { url: `${ORIGIN}/join-and-support`, token: 'tok', agent: 'x' },
+    ]);
+  });
+
+  it('never sends the token to another site', async () => {
+    const { seen, fetchFn } = recorder({ [`${ORIGIN}/shop`]: 'https://shop.example.net/' });
+    await withScanToken(fetchFn, ORIGIN, 'tok')(`${ORIGIN}/shop`);
+    expect(seen.map((s) => [s.url, s.token])).toEqual([[`${ORIGIN}/shop`, 'tok'], ['https://shop.example.net/', null]]);
+  });
+
+  it('gives up on a redirect loop', async () => {
+    const { fetchFn } = recorder({ [`${ORIGIN}/a`]: '/a' });
+    await expect(withScanToken(fetchFn, ORIGIN, 'tok')(`${ORIGIN}/a`)).rejects.toThrow('too many redirects');
+  });
+
+  it('changes nothing without a token', () => {
+    const { fetchFn } = recorder({});
+    expect(withScanToken(fetchFn, ORIGIN, undefined)).toBe(fetchFn);
   });
 });
 

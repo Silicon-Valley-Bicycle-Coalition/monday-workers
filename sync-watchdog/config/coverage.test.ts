@@ -45,6 +45,13 @@ for (const [path, define] of Object.entries(defines)) {
   }
 }
 
+// Custom Domains whose Worker is built in another SVBC repository, so no cloudflare.config.ts here
+// declares them. The new public website publishes to its sandbox from bikesiliconvalley.org's repo.
+const otherRepos: Record<string, string> = {
+  'sandbox.bikesiliconvalley.org': 'svbc-website',
+  'www.sandbox.bikesiliconvalley.org': 'svbc-website',
+};
+
 const producers = (w: WorkerConfig): string[] => queueProducers(w).map((p) => p.queue);
 
 const inScope = JSON.parse(
@@ -124,13 +131,16 @@ describe('watchdog coverage', () => {
     for (const q of cfg.queues) expect(known, q.name).toContain(q.name);
   });
 
-  it('domains lists every Custom Domain in any mode of any cloudflare.config.ts, on its script, and nothing else', () => {
+  it('domains lists every Custom Domain in any mode of any cloudflare.config.ts, on its script, and nothing else but otherRepos', () => {
     const expected = new Map([
       ...Object.entries(cfg.domains.customDomains),
       ...Object.entries(cfg.domains.pending).map(([h, p]) => [h, p.script] as const),
     ]);
     expect(declaredDomains.size).toBeGreaterThan(5);
-    expect(Object.fromEntries([...expected].sort())).toEqual(Object.fromEntries([...declaredDomains].sort()));
+    expect(Object.fromEntries([...expected].sort())).toEqual(
+      Object.fromEntries([...declaredDomains, ...Object.entries(otherRepos)].sort()),
+    );
+    for (const host of Object.keys(otherRepos)) expect(declaredDomains.has(host), host).toBe(false);
     for (const host of declaredDomains.keys()) expect(host.endsWith(`.${cfg.domains.zone}`), host).toBe(true);
   });
 

@@ -50,7 +50,30 @@ GET /privacy/trackers.json ──► the same list as JSON
    (`docs/manual/06-ci-and-deploy.md`, "The sandbox deploy token"), then give the roster entry a
    `"sandbox": {}`.
 
-No secrets, no Monday access, no write switch.
+No Monday access, no write switch. One production secret, `SCAN_TOKEN`: see the next section.
+
+## The bot rules
+
+A scan that a visit starts goes straight to Squarespace. A scan that the cron starts belongs to no zone,
+so it comes in through the zone's front door like any other bot, and the zone answered 403 to every page
+(seen 2026-12-20, 9 requests; the 2026-12-28 run also reached no pages). The cron's requests therefore
+carry the header `X-SVBC-Tracker-Scan` with the `SCAN_TOKEN` secret, and a WAF rule lets them through.
+Redirects are followed by hand so the token goes only to `origin` in `config/site.json`.
+
+Set up once, by the IT volunteer, with one long random value for both:
+
+1. `pnpm exec cf workers secrets update SCAN_TOKEN --worker svbc-tracker-list`
+2. A WAF custom rule on the zone, **first** in the list, action **Skip** → *All remaining custom rules*
+   and *All Super Bot Fight Mode rules*. The first part matters because another custom rule challenges
+   requests to the main site from hosting networks:
+
+   ```text
+   (http.host eq "bikesiliconvalley.org" and http.request.method eq "GET"
+    and any(http.request.headers["x-svbc-tracker-scan"][*] eq "<SCAN_TOKEN>"))
+   ```
+
+Until both exist, the weekly run fails with `weekly scan reached no pages` and logs the status codes. The
+page keeps its last list, and a visit after `staleAfterDays` still refreshes it.
 
 ## Going live
 

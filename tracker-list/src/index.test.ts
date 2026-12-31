@@ -122,11 +122,24 @@ describe('fetch', () => {
 });
 
 describe('scheduled', () => {
-  it('keeps the last list when no page could be fetched', async () => {
+  const SITE = { ...(site as SiteConfig), pages: ['/'], sitemap: false };
+  // The zone's bot rules: 403 unless the request carries the token.
+  const guarded = async (_input: string, init?: RequestInit) =>
+    new Headers(init?.headers).get('X-SVBC-Tracker-Scan') === 'tok'
+      ? new Response('<script src="https://connect.facebook.net/en_US/fbevents.js"></script>')
+      : new Response('', { status: 403 });
+
+  it('gets past the bot rules with SCAN_TOKEN and stores the new list', async () => {
     const t = setup({ report: REPORT });
-    const failing = createHandler({ site: { ...(site as SiteConfig), pages: ['/'], sitemap: false }, fetch: async () => new Response('', { status: 503 }) });
-    await failing.scheduled({} as ScheduledController, t.env, t.ctx);
-    await Promise.all(t.waits);
+    const handler = createHandler({ site: SITE, now: () => new Date('2027-01-04T14:00:00Z'), fetch: guarded });
+    await handler.scheduled({} as ScheduledController, { ...t.env, SCAN_TOKEN: 'tok' });
+    expect((JSON.parse(t.kv.data.get(REPORT_KEY)!) as ScanReport).scannedAt).toBe('2027-01-04T14:00:00.000Z');
+  });
+
+  it('keeps the last list and fails the run when no page could be fetched', async () => {
+    const t = setup({ report: REPORT });
+    const handler = createHandler({ site: SITE, fetch: guarded });
+    await expect(handler.scheduled({} as ScheduledController, t.env)).rejects.toThrow('reached no pages');
     expect(JSON.parse(t.kv.data.get(REPORT_KEY)!)).toEqual(REPORT);
   });
 });

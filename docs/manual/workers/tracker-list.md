@@ -24,7 +24,9 @@ None. It never reads or writes Monday.
 
 ## Secrets
 
-None.
+| Name | Purpose | Issued by | Rotate |
+|---|---|---|---|
+| `SCAN_TOKEN` | Production only. Lets the weekly scan through the zone's bot rules; the same value is in a WAF skip rule ([README](../../../tracker-list/README.md#the-bot-rules)) | A long random value you make | Change the secret and the rule together |
 
 ## Write switch
 
@@ -35,6 +37,7 @@ None. It writes only its own KV namespace, and only reads the public website.
 | What you see | Likely cause | What to do |
 |---|---|---|
 | Page says "We are checking our pages now" for more than a few minutes | No scan has finished: every page fetch failed, or KV is missing | Check logs for `tracker-list: scan reached no pages`. Check the site is up. |
+| The weekly run fails with `weekly scan reached no pages` | The log line before it gives the status codes. `status 403 from cloudflare` means that `SCAN_TOKEN` or its WAF skip rule is missing, or that the two differ | Set both again ([README](../../../tracker-list/README.md#the-bot-rules)) |
 | `failedPages` in KV is long | Pages moved, or the zone's bot rules challenge the scanner | Update `config/site.json`, or add a WAF skip rule for the Worker's fetches |
 | A service shows under "Not yet reviewed" | A new tag or embed on the site | Find out who added it, then add it to `config/vendors.json` or remove it from the site |
 | Standalone page instead of the site's header and footer | The Squarespace shell page is missing or lost its Code Block | Restore `/privacy/trackers-shell` with `<div id="svbc-tracker-list"></div>` |
