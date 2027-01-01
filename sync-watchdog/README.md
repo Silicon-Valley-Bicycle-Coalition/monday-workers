@@ -36,7 +36,8 @@ crons with their maximum gap) or `notLive` (with a reason). `config/coverage.tes
 when any Worker's `cloudflare.config.ts` gains, loses or changes a production cron that this file
 doesn't match. To take a Worker live, move it from `notLive` to `watched`.
 The same test fails until `domains` lists every Custom Domain in any mode of any `cloudflare.config.ts` on the
-script that declares it: in `customDomains` once deployed, in `pending` until then.
+script that declares it: in `customDomains` once deployed, in `pending` until then. A Custom Domain
+whose Worker lives in another repository goes in `customDomains` and in the test's `otherRepos`.
 
 Cron expressions must be ones `src/cron.ts` can read (numbers, `*`, `*/n`, ranges and lists; no
 names, `L`, `W` or `#`); config validation rejects the rest. Weekdays are Cloudflare's: 1 is Sunday.

@@ -36,7 +36,8 @@ for each cron (2× the interval; at least 3 h for hourly, 30 h for daily, 192 h 
 redeploy `sync-watchdog`.
 
 A new Custom Domain in any mode of any `cloudflare.config.ts` fails the same test until it is in `domains`:
-`customDomains` once deployed, or `pending` (with its script and a reason) until it is.
+`customDomains` once deployed, or `pending` (with its script and a reason) until it is. For a Worker that
+lives in another repository, add the hostname to `customDomains` and to `otherRepos` in that test.
 
 ## Workers Issues automations (dashboard)
 

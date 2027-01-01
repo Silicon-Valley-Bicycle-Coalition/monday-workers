@@ -2,7 +2,7 @@ import siteJson from '../config/site.json';
 import vendorsJson from '../config/vendors.json';
 import { classify } from './classify';
 import { renderFragment, standalonePage } from './render';
-import { getText, scanSite, type FetchFn } from './scan';
+import { getText, scanSite, withScanToken, type FetchFn } from './scan';
 import { injectFragment } from './shell';
 import { isStale, readReport, readShell, takeScanLock, writeReport, writeShell } from './store';
 import type { SiteConfig, Vendor } from './types';
@@ -11,6 +11,8 @@ export interface Env {
   REPORTS: KVNamespace;
   REQUEST_RATE_LIMITER: RateLimit;
   ENVIRONMENT?: string;
+  /** Secret. Without it the weekly scan gets 403 from the zone's bot rules (README, "The bot rules"). */
+  SCAN_TOKEN?: string;
 }
 
 export interface Deps {
@@ -23,14 +25,18 @@ export interface Deps {
 const PAGE_CACHE_SECONDS = 3600;
 
 export async function runScan(env: Env, deps: Required<Deps>): Promise<boolean> {
-  const report = await scanSite(deps.site, deps.vendors, deps.fetch, deps.now());
+  const failures = new Map<string, number>();
+  const report = await scanSite(deps.site, deps.vendors, deps.fetch, deps.now(), (why) =>
+    failures.set(why, (failures.get(why) ?? 0) + 1),
+  );
+  const reasons = [...failures].map(([why, n]) => `${why} x${n}`).join('; ');
   // A scan that reached no page at all (site down, network trouble) keeps the last good list.
   if (report.pages.length === 0) {
-    console.warn('tracker-list: scan reached no pages; keeping the previous list');
+    console.warn(`tracker-list: scan reached no pages (${reasons}); keeping the previous list`);
     return false;
   }
   await writeReport(env.REPORTS, report);
-  console.log(`tracker-list: scanned ${report.pages.length} pages, ${report.failedPages.length} failed`);
+  console.log(`tracker-list: scanned ${report.pages.length} pages, ${report.failedPages.length} failed${reasons ? ` (${reasons})` : ''}`);
   return true;
 }
 
@@ -83,8 +89,10 @@ export function createHandler(overrides: Deps = {}) {
       return new Response(request.method === 'HEAD' ? null : page, { headers });
     },
 
-    async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-      ctx.waitUntil(runScan(env, deps));
+    async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+      const fetchSite = withScanToken(deps.fetch, deps.site.origin, env.SCAN_TOKEN);
+      // Fails the run, so that a weekly scan that updated nothing shows as an error, not a success.
+      if (!(await runScan(env, { ...deps, fetch: fetchSite }))) throw new Error('weekly scan reached no pages');
     },
   };
 }

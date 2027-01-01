@@ -103,9 +103,11 @@
       "reclassify.workers.sandbox.bikesiliconvalley.org": "svbc-people-reclassification-sandbox",
       "rollups.workers.bikesiliconvalley.org": "svbc-donation-rollups",
       "rollups.workers.sandbox.bikesiliconvalley.org": "svbc-donation-rollups-sandbox",
+      "sandbox.bikesiliconvalley.org": "svbc-website",
       "status.bikesiliconvalley.org": "svbc-status-page",
       "status.sandbox.bikesiliconvalley.org": "svbc-status-page-sandbox",
       "trackers.sandbox.bikesiliconvalley.org": "svbc-tracker-list-sandbox",
+      "www.sandbox.bikesiliconvalley.org": "svbc-website",
       "zoom-phone.workers.sandbox.bikesiliconvalley.org": "svbc-zoom-phone-sync-sandbox"
     },
     "routes": {

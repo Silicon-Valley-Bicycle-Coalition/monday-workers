@@ -15,6 +15,33 @@ export function trimTrailingSlashes(value: string): string {
 export const USER_AGENT = 'svbc-tracker-list (SVBC privacy page scanner)';
 const BATCH = 6;
 
+/** The zone's skip rule lets a request through the bot challenge when this header holds SCAN_TOKEN. */
+export const SCAN_HEADER = 'X-SVBC-Tracker-Scan';
+const MAX_REDIRECTS = 5;
+
+/**
+ * Adds SCAN_HEADER to requests for the site itself. A scan that a visit starts goes straight to
+ * Squarespace, but one that the cron starts comes in through the zone's front door, where the bot
+ * rules answer 403. Redirects are followed by hand, so the token never goes to another site.
+ */
+export function withScanToken(fetchFn: FetchFn, origin: string, token: string | undefined): FetchFn {
+  if (!token) return fetchFn;
+  return async (input, init) => {
+    let url = new URL(input);
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      if (url.origin !== origin) return fetchFn(url.href, init);
+      const headers = new Headers(init?.headers);
+      headers.set(SCAN_HEADER, token);
+      const res = await fetchFn(url.href, { ...init, headers, redirect: 'manual' });
+      const location = res.headers.get('location');
+      if (res.status < 300 || res.status >= 400 || !location) return res;
+      await res.body?.cancel();
+      url = new URL(location, url);
+    }
+    throw new Error('too many redirects');
+  };
+}
+
 /** Fetches a page of the site the way the scan does. Returns null on any failure. */
 export async function getText(
   fetchFn: FetchFn,
@@ -29,7 +56,8 @@ export async function getText(
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
-      onFail?.(`status ${res.status} from ${res.headers.get('server') ?? 'unknown server'}`);
+      const mitigated = res.headers.get('cf-mitigated');
+      onFail?.(`status ${res.status} from ${res.headers.get('server') ?? 'unknown server'}${mitigated ? `, ${mitigated}` : ''}`);
       return null;
     }
     return await res.text();
@@ -40,7 +68,11 @@ export async function getText(
 }
 
 /** The configured pages first, then sitemap pages, up to maxPages, without repeats. */
-export async function pagesToScan(config: SiteConfig, fetchFn: FetchFn): Promise<string[]> {
+export async function pagesToScan(
+  config: SiteConfig,
+  fetchFn: FetchFn,
+  onFail?: (why: string) => void,
+): Promise<string[]> {
   const seen = new Set<string>();
   const out: string[] = [];
   const add = (p: string) => {
@@ -52,15 +84,21 @@ export async function pagesToScan(config: SiteConfig, fetchFn: FetchFn): Promise
   };
   config.pages.forEach(add);
   if (config.sitemap && out.length < config.maxPages) {
-    const xml = await getText(fetchFn, `${config.origin}/sitemap.xml`, config.fetchTimeoutMs);
+    const xml = await getText(fetchFn, `${config.origin}/sitemap.xml`, config.fetchTimeoutMs, onFail);
     if (xml) sitemapPaths(xml, config.origin).forEach(add);
   }
   return out;
 }
 
 /** Fetches every page and records the third-party URLs and tag IDs each one loads. */
-export async function scanSite(config: SiteConfig, vendors: Vendor[], fetchFn: FetchFn, now: Date): Promise<ScanReport> {
-  const paths = await pagesToScan(config, fetchFn);
+export async function scanSite(
+  config: SiteConfig,
+  vendors: Vendor[],
+  fetchFn: FetchFn,
+  now: Date,
+  onFail?: (why: string) => void,
+): Promise<ScanReport> {
+  const paths = await pagesToScan(config, fetchFn, onFail);
   const resources = new Map<string, Resource>();
   const ids = new Map<string, TagId>();
   const scanned: string[] = [];
@@ -71,7 +109,7 @@ export async function scanSite(config: SiteConfig, vendors: Vendor[], fetchFn: F
 
   for (let i = 0; i < paths.length; i += BATCH) {
     const batch = paths.slice(i, i + BATCH);
-    const bodies = await Promise.all(batch.map((p) => getText(fetchFn, config.origin + p, config.fetchTimeoutMs)));
+    const bodies = await Promise.all(batch.map((p) => getText(fetchFn, config.origin + p, config.fetchTimeoutMs, onFail)));
     batch.forEach((path, j) => {
       const html = bodies[j];
       if (html == null) {
